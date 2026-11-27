@@ -1,0 +1,254 @@
+package domain
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestTaskStatusValues(t *testing.T) {
+	// task.status stores these strings.
+	want := []TaskStatus{"not_started", "in_progress", "pending_review", "passed", "cancelled"}
+	if got := AllTaskStatuses(); !slices.Equal(got, want) {
+		t.Fatalf("AllTaskStatuses() = %v, want %v", got, want)
+	}
+}
+
+func TestAllTaskStatusesReturnsACopy(t *testing.T) {
+	got := AllTaskStatuses()
+	got[0] = "changed"
+	if AllTaskStatuses()[0] != TaskStatusNotStarted {
+		t.Fatal("changing the returned slice must not change the task statuses")
+	}
+}
+
+func TestTaskIconsMatchPhaseIcons(t *testing.T) {
+	want := map[TaskStatus]struct {
+		icon  string
+		phase Status
+	}{
+		TaskStatusNotStarted:    {"⬜", StatusNotStarted},
+		TaskStatusInProgress:    {"🔵", StatusInProgress},
+		TaskStatusPendingReview: {"🟡", StatusPendingReview},
+		TaskStatusPassed:        {"✅", StatusPassed},
+		TaskStatusCancelled:     {"⚫", StatusSkipped},
+	}
+	if len(want) != len(AllTaskStatuses()) {
+		t.Fatal("icon expectations do not cover every task status")
+	}
+	for _, status := range AllTaskStatuses() {
+		got := status.Icon()
+		if got != want[status].icon || got != want[status].phase.Icon() {
+			t.Errorf("%s icon = %s, want %s like phase status %s", status, got, want[status].icon, want[status].phase)
+		}
+	}
+	if got := TaskStatus(StatusBlocked).Icon(); got != "?" {
+		t.Errorf("a task has no blocked status, but blocked shows %s", got)
+	}
+}
+
+func TestNoNewTasksForAPhaseUnderReviewPassedOrSkipped(t *testing.T) {
+	tests := []struct {
+		current Status
+		want    RuleCode
+	}{
+		{StatusNotStarted, ""},
+		{StatusInProgress, ""},
+		{StatusBlocked, ""},
+		{StatusPendingReview, CodeStatusNotAllowed},
+		{StatusPassed, CodeStatusNotAllowed},
+		{StatusSkipped, CodeStatusNotAllowed},
+		{"nope", CodeStatusNotAllowed},
+	}
+	seen := map[Status]bool{}
+	for _, tt := range tests {
+		seen[tt.current] = true
+		if got := codeOf(CanAddTaskToPhase(tt.current)); got != tt.want {
+			t.Errorf("add a task to a %s phase = %s, want %s", tt.current, got, tt.want)
+		}
+	}
+	for _, status := range AllStatuses() {
+		if !seen[status] {
+			t.Errorf("no case for phase status %s", status)
+		}
+	}
+}
+
+func TestClaimOnlyATaskWaitingToBeClaimed(t *testing.T) {
+	tests := []struct {
+		from TaskStatus
+		want RuleCode
+	}{
+		{TaskStatusNotStarted, ""},
+		{TaskStatusInProgress, CodeTaskAlreadyClaimed},
+		{TaskStatusPendingReview, CodeTaskAlreadyClaimed},
+		{TaskStatusPassed, CodeStatusNotAllowed},
+		{TaskStatusCancelled, CodeStatusNotAllowed},
+		{"nope", CodeStatusNotAllowed},
+	}
+	seen := map[TaskStatus]bool{}
+	for _, tt := range tests {
+		seen[tt.from] = true
+		if got := codeOf(CanClaimTask(tt.from)); got != tt.want {
+			t.Errorf("claim from %s = %s, want %s", tt.from, got, tt.want)
+		}
+	}
+	checkEveryTaskStatus(t, seen)
+}
+
+func TestOnlyTheAssigneeReleasesATaskInProgress(t *testing.T) {
+	tests := []struct {
+		name string
+		from TaskStatus
+		mine bool
+		want RuleCode
+	}{
+		{name: "assignee releases", from: TaskStatusInProgress, mine: true, want: ""},
+		{name: "someone else's task", from: TaskStatusInProgress, mine: false, want: CodeForbidden},
+		{name: "nobody has claimed it", from: TaskStatusNotStarted, mine: false, want: CodeStatusNotAllowed},
+		{name: "completed", from: TaskStatusPendingReview, mine: true, want: CodeStatusNotAllowed},
+		{name: "someone else's completed task", from: TaskStatusPendingReview, mine: false, want: CodeStatusNotAllowed},
+		{name: "passed", from: TaskStatusPassed, mine: true, want: CodeStatusNotAllowed},
+		{name: "cancelled", from: TaskStatusCancelled, mine: true, want: CodeStatusNotAllowed},
+		{name: "unknown status", from: "nope", mine: true, want: CodeStatusNotAllowed},
+	}
+	seen := map[TaskStatus]bool{}
+	for _, tt := range tests {
+		seen[tt.from] = true
+		t.Run(tt.name, func(t *testing.T) {
+			if got := codeOf(CanReleaseTask(tt.from, tt.mine)); got != tt.want {
+				t.Fatalf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+	checkEveryTaskStatus(t, seen)
+}
+
+func TestCompleteNeedsTheAssigneeAndEvidence(t *testing.T) {
+	const evidence = "go test ./internal/domain/ 通过；提交 1a2b3c4"
+	tests := []struct {
+		name     string
+		from     TaskStatus
+		mine     bool
+		evidence string
+		want     RuleCode
+	}{
+		{name: "assignee with evidence", from: TaskStatusInProgress, mine: true, evidence: evidence, want: ""},
+		{name: "empty evidence", from: TaskStatusInProgress, mine: true, evidence: "", want: CodeEvidenceRequired},
+		// U+3000 is the space a Chinese input method types.
+		{name: "blank evidence", from: TaskStatusInProgress, mine: true, evidence: " \t\n\u3000", want: CodeEvidenceRequired},
+		{name: "someone else's task", from: TaskStatusInProgress, mine: false, evidence: evidence, want: CodeForbidden},
+		{name: "someone else's task without evidence", from: TaskStatusInProgress, mine: false, evidence: "", want: CodeForbidden},
+		{name: "not claimed yet", from: TaskStatusNotStarted, mine: false, evidence: evidence, want: CodeStatusNotAllowed},
+		{name: "already completed", from: TaskStatusPendingReview, mine: true, evidence: evidence, want: CodeStatusNotAllowed},
+		{name: "passed", from: TaskStatusPassed, mine: true, evidence: evidence, want: CodeStatusNotAllowed},
+		{name: "cancelled", from: TaskStatusCancelled, mine: true, evidence: evidence, want: CodeStatusNotAllowed},
+		{name: "unknown status", from: "nope", mine: true, evidence: evidence, want: CodeStatusNotAllowed},
+	}
+	seen := map[TaskStatus]bool{}
+	for _, tt := range tests {
+		seen[tt.from] = true
+		t.Run(tt.name, func(t *testing.T) {
+			if got := codeOf(CanCompleteTask(tt.from, tt.mine, tt.evidence)); got != tt.want {
+				t.Fatalf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+	checkEveryTaskStatus(t, seen)
+}
+
+func TestCancelNeedsAHumanManagerAndAReason(t *testing.T) {
+	const reason = "本版不做，移到下个版本"
+	tests := []struct {
+		name    string
+		from    TaskStatus
+		manager bool
+		agent   bool
+		reason  string
+		want    RuleCode
+	}{
+		{name: "manager cancels a task waiting to be claimed", from: TaskStatusNotStarted, manager: true, reason: reason, want: ""},
+		{name: "manager cancels a task in progress", from: TaskStatusInProgress, manager: true, reason: reason, want: ""},
+		{name: "manager cancels a completed task", from: TaskStatusPendingReview, manager: true, reason: reason, want: ""},
+		{name: "blank reason", from: TaskStatusInProgress, manager: true, reason: " \n", want: CodeReasonRequired},
+		{name: "not the manager", from: TaskStatusInProgress, manager: false, reason: reason, want: CodeForbidden},
+		{name: "agent cannot cancel even as project manager", from: TaskStatusInProgress, manager: true, agent: true, reason: reason, want: CodeForbidden},
+		{name: "agent that is not the manager", from: TaskStatusInProgress, manager: false, agent: true, reason: reason, want: CodeForbidden},
+		{name: "agent without a reason is still forbidden", from: TaskStatusInProgress, manager: true, agent: true, reason: "", want: CodeForbidden},
+		{name: "passed", from: TaskStatusPassed, manager: true, reason: reason, want: CodeStatusNotAllowed},
+		{name: "already cancelled", from: TaskStatusCancelled, manager: true, reason: reason, want: CodeStatusNotAllowed},
+		{name: "unknown status", from: "nope", manager: true, reason: reason, want: CodeStatusNotAllowed},
+	}
+	seen := map[TaskStatus]bool{}
+	for _, tt := range tests {
+		seen[tt.from] = true
+		t.Run(tt.name, func(t *testing.T) {
+			if got := codeOf(CanCancelTask(tt.from, tt.manager, tt.agent, tt.reason)); got != tt.want {
+				t.Fatalf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+	checkEveryTaskStatus(t, seen)
+}
+
+func TestTaskPassesOnlyFromPendingReview(t *testing.T) {
+	tests := []struct {
+		from TaskStatus
+		want RuleCode
+	}{
+		{TaskStatusPendingReview, ""},
+		{TaskStatusNotStarted, CodeStatusNotAllowed},
+		{TaskStatusInProgress, CodeStatusNotAllowed},
+		{TaskStatusPassed, CodeStatusNotAllowed},
+		{TaskStatusCancelled, CodeStatusNotAllowed},
+		{"nope", CodeStatusNotAllowed},
+	}
+	seen := map[TaskStatus]bool{}
+	for _, tt := range tests {
+		seen[tt.from] = true
+		if got := codeOf(CanMarkTaskPassed(tt.from)); got != tt.want {
+			t.Errorf("pass from %s = %s, want %s", tt.from, got, tt.want)
+		}
+	}
+	checkEveryTaskStatus(t, seen)
+}
+
+func TestTasksReadyForReviewLeavesOutCancelledTasks(t *testing.T) {
+	tests := []struct {
+		name     string
+		statuses []TaskStatus
+		want     RuleCode
+	}{
+		{name: "no tasks", want: ""},
+		{name: "all completed", statuses: []TaskStatus{TaskStatusPendingReview, TaskStatusPendingReview}, want: ""},
+		{name: "completed and cancelled", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusPendingReview}, want: ""},
+		{name: "all cancelled", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusCancelled}, want: ""},
+		{name: "one waiting to be claimed", statuses: []TaskStatus{TaskStatusPendingReview, TaskStatusNotStarted}, want: CodeReviewScopeNotReady},
+		{name: "one in progress", statuses: []TaskStatus{TaskStatusInProgress, TaskStatusPendingReview}, want: CodeReviewScopeNotReady},
+		{name: "cancelled tasks do not hide one in progress", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusInProgress}, want: CodeReviewScopeNotReady},
+		{name: "passed is not pending review", statuses: []TaskStatus{TaskStatusPassed}, want: CodeReviewScopeNotReady},
+		{name: "unknown status", statuses: []TaskStatus{"nope"}, want: CodeReviewScopeNotReady},
+	}
+	seen := map[TaskStatus]bool{}
+	for _, tt := range tests {
+		for _, status := range tt.statuses {
+			seen[status] = true
+		}
+		t.Run(tt.name, func(t *testing.T) {
+			if got := codeOf(TasksReadyForReview(tt.statuses)); got != tt.want {
+				t.Fatalf("got %s, want %s", got, tt.want)
+			}
+		})
+	}
+	checkEveryTaskStatus(t, seen)
+}
+
+// checkEveryTaskStatus fails when a table has no case for some task status, so a new
+// status cannot be added without deciding what each task rule does with it.
+func checkEveryTaskStatus(t *testing.T, seen map[TaskStatus]bool) {
+	t.Helper()
+	for _, status := range AllTaskStatuses() {
+		if !seen[status] {
+			t.Errorf("no case for task status %s", status)
+		}
+	}
+}
