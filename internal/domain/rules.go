@@ -16,6 +16,8 @@ const (
 	CodeNotAnApprover          RuleCode = "NOT_AN_APPROVER"           // §8
 	CodeForbidden              RuleCode = "FORBIDDEN"                 // §8
 	CodeConditionalIncomplete  RuleCode = "CONDITIONAL_INCOMPLETE"    // REQ-006: a conditional pass needs issues and a deadline
+	CodeLastManager            RuleCode = "LAST_MANAGER"              // REQ-003: the last active human manager stays
+	CodeVersionClosed          RuleCode = "VERSION_CLOSED"            // REQ-004: a closed version takes no new work
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is

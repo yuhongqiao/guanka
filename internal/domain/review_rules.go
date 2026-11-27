@@ -2,6 +2,47 @@ package domain
 
 import "strings"
 
+// HasApprovers refuses a review request when the phase has nobody who can vote.
+func HasApprovers(count int) *Violation {
+	if count > 0 {
+		return nil
+	}
+	return &Violation{Code: CodeReviewScopeNotReady, Message: "this phase has no approver"}
+}
+
+// ReviewItemReady is the per-requirement check before a review is stored.
+// sameVersion is false when the requirement belongs to another version.
+func ReviewItemReady(sameVersion bool, phase Status) *Violation {
+	if !sameVersion {
+		return &Violation{Code: CodeReviewScopeNotReady, Message: "every requirement must belong to the same version"}
+	}
+	if phase != StatusInProgress {
+		return &Violation{Code: CodeReviewScopeNotReady, Message: "this requirement is not in progress in this phase"}
+	}
+	return nil
+}
+
+// CanCastVote refuses a ballot from someone who is not a current approver.
+func CanCastVote(approver bool) *Violation {
+	if approver {
+		return nil
+	}
+	return &Violation{Code: CodeNotAnApprover, Message: "only an approver for this phase can accept or reject it"}
+}
+
+// CanWithdrawReview decides who may take a waiting review back.
+// applicant is the human who asked, owner is the human responsible for the AI that asked,
+// and humanManager is a project manager who is not an AI.
+func CanWithdrawReview(status string, applicant, owner, humanManager bool) *Violation {
+	if status != string(OutcomePending) {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "only a review that is waiting can be withdrawn"}
+	}
+	if applicant || owner || humanManager {
+		return nil
+	}
+	return &Violation{Code: CodeForbidden, Message: "only the applicant, the agent's owner or a project manager can withdraw this review"}
+}
+
 // PassRule is how a phase turns votes into one conclusion. It is stored on phase_config.
 type PassRule string
 

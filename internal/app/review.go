@@ -1,0 +1,764 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"guanka/internal/domain"
+	"guanka/internal/store/storedb"
+)
+
+// ReviewRequest asks for a phase review.
+type ReviewRequest struct {
+	Version   string
+	Phase     string
+	SelfCheck string
+	Items     []ReviewRequestItem
+}
+
+// ReviewRequestItem is one requirement and the links the applicant typed.
+type ReviewRequestItem struct {
+	Requirement string
+	Links       []string
+}
+
+// VoteInput is one approver's ballot.
+type VoteInput struct {
+	Conclusion string
+	Comment    string
+	Issues     string
+	Deadline   string
+	Checks     []Check
+	IP         string
+}
+
+// ReviewFilter selects reviews. Mine is "waiting for me".
+type ReviewFilter struct {
+	Status      string
+	Requirement string
+	Version     string
+	Phase       string
+	Mine        bool
+}
+
+// RequestReview opens a review and moves the covered phases to pending review.
+func (s *Service) RequestReview(ctx context.Context, actor Actor, project string, in ReviewRequest) (Review, error) {
+	in.Phase = trim(in.Phase)
+	in.Version = trim(in.Version)
+	in.SelfCheck = trim(in.SelfCheck)
+	if !domain.Phase(in.Phase).Valid() {
+		return Review{}, invalid("body.phase", "unknown phase")
+	}
+	if len(in.Items) == 0 {
+		return Review{}, invalid("body.items", "name at least one requirement")
+	}
+	var out Review
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionRequestReview, false); err != nil {
+			return err
+		}
+		version, err := s.resolveVersion(ctx, q, m.Project.ID, in.Version)
+		if err != nil {
+			return err
+		}
+		locked, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: version.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		if v := domain.ClosedVersion(locked.Status == "closed"); v != nil {
+			return v
+		}
+		approvers, err := q.ListCurrentApproverIDs(ctx, storedb.ListCurrentApproverIDsParams{ProjectID: m.Project.ID, Phase: in.Phase})
+		if err != nil {
+			return err
+		}
+		if v := domain.HasApprovers(len(approvers)); v != nil {
+			return v
+		}
+		ids := make([]uuid.UUID, 0, len(in.Items))
+		phaseRows := make([]storedb.RequirementPhase, 0, len(in.Items))
+		for _, item := range in.Items {
+			req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: trim(item.Requirement)})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			row, err := q.LockRequirementPhase(ctx, storedb.LockRequirementPhaseParams{RequirementID: req.ID, Phase: in.Phase})
+			if err != nil {
+				return err
+			}
+			if v := domain.ReviewItemReady(req.VersionID == locked.ID, domain.Status(row.Status)); v != nil {
+				if row.Status != string(domain.StatusInProgress) && req.VersionID == locked.ID {
+					v.Message = req.Code + " is not in progress in this phase"
+				}
+				return v
+			}
+			reqID := req.ID
+			statuses, err := q.ListRequirementTaskStatuses(ctx, storedb.ListRequirementTaskStatusesParams{RequirementID: &reqID, Phase: in.Phase})
+			if err != nil {
+				return err
+			}
+			if v := domain.TasksReadyForReview(taskStatuses(statuses, false)); v != nil {
+				return v
+			}
+			ids = append(ids, req.ID)
+			phaseRows = append(phaseRows, row)
+		}
+		versionStatuses, err := q.ListVersionTaskStatuses(ctx, storedb.ListVersionTaskStatusesParams{VersionID: locked.ID, Phase: in.Phase})
+		if err != nil {
+			return err
+		}
+		if v := domain.TasksReadyForReview(taskStatuses(versionStatuses, true)); v != nil {
+			return v
+		}
+		_, userID, agentID := actorCols(actor)
+		review, err := q.InsertReview(ctx, storedb.InsertReviewParams{
+			VersionID: locked.ID, Phase: in.Phase, ApplicantKind: string(actor.Kind),
+			ApplicantUserID: userID, ApplicantAgentID: agentID, SelfCheck: in.SelfCheck,
+		})
+		if err != nil {
+			return err
+		}
+		for i, id := range ids {
+			links, err := cleanLinks(in.Items[i].Links)
+			if err != nil {
+				return err
+			}
+			raw, err := json.Marshal(links)
+			if err != nil {
+				return err
+			}
+			if err := q.InsertReviewItem(ctx, storedb.InsertReviewItemParams{
+				ReviewID: review.ID, RequirementID: id, ArtifactLinks: raw,
+			}); err != nil {
+				return err
+			}
+			if _, err := q.SetPhasePendingReview(ctx, storedb.SetPhasePendingReviewParams{ID: phaseRows[i].ID, PendingReviewID: &review.ID}); err != nil {
+				return err
+			}
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: "review.requested", ObjectType: "review", ObjectID: &review.ID, Label: reviewLabel(locked.Code, in.Phase),
+			Detail: map[string]any{"phase": in.Phase, "count": len(ids)},
+		}); err != nil {
+			return err
+		}
+		out, err = s.reviewView(ctx, q, actor, m, review)
+		return err
+	})
+	return out, err
+}
+
+// ListReviews returns reviews in a project.
+func (s *Service) ListReviews(ctx context.Context, actor Actor, project string, filter ReviewFilter) (Page[Review], error) {
+	var out Page[Review]
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionView, false); err != nil {
+			return err
+		}
+		rows, err := q.ListReviewsInProject(ctx, m.Project.ID)
+		if err != nil {
+			return err
+		}
+		items := make([]Review, 0)
+		for _, row := range rows {
+			view, err := s.reviewView(ctx, q, actor, m, row)
+			if err != nil {
+				return err
+			}
+			if filter.Status != "" && view.Status != filter.Status {
+				continue
+			}
+			if filter.Version != "" && view.Version != filter.Version {
+				continue
+			}
+			if filter.Phase != "" && view.Phase != filter.Phase {
+				continue
+			}
+			if filter.Requirement != "" && !reviewHas(view, filter.Requirement) {
+				continue
+			}
+			if filter.Mine && !containsAction(view.AllowedActions, "vote") {
+				continue
+			}
+			items = append(items, view)
+		}
+		out = Page[Review]{Items: items, Total: len(items)}
+		return nil
+	})
+	return out, err
+}
+
+// GetReview returns one review.
+func (s *Service) GetReview(ctx context.Context, actor Actor, project string, reviewID uuid.UUID) (Review, error) {
+	var out Review
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionView, false); err != nil {
+			return err
+		}
+		row, err := q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: reviewID, ProjectID: m.Project.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		out, err = s.reviewView(ctx, q, actor, m, row)
+		return err
+	})
+	return out, err
+}
+
+// Vote records one approver's ballot and applies the conclusion when the rule is met.
+func (s *Service) Vote(ctx context.Context, actor Actor, project string, reviewID uuid.UUID, in VoteInput) (Review, error) {
+	if actor.Kind != KindHuman {
+		return Review{}, forbid("agents cannot accept or reject a phase")
+	}
+	in.Conclusion = trim(in.Conclusion)
+	in.Comment = trim(in.Comment)
+	in.Issues = trim(in.Issues)
+	in.Deadline = trim(in.Deadline)
+	var out Review
+	err := s.tx(ctx, map[string]string{"review_vote_unique": "body.conclusion"}, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		row, err := q.LockReview(ctx, storedb.LockReviewParams{ID: reviewID, ProjectID: m.Project.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if row.Status != string(domain.OutcomePending) {
+			return statusNot("this review is no longer waiting")
+		}
+		approvers, err := q.ListCurrentApproverIDs(ctx, storedb.ListCurrentApproverIDsParams{ProjectID: m.Project.ID, Phase: row.Phase})
+		if err != nil {
+			return err
+		}
+		if !containsID(approvers, actor.UserID) {
+			if err := m.can(domain.ActionApprove, false); err != nil {
+				return err
+			}
+			return domain.CanCastVote(false)
+		}
+		if err := m.can(domain.ActionApprove, true); err != nil {
+			return err
+		}
+		texts, err := q.ListCriteriaTexts(ctx, storedb.ListCriteriaTextsParams{ProjectID: m.Project.ID, Phase: row.Phase})
+		if err != nil {
+			return err
+		}
+		checks, err := normalizeChecks(texts, in.Checks)
+		if err != nil {
+			return err
+		}
+		var deadline *time.Time
+		if in.Conclusion == string(domain.VoteConditional) {
+			if in.Issues == "" || in.Deadline == "" {
+				return &domain.Violation{Code: domain.CodeConditionalIncomplete, Message: "a conditional pass needs the remaining issues and a deadline"}
+			}
+			day, err := s.parseDate(in.Deadline)
+			if err != nil {
+				return invalid("body.deadline", "use YYYY-MM-DD")
+			}
+			if s.beforeToday(day) {
+				return invalid("body.deadline", "the deadline cannot be before today")
+			}
+			deadline = &day
+		}
+		if in.Conclusion != string(domain.VotePass) && in.Conclusion != string(domain.VoteConditional) && in.Conclusion != string(domain.VoteReject) {
+			return invalid("body.conclusion", "conclusion must be pass, conditional or reject")
+		}
+		raw, err := json.Marshal(checks)
+		if err != nil {
+			return err
+		}
+		var ip *string
+		if trim(in.IP) != "" {
+			value := trim(in.IP)
+			ip = &value
+		}
+		if _, err := q.InsertReviewVote(ctx, storedb.InsertReviewVoteParams{
+			ReviewID: row.ID, UserID: actor.UserID, Conclusion: in.Conclusion, Comment: in.Comment,
+			Checks: raw, Issues: in.Issues, Deadline: deadline, VotedAt: s.Now(), VoterIp: ip,
+		}); err != nil {
+			return err
+		}
+		versionCode, err := q.VersionCode(ctx, row.VersionID)
+		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: "review.voted", ObjectType: "review", ObjectID: &row.ID, Label: reviewLabel(versionCode, row.Phase),
+			Detail: map[string]any{"conclusion": in.Conclusion},
+		}); err != nil {
+			return err
+		}
+		if err := s.finishReview(ctx, q, actor, m.Project.ID, row); err != nil {
+			return err
+		}
+		fresh, err := q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		out, err = s.reviewView(ctx, q, actor, m, fresh)
+		return err
+	})
+	return out, err
+}
+
+// WithdrawReview returns a pending review to in progress.
+func (s *Service) WithdrawReview(ctx context.Context, actor Actor, project string, reviewID uuid.UUID) (Review, error) {
+	var out Review
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if actor.Kind != KindHuman {
+			return forbid("an agent cannot withdraw a review")
+		}
+		if err := m.can(domain.ActionRequestReview, false); err != nil {
+			return err
+		}
+		row, err := q.LockReview(ctx, storedb.LockReviewParams{ID: reviewID, ProjectID: m.Project.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		owner := false
+		if row.ApplicantAgentID != nil {
+			agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: *row.ApplicantAgentID, ProjectID: m.Project.ID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				owner = false
+			} else if err != nil {
+				return err
+			} else {
+				owner = agent.OwnerID == actor.UserID
+			}
+		}
+		applicant := row.ApplicantUserID != nil && *row.ApplicantUserID == actor.UserID
+		if v := domain.CanWithdrawReview(row.Status, applicant, owner, m.Role == domain.RoleManager && !m.Agent); v != nil {
+			return v
+		}
+		if err := s.returnPhases(ctx, q, actor, m.Project.ID, row, "withdrawn"); err != nil {
+			return err
+		}
+		fresh, err := q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		out, err = s.reviewView(ctx, q, actor, m, fresh)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) recomputeProjectReviews(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID) error {
+	rows, err := q.ListPendingReviewsInProject(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		if err := s.finishReview(ctx, q, actor, projectID, row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Service) finishReview(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, row storedb.Review) error {
+	if row.Status != string(domain.OutcomePending) {
+		return nil
+	}
+	rule, err := q.GetPassRule(ctx, storedb.GetPassRuleParams{ProjectID: projectID, Phase: row.Phase})
+	if err != nil {
+		return err
+	}
+	approvers, err := q.ListCurrentApproverIDs(ctx, storedb.ListCurrentApproverIDsParams{ProjectID: projectID, Phase: row.Phase})
+	if err != nil {
+		return err
+	}
+	votes, err := q.ListReviewVotes(ctx, row.ID)
+	if err != nil {
+		return err
+	}
+	byUser := map[uuid.UUID]storedb.ReviewVote{}
+	for _, vote := range votes {
+		byUser[vote.UserID] = vote
+	}
+	ballots := make([]domain.Vote, 0, len(approvers))
+	var issues []string
+	var earliest *time.Time
+	for _, id := range approvers {
+		vote, ok := byUser[id]
+		if !ok {
+			ballots = append(ballots, domain.Vote{Conclusion: domain.VotePending})
+			continue
+		}
+		ballots = append(ballots, domain.Vote{
+			Conclusion: domain.VoteConclusion(vote.Conclusion), Issues: vote.Issues, Deadline: formatDate(vote.Deadline),
+		})
+		if vote.Conclusion == string(domain.VoteConditional) {
+			if trim(vote.Issues) != "" {
+				issues = append(issues, trim(vote.Issues))
+			}
+			if vote.Deadline != nil && (earliest == nil || vote.Deadline.Before(*earliest)) {
+				day := *vote.Deadline
+				earliest = &day
+			}
+		}
+	}
+	outcome, v := domain.Conclude(domain.PassRule(rule), ballots)
+	if v != nil {
+		return v
+	}
+	if outcome == domain.OutcomePending {
+		return nil
+	}
+	if outcome == domain.OutcomeRejected {
+		return s.returnPhases(ctx, q, actor, projectID, row, string(outcome))
+	}
+	phases, err := q.PhasesForReview(ctx, &row.ID)
+	if err != nil {
+		return err
+	}
+	reqIDs := make([]uuid.UUID, 0, len(phases))
+	for _, phase := range phases {
+		if v := domain.CanMarkPassed(domain.Status(phase.Status), true); v != nil {
+			return v
+		}
+		if _, err := q.SetPhaseAfterReview(ctx, storedb.SetPhaseAfterReviewParams{
+			ID: phase.ID, Status: string(domain.StatusPassed), PendingReviewID: &row.ID,
+		}); err != nil {
+			return err
+		}
+		reqIDs = append(reqIDs, phase.RequirementID)
+		reqCode, err := q.RequirementCode(ctx, phase.RequirementID)
+		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &projectID, Action: "phase.passed", ObjectType: "requirement", ObjectID: &phase.RequirementID, Label: reqCode,
+			Detail: map[string]any{"phase": row.Phase, "before": "pending_review", "after": "passed"},
+		}); err != nil {
+			return err
+		}
+	}
+	n, err := s.markTasksPassed(ctx, q, row.VersionID, row.Phase, reqIDs)
+	if err != nil {
+		return err
+	}
+	if _, err := q.SetReviewResult(ctx, storedb.SetReviewResultParams{
+		ID: row.ID, Status: string(outcome), Issues: strings.Join(issues, "\n"), Deadline: earliest,
+	}); err != nil {
+		return err
+	}
+	title, err := reviewTitle(ctx, q, row)
+	if err != nil {
+		return err
+	}
+	return s.record(ctx, q, actor, ActivityInput{
+		ProjectID: &projectID, Action: "review.concluded", ObjectType: "review", ObjectID: &row.ID, Label: title,
+		Detail: map[string]any{"status": string(outcome), "tasks": n},
+	})
+}
+
+func (s *Service) returnPhases(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, row storedb.Review, status string) error {
+	phases, err := q.PhasesForReview(ctx, &row.ID)
+	if err != nil {
+		return err
+	}
+	for _, phase := range phases {
+		if _, err := q.SetPhaseAfterReview(ctx, storedb.SetPhaseAfterReviewParams{
+			ID: phase.ID, Status: string(domain.StatusInProgress), PendingReviewID: &row.ID,
+		}); err != nil {
+			return err
+		}
+		reqCode, err := q.RequirementCode(ctx, phase.RequirementID)
+		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &projectID, Action: "phase.returned", ObjectType: "requirement", ObjectID: &phase.RequirementID, Label: reqCode,
+			Detail: map[string]any{"phase": row.Phase, "before": "pending_review", "after": "in_progress"},
+		}); err != nil {
+			return err
+		}
+	}
+	if _, err := q.SetReviewResult(ctx, storedb.SetReviewResultParams{ID: row.ID, Status: status, Issues: "", Deadline: nil}); err != nil {
+		return err
+	}
+	action := "review.concluded"
+	if status == "withdrawn" {
+		action = "review.withdrawn"
+	}
+	title, err := reviewTitle(ctx, q, row)
+	if err != nil {
+		return err
+	}
+	return s.record(ctx, q, actor, ActivityInput{
+		ProjectID: &projectID, Action: action, ObjectType: "review", ObjectID: &row.ID, Label: title,
+		Detail: map[string]any{"status": status},
+	})
+}
+
+func reviewTitle(ctx context.Context, q *storedb.Queries, row storedb.Review) (string, error) {
+	code, err := q.VersionCode(ctx, row.VersionID)
+	if err != nil {
+		return "", err
+	}
+	return reviewLabel(code, row.Phase), nil
+}
+
+func (s *Service) countMine(ctx context.Context, q *storedb.Queries, m membership) int {
+	if m.Agent || m.Member.UserID == nil {
+		return 0
+	}
+	rows, err := q.ListReviewsInProject(ctx, m.Project.ID)
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, row := range rows {
+		if row.Status != string(domain.OutcomePending) {
+			continue
+		}
+		approvers, err := q.ListCurrentApproverIDs(ctx, storedb.ListCurrentApproverIDsParams{ProjectID: m.Project.ID, Phase: row.Phase})
+		if err != nil || !containsID(approvers, *m.Member.UserID) {
+			continue
+		}
+		votes, err := q.ListReviewVotes(ctx, row.ID)
+		if err != nil {
+			continue
+		}
+		voted := false
+		for _, vote := range votes {
+			if vote.UserID == *m.Member.UserID {
+				voted = true
+			}
+		}
+		if !voted {
+			n++
+		}
+	}
+	return n
+}
+
+func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Review) (Review, error) {
+	versionCode := ""
+	versions, err := q.ListVersions(ctx, m.Project.ID)
+	if err != nil {
+		return Review{}, err
+	}
+	for _, version := range versions {
+		if version.ID == row.VersionID {
+			versionCode = version.Code
+		}
+	}
+	items, err := q.ListReviewItems(ctx, row.ID)
+	if err != nil {
+		return Review{}, err
+	}
+	viewItems := make([]ReviewItem, 0, len(items))
+	for _, item := range items {
+		var links []string
+		if err := json.Unmarshal(item.ArtifactLinks, &links); err != nil {
+			return Review{}, err
+		}
+		if links == nil {
+			links = []string{}
+		}
+		viewItems = append(viewItems, ReviewItem{Requirement: item.Code, Name: item.Name, Links: links})
+	}
+	texts, err := q.ListCriteriaTexts(ctx, storedb.ListCriteriaTextsParams{ProjectID: m.Project.ID, Phase: row.Phase})
+	if err != nil {
+		return Review{}, err
+	}
+	approvers, err := q.ListCurrentApproverIDs(ctx, storedb.ListCurrentApproverIDsParams{ProjectID: m.Project.ID, Phase: row.Phase})
+	if err != nil {
+		return Review{}, err
+	}
+	votes, err := q.ListReviewVotes(ctx, row.ID)
+	if err != nil {
+		return Review{}, err
+	}
+	byUser := map[uuid.UUID]storedb.ReviewVote{}
+	for _, vote := range votes {
+		byUser[vote.UserID] = vote
+	}
+	members, err := q.ListProjectMembers(ctx, m.Project.ID)
+	if err != nil {
+		return Review{}, err
+	}
+	nameOf := map[uuid.UUID]string{}
+	for _, member := range members {
+		if member.UserID != nil {
+			nameOf[*member.UserID] = member.DisplayName
+		}
+	}
+	ballots := make([]Ballot, 0, len(approvers))
+	voted := false
+	for _, id := range approvers {
+		ballot := Ballot{UserID: id, Name: nameOf[id], Conclusion: string(domain.VotePending), Checks: []Check{}}
+		if vote, ok := byUser[id]; ok {
+			ballot.Conclusion = vote.Conclusion
+			ballot.Comment = vote.Comment
+			ballot.Issues = vote.Issues
+			ballot.Deadline = formatDate(vote.Deadline)
+			if len(vote.Checks) > 0 {
+				if err := json.Unmarshal(vote.Checks, &ballot.Checks); err != nil {
+					return Review{}, err
+				}
+			}
+			if m.Member.UserID != nil && *m.Member.UserID == id {
+				voted = true
+			}
+		}
+		if ballot.Checks == nil {
+			ballot.Checks = []Check{}
+		}
+		ballots = append(ballots, ballot)
+	}
+	applicant := ""
+	owner := ""
+	var ownerID uuid.UUID
+	if row.ApplicantUserID != nil {
+		applicant = nameOf[*row.ApplicantUserID]
+	}
+	if row.ApplicantAgentID != nil {
+		agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: *row.ApplicantAgentID, ProjectID: m.Project.ID})
+		if err == nil {
+			applicant = agent.Name
+			ownerID = agent.OwnerID
+			if user, err := q.GetUser(ctx, agent.OwnerID); err == nil {
+				owner = user.Name
+			}
+		}
+	}
+	actions := []string{}
+	if row.Status == string(domain.OutcomePending) && m.Member.UserID != nil && containsID(approvers, *m.Member.UserID) && !voted &&
+		m.can(domain.ActionApprove, true) == nil {
+		actions = append(actions, "vote")
+	}
+	if row.Status == string(domain.OutcomePending) && actorMayWithdraw(actor, m, row, ownerID) && m.can(domain.ActionRequestReview, false) == nil {
+		actions = append(actions, "withdraw")
+	}
+	if texts == nil {
+		texts = []string{}
+	}
+	return Review{
+		ID: row.ID, Version: versionCode, Phase: row.Phase, Status: row.Status, SelfCheck: row.SelfCheck,
+		Issues: row.Issues, Deadline: formatDate(row.Deadline), ApplicantName: applicant, ApplicantKind: row.ApplicantKind,
+		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts, AllowedActions: actions, CreatedAt: row.CreatedAt,
+	}, nil
+}
+
+func actorMayWithdraw(actor Actor, m membership, row storedb.Review, ownerID uuid.UUID) bool {
+	if actor.Kind != KindHuman {
+		return false
+	}
+	if row.ApplicantUserID != nil && *row.ApplicantUserID == actor.UserID {
+		return true
+	}
+	if ownerID != uuid.Nil && ownerID == actor.UserID {
+		return true
+	}
+	return m.Role == domain.RoleManager && !m.Agent
+}
+
+func taskStatuses(statuses []string, dropPassed bool) []domain.TaskStatus {
+	out := make([]domain.TaskStatus, 0, len(statuses))
+	for _, status := range statuses {
+		if dropPassed && status == string(domain.TaskStatusPassed) {
+			continue
+		}
+		out = append(out, domain.TaskStatus(status))
+	}
+	return out
+}
+
+func normalizeChecks(texts []string, got []Check) ([]Check, error) {
+	if len(got) != len(texts) {
+		return nil, invalid("body.checks", "judge every gate criterion")
+	}
+	out := make([]Check, 0, len(texts))
+	for i, text := range texts {
+		if sent := trim(got[i].Text); sent != "" && sent != text {
+			return nil, ErrConflict
+		}
+		result := trim(got[i].Result)
+		if result != "pass" && result != "fail" && result != "na" {
+			return nil, invalid("body.checks", "each criterion is pass, fail or na")
+		}
+		out = append(out, Check{Text: text, Result: result})
+	}
+	return out, nil
+}
+
+func cleanLinks(links []string) ([]string, error) {
+	out := make([]string, 0, len(links))
+	for _, link := range links {
+		link = trim(link)
+		if link == "" {
+			continue
+		}
+		if !domain.AcceptArtifactLink(link) {
+			return nil, invalid("body.links", "links must be http or https")
+		}
+		out = append(out, link)
+	}
+	return out, nil
+}
+
+func containsID(ids []uuid.UUID, id uuid.UUID) bool {
+	for _, item := range ids {
+		if item == id {
+			return true
+		}
+	}
+	return false
+}
+
+func containsAction(actions []string, action string) bool {
+	for _, item := range actions {
+		if item == action {
+			return true
+		}
+	}
+	return false
+}
+
+func reviewHas(review Review, code string) bool {
+	for _, item := range review.Items {
+		if item.Requirement == code {
+			return true
+		}
+	}
+	return false
+}

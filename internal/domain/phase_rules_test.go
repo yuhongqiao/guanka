@@ -120,23 +120,25 @@ func TestSkipNeedsAManagerAndAReason(t *testing.T) {
 	tests := []struct {
 		name    string
 		from    Status
+		open    int
 		manager bool
 		agent   bool
 		reason  string
 		want    RuleCode
 	}{
 		{name: "manager skips not started", from: StatusNotStarted, manager: true, reason: "本版不做原型", want: ""},
+		{name: "manager skips in progress", from: StatusInProgress, manager: true, reason: "改做别的", want: ""},
+		{name: "open tasks block the skip", from: StatusInProgress, manager: true, reason: "跳过", open: 1, want: CodeStatusNotAllowed},
 		{name: "blank reason", from: StatusNotStarted, manager: true, reason: " ", want: CodeReasonRequired},
 		{name: "not the manager", from: StatusNotStarted, manager: false, reason: "跳过", want: CodeForbidden},
 		{name: "agent manager cannot skip", from: StatusNotStarted, manager: true, agent: true, reason: "跳过", want: CodeForbidden},
-		{name: "already in progress", from: StatusInProgress, manager: true, reason: "跳过", want: CodeStatusNotAllowed},
 		{name: "already passed", from: StatusPassed, manager: true, reason: "跳过", want: CodeStatusNotAllowed},
 		{name: "blocked", from: StatusBlocked, manager: true, reason: "跳过", want: CodeStatusNotAllowed},
 		{name: "pending review", from: StatusPendingReview, manager: true, reason: "跳过", want: CodeStatusNotAllowed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := codeOf(CanSkip(tt.from, tt.manager, tt.agent, tt.reason)); got != tt.want {
+			if got := codeOf(CanSkip(tt.from, tt.open, tt.manager, tt.agent, tt.reason)); got != tt.want {
 				t.Fatalf("got %s, want %s", got, tt.want)
 			}
 		})
@@ -203,5 +205,21 @@ func TestSummarizePhase(t *testing.T) {
 				t.Fatalf("got %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCurrentIndexAndClosedVersion(t *testing.T) {
+	idx, ok := CurrentIndex([]Status{StatusPassed, StatusSkipped, StatusInProgress, StatusNotStarted})
+	if !ok || idx != 2 {
+		t.Fatalf("current = %d %v", idx, ok)
+	}
+	if _, ok := CurrentIndex([]Status{StatusPassed, StatusSkipped}); ok {
+		t.Fatal("a finished version has no current phase")
+	}
+	if codeOf(ClosedVersion(true)) != CodeVersionClosed {
+		t.Fatal("closed")
+	}
+	if ClosedVersion(false) != nil {
+		t.Fatal("open")
 	}
 }

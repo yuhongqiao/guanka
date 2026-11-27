@@ -155,3 +155,15 @@ func TestDeveloperAndTesterShareEveryCell(t *testing.T) {
 		}
 	}
 }
+
+func TestLastManagerAndApprover(t *testing.T) {
+	if codeOf(KeepLastManager(1, true)) != CodeLastManager {
+		t.Fatal("the last manager stays")
+	}
+	if KeepLastManager(2, true) != nil || KeepLastManager(1, false) != nil {
+		t.Fatal("other changes are allowed")
+	}
+	if !ApproverAllowed(RoleDeveloper, true) || ApproverAllowed(RoleGuest, true) || ApproverAllowed(RoleManager, false) {
+		t.Fatal("approver eligibility")
+	}
+}

@@ -1,0 +1,66 @@
+package app
+
+import (
+	"context"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"guanka/internal/store"
+	"guanka/internal/store/storedb"
+)
+
+// Service holds the database pool and the clock. Tests replace the clock.
+// Exported methods open their own transaction. Steps that must run inside
+// another module's transaction are unexported and take *storedb.Queries.
+type Service struct {
+	pool          *pgxpool.Pool
+	now           func() time.Time
+	loginLimit    *windowLimit
+	mcpLimit      *windowLimit
+	passwordSlots chan struct{}
+}
+
+// New returns a service that uses time.Now. pool stays open for the process.
+func New(pool *pgxpool.Pool) *Service {
+	s := &Service{pool: pool, now: time.Now, passwordSlots: make(chan struct{}, 4)}
+	s.loginLimit = newWindow(func() time.Time { return s.now() }, 10, time.Minute)
+	s.mcpLimit = newWindow(func() time.Time { return s.now() }, 120, time.Minute)
+	return s
+}
+
+// withPassword runs fn while holding one of the few argon2 slots, so a burst of
+// logins cannot pin every CPU. The slot is released when fn returns.
+func (s *Service) withPassword(ctx context.Context, fn func()) error {
+	select {
+	case s.passwordSlots <- struct{}{}:
+		defer func() { <-s.passwordSlots }()
+		fn()
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// SetNow replaces the clock. Tests use it so expiry does not depend on the wall clock.
+func (s *Service) SetNow(now func() time.Time) {
+	if now == nil {
+		s.now = time.Now
+		return
+	}
+	s.now = now
+}
+
+// Now returns the service clock, in the server's local zone.
+func (s *Service) Now() time.Time { return s.now() }
+
+// Today returns the calendar date of the service clock in the server's zone.
+// Callers pass it to date columns instead of CURRENT_DATE.
+func (s *Service) Today() time.Time {
+	y, m, d := s.now().Date()
+	return time.Date(y, m, d, 0, 0, 0, 0, s.now().Location())
+}
+
+func (s *Service) tx(ctx context.Context, constraints map[string]string, fn func(q *storedb.Queries) error) error {
+	return MapDBError(store.InTx(ctx, s.pool, fn), constraints)
+}

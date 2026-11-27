@@ -150,3 +150,22 @@ func allowHuman(role Role, approver bool, action Action) *Violation {
 func forbidden(message string) *Violation {
 	return &Violation{Code: CodeForbidden, Message: message}
 }
+
+// KeepLastManager refuses a change that would leave the project with no active
+// human project manager. removing is true when this member is an active human
+// manager now and would not be one after the change.
+func KeepLastManager(activeHumanManagers int, removing bool) *Violation {
+	if removing && activeHumanManagers <= 1 {
+		return &Violation{
+			Code:    CodeLastManager,
+			Message: "the project needs at least one active human project manager",
+		}
+	}
+	return nil
+}
+
+// ApproverAllowed reports whether a human member may be a phase approver.
+// The member must be active and must not be a guest.
+func ApproverAllowed(role Role, active bool) bool {
+	return active && role.Valid() && role != RoleGuest
+}

@@ -1,0 +1,258 @@
+package app
+
+import (
+	"time"
+
+	"github.com/google/uuid"
+)
+
+// User is a person who can sign in. Password hashes never leave the service.
+type User struct {
+	ID      uuid.UUID `json:"id"`
+	Email   string    `json:"email"`
+	Name    string    `json:"name"`
+	IsAdmin bool      `json:"isAdmin"`
+	Status  string    `json:"status"`
+}
+
+// LoginResult is a new session. Token is the raw cookie value, shown once.
+type LoginResult struct {
+	Token     string
+	ExpiresAt time.Time
+	User      User
+}
+
+// Project is one project the caller belongs to.
+type Project struct {
+	ID     uuid.UUID `json:"id"`
+	Code   string    `json:"code"`
+	Name   string    `json:"name"`
+	MyRole string    `json:"myRole,omitempty"`
+}
+
+// Member is a person or an AI on a project.
+type Member struct {
+	ID         uuid.UUID  `json:"id"`
+	Kind       string     `json:"kind"`
+	Role       string     `json:"role"`
+	Status     string     `json:"status"`
+	Name       string     `json:"name"`
+	Email      string     `json:"email,omitempty"`
+	OwnerName  string     `json:"ownerName,omitempty"`
+	UserID     *uuid.UUID `json:"userId,omitempty"`
+	AgentID    *uuid.UUID `json:"agentId,omitempty"`
+	AgentKind  string     `json:"agentKind,omitempty"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+}
+
+// PhaseConfig is one phase's approvers and gate criteria.
+type PhaseConfig struct {
+	Phase     string   `json:"phase"`
+	PassRule  string   `json:"passRule"`
+	Criteria  []string `json:"criteria"`
+	Approvers []Member `json:"approvers"`
+}
+
+// Version is a release slice of a project.
+type Version struct {
+	ID     uuid.UUID   `json:"id"`
+	Code   string      `json:"code"`
+	Scope  string      `json:"scope"`
+	Status string      `json:"status"`
+	Phases []PhasePlan `json:"phases"`
+}
+
+// PhasePlan is one phase's planned date on a version. Date is YYYY-MM-DD or empty.
+type PhasePlan struct {
+	Phase     string `json:"phase"`
+	PlannedOn string `json:"plannedOn"`
+}
+
+// Requirement is the detail the requirement page reads.
+type Requirement struct {
+	ID       uuid.UUID    `json:"id"`
+	Code     string       `json:"code"`
+	Name     string       `json:"name"`
+	Priority string       `json:"priority"`
+	DocPath  string       `json:"docPath"`
+	OwnerID  *uuid.UUID   `json:"ownerId,omitempty"`
+	Version  string       `json:"version"`
+	Phases   []PhaseState `json:"phases"`
+}
+
+// PhaseState is one phase of one requirement, including what the caller may do.
+type PhaseState struct {
+	Phase          string   `json:"phase"`
+	Status         string   `json:"status"`
+	RowVersion     int      `json:"rowVersion"`
+	BlockerID      string   `json:"blockerId,omitempty"`
+	BlockerSummary string   `json:"blockerSummary,omitempty"`
+	ReviewID       string   `json:"reviewId,omitempty"`
+	AllowedActions []string `json:"allowedActions"`
+}
+
+// Task is one unit of work.
+type Task struct {
+	ID             uuid.UUID `json:"id"`
+	Code           string    `json:"code"`
+	Ref            string    `json:"ref"`
+	Name           string    `json:"name"`
+	Phase          string    `json:"phase"`
+	Status         string    `json:"status"`
+	DoneWhen       string    `json:"doneWhen"`
+	Evidence       string    `json:"evidence,omitempty"`
+	RowVersion     int       `json:"rowVersion"`
+	Requirement    string    `json:"requirement,omitempty"`
+	Version        string    `json:"version"`
+	AssigneeKind   string    `json:"assigneeKind,omitempty"`
+	AssigneeName   string    `json:"assigneeName,omitempty"`
+	AllowedActions []string  `json:"allowedActions"`
+}
+
+// Review is a phase review and its ballots.
+type Review struct {
+	ID             uuid.UUID    `json:"id"`
+	Version        string       `json:"version"`
+	Phase          string       `json:"phase"`
+	Status         string       `json:"status"`
+	SelfCheck      string       `json:"selfCheck"`
+	Issues         string       `json:"issues,omitempty"`
+	Deadline       string       `json:"deadline,omitempty"`
+	ApplicantName  string       `json:"applicantName"`
+	ApplicantKind  string       `json:"applicantKind"`
+	OwnerName      string       `json:"ownerName,omitempty"`
+	Items          []ReviewItem `json:"items"`
+	Approvers      []Ballot     `json:"approvers"`
+	Criteria       []string     `json:"criteria"`
+	AllowedActions []string     `json:"allowedActions"`
+	CreatedAt      time.Time    `json:"createdAt"`
+}
+
+// ReviewItem is one requirement covered by a review, with the links typed at request time.
+type ReviewItem struct {
+	Requirement string   `json:"requirement"`
+	Name        string   `json:"name"`
+	Links       []string `json:"links"`
+}
+
+// Ballot is one current approver's vote, or a pending seat.
+type Ballot struct {
+	UserID     uuid.UUID `json:"userId"`
+	Name       string    `json:"name"`
+	Conclusion string    `json:"conclusion"`
+	Comment    string    `json:"comment,omitempty"`
+	Issues     string    `json:"issues,omitempty"`
+	Deadline   string    `json:"deadline,omitempty"`
+	Checks     []Check   `json:"checks"`
+}
+
+// Check is one gate criterion judged on a ballot. Result is pass, fail or na.
+type Check struct {
+	Text   string `json:"text"`
+	Result string `json:"result"`
+}
+
+// Blocker is something a requirement is waiting on.
+type Blocker struct {
+	ID           uuid.UUID `json:"id"`
+	Summary      string    `json:"summary"`
+	WaitingOn    string    `json:"waitingOn"`
+	StartedOn    string    `json:"startedOn"`
+	Status       string    `json:"status"`
+	Requirements []string  `json:"requirements"`
+}
+
+// Decision is an appended project decision.
+type Decision struct {
+	ID        uuid.UUID `json:"id"`
+	Summary   string    `json:"summary"`
+	Reason    string    `json:"reason"`
+	Impact    string    `json:"impact"`
+	DecidedBy string    `json:"decidedBy"`
+	DecidedOn string    `json:"decidedOn"`
+}
+
+// Comment is a note on a requirement, task or review.
+type Comment struct {
+	ID         uuid.UUID `json:"id"`
+	Body       string    `json:"body"`
+	AuthorKind string    `json:"authorKind"`
+	AuthorName string    `json:"authorName"`
+	OwnerName  string    `json:"ownerName,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+// Activity is one recorded action.
+type Activity struct {
+	ID         uuid.UUID `json:"id"`
+	Action     string    `json:"action"`
+	Label      string    `json:"label"`
+	ActorKind  string    `json:"actorKind"`
+	ActorName  string    `json:"actorName"`
+	OwnerName  string    `json:"ownerName,omitempty"`
+	ObjectType string    `json:"objectType"`
+	ObjectID   string    `json:"objectId,omitempty"`
+	CreatedAt  time.Time `json:"createdAt"`
+}
+
+// AIAgent is an AI member. The token is not included.
+type AIAgent struct {
+	ID         uuid.UUID  `json:"id"`
+	Name       string     `json:"name"`
+	Kind       string     `json:"kind"`
+	Role       string     `json:"role"`
+	Enabled    bool       `json:"enabled"`
+	OwnerName  string     `json:"ownerName"`
+	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
+	MemberID   uuid.UUID  `json:"memberId"`
+}
+
+// CreatedAgent is returned once, with the token and the mcp snippet.
+type CreatedAgent struct {
+	Agent   AIAgent `json:"agent"`
+	Token   string  `json:"token"`
+	MCPJSON string  `json:"mcpJson"`
+}
+
+// Board is the project board for one version.
+type Board struct {
+	Version      *Version   `json:"version"`
+	Versions     []Version  `json:"versions"`
+	Gates        []Gate     `json:"gates"`
+	CurrentPhase string     `json:"currentPhase"`
+	Requirements []BoardRow `json:"requirements"`
+	Blockers     []Blocker  `json:"blockers"`
+	PendingMine  int        `json:"pendingMine"`
+}
+
+// Gate is one column of the version gate.
+type Gate struct {
+	Phase     string   `json:"phase"`
+	Status    string   `json:"status"`
+	PlannedOn string   `json:"plannedOn"`
+	PassedOn  string   `json:"passedOn"`
+	Approvers []string `json:"approvers"`
+}
+
+// BoardRow is one requirement on the matrix.
+type BoardRow struct {
+	Code      string   `json:"code"`
+	Name      string   `json:"name"`
+	Phases    []string `json:"phases"`
+	TaskDone  int      `json:"taskDone"`
+	TaskTotal int      `json:"taskTotal"`
+	Blocker   string   `json:"blocker"`
+}
+
+// Page is a list response. Items is never nil.
+type Page[T any] struct {
+	Items []T `json:"items"`
+	Total int `json:"total"`
+}
+
+func listOf[T any](items []T) []T {
+	if items == nil {
+		return []T{}
+	}
+	return items
+}

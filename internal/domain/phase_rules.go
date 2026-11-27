@@ -73,11 +73,15 @@ func CanMarkPassed(from Status, fromReview bool) *Violation {
 	return nil
 }
 
-// CanSkip is 规则 2. Only a human project manager can skip a phase, only from not-started, and only with a reason.
-// An agent whose role is project manager still cannot skip: that limit is in the permission matrix.
-func CanSkip(from Status, manager, agent bool, reason string) *Violation {
-	if from != StatusNotStarted {
-		return &Violation{Code: CodeStatusNotAllowed, Message: "only a not-started phase can be skipped"}
+// CanSkip is 规则 2. A human project manager can skip a phase that is not started or
+// in progress, and must give a reason. openTasks is the number of tasks in that phase
+// that are not cancelled; any of them blocks the skip. An agent whose role is project
+// manager still cannot skip.
+func CanSkip(from Status, openTasks int, manager, agent bool, reason string) *Violation {
+	switch from {
+	case StatusNotStarted, StatusInProgress:
+	default:
+		return &Violation{Code: CodeStatusNotAllowed, Message: "only a not-started or in-progress phase can be skipped"}
 	}
 	if agent {
 		return forbidden("agents cannot skip a phase")
@@ -88,7 +92,45 @@ func CanSkip(from Status, manager, agent bool, reason string) *Violation {
 	if strings.TrimSpace(reason) == "" {
 		return &Violation{Code: CodeReasonRequired, Message: "skipping a phase needs a reason"}
 	}
+	if openTasks > 0 {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "cancel this phase's tasks before skipping it"}
+	}
 	return nil
+}
+
+// GateFromEarlier is 规则 1: every phase before this one must be passed or skipped.
+// earlier is those phases in order. The first one that is still open becomes the
+// gate's previous status, so skipping a middle phase does not open the ones after it.
+func GateFromEarlier(earlier []Status, forcedOpen bool) Gate {
+	gate := Gate{ForcedOpen: forcedOpen}
+	if len(earlier) == 0 {
+		return gate
+	}
+	gate.HasPrevious = true
+	gate.Previous = StatusPassed
+	for _, status := range earlier {
+		if status != StatusPassed && status != StatusSkipped {
+			gate.Previous = status
+			return gate
+		}
+	}
+	return gate
+}
+
+// CanCloseVersion refuses to close a version that still has a review waiting.
+func CanCloseVersion(pendingReviews int) *Violation {
+	if pendingReviews > 0 {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "close the waiting review before closing this version"}
+	}
+	return nil
+}
+
+// ClosedVersion refuses new requirements, tasks and reviews on a closed version.
+func ClosedVersion(closed bool) *Violation {
+	if !closed {
+		return nil
+	}
+	return &Violation{Code: CodeVersionClosed, Message: "this version is closed"}
 }
 
 // CanBlock is 规则 3. Only a not-started or in-progress phase can be blocked.
