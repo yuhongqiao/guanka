@@ -4,6 +4,7 @@ import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import AppShell from '@/components/layout/AppShell.vue'
 import Button from '@/components/ui/button.vue'
 
 const localeKey = 'guanka.locale'
@@ -29,6 +30,8 @@ watch(
 function toggleLocale() {
   locale.value = locale.value === 'zh-CN' ? 'en' : 'zh-CN'
 }
+
+const showShell = computed(() => route.meta.public !== true)
 
 const { data: me } = useQuery({
   queryKey: ['me'],
@@ -75,7 +78,10 @@ async function logout() {
       </div>
     </header>
     <main>
-      <RouterView />
+      <AppShell v-if="showShell" :me="me" @logout="logout">
+        <RouterView />
+      </AppShell>
+      <RouterView v-else />
     </main>
   </div>
 </template>

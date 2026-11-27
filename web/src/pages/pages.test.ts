@@ -168,7 +168,10 @@ describe('review and navigation', () => {
 
     await wrapper.get('input[name="criterion-0"][value="pass"]').setValue(true)
     await wrapper.get('input[name="conclusion"][value="reject"]').setValue(true)
-    await wrapper.get('form').trigger('submit')
+    const vote = wrapper
+      .findAll('form')
+      .find((form) => form.find('input[name="conclusion"]').exists())
+    await vote?.trigger('submit')
     await flushPromises()
     expect(confirm).toHaveBeenCalled()
     const fetchMock = vi.mocked(fetch)

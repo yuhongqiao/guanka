@@ -189,7 +189,7 @@ async function requestReview() {
           </option>
         </Select>
       </label>
-      <span class="text-sm">{{ t('board.blockers') }} {{ board?.blockers.length ?? 0 }}</span>
+      <span class="text-sm">{{ t('board.blockers') }} {{ board?.blockers?.length ?? 0 }}</span>
     </div>
   </ProjectHeader>
   <section class="mx-auto max-w-6xl space-y-6 p-6">

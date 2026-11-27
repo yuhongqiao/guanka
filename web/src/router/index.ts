@@ -6,15 +6,20 @@ declare module 'vue-router' {
   interface RouteMeta {
     public?: boolean
     admin?: boolean
+    title?: string
   }
 }
 
 // Each page folder exports its route from route.ts, so adding a page never edits this file.
-const pageRoutes = import.meta.glob<{ default: RouteRecordRaw }>('../pages/*/route.ts', {
-  eager: true,
-})
+// A folder may export one route or a list of routes.
+const pageRoutes = import.meta.glob<{ default: RouteRecordRaw | RouteRecordRaw[] }>(
+  '../pages/*/route.ts',
+  { eager: true },
+)
 
-export const routes: RouteRecordRaw[] = Object.values(pageRoutes).map((module) => module.default)
+export const routes: RouteRecordRaw[] = Object.values(pageRoutes).flatMap((module) =>
+  Array.isArray(module.default) ? module.default : [module.default],
+)
 
 export const router = createRouter({ history: createWebHistory(), routes })
 

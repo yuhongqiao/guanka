@@ -1,23 +1,26 @@
 <script setup lang="ts">
+import { TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
+
 defineProps<{ modelValue: string; tabs: { id: string; label: string }[] }>()
 const emit = defineEmits<{ 'update:modelValue': [string] }>()
+
+function onChange(value: string | number) {
+  emit('update:modelValue', String(value))
+}
 </script>
 
 <template>
-  <div class="flex gap-2 border-b">
-    <button
-      v-for="tab in tabs"
-      :key="tab.id"
-      type="button"
-      class="border-b-2 px-3 py-2 text-sm"
-      :class="
-        tab.id === modelValue
-          ? 'border-neutral-900 font-medium'
-          : 'border-transparent text-neutral-500'
-      "
-      @click="emit('update:modelValue', tab.id)"
-    >
-      {{ tab.label }}
-    </button>
-  </div>
+  <TabsRoot :model-value="modelValue" @update:model-value="onChange">
+    <TabsList class="flex gap-2 border-b">
+      <TabsTrigger
+        v-for="tab in tabs"
+        :key="tab.id"
+        :value="tab.id"
+        class="border-b-2 px-3 py-2 text-sm data-[state=active]:border-neutral-900 data-[state=active]:font-medium data-[state=inactive]:border-transparent data-[state=inactive]:text-neutral-500"
+        @click="emit('update:modelValue', tab.id)"
+      >
+        {{ tab.label }}
+      </TabsTrigger>
+    </TabsList>
+  </TabsRoot>
 </template>
