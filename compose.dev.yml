@@ -7,7 +7,7 @@ services:
       POSTGRES_PASSWORD: guanka
       POSTGRES_DB: guanka
     ports:
-      - '5432:5432'
+      - '127.0.0.1:5432:5432'
     volumes:
       - dev-db:/var/lib/postgresql/data
       - ./deploy/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro

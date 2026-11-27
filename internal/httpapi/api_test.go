@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,10 +18,19 @@ import (
 	"guanka/internal/domain"
 )
 
-func newTestServer(t *testing.T) (*http.ServeMux, huma.API) {
+func newTestServer(t *testing.T) (http.Handler, huma.API) {
 	t.Helper()
-	web := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><title>Guanka</title>")}}
-	return newMux(web)
+	return newTestServerWithLogger(t, slog.New(slog.DiscardHandler))
+}
+
+func newTestServerWithLogger(t *testing.T, logger *slog.Logger) (http.Handler, huma.API) {
+	t.Helper()
+	web := fstest.MapFS{
+		"index.html":    {Data: []byte("<!doctype html><title>Guanka</title>")},
+		"assets/app.js": {Data: []byte("console.log('app')")},
+	}
+	mux, api := newMux(web, Deps{})
+	return wrap(logger, mux), api
 }
 
 func get(t *testing.T, h http.Handler, path string) *httptest.ResponseRecorder {
@@ -72,6 +83,9 @@ func TestPhasesComeFromTheDomain(t *testing.T) {
 	if len(body.Statuses) != len(domain.AllStatuses()) {
 		t.Errorf("got %d statuses, want %d", len(body.Statuses), len(domain.AllStatuses()))
 	}
+	if bytes.Contains(rec.Body.Bytes(), []byte("null")) {
+		t.Fatalf("list response contains null: %s", rec.Body.String())
+	}
 }
 
 func TestUnknownAPIRouteIsAJSONNotFound(t *testing.T) {
@@ -91,10 +105,10 @@ func TestRuleViolationsMapToConflictOrForbidden(t *testing.T) {
 		huma.Register(api, huma.Operation{OperationID: "test" + strings.ReplaceAll(path, "/", "-"), Method: http.MethodGet, Path: path},
 			func(context.Context, *struct{}) (*struct{}, error) { return nil, ViolationError(v) })
 	}
-	register("/api/test/state", &domain.Violation{Code: domain.CodePreviousPhaseNotPassed, Message: "design has not passed"})
-	register("/api/test/permission", &domain.Violation{Code: domain.CodeNotAnApprover, Message: "only approvers can vote"})
+	register("/api/meta/state", &domain.Violation{Code: domain.CodePreviousPhaseNotPassed, Message: "design has not passed"})
+	register("/api/meta/permission", &domain.Violation{Code: domain.CodeNotAnApprover, Message: "only approvers can vote"})
 
-	rec := get(t, mux, "/api/test/state")
+	rec := get(t, mux, "/api/meta/state")
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("state violation status = %d, want 409", rec.Code)
 	}
@@ -102,7 +116,7 @@ func TestRuleViolationsMapToConflictOrForbidden(t *testing.T) {
 		t.Fatalf("state violation body = %+v", got)
 	}
 
-	rec = get(t, mux, "/api/test/permission")
+	rec = get(t, mux, "/api/meta/permission")
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("permission violation status = %d, want 403", rec.Code)
 	}
@@ -113,10 +127,10 @@ func TestValidationErrorsUseTheSameShape(t *testing.T) {
 	type input struct {
 		Limit int `query:"limit" minimum:"1" maximum:"200"`
 	}
-	huma.Register(api, huma.Operation{OperationID: "test-validate", Method: http.MethodGet, Path: "/api/test/validate"},
+	huma.Register(api, huma.Operation{OperationID: "test-validate", Method: http.MethodGet, Path: "/api/meta/validate"},
 		func(context.Context, *input) (*struct{}, error) { return nil, nil })
 
-	rec := get(t, mux, "/api/test/validate?limit=0")
+	rec := get(t, mux, "/api/meta/validate?limit=0")
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422", rec.Code)
 	}
@@ -147,5 +161,162 @@ func TestOpenAPIFileIsCurrent(t *testing.T) {
 	}
 	if !bytes.Equal(got, want) {
 		t.Fatal("api/openapi.yaml is out of date: run `make api` and commit the result")
+	}
+	if bytes.Contains(want, []byte(`"null"`)) {
+		t.Fatal("OpenAPI still marks an array as nullable")
+	}
+}
+
+func TestSecurityHeadersOnEveryResponse(t *testing.T) {
+	h, _ := newTestServer(t)
+	for _, path := range []string{"/api/health", "/", "/api/nope", "/assets/app.js"} {
+		t.Run(path, func(t *testing.T) {
+			assertSecurityHeaders(t, get(t, h, path))
+		})
+	}
+}
+
+func TestServerErrorHidesTheCause(t *testing.T) {
+	secret := "leak-db-password"
+	var log bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&log, nil))
+	h, api := newTestServerWithLogger(t, logger)
+	// /api/meta/ is public, so this exercises the handler rather than the login gate.
+	huma.Register(api, huma.Operation{OperationID: "test-boom", Method: http.MethodGet, Path: "/api/meta/boom"},
+		func(context.Context, *struct{}) (*struct{}, error) {
+			return nil, fmt.Errorf("dial tcp db.internal:5432: %s", secret)
+		})
+
+	rec := get(t, h, "/api/meta/boom")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500\n%s", rec.Code, rec.Body.String())
+	}
+	got := decodeError(t, rec)
+	if got.Code != "INTERNAL" || got.Message != "internal server error" || len(got.Details) != 0 {
+		t.Fatalf("body = %+v", got)
+	}
+	if strings.Contains(rec.Body.String(), secret) || strings.Contains(rec.Body.String(), "db.internal") {
+		t.Fatalf("response leaked the cause: %s", rec.Body.String())
+	}
+	logged := log.String()
+	if !strings.Contains(logged, secret) || !strings.Contains(logged, "GET") || !strings.Contains(logged, "/api/meta/boom") {
+		t.Fatalf("log = %s", logged)
+	}
+	assertSecurityHeaders(t, rec)
+}
+
+func TestPanicIsAJSONInternalError(t *testing.T) {
+	secret := "panic-secret-token"
+	var log bytes.Buffer
+	logger := slog.New(slog.NewJSONHandler(&log, nil))
+	h, api := newTestServerWithLogger(t, logger)
+	huma.Register(api, huma.Operation{OperationID: "test-panic", Method: http.MethodGet, Path: "/api/meta/panic"},
+		func(context.Context, *struct{}) (*struct{}, error) {
+			panic(secret)
+		})
+
+	rec := get(t, h, "/api/meta/panic")
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("status = %d, want 500\n%s", rec.Code, rec.Body.String())
+	}
+	got := decodeError(t, rec)
+	if got.Code != "INTERNAL" || strings.Contains(rec.Body.String(), secret) {
+		t.Fatalf("body = %s", rec.Body.String())
+	}
+	logged := log.String()
+	if !strings.Contains(logged, secret) || !strings.Contains(logged, "goroutine") {
+		t.Fatalf("log = %s", logged)
+	}
+	assertSecurityHeaders(t, rec)
+}
+
+func TestPlainErrorsStayOutOfDetails(t *testing.T) {
+	secret := "hidden-detail"
+	err := newError(http.StatusBadRequest, "bad input", fmt.Errorf("%s", secret))
+	body, ok := err.(*ErrorBody)
+	if !ok {
+		t.Fatalf("got %T", err)
+	}
+	if body.Err.Code != "VALIDATION_FAILED" || len(body.Err.Details) != 0 || strings.Contains(body.Error(), secret) {
+		t.Fatalf("body = %+v", body.Err)
+	}
+}
+
+func TestKnownStatusCodes(t *testing.T) {
+	cases := []struct {
+		status        int
+		code, message string
+		build         func(string, ...error) huma.StatusError
+		incoming      string
+	}{
+		{http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed", huma.Error405MethodNotAllowed, "nope"},
+		{http.StatusTooManyRequests, "RATE_LIMITED", "too many requests", huma.Error429TooManyRequests, "validation failed"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.code, func(t *testing.T) {
+			err := tt.build(tt.incoming)
+			body, ok := err.(*ErrorBody)
+			if !ok {
+				t.Fatalf("got %T", err)
+			}
+			if body.GetStatus() != tt.status || body.Err.Code != tt.code || body.Err.Message != tt.message {
+				t.Fatalf("status %d body %+v", body.GetStatus(), body.Err)
+			}
+		})
+	}
+}
+
+func TestPayloadAndMediaTypeErrors(t *testing.T) {
+	h, api := newTestServer(t)
+	type input struct {
+		Body struct {
+			Name string `json:"name"`
+		}
+	}
+	huma.Register(api, huma.Operation{
+		OperationID:  "test-body",
+		Method:       http.MethodPost,
+		Path:         "/api/meta/body",
+		MaxBodyBytes: 8,
+	}, func(context.Context, *input) (*struct{}, error) { return &struct{}{}, nil })
+
+	t.Run("unsupported media type", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/meta/body", strings.NewReader("hello"))
+		req.Header.Set("Content-Type", "text/plain")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnsupportedMediaType {
+			t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+		}
+		got := decodeError(t, rec)
+		if got.Code != "UNSUPPORTED_MEDIA_TYPE" || got.Message != "unsupported media type" {
+			t.Fatalf("body = %+v", got)
+		}
+	})
+	t.Run("payload too large", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/meta/body", strings.NewReader(`{"name":"too-long"}`))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, body %s", rec.Code, rec.Body.String())
+		}
+		got := decodeError(t, rec)
+		if got.Code != "PAYLOAD_TOO_LARGE" || !strings.Contains(strings.ToLower(got.Message), "too large") {
+			t.Fatalf("body = %+v", got)
+		}
+	})
+}
+
+func assertSecurityHeaders(t *testing.T, rec *httptest.ResponseRecorder) {
+	t.Helper()
+	if got := rec.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Errorf("X-Content-Type-Options = %q", got)
+	}
+	if got := rec.Header().Get("Content-Security-Policy"); got != "frame-ancestors 'self'" {
+		t.Errorf("Content-Security-Policy = %q", got)
+	}
+	if got := rec.Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+		t.Errorf("X-Frame-Options = %q", got)
 	}
 }

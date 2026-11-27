@@ -1,0 +1,91 @@
+package httpapi
+
+import (
+	"errors"
+	"mime"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"guanka/internal/app"
+)
+
+func init() {
+	modules = append([]module{registerPlatform}, modules...)
+}
+
+func registerPlatform(api huma.API, deps Deps) {
+	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
+		path := ctx.URL().Path
+		if strings.HasPrefix(path, "/api/") && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+			if !jsonContentType(ctx.Header("Content-Type")) {
+				_ = huma.WriteErr(api, ctx, http.StatusUnsupportedMediaType, "unsupported media type")
+				return
+			}
+		}
+		if !publicAPI(ctx.Method(), path) {
+			svc, err := deps.service()
+			if err != nil {
+				_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "internal server error")
+				return
+			}
+			token := cookieValue(ctx.Header("Cookie"), "guanka_session")
+			session, err := svc.CurrentUser(ctx.Context(), token)
+			if err != nil {
+				if errors.Is(err, app.ErrUnauthenticated) {
+					_ = huma.WriteErr(api, ctx, http.StatusUnauthorized, "sign in")
+					return
+				}
+				_ = fail(ctx.Context(), err)
+				_ = huma.WriteErr(api, ctx, http.StatusInternalServerError, "internal server error")
+				return
+			}
+			if session.Renewed {
+				maxAge := int(time.Until(session.ExpiresAt).Seconds())
+				if maxAge < 0 {
+					maxAge = 0
+				}
+				ctx.AppendHeader("Set-Cookie", deps.SessionCookie(token, maxAge).String())
+			}
+			ctx = huma.WithValue(ctx, currentUserKey{}, session.User)
+		}
+		next(ctx)
+	})
+	registerAuth(api, deps)
+	registerProject(api, deps)
+	registerWork(api, deps)
+}
+
+func jsonContentType(header string) bool {
+	media, _, err := mime.ParseMediaType(strings.TrimSpace(header))
+	return err == nil && media == "application/json"
+}
+
+func publicAPI(method, path string) bool {
+	switch {
+	case path == "/api/health":
+		return true
+	case method == http.MethodPost && path == "/api/auth/login":
+		return true
+	case strings.HasPrefix(path, "/api/meta/"):
+		return true
+	case strings.HasPrefix(path, "/api/openapi"), path == "/api/docs", strings.HasPrefix(path, "/api/schemas"):
+		return true
+	default:
+		return false
+	}
+}
+
+func cookieValue(header, name string) string {
+	header = strings.TrimSpace(header)
+	for _, part := range strings.Split(header, ";") {
+		part = strings.TrimSpace(part)
+		key, value, ok := strings.Cut(part, "=")
+		if ok && key == name {
+			return value
+		}
+	}
+	return ""
+}

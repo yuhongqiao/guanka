@@ -28,6 +28,7 @@ type PhaseItem struct {
 // PhaseName is a phase key. Its schema lists every phase from the domain package.
 type PhaseName string
 
+// Schema documents PhaseName as the domain phase enum so the OpenAPI description cannot drift.
 func (PhaseName) Schema(huma.Registry) *huma.Schema {
 	return &huma.Schema{Type: huma.TypeString, Enum: enumOf(domain.AllPhases())}
 }
@@ -35,6 +36,7 @@ func (PhaseName) Schema(huma.Registry) *huma.Schema {
 // StatusName is a status key. Its schema lists every status from the domain package.
 type StatusName string
 
+// Schema documents StatusName as the domain status enum so the OpenAPI description cannot drift.
 func (StatusName) Schema(huma.Registry) *huma.Schema {
 	return &huma.Schema{Type: huma.TypeString, Enum: enumOf(domain.AllStatuses())}
 }
@@ -49,7 +51,7 @@ func enumOf[T ~string](values []T) []any {
 
 type phasesOutput struct{ Body PhasesBody }
 
-func registerMeta(api huma.API) {
+func registerMeta(api huma.API, _ Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-phases",
 		Method:      http.MethodGet,
@@ -57,7 +59,11 @@ func registerMeta(api huma.API) {
 		Summary:     "Phase order and status vocabulary",
 		Tags:        []string{"meta"},
 	}, func(context.Context, *struct{}) (*phasesOutput, error) {
-		out := &phasesOutput{}
+		// A nil slice encodes as null. Lists are empty arrays when there is nothing to return.
+		out := &phasesOutput{Body: PhasesBody{
+			Phases:   make([]PhaseItem, 0, len(domain.AllPhases())),
+			Statuses: make([]StatusName, 0, len(domain.AllStatuses())),
+		}}
 		for i, p := range domain.AllPhases() {
 			out.Body.Phases = append(out.Body.Phases, PhaseItem{Key: PhaseName(p), Order: i})
 		}

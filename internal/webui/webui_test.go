@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,35 +19,64 @@ func serve(t *testing.T, h http.Handler, method, path string) *httptest.Response
 }
 
 func TestHandler(t *testing.T) {
-	files := fstest.MapFS{
+	memory := fstest.MapFS{
 		"index.html":    {Data: []byte("<!doctype html><title>app</title>")},
 		"assets/app.js": {Data: []byte("console.log('app')")},
 	}
-	h := Handler(files)
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "assets"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte("<!doctype html><title>app</title>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "assets", "app.js"), []byte("console.log('app')"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
+	// Embedded files and WEB_DIR both end up as an fs.FS passed to Handler.
+	for _, h := range []http.Handler{Handler(memory), Handler(Files(dir))} {
+		assertStaticRules(t, h)
+	}
+}
+
+func assertStaticRules(t *testing.T, h http.Handler) {
+	t.Helper()
 	tests := []struct {
 		name, method, path string
 		wantStatus         int
 		wantBody           string
 		wantType           string
+		wantCache          string
+		wantAllow          string
 	}{
-		{"root is the web app", http.MethodGet, "/", 200, "<title>app</title>", "text/html"},
-		{"deep link is the web app", http.MethodGet, "/projects/1/board", 200, "<title>app</title>", "text/html"},
-		{"existing file is served", http.MethodGet, "/assets/app.js", 200, "console.log", "javascript"},
-		{"missing asset falls back to the web app", http.MethodGet, "/assets/missing.js", 200, "<title>app</title>", "text/html"},
-		{"only GET and HEAD", http.MethodPost, "/", 405, "", ""},
+		{"root is the web app", http.MethodGet, "/", 200, "<title>app</title>", "text/html", "no-cache", ""},
+		{"deep link is the web app", http.MethodGet, "/projects/1/board", 200, "<title>app</title>", "text/html", "no-cache", ""},
+		{"index itself is not cached", http.MethodGet, "/index.html", 200, "<title>app</title>", "text/html", "no-cache", ""},
+		{"hashed asset is immutable", http.MethodGet, "/assets/app.js", 200, "console.log", "javascript", "public, max-age=31536000, immutable", ""},
+		{"missing asset is not the web app", http.MethodGet, "/assets/missing.js", 404, "", "", "", ""},
+		{"only GET and HEAD", http.MethodPost, "/", 405, "METHOD_NOT_ALLOWED", "application/json", "", "GET, HEAD"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rec := serve(t, h, tt.method, tt.path)
 			if rec.Code != tt.wantStatus {
-				t.Fatalf("status = %d, want %d", rec.Code, tt.wantStatus)
+				t.Fatalf("status = %d, want %d, body %s", rec.Code, tt.wantStatus, rec.Body.String())
 			}
-			if !strings.Contains(rec.Body.String(), tt.wantBody) {
+			if tt.wantBody != "" && !strings.Contains(rec.Body.String(), tt.wantBody) {
 				t.Errorf("body = %q, want it to contain %q", rec.Body.String(), tt.wantBody)
 			}
-			if !strings.Contains(rec.Header().Get("Content-Type"), tt.wantType) {
+			if tt.wantStatus == http.StatusNotFound && strings.Contains(rec.Body.String(), "<title>app</title>") {
+				t.Errorf("missing asset returned index.html: %s", rec.Body.String())
+			}
+			if tt.wantType != "" && !strings.Contains(rec.Header().Get("Content-Type"), tt.wantType) {
 				t.Errorf("Content-Type = %q, want %q", rec.Header().Get("Content-Type"), tt.wantType)
+			}
+			if tt.wantCache != "" && rec.Header().Get("Cache-Control") != tt.wantCache {
+				t.Errorf("Cache-Control = %q, want %q", rec.Header().Get("Cache-Control"), tt.wantCache)
+			}
+			if tt.wantAllow != "" && rec.Header().Get("Allow") != tt.wantAllow {
+				t.Errorf("Allow = %q, want %q", rec.Header().Get("Allow"), tt.wantAllow)
 			}
 		})
 	}
@@ -72,7 +102,17 @@ func TestFilesFromDisk(t *testing.T) {
 
 func TestEmbeddedFilesAreReadable(t *testing.T) {
 	// A fresh checkout embeds only .gitkeep; Files must still work.
-	if _, err := Files("").Open("."); err != nil {
+	files := Files("")
+	if _, err := files.Open("."); err != nil {
 		t.Fatalf("embedded files: %v", err)
+	}
+	// The real embed uses the same Handler. A name that is not in the tree must
+	// not fall back to index.html.
+	if _, err := fs.Stat(files, "assets/does-not-exist.js"); err == nil {
+		t.Skip("a built copy of that asset is embedded")
+	}
+	rec := serve(t, Handler(files), http.MethodGet, "/assets/does-not-exist.js")
+	if rec.Code != http.StatusNotFound || strings.Contains(rec.Body.String(), "<title>") {
+		t.Fatalf("status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 }

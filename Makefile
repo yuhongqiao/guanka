@@ -17,20 +17,33 @@ dev-web: ## Run the web dev server on :5173 (proxies /api to :3000)
 	$(WEB) dev
 
 api: ## After changing the API: regenerate api/openapi.yaml and the web app's types
-	go run ./cmd/guanka openapi > api/openapi.yaml
+	@tmp=$$(mktemp); \
+	if go run ./cmd/guanka openapi > "$$tmp"; then \
+		mv "$$tmp" api/openapi.yaml || { rm -f "$$tmp"; exit 1; }; \
+	else \
+		status=$$?; rm -f "$$tmp"; exit $$status; \
+	fi
 	$(WEB) gen:api
 
-api-check: api ## Fail if the API description or the web types were not regenerated
-	git diff --exit-code -- api/openapi.yaml web/src/api/schema.d.ts
+api-check: ## Fail if the API description or the web types do not match the code
+	@yaml=$$(mktemp); ts=$$(mktemp); \
+	trap 'rm -f "$$yaml" "$$ts"' EXIT; \
+	go run ./cmd/guanka openapi > "$$yaml" || exit $$?; \
+	diff -q "$$yaml" api/openapi.yaml >/dev/null || { echo "api/openapi.yaml is out of date; run make api"; exit 1; }; \
+	pnpm --dir web exec openapi-typescript "$$(pwd)/api/openapi.yaml" -o "$$ts"; \
+	diff -q "$$ts" web/src/api/schema.d.ts >/dev/null || { echo "web/src/api/schema.d.ts is out of date; run make api"; exit 1; }
 
 sqlc: ## Regenerate database access code from the SQL
 	go tool sqlc generate
 
-sqlc-check: sqlc ## Fail if the generated database code was not regenerated
-	git diff --exit-code -- internal/store/storedb
+sqlc-check: ## Fail if generated database code does not match the SQL on disk
+	go tool sqlc diff
 
 lint: ## Go: gofmt, vet, staticcheck. Web: types, eslint, prettier
-	@test -z "$$(gofmt -l .)" || { echo "Run gofmt on:"; gofmt -l .; exit 1; }
+	@files=$$(git ls-files --cached --others --exclude-standard '*.go'); \
+	if [ -z "$$files" ]; then echo "git ls-files found no Go files"; exit 1; fi; \
+	unformatted=$$(gofmt -l $$files); \
+	if [ -n "$$unformatted" ]; then echo "Run gofmt on:"; echo "$$unformatted"; exit 1; fi
 	go vet ./...
 	go tool staticcheck ./...
 	$(WEB) typecheck

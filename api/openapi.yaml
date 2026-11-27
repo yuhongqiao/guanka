@@ -1,5 +1,349 @@
 components:
   schemas:
+    AIAgent:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        id:
+          type: string
+        kind:
+          type: string
+        lastUsedAt:
+          format: date-time
+          type: string
+        memberId:
+          type: string
+        name:
+          type: string
+        ownerName:
+          type: string
+        role:
+          type: string
+      required:
+        - id
+        - name
+        - kind
+        - role
+        - enabled
+        - ownerName
+        - memberId
+      type: object
+    Activity:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        actorKind:
+          type: string
+        actorName:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        label:
+          type: string
+        objectId:
+          type: string
+        objectType:
+          type: string
+        ownerName:
+          type: string
+      required:
+        - id
+        - action
+        - label
+        - actorKind
+        - actorName
+        - objectType
+        - createdAt
+      type: object
+    Add-commentRequest:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        target:
+          type: string
+      required:
+        - target
+        - body
+      type: object
+    Add-decisionRequest:
+      additionalProperties: false
+      properties:
+        impact:
+          type: string
+        reason:
+          type: string
+        summary:
+          type: string
+      required:
+        - summary
+        - reason
+        - impact
+      type: object
+    Add-memberRequest:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        role:
+          type: string
+      required:
+        - email
+        - role
+      type: object
+    Ballot:
+      additionalProperties: false
+      properties:
+        checks:
+          items:
+            $ref: "#/components/schemas/Check"
+          type: array
+        comment:
+          type: string
+        conclusion:
+          type: string
+        deadline:
+          type: string
+        issues:
+          type: string
+        name:
+          type: string
+        userId:
+          type: string
+      required:
+        - userId
+        - name
+        - conclusion
+        - checks
+      type: object
+    Blocker:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        requirements:
+          items:
+            type: string
+          type: array
+        startedOn:
+          type: string
+        status:
+          type: string
+        summary:
+          type: string
+        waitingOn:
+          type: string
+      required:
+        - id
+        - summary
+        - waitingOn
+        - startedOn
+        - status
+        - requirements
+      type: object
+    Board:
+      additionalProperties: false
+      properties:
+        blockers:
+          items:
+            $ref: "#/components/schemas/Blocker"
+          type: array
+        currentPhase:
+          type: string
+        gates:
+          items:
+            $ref: "#/components/schemas/Gate"
+          type: array
+        pendingMine:
+          format: int64
+          type: integer
+        requirements:
+          items:
+            $ref: "#/components/schemas/BoardRow"
+          type: array
+        version:
+          $ref: "#/components/schemas/Version"
+        versions:
+          items:
+            $ref: "#/components/schemas/Version"
+          type: array
+      required:
+        - version
+        - versions
+        - gates
+        - currentPhase
+        - requirements
+        - blockers
+        - pendingMine
+      type: object
+    BoardRow:
+      additionalProperties: false
+      properties:
+        blocker:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        phases:
+          items:
+            type: string
+          type: array
+        taskDone:
+          format: int64
+          type: integer
+        taskTotal:
+          format: int64
+          type: integer
+      required:
+        - code
+        - name
+        - phases
+        - taskDone
+        - taskTotal
+        - blocker
+      type: object
+    Cancel-taskRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
+        - reason
+      type: object
+    Check:
+      additionalProperties: false
+      properties:
+        result:
+          type: string
+        text:
+          type: string
+      required:
+        - text
+        - result
+      type: object
+    Comment:
+      additionalProperties: false
+      properties:
+        authorKind:
+          type: string
+        authorName:
+          type: string
+        body:
+          type: string
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        ownerName:
+          type: string
+      required:
+        - id
+        - body
+        - authorKind
+        - authorName
+        - createdAt
+      type: object
+    Complete-taskRequest:
+      additionalProperties: false
+      properties:
+        evidence:
+          type: string
+      required:
+        - evidence
+      type: object
+    Create-agentRequest:
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+        name:
+          type: string
+        ownerId:
+          type: string
+        role:
+          type: string
+      required:
+        - name
+        - kind
+        - role
+        - ownerId
+      type: object
+    Create-projectRequest:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+        - code
+        - name
+      type: object
+    Create-userRequest:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        isAdmin:
+          type: boolean
+        name:
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - name
+        - password
+        - isAdmin
+      type: object
+    CreatedAgent:
+      additionalProperties: false
+      properties:
+        agent:
+          $ref: "#/components/schemas/AIAgent"
+        mcpJson:
+          type: string
+        token:
+          type: string
+      required:
+        - agent
+        - token
+        - mcpJson
+      type: object
+    Decision:
+      additionalProperties: false
+      properties:
+        decidedBy:
+          type: string
+        decidedOn:
+          type: string
+        id:
+          type: string
+        impact:
+          type: string
+        reason:
+          type: string
+        summary:
+          type: string
+      required:
+        - id
+        - summary
+        - reason
+        - impact
+        - decidedBy
+        - decidedOn
+      type: object
     ErrorBody:
       additionalProperties: false
       properties:
@@ -30,15 +374,35 @@ components:
           description: Field-level problems, for validation errors
           items:
             $ref: "#/components/schemas/ErrorDetail"
-          type:
-            - array
-            - "null"
+          type: array
         message:
           description: Human-readable explanation
           type: string
       required:
         - code
         - message
+      type: object
+    Gate:
+      additionalProperties: false
+      properties:
+        approvers:
+          items:
+            type: string
+          type: array
+        passedOn:
+          type: string
+        phase:
+          type: string
+        plannedOn:
+          type: string
+        status:
+          type: string
+      required:
+        - phase
+        - status
+        - plannedOn
+        - passedOn
+        - approvers
       type: object
     HealthBody:
       additionalProperties: false
@@ -50,6 +414,266 @@ components:
           type: string
       required:
         - status
+      type: object
+    Item:
+      additionalProperties: false
+      properties:
+        links:
+          items:
+            type: string
+          type: array
+        requirement:
+          type: string
+      required:
+        - requirement
+        - links
+      type: object
+    LoginRequest:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+      required:
+        - email
+        - password
+      type: object
+    Member:
+      additionalProperties: false
+      properties:
+        agentId:
+          type: string
+        agentKind:
+          type: string
+        email:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        lastUsedAt:
+          format: date-time
+          type: string
+        name:
+          type: string
+        ownerName:
+          type: string
+        role:
+          type: string
+        status:
+          type: string
+        userId:
+          type: string
+      required:
+        - id
+        - kind
+        - role
+        - status
+        - name
+      type: object
+    PageAIAgent:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/AIAgent"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageActivity:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Activity"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageBlocker:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Blocker"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageComment:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Comment"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageDecision:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Decision"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageMember:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Member"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageProject:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Project"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageRequirement:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Requirement"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageReview:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Review"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageTask:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Task"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageUser:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageVersion:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Version"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PhaseChangeBody:
+      additionalProperties: false
+      properties:
+        force:
+          type: boolean
+        reason:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - force
+        - reason
+      type: object
+    PhaseConfig:
+      additionalProperties: false
+      properties:
+        approvers:
+          items:
+            $ref: "#/components/schemas/Member"
+          type: array
+        criteria:
+          items:
+            type: string
+          type: array
+        passRule:
+          type: string
+        phase:
+          type: string
+      required:
+        - phase
+        - passRule
+        - criteria
+        - approvers
       type: object
     PhaseItem:
       additionalProperties: false
@@ -71,6 +695,43 @@ components:
         - key
         - order
       type: object
+    PhasePlan:
+      additionalProperties: false
+      properties:
+        phase:
+          type: string
+        plannedOn:
+          type: string
+      required:
+        - phase
+        - plannedOn
+      type: object
+    PhaseState:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        blockerId:
+          type: string
+        blockerSummary:
+          type: string
+        phase:
+          type: string
+        reviewId:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        status:
+          type: string
+      required:
+        - phase
+        - status
+        - rowVersion
+        - allowedActions
+      type: object
     PhasesBody:
       additionalProperties: false
       properties:
@@ -78,9 +739,7 @@ components:
           description: Every phase, in order
           items:
             $ref: "#/components/schemas/PhaseItem"
-          type:
-            - array
-            - "null"
+          type: array
         statuses:
           description: Every status a phase can have
           items:
@@ -92,18 +751,443 @@ components:
               - blocked
               - skipped
             type: string
-          type:
-            - array
-            - "null"
+          type: array
       required:
         - phases
         - statuses
+      type: object
+    Project:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        id:
+          type: string
+        myRole:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - code
+        - name
+      type: object
+    Report-blockerRequest:
+      additionalProperties: false
+      properties:
+        requirements:
+          items:
+            type: string
+          type: array
+        summary:
+          type: string
+        waitingOn:
+          type: string
+      required:
+        - summary
+        - waitingOn
+        - requirements
+      type: object
+    Request-reviewRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Item"
+          type: array
+        phase:
+          type: string
+        selfCheck:
+          type: string
+        version:
+          type: string
+      required:
+        - version
+        - phase
+        - selfCheck
+        - items
+      type: object
+    Requirement:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        docPath:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        ownerId:
+          type: string
+        phases:
+          items:
+            $ref: "#/components/schemas/PhaseState"
+          type: array
+        priority:
+          type: string
+        version:
+          type: string
+      required:
+        - id
+        - code
+        - name
+        - priority
+        - docPath
+        - version
+        - phases
+      type: object
+    RequirementBody:
+      additionalProperties: false
+      properties:
+        docPath:
+          type: string
+        name:
+          type: string
+        ownerId:
+          type: string
+        priority:
+          type: string
+        version:
+          type: string
+      required:
+        - version
+        - name
+        - priority
+        - docPath
+        - ownerId
+      type: object
+    Review:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        applicantKind:
+          type: string
+        applicantName:
+          type: string
+        approvers:
+          items:
+            $ref: "#/components/schemas/Ballot"
+          type: array
+        createdAt:
+          format: date-time
+          type: string
+        criteria:
+          items:
+            type: string
+          type: array
+        deadline:
+          type: string
+        id:
+          type: string
+        issues:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/ReviewItem"
+          type: array
+        ownerName:
+          type: string
+        phase:
+          type: string
+        selfCheck:
+          type: string
+        status:
+          type: string
+        version:
+          type: string
+      required:
+        - id
+        - version
+        - phase
+        - status
+        - selfCheck
+        - applicantName
+        - applicantKind
+        - items
+        - approvers
+        - criteria
+        - allowedActions
+        - createdAt
+      type: object
+    ReviewItem:
+      additionalProperties: false
+      properties:
+        links:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        requirement:
+          type: string
+      required:
+        - requirement
+        - name
+        - links
+      type: object
+    Task:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        assigneeKind:
+          type: string
+        assigneeName:
+          type: string
+        code:
+          type: string
+        doneWhen:
+          type: string
+        evidence:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        phase:
+          type: string
+        ref:
+          type: string
+        requirement:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        status:
+          type: string
+        version:
+          type: string
+      required:
+        - id
+        - code
+        - ref
+        - name
+        - phase
+        - status
+        - doneWhen
+        - rowVersion
+        - version
+        - allowedActions
+      type: object
+    TaskBody:
+      additionalProperties: false
+      properties:
+        doneWhen:
+          type: string
+        name:
+          type: string
+        phase:
+          type: string
+      required:
+        - phase
+        - name
+        - doneWhen
+      type: object
+    Update-memberRequest:
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+        status:
+          type: string
+      required:
+        - role
+        - status
+      type: object
+    Update-phaseRequest:
+      additionalProperties: false
+      properties:
+        approverIds:
+          items:
+            type: string
+          type: array
+        criteria:
+          items:
+            type: string
+          type: array
+        passRule:
+          type: string
+      required:
+        - passRule
+        - criteria
+        - approverIds
+      type: object
+    Update-projectRequest:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+      required:
+        - name
+      type: object
+    Update-userRequest:
+      additionalProperties: false
+      properties:
+        isAdmin:
+          type: boolean
+        password:
+          type: string
+        status:
+          type: string
+      type: object
+    User:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        id:
+          type: string
+        isAdmin:
+          type: boolean
+        name:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - email
+        - name
+        - isAdmin
+        - status
+      type: object
+    Version:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        id:
+          type: string
+        phases:
+          items:
+            $ref: "#/components/schemas/PhasePlan"
+          type: array
+        scope:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - code
+        - scope
+        - status
+        - phases
+      type: object
+    VersionBody:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        dates:
+          additionalProperties:
+            type: string
+          type: object
+        scope:
+          type: string
+        status:
+          type: string
+      required:
+        - code
+        - scope
+        - dates
+        - status
+      type: object
+    Vote-reviewRequest:
+      additionalProperties: false
+      properties:
+        checks:
+          items:
+            $ref: "#/components/schemas/Check"
+          type: array
+        comment:
+          type: string
+        conclusion:
+          type: string
+        deadline:
+          type: string
+        issues:
+          type: string
+      required:
+        - conclusion
+        - comment
+        - issues
+        - deadline
+        - checks
       type: object
 info:
   title: Guanka API
   version: 0.1.0
 openapi: 3.1.0
 paths:
+  /api/auth/login:
+    post:
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - auth
+  /api/auth/logout:
+    post:
+      operationId: logout
+      responses:
+        "204":
+          description: No Content
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - auth
+  /api/auth/me:
+    get:
+      operationId: me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - auth
   /api/health:
     get:
       operationId: get-health
@@ -142,3 +1226,1429 @@ paths:
       summary: Phase order and status vocabulary
       tags:
         - meta
+  /api/projects:
+    get:
+      operationId: list-projects
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageProject"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+    post:
+      operationId: create-project
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Create-projectRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+  /api/projects/{project}:
+    get:
+      operationId: get-project
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+    patch:
+      operationId: update-project
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-projectRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+  /api/projects/{project}/activity:
+    get:
+      operationId: list-activity
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: userId
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: agentId
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: objectType
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: objectId
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageActivity"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+  /api/projects/{project}/agents:
+    get:
+      operationId: list-agents
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageAIAgent"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - agents
+    post:
+      operationId: create-agent
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Create-agentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedAgent"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - agents
+  /api/projects/{project}/agents/{agentId}/revoke:
+    post:
+      operationId: revoke-agent
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: agentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - agents
+  /api/projects/{project}/blockers:
+    get:
+      operationId: list-blockers
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBlocker"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+    post:
+      operationId: report-blocker
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Report-blockerRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Blocker"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+  /api/projects/{project}/blockers/{blockerId}/clear:
+    post:
+      operationId: clear-blocker
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: blockerId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Blocker"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+  /api/projects/{project}/board:
+    get:
+      operationId: get-board
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: stuck
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Board"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/comments:
+    get:
+      operationId: list-comments
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: target
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageComment"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+    post:
+      operationId: add-comment
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Add-commentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comment"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+  /api/projects/{project}/decisions:
+    get:
+      operationId: list-decisions
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageDecision"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+    post:
+      operationId: add-decision
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Add-decisionRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Decision"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - collab
+  /api/projects/{project}/members:
+    get:
+      operationId: list-members
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageMember"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+    post:
+      operationId: add-member
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Add-memberRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+  /api/projects/{project}/members/{memberId}:
+    patch:
+      operationId: update-member
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: memberId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-memberRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+  /api/projects/{project}/phases:
+    get:
+      operationId: list-phases
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/PhaseConfig"
+                type: array
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+  /api/projects/{project}/phases/{phase}:
+    put:
+      operationId: update-phase
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: phase
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-phaseRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhaseConfig"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - projects
+  /api/projects/{project}/requirements:
+    get:
+      operationId: list-requirements
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageRequirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+    post:
+      operationId: create-requirement
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequirementBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}:
+    get:
+      operationId: get-requirement
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+    patch:
+      operationId: update-requirement
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequirementBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}/phases/{phase}/skip:
+    post:
+      operationId: skip-phase
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: phase
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhaseChangeBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}/phases/{phase}/start:
+    post:
+      operationId: start-phase
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: phase
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhaseChangeBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}/tasks:
+    post:
+      operationId: create-requirement-task
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/projects/{project}/reviews:
+    get:
+      operationId: list-reviews
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: requirement
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: phase
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: mine
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageReview"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - reviews
+    post:
+      operationId: request-review
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Request-reviewRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - reviews
+  /api/projects/{project}/reviews/{reviewId}:
+    get:
+      operationId: get-review
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: reviewId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - reviews
+  /api/projects/{project}/reviews/{reviewId}/votes:
+    post:
+      operationId: vote-review
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: reviewId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Vote-reviewRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - reviews
+  /api/projects/{project}/reviews/{reviewId}/withdraw:
+    post:
+      operationId: withdraw-review
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: reviewId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - reviews
+  /api/projects/{project}/tasks:
+    get:
+      operationId: list-tasks
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: requirement
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: phase
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: assignee
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTask"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/projects/{project}/tasks/{taskId}/cancel:
+    post:
+      operationId: cancel-task
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Cancel-taskRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/projects/{project}/tasks/{taskId}/claim:
+    post:
+      operationId: claim-task
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/projects/{project}/tasks/{taskId}/complete:
+    post:
+      operationId: complete-task
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Complete-taskRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/projects/{project}/tasks/{taskId}/release:
+    post:
+      operationId: release-task
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: taskId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/projects/{project}/versions:
+    get:
+      operationId: list-versions
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageVersion"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - versions
+    post:
+      operationId: create-version
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - versions
+  /api/projects/{project}/versions/{version}:
+    patch:
+      operationId: update-version
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: version
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VersionBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - versions
+  /api/projects/{project}/versions/{version}/tasks:
+    post:
+      operationId: create-version-task
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: version
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - tasks
+  /api/users:
+    get:
+      operationId: list-users
+      parameters:
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageUser"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - users
+    post:
+      operationId: create-user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Create-userRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - users
+  /api/users/{userId}:
+    patch:
+      operationId: update-user
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-userRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - users

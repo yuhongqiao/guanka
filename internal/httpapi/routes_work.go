@@ -1,0 +1,652 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"guanka/internal/app"
+)
+
+func registerWork(api huma.API, deps Deps) {
+	registerVersions(api, deps)
+	registerRequirements(api, deps)
+	registerTasks(api, deps)
+	registerReviews(api, deps)
+	registerCollab(api, deps)
+	registerAgents(api, deps)
+}
+
+func registerVersions(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-versions", Method: http.MethodGet, Path: "/api/projects/{project}/versions", Tags: []string{"versions"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+		}) (*body[app.Page[app.Version]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListVersions(ctx, who, in.Project)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "create-version", Method: http.MethodPost, Path: "/api/projects/{project}/versions", Tags: []string{"versions"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    versionBody
+		}) (*body[app.Version], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CreateVersion(ctx, who, in.Project, in.Body.input())
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "update-version", Method: http.MethodPatch, Path: "/api/projects/{project}/versions/{version}", Tags: []string{"versions"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Version string `path:"version"`
+			Body    versionBody
+		}) (*body[app.Version], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.UpdateVersion(ctx, who, in.Project, in.Version, in.Body.input())
+			return result(ctx, value, err)
+		})
+}
+
+type versionBody struct {
+	Code   string            `json:"code"`
+	Scope  string            `json:"scope"`
+	Dates  map[string]string `json:"dates"`
+	Status string            `json:"status"`
+}
+
+func (b versionBody) input() app.VersionInput {
+	return app.VersionInput{Code: b.Code, Scope: b.Scope, Dates: b.Dates, Status: b.Status}
+}
+
+func registerRequirements(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-requirements", Method: http.MethodGet, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Version string `query:"version"`
+		}) (*body[app.Page[app.Requirement]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListRequirements(ctx, who, in.Project, in.Version)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "create-requirement", Method: http.MethodPost, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    requirementBody
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			input, err := in.Body.input()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.RegisterRequirement(ctx, who, in.Project, input)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-requirement", Method: http.MethodGet, Path: "/api/projects/{project}/requirements/{req}", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.GetRequirement(ctx, who, in.Project, in.Req)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "update-requirement", Method: http.MethodPatch, Path: "/api/projects/{project}/requirements/{req}", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    requirementBody
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			input, err := in.Body.input()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.UpdateRequirement(ctx, who, in.Project, in.Req, input)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "start-phase", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/phases/{phase}/start", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Phase   string `path:"phase"`
+			Body    phaseChangeBody
+		}) (*body[app.Requirement], error) {
+			return changePhase(ctx, deps, in.Project, in.Req, in.Phase, in.Body, true)
+		})
+	huma.Register(api, huma.Operation{OperationID: "skip-phase", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/phases/{phase}/skip", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Phase   string `path:"phase"`
+			Body    phaseChangeBody
+		}) (*body[app.Requirement], error) {
+			return changePhase(ctx, deps, in.Project, in.Req, in.Phase, in.Body, false)
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-board", Method: http.MethodGet, Path: "/api/projects/{project}/board", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Version string `query:"version"`
+			Stuck   string `query:"stuck"`
+		}) (*body[app.Board], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.Board(ctx, who, in.Project, in.Version, truthy(in.Stuck))
+			return result(ctx, value, err)
+		})
+}
+
+type requirementBody struct {
+	Version  string `json:"version"`
+	Name     string `json:"name"`
+	Priority string `json:"priority"`
+	DocPath  string `json:"docPath"`
+	OwnerID  string `json:"ownerId"`
+}
+
+func (b requirementBody) input() (app.RequirementInput, error) {
+	owner, err := parseOptionalID(b.OwnerID, "body.ownerId")
+	if err != nil {
+		return app.RequirementInput{}, err
+	}
+	return app.RequirementInput{Version: b.Version, Name: b.Name, Priority: b.Priority, DocPath: b.DocPath, OwnerID: owner}, nil
+}
+
+type phaseChangeBody struct {
+	RowVersion *int   `json:"rowVersion,omitempty"`
+	Force      bool   `json:"force"`
+	Reason     string `json:"reason"`
+}
+
+func changePhase(ctx context.Context, deps Deps, project, req, phase string, body phaseChangeBody, start bool) (*body[app.Requirement], error) {
+	who, svc, err := actorService(ctx, deps)
+	if err != nil {
+		return nil, err
+	}
+	change := app.PhaseChange{RowVersion: body.RowVersion, Force: body.Force, Reason: body.Reason}
+	if start {
+		value, err := svc.StartPhase(ctx, who, project, req, phase, change)
+		return result(ctx, value, err)
+	}
+	value, err := svc.SkipPhase(ctx, who, project, req, phase, change)
+	return result(ctx, value, err)
+}
+
+func registerTasks(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-tasks", Method: http.MethodGet, Path: "/api/projects/{project}/tasks", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project     string `path:"project"`
+			Requirement string `query:"requirement"`
+			Version     string `query:"version"`
+			Phase       string `query:"phase"`
+			Assignee    string `query:"assignee"`
+			Status      string `query:"status"`
+			Limit       string `query:"limit"`
+			Offset      string `query:"offset"`
+		}) (*body[app.Page[app.Task]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			limit, err := queryInt(in.Limit, "query.limit")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			offset, err := queryInt(in.Offset, "query.offset")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ListTasks(ctx, who, in.Project, app.TaskFilter{
+				Requirement: in.Requirement, Version: in.Version, Phase: in.Phase,
+				Assignee: in.Assignee, Status: in.Status, Limit: limit, Offset: offset,
+			})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "create-requirement-task", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/tasks", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    taskBody
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CreateRequirementTask(ctx, who, in.Project, in.Req, in.Body.input())
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "create-version-task", Method: http.MethodPost, Path: "/api/projects/{project}/versions/{version}/tasks", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Version string `path:"version"`
+			Body    taskBody
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CreateVersionTask(ctx, who, in.Project, in.Version, in.Body.input())
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "claim-task", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/claim", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ClaimTask(ctx, who, in.Project, in.TaskID)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "release-task", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/release", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ReleaseTask(ctx, who, in.Project, in.TaskID)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "complete-task", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/complete", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+			Body    struct {
+				Evidence string `json:"evidence"`
+			}
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CompleteTask(ctx, who, in.Project, in.TaskID, in.Body.Evidence)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "cancel-task", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/cancel", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+			Body    struct {
+				RowVersion int    `json:"rowVersion"`
+				Reason     string `json:"reason"`
+			}
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CancelTask(ctx, who, in.Project, in.TaskID, in.Body.RowVersion, in.Body.Reason)
+			return result(ctx, value, err)
+		})
+}
+
+type taskBody struct {
+	Phase    string `json:"phase"`
+	Name     string `json:"name"`
+	DoneWhen string `json:"doneWhen"`
+}
+
+func (b taskBody) input() app.TaskInput {
+	return app.TaskInput{Phase: b.Phase, Name: b.Name, DoneWhen: b.DoneWhen}
+}
+
+func registerReviews(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-reviews", Method: http.MethodGet, Path: "/api/projects/{project}/reviews", Tags: []string{"reviews"}},
+		func(ctx context.Context, in *struct {
+			Project     string `path:"project"`
+			Status      string `query:"status"`
+			Requirement string `query:"requirement"`
+			Version     string `query:"version"`
+			Phase       string `query:"phase"`
+			Mine        string `query:"mine"`
+		}) (*body[app.Page[app.Review]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListReviews(ctx, who, in.Project, app.ReviewFilter{
+				Status: in.Status, Requirement: in.Requirement, Version: in.Version, Phase: in.Phase, Mine: truthy(in.Mine),
+			})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "request-review", Method: http.MethodPost, Path: "/api/projects/{project}/reviews", Tags: []string{"reviews"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Version   string `json:"version"`
+				Phase     string `json:"phase"`
+				SelfCheck string `json:"selfCheck"`
+				Items     []struct {
+					Requirement string   `json:"requirement"`
+					Links       []string `json:"links"`
+				} `json:"items"`
+			}
+		}) (*body[app.Review], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			items := make([]app.ReviewRequestItem, 0, len(in.Body.Items))
+			for _, item := range in.Body.Items {
+				items = append(items, app.ReviewRequestItem{Requirement: item.Requirement, Links: item.Links})
+			}
+			value, err := svc.RequestReview(ctx, who, in.Project, app.ReviewRequest{
+				Version: in.Body.Version, Phase: in.Body.Phase, SelfCheck: in.Body.SelfCheck, Items: items,
+			})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "get-review", Method: http.MethodGet, Path: "/api/projects/{project}/reviews/{reviewId}", Tags: []string{"reviews"}},
+		func(ctx context.Context, in *struct {
+			Project  string `path:"project"`
+			ReviewID string `path:"reviewId"`
+		}) (*body[app.Review], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ReviewID, "path.reviewId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.GetReview(ctx, who, in.Project, id)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "vote-review", Method: http.MethodPost, Path: "/api/projects/{project}/reviews/{reviewId}/votes", Tags: []string{"reviews"}},
+		func(ctx context.Context, in *struct {
+			Project  string `path:"project"`
+			ReviewID string `path:"reviewId"`
+			Body     struct {
+				Conclusion string      `json:"conclusion"`
+				Comment    string      `json:"comment"`
+				Issues     string      `json:"issues"`
+				Deadline   string      `json:"deadline"`
+				Checks     []app.Check `json:"checks"`
+			}
+		}) (*body[app.Review], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ReviewID, "path.reviewId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			request, _ := ctx.Value(httpRequestKey{}).(*http.Request)
+			value, err := svc.Vote(ctx, who, in.Project, id, app.VoteInput{
+				Conclusion: in.Body.Conclusion, Comment: in.Body.Comment, Issues: in.Body.Issues,
+				Deadline: in.Body.Deadline, Checks: in.Body.Checks, IP: deps.ClientIP(request),
+			})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "withdraw-review", Method: http.MethodPost, Path: "/api/projects/{project}/reviews/{reviewId}/withdraw", Tags: []string{"reviews"}},
+		func(ctx context.Context, in *struct {
+			Project  string `path:"project"`
+			ReviewID string `path:"reviewId"`
+		}) (*body[app.Review], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.ReviewID, "path.reviewId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.WithdrawReview(ctx, who, in.Project, id)
+			return result(ctx, value, err)
+		})
+}
+
+func registerCollab(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-blockers", Method: http.MethodGet, Path: "/api/projects/{project}/blockers", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Status  string `query:"status"`
+		}) (*body[app.Page[app.Blocker]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListBlockers(ctx, who, in.Project, in.Status)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "report-blocker", Method: http.MethodPost, Path: "/api/projects/{project}/blockers", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Summary      string   `json:"summary"`
+				WaitingOn    string   `json:"waitingOn"`
+				Requirements []string `json:"requirements"`
+			}
+		}) (*body[app.Blocker], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ReportBlocker(ctx, who, in.Project, app.BlockerInput{
+				Summary: in.Body.Summary, WaitingOn: in.Body.WaitingOn, Requirements: in.Body.Requirements,
+			})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "clear-blocker", Method: http.MethodPost, Path: "/api/projects/{project}/blockers/{blockerId}/clear", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project   string `path:"project"`
+			BlockerID string `path:"blockerId"`
+		}) (*body[app.Blocker], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.BlockerID, "path.blockerId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ClearBlocker(ctx, who, in.Project, id)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-decisions", Method: http.MethodGet, Path: "/api/projects/{project}/decisions", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Limit   string `query:"limit"`
+			Offset  string `query:"offset"`
+		}) (*body[app.Page[app.Decision]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			limit, err := queryInt(in.Limit, "query.limit")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			offset, err := queryInt(in.Offset, "query.offset")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ListDecisions(ctx, who, in.Project, limit, offset)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "add-decision", Method: http.MethodPost, Path: "/api/projects/{project}/decisions", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Summary string `json:"summary"`
+				Reason  string `json:"reason"`
+				Impact  string `json:"impact"`
+			}
+		}) (*body[app.Decision], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.AddDecision(ctx, who, in.Project, app.DecisionInput{Summary: in.Body.Summary, Reason: in.Body.Reason, Impact: in.Body.Impact})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-comments", Method: http.MethodGet, Path: "/api/projects/{project}/comments", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Target  string `query:"target"`
+			Limit   string `query:"limit"`
+			Offset  string `query:"offset"`
+		}) (*body[app.Page[app.Comment]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			limit, err := queryInt(in.Limit, "query.limit")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			offset, err := queryInt(in.Offset, "query.offset")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ListComments(ctx, who, in.Project, in.Target, limit, offset)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "add-comment", Method: http.MethodPost, Path: "/api/projects/{project}/comments", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Target string `json:"target"`
+				Body   string `json:"body"`
+			}
+		}) (*body[app.Comment], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.AddComment(ctx, who, in.Project, app.CommentInput{Target: in.Body.Target, Body: in.Body.Body})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-activity", Method: http.MethodGet, Path: "/api/projects/{project}/activity", Tags: []string{"collab"}},
+		func(ctx context.Context, in *struct {
+			Project    string `path:"project"`
+			UserID     string `query:"userId"`
+			AgentID    string `query:"agentId"`
+			ObjectType string `query:"objectType"`
+			ObjectID   string `query:"objectId"`
+			Limit      string `query:"limit"`
+			Offset     string `query:"offset"`
+		}) (*body[app.Page[app.Activity]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			userID, err := parseOptionalID(in.UserID, "query.userId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			agentID, err := parseOptionalID(in.AgentID, "query.agentId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			objectID, err := parseOptionalID(in.ObjectID, "query.objectId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			limit, err := queryInt(in.Limit, "query.limit")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			offset, err := queryInt(in.Offset, "query.offset")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ListActivity(ctx, who, in.Project, app.ActivityFilter{
+				UserID: userID, AgentID: agentID, ObjectType: in.ObjectType, ObjectID: objectID, Limit: limit, Offset: offset,
+			})
+			if err == nil {
+				for i := range value.Items {
+					ref := actorRef(value.Items[i].ActorKind, "", value.Items[i].ActorName, value.Items[i].OwnerName)
+					value.Items[i].ActorName = ref.Name
+				}
+			}
+			return result(ctx, value, err)
+		})
+}
+
+func registerAgents(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-agents", Method: http.MethodGet, Path: "/api/projects/{project}/agents", Tags: []string{"agents"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+		}) (*body[app.Page[app.AIAgent]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListAgents(ctx, who, in.Project)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "create-agent", Method: http.MethodPost, Path: "/api/projects/{project}/agents", Tags: []string{"agents"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Name    string `json:"name"`
+				Kind    string `json:"kind"`
+				Role    string `json:"role"`
+				OwnerID string `json:"ownerId"`
+			}
+		}) (*body[app.CreatedAgent], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			owner, err := parseOptionalID(in.Body.OwnerID, "body.ownerId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.CreateAgent(ctx, who, in.Project, app.AgentInput{
+				Name: in.Body.Name, Kind: in.Body.Kind, Role: in.Body.Role, OwnerID: owner,
+			}, deps.publicURL())
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "revoke-agent", Method: http.MethodPost, Path: "/api/projects/{project}/agents/{agentId}/revoke", Tags: []string{"agents"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			AgentID string `path:"agentId"`
+		}) (*struct {
+			Status int `json:"-"`
+		}, error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.AgentID, "path.agentId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			if err := svc.RevokeAgent(ctx, who, in.Project, id); err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &struct {
+				Status int `json:"-"`
+			}{Status: http.StatusNoContent}, nil
+		})
+}

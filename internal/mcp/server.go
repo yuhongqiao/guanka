@@ -1,0 +1,151 @@
+// Package mcp serves the Guanka tools over Streamable HTTP at /mcp.
+package mcp
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"guanka/internal/app"
+	"guanka/internal/domain"
+)
+
+type caller struct {
+	svc     *app.Service
+	actor   app.Actor
+	project string
+}
+
+type callerKey struct{}
+
+// ToolNames is the only set of tools an AI can call. There is no approve,
+// cancel, skip, or member tool.
+func ToolNames() []string {
+	return []string{
+		"get_board", "get_requirement", "list_tasks", "get_rules",
+		"create_requirement", "start_phase", "create_task", "claim_task",
+		"complete_task", "release_task", "request_review", "add_comment", "report_blocker",
+	}
+}
+
+// NewHandler authenticates the bearer token, then serves MCP.
+// get is called on every request so the process can connect the database after startup.
+func NewHandler(get func() *app.Service) http.Handler {
+	server := sdkmcp.NewServer(&sdkmcp.Implementation{Name: "guanka", Version: "0.1.0"}, nil)
+	registerTools(server)
+	inner := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server { return server }, &sdkmcp.StreamableHTTPOptions{
+		Stateless:                  true,
+		DisableLocalhostProtection: true,
+	})
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		svc := get()
+		if svc == nil {
+			writeCode(w, http.StatusInternalServerError, "INTERNAL", "internal server error")
+			return
+		}
+		token := bearer(r.Header.Get("Authorization"))
+		actor, project, err := svc.AuthenticateAgent(r.Context(), token)
+		if err != nil {
+			writeAuth(w, err)
+			return
+		}
+		ctx := context.WithValue(r.Context(), callerKey{}, caller{svc: svc, actor: actor, project: project})
+		inner.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func bearer(header string) string {
+	const prefix = "bearer "
+	if len(header) < len(prefix) || !strings.EqualFold(header[:len(prefix)], prefix) {
+		return ""
+	}
+	return strings.TrimSpace(header[len(prefix):])
+}
+
+func writeAuth(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, app.ErrRateLimited):
+		writeCode(w, http.StatusTooManyRequests, "RATE_LIMITED", "too many requests")
+	case errors.Is(err, app.ErrUnauthenticated):
+		writeCode(w, http.StatusUnauthorized, "UNAUTHENTICATED", "sign in")
+	default:
+		slog.Error("mcp auth", "error", err)
+		writeCode(w, http.StatusInternalServerError, "INTERNAL", "internal server error")
+	}
+}
+
+func writeCode(w http.ResponseWriter, status int, code, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]string{"code": code, "message": message}})
+}
+
+func session(ctx context.Context) (caller, error) {
+	value, ok := ctx.Value(callerKey{}).(caller)
+	if !ok || value.svc == nil {
+		return caller{}, errors.New("missing mcp session")
+	}
+	return value, nil
+}
+
+func done(ctx context.Context, who caller, err error) error {
+	if err != nil {
+		slog.Error("mcp tool", "project", who.project, "error", err)
+		return explain(err)
+	}
+	if noteErr := who.svc.NoteAgentUse(ctx, who.actor.AgentID); noteErr != nil {
+		slog.Error("mcp last used", "error", noteErr)
+	}
+	return nil
+}
+
+func explain(err error) error {
+	var violation *domain.Violation
+	if errors.As(err, &violation) {
+		return errors.New(string(violation.Code) + ": " + violation.Message + ". " + nextStep(violation.Code))
+	}
+	var invalid *app.ValidationError
+	if errors.As(err, &invalid) && len(invalid.Fields) > 0 {
+		return errors.New("VALIDATION_FAILED: " + invalid.Fields[0].Location + " " + invalid.Fields[0].Message)
+	}
+	var exists *app.AlreadyExistsError
+	if errors.As(err, &exists) {
+		return errors.New("ALREADY_EXISTS: " + exists.Location + " is already used. Next: choose another value")
+	}
+	switch {
+	case errors.Is(err, app.ErrNotFound):
+		return errors.New("NOT_FOUND: not found. Next: check the project token and the code")
+	case errors.Is(err, app.ErrConflict):
+		return errors.New("CONFLICT: this was changed by someone else. Next: read it again and retry")
+	default:
+		return errors.New("INTERNAL: the call failed. Next: tell the user and do not retry unchanged")
+	}
+}
+
+func nextStep(code domain.RuleCode) string {
+	switch code {
+	case domain.CodePreviousPhaseNotPassed:
+		return "Next: call get_requirement and start_phase only after every earlier phase is passed or skipped"
+	case domain.CodeStatusNotAllowed:
+		return "Next: call get_requirement and use the phase status it shows"
+	case domain.CodeTaskAlreadyClaimed:
+		return "Next: claim a different task"
+	case domain.CodeEvidenceRequired:
+		return "Next: call complete_task with the test command and result"
+	case domain.CodeReviewScopeNotReady:
+		return "Next: call get_requirement, finish the tasks that are not done, then request_review"
+	case domain.CodeReasonRequired:
+		return "Next: this action needs a person on the web"
+	case domain.CodeForbidden, domain.CodeNotAnApprover:
+		return "Next: an AI cannot do this. Ask a person"
+	case domain.CodeVersionClosed:
+		return "Next: ask a person to reopen the version"
+	default:
+		return "Next: do not bypass the refusal. Tell the user"
+	}
+}

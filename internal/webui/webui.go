@@ -4,6 +4,7 @@ package webui
 
 import (
 	"embed"
+	"encoding/json"
 	"io/fs"
 	"net/http"
 	"os"
@@ -30,21 +31,45 @@ func Files(dir string) fs.FS {
 	return files
 }
 
-// Handler serves files as they are, and index.html for every other GET, so the web
-// app's own router handles deep links such as /projects/1/board.
+// Handler serves real files and falls back to index.html for extensionless paths,
+// so the web app's own router handles deep links such as /projects/1/board.
+// A missing path that has an extension is a 404: after a deploy, an old page must
+// not treat index.html as the JavaScript file it asked for.
 func Handler(files fs.FS) http.Handler {
 	fileServer := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
-			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
+			w.Header().Set("Allow", "GET, HEAD")
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"error": map[string]string{"code": "METHOD_NOT_ALLOWED", "message": "method not allowed"},
+			})
 			return
 		}
-		name := strings.TrimPrefix(path.Clean(r.URL.Path), "/")
-		if name != "" {
-			if info, err := fs.Stat(files, name); err == nil && !info.IsDir() {
-				fileServer.ServeHTTP(w, r)
-				return
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if name == "" || name == "." {
+			serveIndex(w, files)
+			return
+		}
+		// FileServer redirects /index.html to /. Serve the file ourselves so the
+		// response is the page, with the same no-cache header as the fallback.
+		if name == "index.html" {
+			serveIndex(w, files)
+			return
+		}
+		info, err := fs.Stat(files, name)
+		if err == nil && !info.IsDir() {
+			// Vite fingerprints files under /assets/, so a year of immutable caching is safe.
+			if strings.HasPrefix(name, "assets/") {
+				w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 			}
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+		if path.Ext(name) != "" {
+			http.NotFound(w, r)
+			return
 		}
 		serveIndex(w, files)
 	})

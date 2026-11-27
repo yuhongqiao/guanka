@@ -14,7 +14,7 @@ type HealthBody struct {
 
 type healthOutput struct{ Body HealthBody }
 
-func registerHealth(api huma.API) {
+func registerHealth(api huma.API, _ Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "get-health",
 		Method:      http.MethodGet,

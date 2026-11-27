@@ -4,12 +4,14 @@ package httpapi
 import (
 	"encoding/json"
 	"io/fs"
+	"log/slog"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
-	"guanka/internal/config"
+	"guanka/internal/app"
+	"guanka/internal/mcp"
 	"guanka/internal/webui"
 )
 
@@ -18,33 +20,40 @@ const Version = "0.1.0"
 
 // module registers one group of API operations. Each module lives in its own file;
 // adding a module means adding one line to modules.
-type module func(api huma.API)
+type module func(api huma.API, deps Deps)
 
 var modules = []module{registerHealth, registerMeta}
 
-// New returns the server's HTTP handler.
-func New(cfg config.Config) http.Handler {
-	mux, _ := newMux(webui.Files(cfg.WebDir))
-	return mux
+// New returns the server's HTTP handler. A nil logger uses slog.Default.
+func New(deps Deps) http.Handler {
+	if deps.Logger == nil {
+		deps.Logger = slog.Default()
+	}
+	mux, _ := newMux(webui.Files(deps.Config.WebDir), deps)
+	return wrap(deps.Logger, mux)
 }
 
 // OpenAPI returns the API description. `guanka openapi` prints it, and the web app's
 // TypeScript types are generated from that output.
 func OpenAPI() *huma.OpenAPI {
-	_, api := newMux(nil)
+	_, api := newMux(nil, Deps{})
 	return api.OpenAPI()
 }
 
-func newMux(web fs.FS) (*http.ServeMux, huma.API) {
+func newMux(web fs.FS, deps Deps) (*http.ServeMux, huma.API) {
+	// Register builds schemas. The flag is also set in init; repeat it here so a
+	// caller that flipped it cannot make arrays nullable again.
+	huma.DefaultArrayNullable = false
 	mux := http.NewServeMux()
 	api := humago.New(mux, apiConfig())
 	for _, register := range modules {
-		register(api)
+		register(api, deps)
 	}
 	// Unknown API routes get a JSON error rather than the web app.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusNotFound, "route "+r.Method+" "+r.URL.Path+" not found"))
 	})
+	mux.Handle("/mcp", mcp.NewHandler(func() *app.Service { return deps.Service }))
 	if web != nil {
 		mux.Handle("/", webui.Handler(web))
 	}

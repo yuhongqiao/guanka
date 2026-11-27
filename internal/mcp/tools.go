@@ -1,0 +1,260 @@
+package mcp
+
+import (
+	"context"
+
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"guanka/internal/app"
+)
+
+func registerTools(server *sdkmcp.Server) {
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers."}, getBoard)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, and the latest comments."}, getRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours."}, listTasks)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. Returns its code and the default document path."}, createRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "start_phase", Description: "Start a requirement phase that is not started."}, startPhase)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task."}, createTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required."}, completeTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid> or review:<uuid>."}, addComment)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "report_blocker", Description: "Report a blocker and mark the current workable phase of each requirement."}, reportBlocker)
+}
+
+type versionIn struct {
+	Version string `json:"version,omitempty" jsonschema:"version code; empty uses the latest open version"`
+}
+
+func getBoard(ctx context.Context, _ *sdkmcp.CallToolRequest, in versionIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Board{}, err
+	}
+	board, err := who.svc.Board(ctx, who.actor, who.project, in.Version, false)
+	return nil, board, done(ctx, who, err)
+}
+
+type requirementIn struct {
+	Requirement string `json:"requirement" jsonschema:"requirement code, such as REQ-012"`
+}
+
+type requirementOut struct {
+	Requirement app.Requirement `json:"requirement"`
+	Tasks       []app.Task      `json:"tasks"`
+	Comments    []app.Comment   `json:"comments"`
+}
+
+func getRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in requirementIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, requirementOut{}, err
+	}
+	row, err := who.svc.GetRequirement(ctx, who.actor, who.project, in.Requirement)
+	if err != nil {
+		return nil, requirementOut{}, done(ctx, who, err)
+	}
+	tasks, err := who.svc.ListTasks(ctx, who.actor, who.project, app.TaskFilter{Requirement: in.Requirement, Limit: 200})
+	if err != nil {
+		return nil, requirementOut{}, done(ctx, who, err)
+	}
+	comments, err := who.svc.ListComments(ctx, who.actor, who.project, "requirement:"+in.Requirement, 20, 0)
+	if err != nil {
+		return nil, requirementOut{}, done(ctx, who, err)
+	}
+	return nil, requirementOut{Requirement: row, Tasks: tasks.Items, Comments: comments.Items}, done(ctx, who, nil)
+}
+
+type taskFilterIn struct {
+	Requirement string `json:"requirement,omitempty" jsonschema:"requirement code, none for version-level tasks, or empty for all"`
+	Version     string `json:"version,omitempty"`
+	Phase       string `json:"phase,omitempty"`
+	Assignee    string `json:"assignee,omitempty" jsonschema:"me for tasks assigned to this agent"`
+	Status      string `json:"status,omitempty"`
+}
+
+func listTasks(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskFilterIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Page[app.Task]{}, err
+	}
+	page, err := who.svc.ListTasks(ctx, who.actor, who.project, app.TaskFilter{
+		Requirement: in.Requirement, Version: in.Version, Phase: in.Phase, Assignee: in.Assignee, Status: in.Status, Limit: 200,
+	})
+	return nil, page, done(ctx, who, err)
+}
+
+type rulesOut struct {
+	FileRules []string          `json:"fileRules"`
+	Phases    []app.PhaseConfig `json:"phases"`
+}
+
+func getRules(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, rulesOut{}, err
+	}
+	phases, err := who.svc.ListPhaseConfigs(ctx, who.actor, who.project)
+	if err != nil {
+		return nil, rulesOut{}, done(ctx, who, err)
+	}
+	return nil, rulesOut{FileRules: []string{
+		"需求放在 docs/1_需求，文件名以 REQ-编号 开头",
+		"原型放在 docs/2_原型",
+		"方案放在 docs/3_方案",
+		"开发记录放在 docs/4_开发",
+		"测试放在 docs/5_测试",
+		"上线放在 docs/6_上线",
+	}, Phases: phases}, done(ctx, who, nil)
+}
+
+type createRequirementIn struct {
+	Name     string `json:"name"`
+	Priority string `json:"priority,omitempty" jsonschema:"low, medium or high"`
+	Version  string `json:"version,omitempty"`
+	DocPath  string `json:"docPath,omitempty"`
+}
+
+func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRequirementIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Requirement{}, err
+	}
+	row, err := who.svc.RegisterRequirement(ctx, who.actor, who.project, app.RequirementInput{
+		Name: in.Name, Priority: in.Priority, Version: in.Version, DocPath: in.DocPath,
+	})
+	return nil, row, done(ctx, who, err)
+}
+
+type startPhaseIn struct {
+	Requirement string `json:"requirement"`
+	Phase       string `json:"phase"`
+}
+
+func startPhase(ctx context.Context, _ *sdkmcp.CallToolRequest, in startPhaseIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Requirement{}, err
+	}
+	row, err := who.svc.StartPhase(ctx, who.actor, who.project, in.Requirement, in.Phase, app.PhaseChange{})
+	return nil, row, done(ctx, who, err)
+}
+
+type createTaskIn struct {
+	Requirement string `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
+	Version     string `json:"version,omitempty" jsonschema:"required for a version-level task"`
+	Phase       string `json:"phase"`
+	Name        string `json:"name"`
+	DoneWhen    string `json:"doneWhen"`
+}
+
+func createTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in createTaskIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Task{}, err
+	}
+	input := app.TaskInput{Phase: in.Phase, Name: in.Name, DoneWhen: in.DoneWhen}
+	var task app.Task
+	if in.Requirement == "" {
+		task, err = who.svc.CreateVersionTask(ctx, who.actor, who.project, in.Version, input)
+	} else {
+		task, err = who.svc.CreateRequirementTask(ctx, who.actor, who.project, in.Requirement, input)
+	}
+	return nil, task, done(ctx, who, err)
+}
+
+type taskRefIn struct {
+	Task string `json:"task" jsonschema:"uuid, REQ-012/T3, or v1.0/T1"`
+}
+
+func claimTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Task{}, err
+	}
+	task, err := who.svc.ClaimTask(ctx, who.actor, who.project, in.Task)
+	return nil, task, done(ctx, who, err)
+}
+
+type completeIn struct {
+	Task     string `json:"task"`
+	Evidence string `json:"evidence"`
+}
+
+func completeTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in completeIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Task{}, err
+	}
+	task, err := who.svc.CompleteTask(ctx, who.actor, who.project, in.Task, in.Evidence)
+	return nil, task, done(ctx, who, err)
+}
+
+func releaseTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Task{}, err
+	}
+	task, err := who.svc.ReleaseTask(ctx, who.actor, who.project, in.Task)
+	return nil, task, done(ctx, who, err)
+}
+
+type reviewItemIn struct {
+	Requirement string   `json:"requirement"`
+	Links       []string `json:"links"`
+}
+
+type reviewIn struct {
+	Version   string         `json:"version"`
+	Phase     string         `json:"phase"`
+	SelfCheck string         `json:"selfCheck,omitempty"`
+	Items     []reviewItemIn `json:"items"`
+}
+
+func requestReview(ctx context.Context, _ *sdkmcp.CallToolRequest, in reviewIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Review{}, err
+	}
+	items := make([]app.ReviewRequestItem, 0, len(in.Items))
+	for _, item := range in.Items {
+		items = append(items, app.ReviewRequestItem{Requirement: item.Requirement, Links: item.Links})
+	}
+	review, err := who.svc.RequestReview(ctx, who.actor, who.project, app.ReviewRequest{
+		Version: in.Version, Phase: in.Phase, SelfCheck: in.SelfCheck, Items: items,
+	})
+	return nil, review, done(ctx, who, err)
+}
+
+type commentIn struct {
+	Target string `json:"target" jsonschema:"requirement:REQ-012, task:<uuid> or review:<uuid>"`
+	Body   string `json:"body"`
+}
+
+func addComment(ctx context.Context, _ *sdkmcp.CallToolRequest, in commentIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Comment{}, err
+	}
+	comment, err := who.svc.AddComment(ctx, who.actor, who.project, app.CommentInput{Target: in.Target, Body: in.Body})
+	return nil, comment, done(ctx, who, err)
+}
+
+type blockerIn struct {
+	Summary      string   `json:"summary"`
+	WaitingOn    string   `json:"waitingOn"`
+	Requirements []string `json:"requirements"`
+}
+
+func reportBlocker(ctx context.Context, _ *sdkmcp.CallToolRequest, in blockerIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Blocker{}, err
+	}
+	blocker, err := who.svc.ReportBlocker(ctx, who.actor, who.project, app.BlockerInput{
+		Summary: in.Summary, WaitingOn: in.WaitingOn, Requirements: in.Requirements,
+	})
+	return nil, blocker, done(ctx, who, err)
+}
