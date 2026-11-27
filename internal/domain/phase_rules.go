@@ -91,11 +91,18 @@ func CanSkip(from Status, manager, agent bool, reason string) *Violation {
 	return nil
 }
 
-// CanBlock is 规则 3. Passed and skipped phases are finished; a phase that is already
-// blocked stays blocked until the blocker is cleared.
+// CanBlock is 规则 3. Only a not-started or in-progress phase can be blocked.
+// A phase pending review has a review waiting on it: blocking would drop the review,
+// and approving it could no longer pass the phase. Passed and skipped phases are
+// finished; a phase that is already blocked stays blocked until the blocker is cleared.
 func CanBlock(from Status, blockerID string) *Violation {
 	switch from {
-	case StatusNotStarted, StatusInProgress, StatusPendingReview:
+	case StatusNotStarted, StatusInProgress:
+	case StatusPendingReview:
+		return &Violation{
+			Code:    CodeStatusNotAllowed,
+			Message: "a phase pending review cannot be blocked: withdraw the review or wait for it to be rejected",
+		}
 	default:
 		return &Violation{Code: CodeStatusNotAllowed, Message: "this phase cannot be blocked"}
 	}
@@ -106,10 +113,10 @@ func CanBlock(from Status, blockerID string) *Violation {
 }
 
 // RestoreStatus is the status a phase returns to when its blocker is cleared (规则 3).
-// saved is the status recorded when the phase was blocked.
+// saved is the status recorded when the phase was blocked: not started or in progress.
 func RestoreStatus(saved Status) (Status, *Violation) {
 	switch saved {
-	case StatusNotStarted, StatusInProgress, StatusPendingReview:
+	case StatusNotStarted, StatusInProgress:
 		return saved, nil
 	default:
 		return "", &Violation{
@@ -120,27 +127,34 @@ func RestoreStatus(saved Status) (Status, *Violation) {
 }
 
 // SummarizePhase rolls requirement statuses up to one version gate (规则 7).
-// Skipped requirements are left out. An empty set (nothing to gate) is not started,
-// not passed. A blocked requirement does not by itself make the gate blocked; the
-// board lists blockers separately, and the rule's "otherwise" case is not started.
-// Pending review is checked before in progress, matching the order in §7.
+// Skipped requirements are left out. When none are left, the gate is not started if
+// the version has no requirements and skipped if every requirement was skipped.
+// Otherwise: all passed is passed; any pending review is pending review; any in
+// progress, or some passed but not all, is in progress; the rest (only not started
+// and blocked) is not started. A blocked requirement does not make the gate blocked:
+// the board lists blockers separately.
 func SummarizePhase(statuses []Status) Status {
+	if len(statuses) == 0 {
+		return StatusNotStarted
+	}
 	counted := make([]Status, 0, len(statuses))
 	for _, status := range statuses {
 		if status != StatusSkipped {
 			counted = append(counted, status)
 		}
 	}
-	if len(counted) > 0 && allStatus(counted, StatusPassed) {
+	switch {
+	case len(counted) == 0:
+		return StatusSkipped
+	case allStatus(counted, StatusPassed):
 		return StatusPassed
-	}
-	if hasStatus(counted, StatusPendingReview) {
+	case hasStatus(counted, StatusPendingReview):
 		return StatusPendingReview
-	}
-	if hasStatus(counted, StatusInProgress) {
+	case hasStatus(counted, StatusInProgress), hasStatus(counted, StatusPassed):
 		return StatusInProgress
+	default:
+		return StatusNotStarted
 	}
-	return StatusNotStarted
 }
 
 func allStatus(statuses []Status, want Status) bool {

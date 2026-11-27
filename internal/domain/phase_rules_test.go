@@ -144,7 +144,7 @@ func TestSkipNeedsAManagerAndAReason(t *testing.T) {
 }
 
 func TestBlockNeedsABlockerAndUnblockRestoresTheOldStatus(t *testing.T) {
-	open := []Status{StatusNotStarted, StatusInProgress, StatusPendingReview}
+	open := []Status{StatusNotStarted, StatusInProgress}
 	for _, from := range open {
 		if got := codeOf(CanBlock(from, "blocker-1")); got != "" {
 			t.Errorf("block %s = %s", from, got)
@@ -154,7 +154,8 @@ func TestBlockNeedsABlockerAndUnblockRestoresTheOldStatus(t *testing.T) {
 			t.Errorf("restore %s = %s, %v", from, restored, err)
 		}
 	}
-	closed := []Status{StatusPassed, StatusSkipped, StatusBlocked, "nope"}
+	// Pending review must be withdrawn or rejected before the phase can be blocked.
+	closed := []Status{StatusPendingReview, StatusPassed, StatusSkipped, StatusBlocked, "nope"}
 	for _, from := range closed {
 		if got := codeOf(CanBlock(from, "blocker-1")); got != CodeStatusNotAllowed {
 			t.Errorf("block %s = %s, want %s", from, got, CodeStatusNotAllowed)
@@ -163,7 +164,7 @@ func TestBlockNeedsABlockerAndUnblockRestoresTheOldStatus(t *testing.T) {
 	if got := codeOf(CanBlock(StatusInProgress, "  ")); got != CodeBlockerRequired {
 		t.Fatalf("missing blocker = %s", got)
 	}
-	for _, saved := range []Status{StatusPassed, StatusSkipped, StatusBlocked, ""} {
+	for _, saved := range []Status{StatusPendingReview, StatusPassed, StatusSkipped, StatusBlocked, ""} {
 		if _, err := RestoreStatus(saved); codeOf(err) != CodeStatusNotAllowed {
 			t.Errorf("restore %s = %v", saved, err)
 		}
@@ -177,16 +178,24 @@ func TestSummarizePhase(t *testing.T) {
 		want     Status
 	}{
 		{name: "empty", want: StatusNotStarted},
-		{name: "all skipped", statuses: []Status{StatusSkipped, StatusSkipped}, want: StatusNotStarted},
+		{name: "all skipped", statuses: []Status{StatusSkipped, StatusSkipped}, want: StatusSkipped},
+		{name: "one skipped", statuses: []Status{StatusSkipped}, want: StatusSkipped},
 		{name: "all passed", statuses: []Status{StatusPassed, StatusPassed}, want: StatusPassed},
 		{name: "passed and skipped", statuses: []Status{StatusPassed, StatusSkipped}, want: StatusPassed},
-		{name: "one in progress", statuses: []Status{StatusPassed, StatusInProgress}, want: StatusInProgress},
-		{name: "pending review beats in progress", statuses: []Status{StatusInProgress, StatusPendingReview}, want: StatusPendingReview},
 		{name: "pending review", statuses: []Status{StatusPassed, StatusPendingReview, StatusSkipped}, want: StatusPendingReview},
-		{name: "not started among passed", statuses: []Status{StatusPassed, StatusNotStarted}, want: StatusNotStarted},
-		{name: "blocked is not a gate status", statuses: []Status{StatusPassed, StatusBlocked}, want: StatusNotStarted},
+		{name: "pending review beats in progress", statuses: []Status{StatusInProgress, StatusPendingReview}, want: StatusPendingReview},
+		{name: "pending review and blocked", statuses: []Status{StatusPendingReview, StatusBlocked}, want: StatusPendingReview},
+		{name: "one in progress", statuses: []Status{StatusPassed, StatusInProgress}, want: StatusInProgress},
+		{name: "in progress and not started", statuses: []Status{StatusInProgress, StatusNotStarted}, want: StatusInProgress},
+		{name: "in progress and blocked", statuses: []Status{StatusInProgress, StatusBlocked}, want: StatusInProgress},
+		{name: "not started among passed", statuses: []Status{StatusPassed, StatusNotStarted}, want: StatusInProgress},
+		{name: "blocked is not a gate status", statuses: []Status{StatusPassed, StatusBlocked}, want: StatusInProgress},
+		{name: "all not started", statuses: []Status{StatusNotStarted, StatusNotStarted}, want: StatusNotStarted},
+		{name: "not started and skipped", statuses: []Status{StatusNotStarted, StatusSkipped}, want: StatusNotStarted},
+		{name: "not started and blocked", statuses: []Status{StatusNotStarted, StatusBlocked}, want: StatusNotStarted},
 		{name: "only blocked", statuses: []Status{StatusBlocked}, want: StatusNotStarted},
-		{name: "unknown counts as not passed", statuses: []Status{StatusPassed, "nope"}, want: StatusNotStarted},
+		{name: "unknown counts as not passed", statuses: []Status{StatusPassed, "nope"}, want: StatusInProgress},
+		{name: "unknown alone", statuses: []Status{"nope"}, want: StatusNotStarted},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
