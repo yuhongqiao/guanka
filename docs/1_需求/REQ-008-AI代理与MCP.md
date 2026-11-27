@@ -35,9 +35,9 @@ AI 作为项目成员接入：每个 AI 一个令牌，绑定一个负责人；�
 
 | 编号 | 任务 | 依赖 | 改动范围 | 负责 | 状态 | 完成依据 |
 |---|---|---|---|---|---|---|
-| T1 | 服务端：AI 代理与令牌（创建时建成员、哈希、吊销）；Bearer 鉴权函数、限流器和中间件（用假 handler 测试，T2 再挂到 `/mcp`） | REQ-001/T5、REQ-003/T2 | `internal/app/agent.go`、`internal/httpapi/agents.go`、`internal/httpapi/` 的令牌鉴权中间件、`internal/store/` | | ⬜ | |
-| T2 | 服务端：MCP 端点与 13 个工具 | T1、REQ-004/T2、REQ-005/T2、REQ-006/T2、REQ-007/T1 | `internal/mcp/`、`internal/httpapi/api.go`（挂载 `/mcp`） | | ⬜ | |
-| T3 | 网页：项目设置的"AI 代理"页签 | T1、REQ-003/T3 | `web/src/pages/project-settings/`（AI 代理页签） | | ⬜ | |
+| T1 | 服务端：AI 代理与令牌（创建时建成员、哈希、吊销）；Bearer 鉴权函数、限流器和中间件（用假 handler 测试，T2 再挂到 `/mcp`） | REQ-001/T5、REQ-003/T2 | `internal/app/agent.go`、`internal/httpapi/agents.go`、`internal/httpapi/` 的令牌鉴权中间件、`internal/store/` | AI（Cursor） | 🟡 | 见开发记录。作者不能自行标 ✅ |
+| T2 | 服务端：MCP 端点与 13 个工具 | T1、REQ-004/T2、REQ-005/T2、REQ-006/T2、REQ-007/T1 | `internal/mcp/`、`internal/httpapi/api.go`（挂载 `/mcp`） | AI（Cursor） | 🟡 | 见开发记录。作者不能自行标 ✅ |
+| T3 | 网页：项目设置的"AI 代理"页签 | T1、REQ-003/T3 | `web/src/pages/project-settings/`（AI 代理页签） | AI（Cursor） | 🟡 | 见开发记录。作者不能自行标 ✅ |
 
 ## 自查与验收
 
