@@ -1,0 +1,203 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
+import ReasonDialog from '@/components/ReasonDialog.vue'
+import { i18n } from '@/i18n'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const emptyPage = { items: [], total: 0 }
+const project = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店收银',
+  myRole: 'manager',
+}
+
+function pageFor(url: URL, mode: 'empty' | 'data' | 'error' | 'hang') {
+  if (mode === 'hang') return new Promise<Response>(() => {})
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects' && !url.pathname.endsWith('/versions')) {
+    if (mode === 'error' && url.pathname === '/api/projects') {
+      return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    }
+    return json(mode === 'data' ? { items: [project], total: 1 } : emptyPage)
+  }
+  if (url.pathname.endsWith('/versions')) {
+    if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    return json(
+      mode === 'data'
+        ? {
+            items: [
+              {
+                id: '00000000-0000-0000-0000-000000000020',
+                code: 'v1.0',
+                scope: '第一版',
+                status: 'open',
+                phases: [],
+              },
+            ],
+            total: 1,
+          }
+        : emptyPage,
+    )
+  }
+  if (url.pathname === '/api/users') {
+    if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    return json(mode === 'data' ? { items: [{ ...me, name: 'Ada' }], total: 1 } : emptyPage)
+  }
+  if (url.pathname.endsWith('/reviews') && mode === 'error') {
+    return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+  }
+  return json(emptyPage)
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  i18n.global.locale.value = 'zh-CN'
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('page states', () => {
+  it('shows loading, then an empty list, an error, and a project', async () => {
+    stubFetch((url) =>
+      url.pathname === '/api/projects' ? new Promise<Response>(() => {}) : pageFor(url, 'empty'),
+    )
+    const loading = await mountApp('/projects')
+    await nextTick()
+    expect(loading.text()).toContain('加载中')
+    loading.unmount()
+
+    stubFetch((url) => pageFor(url, 'empty'))
+    const empty = await mountApp('/projects')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    empty.unmount()
+
+    stubFetch((url) => pageFor(url, 'error'))
+    const failed = await mountApp('/projects')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+
+    stubFetch((url) => pageFor(url, 'data'))
+    const data = await mountApp('/projects')
+    await vi.waitFor(() => expect(data.text()).toContain('门店收银'))
+  })
+
+  it('shows the same three states for users, versions and reviews', async () => {
+    for (const path of ['/users', '/projects/shop/versions', '/projects/shop/reviews']) {
+      stubFetch((url) => pageFor(url, 'empty'))
+      const empty = await mountApp(path)
+      await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+      empty.unmount()
+
+      stubFetch((url) => pageFor(url, 'error'))
+      const failed = await mountApp(path)
+      await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+      failed.unmount()
+    }
+
+    stubFetch((url) => pageFor(url, 'data'))
+    const versions = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(versions.text()).toContain('v1.0'))
+  })
+})
+
+describe('review and navigation', () => {
+  const review = {
+    id: '00000000-0000-0000-0000-000000000030',
+    version: 'v1.0',
+    phase: 'requirement',
+    status: 'pending',
+    selfCheck: '自测过了',
+    issues: '退款文案',
+    deadline: '2026-12-01',
+    applicantName: 'Claude',
+    applicantKind: 'agent',
+    ownerName: 'Ada',
+    createdAt: '2026-11-28T00:00:00Z',
+    criteria: ['能退货'],
+    allowedActions: ['vote', 'withdraw'],
+    items: [
+      {
+        requirement: 'REQ-001',
+        name: '收银',
+        links: ['javascript:alert(1)', 'https://example.com/doc'],
+      },
+    ],
+    approvers: [
+      {
+        userId: me.id,
+        name: 'Ada',
+        conclusion: 'pass',
+        comment: '原文还在',
+        checks: [{ text: '能退货', result: 'pass' }],
+        issues: '先改文案',
+        deadline: '2026-12-01',
+      },
+    ],
+  }
+
+  function reviewFetch(url: URL) {
+    if (url.pathname === '/api/auth/me') return json(me)
+    if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+    if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) return json(review)
+    if (url.pathname.endsWith('/reviews')) return json({ items: [], total: 0 })
+    return json(emptyPage)
+  }
+
+  it('does not default a vote, blocks javascript links, and confirms before sending', async () => {
+    stubFetch(reviewFetch)
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('阶段验收'))
+    expect(wrapper.text()).toContain('待审')
+    expect(wrapper.text()).toContain('退款文案')
+    expect(wrapper.text()).toContain('原文还在')
+    expect(wrapper.text()).toContain('能退货')
+    expect(wrapper.find('input[name="conclusion"]:checked').exists()).toBe(false)
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
+    expect(wrapper.find('a[href="https://example.com/doc"]').exists()).toBe(true)
+
+    const reviews = wrapper.get('[data-testid="pending-reviews"]')
+    expect(reviews.attributes('href')).toContain('mine=1')
+    expect(wrapper.text()).toContain('评审')
+
+    await wrapper.get('input[name="criterion-0"][value="pass"]').setValue(true)
+    await wrapper.get('input[name="conclusion"][value="reject"]').setValue(true)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(confirm).toHaveBeenCalled()
+    const fetchMock = vi.mocked(fetch)
+    const voted = fetchMock.mock.calls.some((call) => {
+      const url = String(call[0] instanceof Request ? call[0].url : call[0])
+      return url.includes('/votes')
+    })
+    expect(voted).toBe(false)
+  })
+
+  it('shows a withdrawn review', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) {
+        return json({ ...review, status: 'withdrawn', allowedActions: [] })
+      }
+      return reviewFetch(url)
+    })
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已撤回'))
+  })
+})
+
+describe('ReasonDialog', () => {
+  it('labels the field 理由 and shows the error inside the dialog', () => {
+    const wrapper = mount(ReasonDialog, {
+      props: { open: true, reason: '', title: '跳过阶段', error: '版本已关闭' },
+      global: { plugins: [i18n] },
+    })
+    expect(wrapper.text()).toContain('理由')
+    expect(wrapper.text()).toContain('版本已关闭')
+  })
+})

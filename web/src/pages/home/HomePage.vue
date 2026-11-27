@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
 import { useI18n } from 'vue-i18n'
-import { api, unwrap } from '@/api/client'
+import { api, call } from '@/api/client'
 
 // Example page: server state always goes through TanStack Query and the typed client.
 const { t } = useI18n()
 const { data, error, isPending } = useQuery({
   queryKey: ['meta', 'phases'],
-  queryFn: async () => unwrap(await api.GET('/api/meta/phases')),
+  queryFn: () => call(api.GET('/api/meta/phases')),
 })
 </script>
 

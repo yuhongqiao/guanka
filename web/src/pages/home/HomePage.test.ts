@@ -1,6 +1,7 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { nextTick } from 'vue'
 import type { components } from '@/api/schema'
 import { i18n } from '@/i18n'
 import HomePage from './HomePage.vue'
@@ -37,6 +38,16 @@ afterEach(() => {
 })
 
 describe('HomePage', () => {
+  it('shows loading while the request has not returned', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise(() => {})),
+    )
+    const wrapper = mountPage()
+    await nextTick()
+    expect(wrapper.text()).toContain('加载中')
+  })
+
   it('lists the six phases from the API, in order', async () => {
     stubFetch(200, phases)
     const wrapper = mountPage()

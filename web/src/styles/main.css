@@ -1,1 +1,142 @@
 @import 'tailwindcss';
+
+@theme {
+  --font-sans:
+    'PingFang SC', 'Hiragino Sans GB', 'Noto Sans SC', 'Segoe UI', ui-sans-serif, system-ui,
+    sans-serif;
+  --color-neutral-50: #f4f0e8;
+  --color-neutral-100: #ebe4d6;
+  --color-neutral-200: #ddd4c3;
+  --color-neutral-300: #c9bba6;
+  --color-neutral-400: #9c8f7c;
+  --color-neutral-500: #74685b;
+  --color-neutral-600: #564c42;
+  --color-neutral-700: #3d342c;
+  --color-neutral-800: #2a231d;
+  --color-neutral-900: #1c1714;
+  --color-neutral-950: #110e0c;
+}
+
+html {
+  background: var(--color-neutral-50);
+  color: var(--color-neutral-900);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100vh;
+}
+
+::selection {
+  background: #fdba74;
+}
+
+main {
+  padding-bottom: 4rem;
+}
+
+main h1 {
+  letter-spacing: -0.03em;
+}
+
+main a:not(.nav-link) {
+  color: #9a3412;
+  text-underline-offset: 3px;
+}
+
+main .rounded-lg.border,
+main .rounded.border {
+  border-color: var(--color-neutral-200);
+  box-shadow: 0 1px 2px rgb(28 23 20 / 0.04);
+}
+
+main thead th {
+  background: #faf7f2;
+  color: var(--color-neutral-500);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+main tbody tr:hover td {
+  background: #faf7f2;
+}
+
+.nav-link {
+  border-radius: 999px;
+  padding: 0.35rem 0.85rem;
+  color: var(--color-neutral-600);
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.nav-link:hover {
+  background: white;
+  color: var(--color-neutral-900);
+}
+
+.nav-link-on {
+  background: white;
+  color: var(--color-neutral-900);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(28 23 20 / 0.08);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 999px;
+  background: var(--color-neutral-100);
+  padding: 0.15rem 0.6rem;
+  color: var(--color-neutral-700);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+
+.status[data-status='in_progress'] {
+  background: #dbeafe;
+  color: #1e3a8a;
+}
+
+.status[data-status='pending_review'] {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.status[data-status='passed'] {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.status[data-status='blocked'] {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.status[data-status='skipped'],
+.status[data-status='cancelled'] {
+  background: #e7e5e4;
+  color: #57534e;
+}
+
+.status-compact {
+  padding: 0;
+  background: transparent;
+  font-size: 1rem;
+}
+
+.gate {
+  min-width: 8.75rem;
+  flex: 1;
+  border: 1px solid var(--color-neutral-200);
+  border-radius: 1rem;
+  background: white;
+  padding: 0.9rem;
+  box-shadow: 0 1px 2px rgb(28 23 20 / 0.04);
+}
+
+.gate-current {
+  border-color: #c2410c;
+  box-shadow: inset 0 0 0 1px #c2410c;
+}

@@ -1,0 +1,487 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { api, call } from '@/api/client'
+import { invalidateProject } from '@/api/query'
+import AsyncState from '@/components/AsyncState.vue'
+import ProjectHeader from '@/components/ProjectHeader.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import Tabs from '@/components/ui/tabs.vue'
+import Textarea from '@/components/ui/textarea.vue'
+import { showDate } from '@/lib/date'
+import { errorText } from '@/lib/errors'
+import { PHASES } from '@/lib/phases'
+
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project))
+const tab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : 'general'))
+const error = ref<unknown>(null)
+const name = ref('')
+const email = ref('')
+const role = ref('developer')
+const criteria = ref<Record<string, string>>({})
+const passRule = ref<Record<string, string>>({})
+const picked = ref<Record<string, string[]>>({})
+const agentName = ref('')
+const agentKind = ref('claude')
+const agentRole = ref('developer')
+const createdToken = ref('')
+const createdMcp = ref('')
+const copied = ref(false)
+const memberRole = reactive<Record<string, string>>({})
+const nameBase = ref<{ project: string; name: string } | null>(null)
+const phaseBase = ref<{
+  project: string
+  phases: Record<string, { criteria: string; passRule: string; picked: string }>
+}>({ project: '', phases: {} })
+const memberBase = ref<{ project: string; roles: Record<string, string> }>({
+  project: '',
+  roles: {},
+})
+
+const {
+  data: info,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const { data: members } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'members']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: phaseRows } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'phases']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/phases', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: agents } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'agents']),
+  enabled: computed(() => info.value?.myRole === 'manager'),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/agents', { params: { path: { project: project.value } } }),
+    ),
+})
+
+const tokenOpen = computed(() => createdToken.value !== '')
+const manager = computed(() => info.value?.myRole === 'manager')
+
+watch(
+  info,
+  (row) => {
+    if (!row) return
+    const base = nameBase.value
+    if (base && base.project === row.code && name.value !== base.name) return
+    name.value = row.name
+    nameBase.value = { project: row.code, name: row.name }
+  },
+  { immediate: true },
+)
+
+watch(
+  phaseRows,
+  (rows) => {
+    if (!rows) return
+    const code = project.value
+    const same = phaseBase.value.project === code
+    const phases = same ? { ...phaseBase.value.phases } : {}
+    for (const row of rows) {
+      const base = phases[row.phase]
+      const currentPicked = (picked.value[row.phase] ?? []).join('\0')
+      const dirty =
+        same &&
+        base !== undefined &&
+        ((criteria.value[row.phase] ?? '') !== base.criteria ||
+          (passRule.value[row.phase] ?? '') !== base.passRule ||
+          currentPicked !== base.picked)
+      if (dirty) continue
+      const ids = row.approvers.map((item) => item.userId ?? '').filter(Boolean)
+      criteria.value[row.phase] = row.criteria.join('\n')
+      passRule.value[row.phase] = row.passRule
+      picked.value[row.phase] = ids
+      phases[row.phase] = {
+        criteria: row.criteria.join('\n'),
+        passRule: row.passRule,
+        picked: ids.join('\0'),
+      }
+    }
+    phaseBase.value = { project: code, phases }
+  },
+  { immediate: true },
+)
+
+watch(
+  members,
+  (page) => {
+    if (!page) return
+    const code = project.value
+    const roles =
+      memberBase.value.project === code
+        ? { ...memberBase.value.roles }
+        : ({} as Record<string, string>)
+    for (const member of page.items) {
+      const base = roles[member.id]
+      if (base !== undefined && memberRole[member.id] !== base) continue
+      memberRole[member.id] = member.role
+      roles[member.id] = member.role
+    }
+    memberBase.value = { project: code, roles }
+  },
+  { immediate: true },
+)
+
+function usedAt(value: string | undefined): string {
+  if (!value) return translate('states.none')
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(value)
+  return match ? `${match[1]} ${match[2]}` : showDate(value)
+}
+
+function confirmDiscardToken(): boolean {
+  if (!createdToken.value) return true
+  if (!window.confirm(translate('project-settings.confirmCloseToken'))) return false
+  createdToken.value = ''
+  createdMcp.value = ''
+  copied.value = false
+  return true
+}
+
+onBeforeRouteLeave(() => confirmDiscardToken())
+onBeforeRouteUpdate((to) => {
+  if (!createdToken.value) return true
+  const nextTab = typeof to.query.tab === 'string' ? to.query.tab : 'general'
+  if (String(to.params.project ?? '') === project.value && nextTab === tab.value) return true
+  return confirmDiscardToken()
+})
+const humans = computed(() =>
+  (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
+)
+const tabs = computed(() => {
+  const items = [
+    { id: 'general', label: t('project-settings.general') },
+    { id: 'members', label: t('project-settings.members') },
+    { id: 'phases', label: t('project-settings.phases') },
+  ]
+  if (manager.value) items.push({ id: 'agents', label: t('project-settings.agents') })
+  return items
+})
+
+function setTab(next: string) {
+  void router.replace({ query: { tab: next } })
+}
+
+async function saveName() {
+  error.value = null
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}', {
+        params: { path: { project: project.value } },
+        body: { name: name.value },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function addMember() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/members', {
+        params: { path: { project: project.value } },
+        body: { email: email.value, role: role.value },
+      }),
+    )
+    email.value = ''
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function updateMember(id: string, nextRole: string, status: string) {
+  const previous = memberBase.value.roles[id]
+  memberRole[id] = nextRole
+  error.value = null
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/members/{memberId}', {
+        params: { path: { project: project.value, memberId: id } },
+        body: { role: nextRole, status },
+      }),
+    )
+    memberBase.value = {
+      project: project.value,
+      roles: { ...memberBase.value.roles, [id]: nextRole },
+    }
+    await invalidateProject(project.value)
+  } catch (err) {
+    if (previous !== undefined) memberRole[id] = previous
+    error.value = err
+  }
+}
+
+function toggleApprover(phase: string, id: string, on: boolean) {
+  const current = new Set(picked.value[phase] ?? [])
+  if (on) current.add(id)
+  else current.delete(id)
+  picked.value[phase] = [...current]
+}
+
+async function savePhase(phase: string) {
+  error.value = null
+  try {
+    await call(
+      api.PUT('/api/projects/{project}/phases/{phase}', {
+        params: { path: { project: project.value, phase } },
+        body: {
+          passRule: passRule.value[phase] ?? 'all',
+          criteria: (criteria.value[phase] ?? '')
+            .split('\n')
+            .map((line) => line.trim())
+            .filter(Boolean),
+          approverIds: picked.value[phase] ?? [],
+        },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function createAgent() {
+  error.value = null
+  try {
+    const created = await call(
+      api.POST('/api/projects/{project}/agents', {
+        params: { path: { project: project.value } },
+        body: { name: agentName.value, kind: agentKind.value, role: agentRole.value, ownerId: '' },
+      }),
+    )
+    copied.value = false
+    createdMcp.value = created.mcpJson
+    createdToken.value = created.token
+    agentName.value = ''
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function copyToken() {
+  try {
+    await navigator.clipboard.writeText(createdToken.value)
+    copied.value = true
+  } catch {
+    copied.value = false
+  }
+}
+
+async function revoke(id: string) {
+  if (!window.confirm(translate('project-settings.confirmRevoke'))) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/agents/{agentId}/revoke', {
+        params: { path: { project: project.value, agentId: id } },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <ProjectHeader :code="project" />
+  <section class="mx-auto max-w-4xl space-y-4 p-6">
+    <h1 class="text-2xl font-semibold">{{ t('project-settings.title') }}</h1>
+    <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <form
+        v-if="tab === 'general'"
+        class="space-y-3 rounded-lg border bg-white p-4"
+        @submit.prevent="saveName"
+      >
+        <Label for="project-name">{{ t('projects.name') }}</Label>
+        <Input id="project-name" v-model="name" :disabled="!manager" />
+        <Button v-if="manager" type="submit">{{ t('actions.save') }}</Button>
+      </form>
+      <div v-else-if="tab === 'members'" class="space-y-4">
+        <form v-if="manager" class="flex flex-wrap gap-2" @submit.prevent="addMember">
+          <Label class="sr-only" for="member-email">{{ t('project-settings.email') }}</Label>
+          <Input id="member-email" v-model="email" type="email" required />
+          <Label class="sr-only" for="member-role">{{ t('project-settings.role') }}</Label>
+          <Select id="member-role" v-model="role">
+            <option
+              v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
+              :key="item"
+              :value="item"
+            >
+              {{ t(`role.${item}`) }}
+            </option>
+          </Select>
+          <Button type="submit">{{ t('actions.add') }}</Button>
+        </form>
+        <ul class="divide-y rounded-lg border bg-white">
+          <li
+            v-for="member in members?.items ?? []"
+            :key="member.id"
+            class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+          >
+            <span>{{ member.name }} · {{ t(`role.${memberRole[member.id] ?? member.role}`) }}</span>
+            <div v-if="manager && member.kind === 'human'" class="flex gap-2">
+              <Label class="sr-only" :for="`member-role-${member.id}`">{{
+                t('project-settings.role')
+              }}</Label>
+              <Select
+                :id="`member-role-${member.id}`"
+                :model-value="memberRole[member.id] ?? member.role"
+                @update:model-value="updateMember(member.id, $event, member.status)"
+              >
+                <option
+                  v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
+                  :key="item"
+                  :value="item"
+                >
+                  {{ t(`role.${item}`) }}
+                </option>
+              </Select>
+              <Button
+                variant="ghost"
+                @click="
+                  updateMember(
+                    member.id,
+                    memberRole[member.id] ?? member.role,
+                    member.status === 'active' ? 'disabled' : 'active',
+                  )
+                "
+              >
+                {{ member.status === 'active' ? t('users.disable') : t('users.enable') }}
+              </Button>
+            </div>
+          </li>
+        </ul>
+      </div>
+      <div v-else-if="tab === 'phases' && phaseRows" class="space-y-4">
+        <article
+          v-for="phase in PHASES"
+          :key="phase"
+          class="space-y-2 rounded-lg border bg-white p-4"
+        >
+          <h2 class="font-medium">{{ t(`phase.${phase}`) }}</h2>
+          <Label :for="`rule-${phase}`">{{ t('project-settings.passRule') }}</Label>
+          <Select :id="`rule-${phase}`" v-model="passRule[phase]" :disabled="!manager">
+            <option value="all">all</option>
+            <option value="any">any</option>
+          </Select>
+          <Label :for="`criteria-${phase}`">{{ t('project-settings.criteria') }}</Label>
+          <Textarea
+            :id="`criteria-${phase}`"
+            v-model="criteria[phase]"
+            rows="3"
+            :disabled="!manager"
+          />
+          <fieldset>
+            <legend class="text-sm">{{ t('project-settings.approvers') }}</legend>
+            <label v-for="member in humans" :key="member.id" class="mr-3 text-sm">
+              <input
+                type="checkbox"
+                :checked="(picked[phase] ?? []).includes(member.userId ?? '')"
+                :disabled="!manager"
+                @change="
+                  toggleApprover(
+                    phase,
+                    member.userId ?? '',
+                    ($event.target as HTMLInputElement).checked,
+                  )
+                "
+              />
+              {{ member.name }}
+            </label>
+          </fieldset>
+          <Button v-if="manager" @click="savePhase(phase)">{{ t('actions.save') }}</Button>
+        </article>
+      </div>
+      <div v-else-if="tab === 'agents' && manager" class="space-y-4">
+        <form
+          class="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-2"
+          @submit.prevent="createAgent"
+        >
+          <div class="sm:col-span-2">
+            <Label for="agent-name">{{ t('projects.name') }}</Label>
+            <Input id="agent-name" v-model="agentName" class="mt-1" required />
+          </div>
+          <div>
+            <Label for="agent-kind">{{ t('project-settings.kind') }}</Label>
+            <Select id="agent-kind" v-model="agentKind" class="mt-1">
+              <option value="claude">{{ t('agentKind.claude') }}</option>
+              <option value="codex">{{ t('agentKind.codex') }}</option>
+              <option value="other">{{ t('agentKind.other') }}</option>
+            </Select>
+          </div>
+          <div>
+            <Label for="agent-role">{{ t('project-settings.role') }}</Label>
+            <Select id="agent-role" v-model="agentRole" class="mt-1">
+              <option value="developer">{{ t('role.developer') }}</option>
+              <option value="tester">{{ t('role.tester') }}</option>
+              <option value="manager">{{ t('role.manager') }}</option>
+            </Select>
+          </div>
+          <Button type="submit">{{ t('actions.create') }}</Button>
+        </form>
+        <p class="text-sm text-neutral-600">{{ t('project-settings.revokePermanent') }}</p>
+        <ul class="divide-y rounded-lg border bg-white">
+          <li
+            v-for="agent in agents?.items ?? []"
+            :key="agent.id"
+            class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+          >
+            <span>
+              {{ agent.name }} · {{ t(`agentKind.${agent.kind}`) }} ·
+              {{ t('project-settings.lastUsed', { time: usedAt(agent.lastUsedAt) }) }}
+              <template v-if="!agent.enabled"> · {{ t('users.disable') }}</template>
+            </span>
+            <Button v-if="agent.enabled" variant="ghost" @click="revoke(agent.id)">{{
+              t('actions.revoke')
+            }}</Button>
+          </li>
+        </ul>
+      </div>
+    </AsyncState>
+    <Dialog :open="tokenOpen" :title="t('project-settings.tokenOnce')" @close="confirmDiscardToken">
+      <p data-testid="token-value" class="break-all font-mono text-sm">{{ createdToken }}</p>
+      <Button class="mt-3" @click="copyToken">{{
+        copied ? t('project-settings.copied') : t('project-settings.copy')
+      }}</Button>
+      <p class="mt-4 text-sm">{{ t('project-settings.mcp') }}</p>
+      <pre class="mt-1 overflow-auto whitespace-pre-wrap text-sm">{{ createdMcp }}</pre>
+      <div class="mt-4 flex justify-end">
+        <Button variant="ghost" @click="confirmDiscardToken">{{ t('actions.close') }}</Button>
+      </div>
+    </Dialog>
+  </section>
+</template>
