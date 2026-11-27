@@ -4,7 +4,7 @@ package domain
 // docs/3_方案/总体方案.md §8. Allow is the only copy of that matrix.
 
 // Role is a person's role on one project. An AI member has a role too, and Allow
-// treats the agent column separately.
+// checks it on top of the agent column.
 type Role string
 
 const (
@@ -80,6 +80,9 @@ func (a Action) Valid() bool {
 
 // Allow decides one cell of the §8 matrix.
 // approver is "是否该阶段验收人"; it only changes ActionApprove.
+// An agent needs both the agent column and its role's column to allow the action,
+// so a guest agent can only view and a business agent can only view and comment.
+// An agent is never an approver, so its approver flag is ignored.
 // A reason for skipping or forcing a phase is not a permission: phase rules check it.
 func Allow(role Role, agent, approver bool, action Action) *Violation {
 	if !action.Valid() {
@@ -89,7 +92,10 @@ func Allow(role Role, agent, approver bool, action Action) *Violation {
 		return forbidden("unknown role")
 	}
 	if agent {
-		return allowAgent(action)
+		if v := allowAgent(action); v != nil {
+			return v
+		}
+		return allowHuman(role, false, action)
 	}
 	return allowHuman(role, approver, action)
 }

@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func codeOf(v *Violation) RuleCode {
 	if v == nil {
@@ -109,30 +112,32 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 	}
 }
 
-func TestAgentColumnIgnoresRoleAndApproverFlag(t *testing.T) {
-	want := map[Action]RuleCode{
-		ActionView:          "",
-		ActionPlan:          "",
-		ActionWorkTask:      "",
-		ActionSetPhase:      "",
-		ActionSkipOrForce:   CodeForbidden,
-		ActionRequestReview: "",
-		ActionApprove:       CodeForbidden,
-		ActionComment:       "",
-		ActionManage:        CodeForbidden,
+func TestAgentNeedsBothItsRoleAndTheAgentColumn(t *testing.T) {
+	// The agent column of §8: an agent never skips, forces, approves or manages.
+	agentColumn := []Action{ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment}
+	allowed := map[Role][]Action{
+		RoleManager:   agentColumn,
+		RoleDeveloper: agentColumn,
+		RoleTester:    agentColumn,
+		RoleBusiness:  {ActionView, ActionComment},
+		RoleGuest:     {ActionView},
 	}
-	if len(want) != len(AllActions()) {
-		t.Fatal("agent expectations do not cover every action")
+	if len(allowed) != len(AllRoles()) {
+		t.Fatal("agent expectations do not cover every role")
 	}
 	for _, role := range AllRoles() {
 		for _, action := range AllActions() {
+			want := CodeForbidden
+			if slices.Contains(allowed[role], action) {
+				want = ""
+			}
 			for _, approver := range []bool{false, true} {
 				got := Allow(role, true, approver, action)
-				if codeOf(got) != want[action] {
-					t.Errorf("agent role %s approver %v action %s = %s, want %s", role, approver, action, codeOf(got), want[action])
+				if codeOf(got) != want {
+					t.Errorf("agent role %s approver %v action %s = %s, want %s", role, approver, action, codeOf(got), want)
 				}
 				if got != nil && got.Message == "" {
-					t.Errorf("agent refusal for %s has an empty message", action)
+					t.Errorf("agent refusal for role %s action %s has an empty message", role, action)
 				}
 			}
 		}
