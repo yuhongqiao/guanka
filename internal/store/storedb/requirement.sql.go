@@ -19,7 +19,7 @@ SET status = blocked_from,
     blocker_id = NULL,
     version = version + 1
 WHERE id = $1 AND status = 'blocked' AND blocker_id = $2
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type ClearPhaseBlockParams struct {
@@ -46,6 +46,8 @@ func (q *Queries) ClearPhaseBlock(ctx context.Context, arg ClearPhaseBlockParams
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -68,7 +70,7 @@ func (q *Queries) CountOpenPhaseTasks(ctx context.Context, arg CountOpenPhaseTas
 }
 
 const getRequirementByCode = `-- name: GetRequirementByCode :one
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at FROM requirement WHERE project_id = $1 AND code = $2
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance FROM requirement WHERE project_id = $1 AND code = $2
 `
 
 type GetRequirementByCodeParams struct {
@@ -93,6 +95,8 @@ func (q *Queries) GetRequirementByCode(ctx context.Context, arg GetRequirementBy
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Body,
+		&i.Acceptance,
 	)
 	return i, err
 }
@@ -103,7 +107,7 @@ INSERT INTO requirement (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8
 )
-RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at
+RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance
 `
 
 type InsertRequirementParams struct {
@@ -143,6 +147,8 @@ func (q *Queries) InsertRequirement(ctx context.Context, arg InsertRequirementPa
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Body,
+		&i.Acceptance,
 	)
 	return i, err
 }
@@ -153,7 +159,7 @@ INSERT INTO requirement_phase (
 ) VALUES (
     $1, $2, $3, $4, $5, $6
 )
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type InsertRequirementPhaseParams struct {
@@ -191,12 +197,14 @@ func (q *Queries) InsertRequirementPhase(ctx context.Context, arg InsertRequirem
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
 
 const listPhasesForVersion = `-- name: ListPhasesForVersion :many
-SELECT rp.id, rp.requirement_id, rp.phase, rp.status, rp.note, rp.editor_kind, rp.editor_user_id, rp.editor_agent_id, rp.blocked_from, rp.blocker_id, rp.pending_review_id, rp.forced_open, rp.version, rp.created_at, rp.updated_at
+SELECT rp.id, rp.requirement_id, rp.phase, rp.status, rp.note, rp.editor_kind, rp.editor_user_id, rp.editor_agent_id, rp.blocked_from, rp.blocker_id, rp.pending_review_id, rp.forced_open, rp.version, rp.created_at, rp.updated_at, rp.started_at, rp.passed_at
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = $1 AND rp.phase = $2
@@ -232,6 +240,8 @@ func (q *Queries) ListPhasesForVersion(ctx context.Context, arg ListPhasesForVer
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.StartedAt,
+			&i.PassedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -244,7 +254,7 @@ func (q *Queries) ListPhasesForVersion(ctx context.Context, arg ListPhasesForVer
 }
 
 const listRequirementPhases = `-- name: ListRequirementPhases :many
-SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at FROM requirement_phase WHERE requirement_id = $1
+SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at FROM requirement_phase WHERE requirement_id = $1
 `
 
 func (q *Queries) ListRequirementPhases(ctx context.Context, requirementID uuid.UUID) ([]RequirementPhase, error) {
@@ -272,6 +282,8 @@ func (q *Queries) ListRequirementPhases(ctx context.Context, requirementID uuid.
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.StartedAt,
+			&i.PassedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -284,7 +296,7 @@ func (q *Queries) ListRequirementPhases(ctx context.Context, requirementID uuid.
 }
 
 const listRequirementPhasesForVersion = `-- name: ListRequirementPhasesForVersion :many
-SELECT rp.id, rp.requirement_id, rp.phase, rp.status, rp.note, rp.editor_kind, rp.editor_user_id, rp.editor_agent_id, rp.blocked_from, rp.blocker_id, rp.pending_review_id, rp.forced_open, rp.version, rp.created_at, rp.updated_at, r.code AS requirement_code, r.number AS requirement_number, r.name AS requirement_name
+SELECT rp.id, rp.requirement_id, rp.phase, rp.status, rp.note, rp.editor_kind, rp.editor_user_id, rp.editor_agent_id, rp.blocked_from, rp.blocker_id, rp.pending_review_id, rp.forced_open, rp.version, rp.created_at, rp.updated_at, rp.started_at, rp.passed_at, r.code AS requirement_code, r.number AS requirement_number, r.name AS requirement_name
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = $1
@@ -306,6 +318,8 @@ type ListRequirementPhasesForVersionRow struct {
 	Version           int32
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
+	StartedAt         *time.Time
+	PassedAt          *time.Time
 	RequirementCode   string
 	RequirementNumber int32
 	RequirementName   string
@@ -336,6 +350,8 @@ func (q *Queries) ListRequirementPhasesForVersion(ctx context.Context, versionID
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.StartedAt,
+			&i.PassedAt,
 			&i.RequirementCode,
 			&i.RequirementNumber,
 			&i.RequirementName,
@@ -351,7 +367,7 @@ func (q *Queries) ListRequirementPhasesForVersion(ctx context.Context, versionID
 }
 
 const listRequirementsByProject = `-- name: ListRequirementsByProject :many
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at FROM requirement WHERE project_id = $1 ORDER BY number
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance FROM requirement WHERE project_id = $1 ORDER BY number
 `
 
 func (q *Queries) ListRequirementsByProject(ctx context.Context, projectID uuid.UUID) ([]Requirement, error) {
@@ -377,6 +393,8 @@ func (q *Queries) ListRequirementsByProject(ctx context.Context, projectID uuid.
 			&i.TaskSeq,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Body,
+			&i.Acceptance,
 		); err != nil {
 			return nil, err
 		}
@@ -389,7 +407,7 @@ func (q *Queries) ListRequirementsByProject(ctx context.Context, projectID uuid.
 }
 
 const listRequirementsByVersion = `-- name: ListRequirementsByVersion :many
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY number
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY number
 `
 
 type ListRequirementsByVersionParams struct {
@@ -420,6 +438,8 @@ func (q *Queries) ListRequirementsByVersion(ctx context.Context, arg ListRequire
 			&i.TaskSeq,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Body,
+			&i.Acceptance,
 		); err != nil {
 			return nil, err
 		}
@@ -432,7 +452,7 @@ func (q *Queries) ListRequirementsByVersion(ctx context.Context, arg ListRequire
 }
 
 const lockRequirement = `-- name: LockRequirement :one
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at FROM requirement WHERE id = $1 AND project_id = $2 FOR UPDATE
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance FROM requirement WHERE id = $1 AND project_id = $2 FOR UPDATE
 `
 
 type LockRequirementParams struct {
@@ -457,12 +477,14 @@ func (q *Queries) LockRequirement(ctx context.Context, arg LockRequirementParams
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Body,
+		&i.Acceptance,
 	)
 	return i, err
 }
 
 const lockRequirementPhase = `-- name: LockRequirementPhase :one
-SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at FROM requirement_phase WHERE requirement_id = $1 AND phase = $2 FOR UPDATE
+SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at FROM requirement_phase WHERE requirement_id = $1 AND phase = $2 FOR UPDATE
 `
 
 type LockRequirementPhaseParams struct {
@@ -489,6 +511,8 @@ func (q *Queries) LockRequirementPhase(ctx context.Context, arg LockRequirementP
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -521,7 +545,7 @@ SET status = $2,
     pending_review_id = NULL,
     version = version + 1
 WHERE id = $1 AND status = 'pending_review' AND pending_review_id = $3
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type SetPhaseAfterReviewParams struct {
@@ -549,6 +573,8 @@ func (q *Queries) SetPhaseAfterReview(ctx context.Context, arg SetPhaseAfterRevi
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -560,7 +586,7 @@ SET status = 'blocked',
     blocker_id = $2,
     version = version + 1
 WHERE id = $1 AND status IN ('not_started', 'in_progress') AND blocker_id IS NULL
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type SetPhaseBlockedParams struct {
@@ -587,6 +613,8 @@ func (q *Queries) SetPhaseBlocked(ctx context.Context, arg SetPhaseBlockedParams
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -597,7 +625,7 @@ SET status = 'pending_review',
     pending_review_id = $2,
     version = version + 1
 WHERE id = $1 AND status = 'in_progress' AND pending_review_id IS NULL
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type SetPhasePendingReviewParams struct {
@@ -624,6 +652,8 @@ func (q *Queries) SetPhasePendingReview(ctx context.Context, arg SetPhasePending
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -637,7 +667,7 @@ SET status = 'skipped',
     note = $6,
     version = version + 1
 WHERE id = $1 AND version = $2 AND status IN ('not_started', 'in_progress')
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type SkipRequirementPhaseParams struct {
@@ -675,6 +705,8 @@ func (q *Queries) SkipRequirementPhase(ctx context.Context, arg SkipRequirementP
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -689,7 +721,7 @@ SET status = 'in_progress',
     note = $7,
     version = version + 1
 WHERE id = $1 AND version = $2 AND status = 'not_started'
-RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at
+RETURNING id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at
 `
 
 type StartRequirementPhaseParams struct {
@@ -729,6 +761,8 @@ func (q *Queries) StartRequirementPhase(ctx context.Context, arg StartRequiremen
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.StartedAt,
+		&i.PassedAt,
 	)
 	return i, err
 }
@@ -737,7 +771,7 @@ const updateRequirement = `-- name: UpdateRequirement :one
 UPDATE requirement
 SET name = $2, priority = $3, owner_id = $4, doc_path = $5
 WHERE id = $1
-RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at
+RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance
 `
 
 type UpdateRequirementParams struct {
@@ -771,6 +805,8 @@ func (q *Queries) UpdateRequirement(ctx context.Context, arg UpdateRequirementPa
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Body,
+		&i.Acceptance,
 	)
 	return i, err
 }

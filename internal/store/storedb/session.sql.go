@@ -87,7 +87,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetS
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at FROM "user" WHERE id = $1
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify FROM "user" WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -102,6 +102,15 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DepartmentID,
+		&i.JobTitle,
+		&i.Phone,
+		&i.GlobalRole,
+		&i.FailedLogins,
+		&i.LockedUntil,
+		&i.LastLoginAt,
+		&i.MustChangePassword,
+		&i.EmailNotify,
 	)
 	return i, err
 }
@@ -156,7 +165,7 @@ func (q *Queries) ListUserProjectIDs(ctx context.Context, userID *uuid.UUID) ([]
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at FROM "user" ORDER BY created_at, id LIMIT $1 OFFSET $2
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify FROM "user" ORDER BY created_at, id LIMIT $1 OFFSET $2
 `
 
 type ListUsersParams struct {
@@ -182,6 +191,15 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DepartmentID,
+			&i.JobTitle,
+			&i.Phone,
+			&i.GlobalRole,
+			&i.FailedLogins,
+			&i.LockedUntil,
+			&i.LastLoginAt,
+			&i.MustChangePassword,
+			&i.EmailNotify,
 		); err != nil {
 			return nil, err
 		}

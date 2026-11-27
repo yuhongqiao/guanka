@@ -23,14 +23,13 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	got := tableNames(t, pool)
-	for _, name := range []string{"user", "session", "project", "member", "agent", "phase_config", "requirement", "requirement_phase", "task", "review", "review_vote", "activity"} {
+	for _, name := range []string{
+		"user", "session", "project", "member", "agent", "phase_config", "requirement", "requirement_phase", "task", "review", "review_vote", "activity",
+		"department", "effort", "bug", "test_case", "test_run", "test_run_case", "doc", "doc_version", "attachment",
+		"notification", "notify_hook", "system_setting", "burndown_snapshot", "repo", "artifact", "lint_issue",
+	} {
 		if !slices.Contains(got, name) {
 			t.Errorf("missing table %s", name)
-		}
-	}
-	for _, name := range []string{"repo", "artifact", "lint_issue"} {
-		if slices.Contains(got, name) {
-			t.Errorf("M2 table %s was created", name)
 		}
 	}
 
