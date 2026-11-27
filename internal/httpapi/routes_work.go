@@ -15,6 +15,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerTasks(api, deps)
 	registerReviews(api, deps)
 	registerCollab(api, deps)
+	registerLookup(api, deps)
 	registerAgents(api, deps)
 }
 

@@ -4,7 +4,6 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
-import { lookupPath } from '@/lib/lookup'
 
 const props = defineProps<{ me?: { name: string; isAdmin: boolean } | null }>()
 const emit = defineEmits<{ logout: [] }>()
@@ -58,12 +57,16 @@ async function jump() {
   const text = lookup.value.trim()
   lookupNote.value = ''
   if (!project.value || text === '') return
-  const path = lookupPath(project.value, text)
-  if (path) {
-    await router.push(path)
-    return
+  try {
+    const hit = await call(
+      api.GET('/api/projects/{project}/lookup', {
+        params: { path: { project: project.value }, query: { code: text } },
+      }),
+    )
+    await router.push(hit.path)
+  } catch {
+    lookupNote.value = t('nav.lookupMiss')
   }
-  lookupNote.value = t('nav.lookupMiss')
 }
 </script>
 

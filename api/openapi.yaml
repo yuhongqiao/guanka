@@ -439,6 +439,20 @@ components:
         - email
         - password
       type: object
+    LookupHit:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        kind:
+          type: string
+        path:
+          type: string
+      required:
+        - kind
+        - code
+        - path
+      type: object
     Member:
       additionalProperties: false
       properties:
@@ -1704,6 +1718,35 @@ paths:
           description: Error
       tags:
         - collab
+  /api/projects/{project}/lookup:
+    get:
+      operationId: lookup-code
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: code
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LookupHit"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - lookup
   /api/projects/{project}/members:
     get:
       operationId: list-members

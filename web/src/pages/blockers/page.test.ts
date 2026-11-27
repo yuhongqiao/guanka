@@ -1,0 +1,66 @@
+import { describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+describe('blockers page', () => {
+  it('shows an empty list, an error, and a blocker', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [], total: 0 })
+      return json({ items: [], total: 0 })
+    })
+    const empty = await mountApp('/projects/shop/blockers')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    expect(empty.text()).toContain('登记阻塞')
+    empty.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/blockers') || url.pathname.endsWith('/decisions')) {
+        return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+      }
+      if (url.pathname === '/api/auth/me') return json(me)
+      return json({ items: [], total: 0 })
+    })
+    const failed = await mountApp('/projects/shop/blockers')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/blockers')) {
+        return json({
+          items: [
+            {
+              id: 'b1',
+              summary: '等接口',
+              waitingOn: '后端',
+              startedOn: '2026-11-28',
+              status: 'open',
+              requirements: ['REQ-001'],
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/decisions')) {
+        return json({
+          items: [
+            {
+              id: 'd1',
+              summary: '先做退货',
+              reason: '老板定的',
+              impact: '',
+              decidedBy: 'ada',
+              decidedOn: '2026-11-28',
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname === '/api/auth/me') return json(me)
+      return json({ items: [], total: 0 })
+    })
+    const data = await mountApp('/projects/shop/blockers')
+    await vi.waitFor(() => expect(data.text()).toContain('等接口'))
+    expect(data.text()).toContain('先做退货')
+    expect(data.text()).toContain('解除')
+  })
+})

@@ -9,6 +9,17 @@ describe('shell', () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json({ ...me, isAdmin: false })
       if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname.endsWith('/lookup')) {
+        const code = url.searchParams.get('code')
+        if (code === 'BUG-3') {
+          return json({
+            kind: 'bug',
+            code: 'BUG-3',
+            path: '/projects/shop/bugs/BUG-3',
+          })
+        }
+        return json({ error: { code: 'NOT_FOUND', message: 'not found' } }, 404)
+      }
       return json({ items: [], total: 0 })
     })
     const wrapper = await mountApp('/projects/shop')
@@ -19,10 +30,17 @@ describe('shell', () => {
     expect(wrapper.find('[aria-label="通知"]').exists()).toBe(true)
     expect(wrapper.find('[aria-label="通知"]').text()).not.toMatch(/\d/)
 
-    await wrapper.get('[data-testid="lookup"]').setValue('BUG-3')
+    await wrapper.get('[data-testid="lookup"]').setValue('nope')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('没有找到这个编号')
+    await wrapper.get('[data-testid="lookup"]').setValue('BUG-3')
+    await wrapper.get('form').trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="shell-path"]').text()).toContain(
+        '/projects/shop/bugs/BUG-3',
+      ),
+    )
   })
 
   it('shows organization and admin for a system administrator', async () => {
