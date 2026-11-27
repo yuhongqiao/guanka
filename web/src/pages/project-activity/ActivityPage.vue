@@ -93,10 +93,10 @@ const canMore = computed(
           @change="setFilter('object', ($event.target as HTMLSelectElement).value)"
         >
           <option value="">{{ t('project-activity.anyone') }}</option>
-          <option value="requirement">REQ</option>
-          <option value="task">T</option>
-          <option value="blocker">blocker</option>
-          <option value="bug">BUG</option>
+          <option value="requirement">{{ t('nav.requirements') }}</option>
+          <option value="task">{{ t('nav.tasks') }}</option>
+          <option value="blocker">{{ t('nav.blockers') }}</option>
+          <option value="bug">{{ t('nav.bugs') }}</option>
         </select>
       </label>
     </div>

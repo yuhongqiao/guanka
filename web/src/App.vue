@@ -69,11 +69,10 @@ async function logout() {
           >
             {{ t('app.switchLanguage') }}
           </button>
-          <RouterLink v-if="me?.isAdmin" to="/users" class="text-neutral-300 hover:text-white">{{
-            t('users.title')
-          }}</RouterLink>
-          <span v-if="me" class="text-neutral-300">{{ me.name }}</span>
-          <Button v-if="me" variant="ghost" @click="logout">{{ t('actions.logout') }}</Button>
+          <template v-if="me && !showShell">
+            <span class="text-neutral-300">{{ me.name }}</span>
+            <Button variant="ghost" @click="logout">{{ t('actions.logout') }}</Button>
+          </template>
         </div>
       </div>
     </header>

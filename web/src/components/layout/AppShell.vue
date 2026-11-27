@@ -25,6 +25,11 @@ const { data: projects } = useQuery({
   enabled: computed(() => route.meta.public !== true),
 })
 
+const currentName = computed(() => {
+  const found = (projects.value?.items ?? []).find((item) => item.code === project.value)
+  return found?.name || project.value || t('nav.pickProject')
+})
+
 const filtered = computed(() => {
   const needle = projectQuery.value.trim().toLowerCase()
   const items = projects.value?.items ?? []
@@ -56,7 +61,11 @@ const projectLinks = computed(() => {
 async function jump() {
   const text = lookup.value.trim()
   lookupNote.value = ''
-  if (!project.value || text === '') return
+  if (text === '') return
+  if (!project.value) {
+    lookupNote.value = t('nav.lookupNeedProject')
+    return
+  }
   try {
     const hit = await call(
       api.GET('/api/projects/{project}/lookup', {
@@ -121,7 +130,7 @@ async function jump() {
             class="cursor-pointer rounded-lg border px-3 py-1.5"
             data-testid="project-switch"
           >
-            {{ project || t('nav.pickProject') }}
+            {{ currentName }}
           </summary>
           <div class="absolute z-10 mt-1 w-64 rounded-lg border bg-white p-2 shadow">
             <input
@@ -152,7 +161,7 @@ async function jump() {
         <p v-if="lookupNote" role="status">{{ lookupNote }}</p>
         <span class="flex-1" />
         <RouterLink to="/notifications" :aria-label="t('nav.bell')">{{ t('nav.bell') }}</RouterLink>
-        <details v-if="props.me">
+        <details v-if="props.me" class="relative">
           <summary class="cursor-pointer">{{ props.me.name }}</summary>
           <div class="absolute z-10 mt-1 rounded-lg border bg-white p-2 shadow">
             <RouterLink class="block px-2 py-1" to="/profile">{{ t('nav.profile') }}</RouterLink>

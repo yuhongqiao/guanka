@@ -109,7 +109,16 @@ async function addDecision() {
 <template>
   <section class="mx-auto max-w-3xl space-y-8 p-6">
     <h1 class="text-xl font-semibold">{{ t('blockers.title') }}</h1>
-    <AsyncState :pending="pending" :error="loadError" @retry="blockers.refetch()">
+    <AsyncState
+      :pending="pending"
+      :error="loadError"
+      @retry="
+        () => {
+          void blockers.refetch()
+          void decisions.refetch()
+        }
+      "
+    >
       <p v-if="(blockers.data.value?.items.length ?? 0) === 0">{{ t('states.empty') }}</p>
       <ul v-else class="space-y-3">
         <li

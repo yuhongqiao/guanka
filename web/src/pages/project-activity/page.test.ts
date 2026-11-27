@@ -44,6 +44,8 @@ describe('project activity page', () => {
     })
     const wrapper = await mountApp('/projects/shop/activity')
     await vi.waitFor(() => expect(wrapper.text()).toContain('还没有内容'))
+    expect(wrapper.text()).toContain('需求')
+    expect(wrapper.text()).toContain('缺陷')
     await wrapper.get('select').setValue('u1')
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.text()).toContain('李四'))
