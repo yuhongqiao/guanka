@@ -34,7 +34,7 @@ set -a; . ./.env; set +a
 ./bin/guanka                              # http://localhost:3000
 ```
 
-登录还没做，`APP_SECRET` 可以先空着。Login is not built yet, so `APP_SECRET` may be left empty.
+`APP_SECRET` 在 M1 用不到，可以空着。`APP_SECRET` is not used in M1 and may be left empty.
 
 ## 文档 / Docs
 
