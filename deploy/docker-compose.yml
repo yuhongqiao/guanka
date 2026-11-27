@@ -1,0 +1,34 @@
+# Production-style setup: docker compose -f deploy/docker-compose.yml up -d
+services:
+  guanka:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    ports:
+      - '3000:3000'
+    environment:
+      DATABASE_URL: postgres://guanka:guanka@db:5432/guanka
+      APP_SECRET: ${APP_SECRET:?Set APP_SECRET (32+ random characters) in deploy/.env}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:3000}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: guanka
+      POSTGRES_PASSWORD: guanka
+      POSTGRES_DB: guanka
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U guanka']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  db-data:

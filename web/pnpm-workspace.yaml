@@ -1,0 +1,5 @@
+# pnpm settings for the web app. Dependencies allowed to run install scripts
+# (pnpm blocks all others).
+allowBuilds:
+  esbuild: true
+  vue-demi: true

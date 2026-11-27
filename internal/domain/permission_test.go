@@ -1,0 +1,152 @@
+package domain
+
+import "testing"
+
+func codeOf(v *Violation) RuleCode {
+	if v == nil {
+		return ""
+	}
+	return v.Code
+}
+
+func TestAllowRejectsUnknownRoleAndAction(t *testing.T) {
+	if got := codeOf(Allow("nope", false, false, ActionView)); got != CodeForbidden {
+		t.Fatalf("unknown role: %s", got)
+	}
+	if got := codeOf(Allow(RoleManager, true, true, ActionView)); got != "" {
+		t.Fatalf("agent with a real role should still be allowed to view, got %s", got)
+	}
+	if got := codeOf(Allow(RoleManager, true, true, "nope")); got != CodeForbidden {
+		t.Fatalf("unknown action: %s", got)
+	}
+	if got := codeOf(Allow("nope", true, true, ActionApprove)); got != CodeForbidden {
+		t.Fatalf("unknown role must fail closed even for an agent, got %s", got)
+	}
+}
+
+func TestPermissionMatrixEveryHumanCell(t *testing.T) {
+	// want is the code when the person is not the phase approver.
+	// Only ActionApprove changes when they are.
+	cells := []struct {
+		role   Role
+		action Action
+		want   RuleCode
+	}{
+		{RoleManager, ActionView, ""},
+		{RoleDeveloper, ActionView, ""},
+		{RoleTester, ActionView, ""},
+		{RoleBusiness, ActionView, ""},
+		{RoleGuest, ActionView, ""},
+
+		{RoleManager, ActionPlan, ""},
+		{RoleDeveloper, ActionPlan, ""},
+		{RoleTester, ActionPlan, ""},
+		{RoleBusiness, ActionPlan, CodeForbidden},
+		{RoleGuest, ActionPlan, CodeForbidden},
+
+		{RoleManager, ActionWorkTask, ""},
+		{RoleDeveloper, ActionWorkTask, ""},
+		{RoleTester, ActionWorkTask, ""},
+		{RoleBusiness, ActionWorkTask, CodeForbidden},
+		{RoleGuest, ActionWorkTask, CodeForbidden},
+
+		{RoleManager, ActionSetPhase, ""},
+		{RoleDeveloper, ActionSetPhase, ""},
+		{RoleTester, ActionSetPhase, ""},
+		{RoleBusiness, ActionSetPhase, CodeForbidden},
+		{RoleGuest, ActionSetPhase, CodeForbidden},
+
+		{RoleManager, ActionSkipOrForce, ""},
+		{RoleDeveloper, ActionSkipOrForce, CodeForbidden},
+		{RoleTester, ActionSkipOrForce, CodeForbidden},
+		{RoleBusiness, ActionSkipOrForce, CodeForbidden},
+		{RoleGuest, ActionSkipOrForce, CodeForbidden},
+
+		{RoleManager, ActionRequestReview, ""},
+		{RoleDeveloper, ActionRequestReview, ""},
+		{RoleTester, ActionRequestReview, ""},
+		{RoleBusiness, ActionRequestReview, CodeForbidden},
+		{RoleGuest, ActionRequestReview, CodeForbidden},
+
+		{RoleManager, ActionApprove, CodeNotAnApprover},
+		{RoleDeveloper, ActionApprove, CodeNotAnApprover},
+		{RoleTester, ActionApprove, CodeNotAnApprover},
+		{RoleBusiness, ActionApprove, CodeNotAnApprover},
+		{RoleGuest, ActionApprove, CodeForbidden},
+
+		{RoleManager, ActionComment, ""},
+		{RoleDeveloper, ActionComment, ""},
+		{RoleTester, ActionComment, ""},
+		{RoleBusiness, ActionComment, ""},
+		{RoleGuest, ActionComment, CodeForbidden},
+
+		{RoleManager, ActionManage, ""},
+		{RoleDeveloper, ActionManage, CodeForbidden},
+		{RoleTester, ActionManage, CodeForbidden},
+		{RoleBusiness, ActionManage, CodeForbidden},
+		{RoleGuest, ActionManage, CodeForbidden},
+	}
+	if len(cells) != len(AllRoles())*len(AllActions()) {
+		t.Fatalf("matrix has %d cells, want %d", len(cells), len(AllRoles())*len(AllActions()))
+	}
+	seen := map[[2]string]bool{}
+	for _, cell := range cells {
+		key := [2]string{string(cell.role), string(cell.action)}
+		if seen[key] {
+			t.Fatalf("duplicate cell %s %s", cell.role, cell.action)
+		}
+		seen[key] = true
+		for _, approver := range []bool{false, true} {
+			want := cell.want
+			if cell.action == ActionApprove && approver && cell.role != RoleGuest {
+				want = ""
+			}
+			got := codeOf(Allow(cell.role, false, approver, cell.action))
+			if got != want {
+				t.Errorf("role %s approver %v action %s = %s, want %s", cell.role, approver, cell.action, got, want)
+			}
+		}
+	}
+}
+
+func TestAgentColumnIgnoresRoleAndApproverFlag(t *testing.T) {
+	want := map[Action]RuleCode{
+		ActionView:          "",
+		ActionPlan:          "",
+		ActionWorkTask:      "",
+		ActionSetPhase:      "",
+		ActionSkipOrForce:   CodeForbidden,
+		ActionRequestReview: "",
+		ActionApprove:       CodeForbidden,
+		ActionComment:       "",
+		ActionManage:        CodeForbidden,
+	}
+	if len(want) != len(AllActions()) {
+		t.Fatal("agent expectations do not cover every action")
+	}
+	for _, role := range AllRoles() {
+		for _, action := range AllActions() {
+			for _, approver := range []bool{false, true} {
+				got := Allow(role, true, approver, action)
+				if codeOf(got) != want[action] {
+					t.Errorf("agent role %s approver %v action %s = %s, want %s", role, approver, action, codeOf(got), want[action])
+				}
+				if got != nil && got.Message == "" {
+					t.Errorf("agent refusal for %s has an empty message", action)
+				}
+			}
+		}
+	}
+}
+
+func TestDeveloperAndTesterShareEveryCell(t *testing.T) {
+	for _, action := range AllActions() {
+		for _, approver := range []bool{false, true} {
+			dev := codeOf(Allow(RoleDeveloper, false, approver, action))
+			tester := codeOf(Allow(RoleTester, false, approver, action))
+			if dev != tester {
+				t.Errorf("action %s approver %v: developer %s, tester %s", action, approver, dev, tester)
+			}
+		}
+	}
+}

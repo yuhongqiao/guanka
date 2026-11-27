@@ -1,0 +1,146 @@
+package domain
+
+// Roles and actions are the columns and rows of the permission matrix in
+// docs/3_方案/总体方案.md §8. Allow is the only copy of that matrix.
+
+// Role is a person's role on one project. An AI member has a role too, and Allow
+// treats the agent column separately.
+type Role string
+
+const (
+	RoleManager   Role = "manager"
+	RoleDeveloper Role = "developer"
+	RoleTester    Role = "tester"
+	RoleBusiness  Role = "business"
+	RoleGuest     Role = "guest"
+)
+
+var roles = [...]Role{RoleManager, RoleDeveloper, RoleTester, RoleBusiness, RoleGuest}
+
+// AllRoles returns every project role.
+func AllRoles() []Role {
+	out := make([]Role, len(roles))
+	copy(out, roles[:])
+	return out
+}
+
+// Valid reports whether r is a known role.
+func (r Role) Valid() bool {
+	for _, known := range roles {
+		if r == known {
+			return true
+		}
+	}
+	return false
+}
+
+// Action is one row of the permission matrix.
+type Action string
+
+const (
+	ActionView          Action = "view"           // 查看项目、需求、文档
+	ActionPlan          Action = "plan"           // 登记需求、拆任务
+	ActionWorkTask      Action = "work_task"      // 认领、更新任务
+	ActionSetPhase      Action = "set_phase"      // 把需求阶段改为进行中或阻塞
+	ActionSkipOrForce   Action = "skip_or_force"  // 标不做、强制放行（理由由阶段规则另查）
+	ActionRequestReview Action = "request_review" // 申请验收
+	ActionApprove       Action = "approve"        // 验收通过或不通过
+	ActionComment       Action = "comment"        // 评论
+	ActionManage        Action = "manage"         // 管理成员、AI 令牌、仓库、验收人
+)
+
+var actions = [...]Action{
+	ActionView,
+	ActionPlan,
+	ActionWorkTask,
+	ActionSetPhase,
+	ActionSkipOrForce,
+	ActionRequestReview,
+	ActionApprove,
+	ActionComment,
+	ActionManage,
+}
+
+// AllActions returns every action the matrix knows.
+func AllActions() []Action {
+	out := make([]Action, len(actions))
+	copy(out, actions[:])
+	return out
+}
+
+// Valid reports whether a is a known action.
+func (a Action) Valid() bool {
+	for _, known := range actions {
+		if a == known {
+			return true
+		}
+	}
+	return false
+}
+
+// Allow decides one cell of the §8 matrix.
+// approver is "是否该阶段验收人"; it only changes ActionApprove.
+// A reason for skipping or forcing a phase is not a permission: phase rules check it.
+func Allow(role Role, agent, approver bool, action Action) *Violation {
+	if !action.Valid() {
+		return forbidden("unknown action")
+	}
+	if !role.Valid() {
+		return forbidden("unknown role")
+	}
+	if agent {
+		return allowAgent(action)
+	}
+	return allowHuman(role, approver, action)
+}
+
+func allowAgent(action Action) *Violation {
+	switch action {
+	case ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment:
+		return nil
+	case ActionApprove:
+		return forbidden("agents cannot accept or reject a phase")
+	case ActionSkipOrForce:
+		return forbidden("agents cannot skip a phase or force it open")
+	case ActionManage:
+		return forbidden("agents cannot manage the project")
+	default:
+		return forbidden("unknown action")
+	}
+}
+
+func allowHuman(role Role, approver bool, action Action) *Violation {
+	switch action {
+	case ActionView:
+		return nil
+	case ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview:
+		if role == RoleManager || role == RoleDeveloper || role == RoleTester {
+			return nil
+		}
+		return forbidden("this role cannot do that")
+	case ActionSkipOrForce, ActionManage:
+		if role != RoleManager {
+			return forbidden("only a project manager can do that")
+		}
+		return nil
+	case ActionComment:
+		if role == RoleGuest {
+			return forbidden("guests cannot comment")
+		}
+		return nil
+	case ActionApprove:
+		if role == RoleGuest {
+			return forbidden("guests cannot review a phase")
+		}
+		if !approver {
+			return &Violation{Code: CodeNotAnApprover, Message: "only an approver for this phase can accept or reject it"}
+		}
+		return nil
+	default:
+		return forbidden("unknown action")
+	}
+}
+
+func forbidden(message string) *Violation {
+	return &Violation{Code: CodeForbidden, Message: message}
+}
