@@ -2,10 +2,37 @@ version: "2"
 sql:
   - engine: postgresql
     queries: internal/store/query
-    schema: internal/store/migrations/00001_m1.sql
+    schema: internal/store/migrations
     gen:
       go:
         package: storedb
         out: internal/store/storedb
         sql_package: pgx/v5
         emit_pointers_for_null_types: true
+        # db_type matches the type as the migrations spell it. A column written as
+        # "timestamp with time zone" instead of timestamptz keeps a pgtype type.
+        overrides:
+          - db_type: uuid
+            go_type: github.com/google/uuid.UUID
+          - db_type: uuid
+            nullable: true
+            go_type:
+              import: github.com/google/uuid
+              type: UUID
+              pointer: true
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true
+          - db_type: date
+            go_type: time.Time
+          - db_type: date
+            nullable: true
+            go_type:
+              import: time
+              type: Time
+              pointer: true

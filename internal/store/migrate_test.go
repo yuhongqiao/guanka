@@ -196,6 +196,153 @@ func TestSchemaRules(t *testing.T) {
 	}
 }
 
+func TestConditionalReviewAndVoteNeedIssuesAndDeadline(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.Pool(t)
+	shop := seedProject(t, pool, "shop")
+	otherApprover := insertID(t, pool, `
+		INSERT INTO "user" (email, name, password_hash)
+		VALUES ('bob@example.com', 'Bob', 'hash')
+		RETURNING id::text`)
+
+	const vote = `
+		INSERT INTO review_vote (review_id, user_id, conclusion, issues, deadline)
+		VALUES ($1, $2, $3, $4, $5)`
+	const conclude = `UPDATE review SET status = $2, issues = $3, deadline = $4 WHERE id = $1`
+
+	incomplete := []struct {
+		name     string
+		issues   string
+		deadline any
+	}{
+		{name: "no issues", issues: "", deadline: "2026-12-31"},
+		{name: "blank issues", issues: "  ", deadline: "2026-12-31"},
+		{name: "no deadline", issues: "Refund copy still in draft", deadline: nil},
+	}
+	for _, tt := range incomplete {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := pool.Exec(ctx, vote, shop.review, shop.user, "conditional", tt.issues, tt.deadline)
+			wantViolation(t, err, "23514", "review_vote_conditional_check")
+			_, err = pool.Exec(ctx, conclude, shop.review, "conditional", tt.issues, tt.deadline)
+			wantViolation(t, err, "23514", "review_conditional_check")
+		})
+	}
+
+	if _, err := pool.Exec(ctx, vote, shop.review, otherApprover, "pass", "", nil); err != nil {
+		t.Fatalf("pass vote without issues: %v", err)
+	}
+	if _, err := pool.Exec(ctx, vote, shop.review, shop.user, "conditional", "Refund copy still in draft", "2026-12-31"); err != nil {
+		t.Fatalf("conditional vote with issues and a deadline: %v", err)
+	}
+	if _, err := pool.Exec(ctx, conclude, shop.review, "passed", "", nil); err != nil {
+		t.Fatalf("passed review without issues: %v", err)
+	}
+	if _, err := pool.Exec(ctx, conclude, shop.review, "conditional", "Refund copy still in draft", "2026-12-31"); err != nil {
+		t.Fatalf("conditional review with issues and a deadline: %v", err)
+	}
+}
+
+func TestPendingReviewPhaseCannotBeBlocked(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.Pool(t)
+	shop := seedProject(t, pool, "shop")
+	blocker := insertID(t, pool, `
+		INSERT INTO blocker (project_id, summary) VALUES ($1, 'Waiting for the payment sandbox')
+		RETURNING id::text`, shop.id)
+
+	const block = `
+		INSERT INTO requirement_phase (requirement_id, phase, status, blocker_id, blocked_from)
+		VALUES ($1, $2, 'blocked', $3, $4)`
+	_, err := pool.Exec(ctx, block, shop.requirement, "requirement", blocker, "pending_review")
+	wantViolation(t, err, "23514", "requirement_phase_blocked_check")
+
+	for _, tt := range []struct{ phase, from string }{
+		{"prototype", "not_started"},
+		{"design", "in_progress"},
+	} {
+		if _, err := pool.Exec(ctx, block, shop.requirement, tt.phase, blocker, tt.from); err != nil {
+			t.Errorf("block %s from %s: %v", tt.phase, tt.from, err)
+		}
+	}
+}
+
+func TestCancelledTaskNeedsAReason(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.Pool(t)
+	shop := seedProject(t, pool, "shop")
+
+	const cancelled = `
+		INSERT INTO task (version_id, requirement_id, phase, number, code, name, status, cancel_reason)
+		VALUES ($1, $2, 'development', 1, 'T1', 'Scaffold', 'cancelled', $3)`
+	for _, reason := range []string{"", "  "} {
+		_, err := pool.Exec(ctx, cancelled, shop.version, shop.requirement, reason)
+		wantViolation(t, err, "23514", "task_cancel_reason_check")
+	}
+	if _, err := pool.Exec(ctx, cancelled, shop.version, shop.requirement, "Merged into T2"); err != nil {
+		t.Fatalf("cancelled task with a reason: %v", err)
+	}
+}
+
+func TestRowsCannotPointAcrossProjectsOrVersions(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.Pool(t)
+	shop := seedProject(t, pool, "shop")
+	bank := seedProject(t, pool, "bank")
+	const addAgent = `
+		INSERT INTO agent (project_id, name, kind, owner_id, token_hash)
+		VALUES ($1, 'Claude', 'claude', $2, $3)
+		RETURNING id::text`
+	shopAgent := insertID(t, pool, addAgent, shop.id, shop.user, []byte("shop-token"))
+	bankAgent := insertID(t, pool, addAgent, bank.id, bank.user, []byte("bank-token"))
+	shopV2 := insertID(t, pool, `INSERT INTO version (project_id, code) VALUES ($1, 'v2.0') RETURNING id::text`, shop.id)
+
+	const addMember = `INSERT INTO member (project_id, kind, agent_id, role) VALUES ($1, 'agent', $2, 'developer')`
+	const addTask = `
+		INSERT INTO task (version_id, requirement_id, phase, number, code, name)
+		VALUES ($1, $2, 'development', 1, 'T1', 'Scaffold')`
+	tests := []struct {
+		name       string
+		sql        string
+		args       []any
+		constraint string // empty when the row is allowed
+	}{
+		{
+			name:       "member is an agent of another project",
+			sql:        addMember,
+			args:       []any{shop.id, bankAgent},
+			constraint: "member_agent_project_fkey",
+		},
+		{name: "member is an agent of its project", sql: addMember, args: []any{shop.id, shopAgent}},
+		{
+			name: "requirement in a version of another project",
+			sql: `
+				INSERT INTO requirement (project_id, version_id, number, code, name)
+				VALUES ($1, $2, 2, 'REQ-002', 'Refund')`,
+			args:       []any{shop.id, bank.version},
+			constraint: "requirement_version_project_fkey",
+		},
+		{
+			name:       "task in another version than its requirement",
+			sql:        addTask,
+			args:       []any{shopV2, shop.requirement},
+			constraint: "task_requirement_version_fkey",
+		},
+		{name: "task in its requirement's version", sql: addTask, args: []any{shop.version, shop.requirement}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := pool.Exec(ctx, tt.sql, tt.args...)
+			if tt.constraint == "" {
+				if err != nil {
+					t.Fatalf("allowed row was refused: %v", err)
+				}
+				return
+			}
+			wantViolation(t, err, "23503", tt.constraint)
+		})
+	}
+}
+
 func TestOpenInSchemaRejectsOddNames(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -243,4 +390,55 @@ func pgCode(err error) string {
 		return pg.Code
 	}
 	return ""
+}
+
+// wantViolation fails the test unless err is SQLSTATE code raised by constraint.
+// The name proves the row broke the rule under test and not some other constraint.
+func wantViolation(t *testing.T, err error, code, constraint string) {
+	t.Helper()
+	var pg *pgconn.PgError
+	if !errors.As(err, &pg) {
+		t.Fatalf("error = %v, want SQLSTATE %s from %s", err, code, constraint)
+	}
+	if pg.Code != code || pg.ConstraintName != constraint {
+		t.Fatalf("error = SQLSTATE %s from %q (%s), want SQLSTATE %s from %s", pg.Code, pg.ConstraintName, pg.Message, code, constraint)
+	}
+}
+
+// seeded is one project with an owner, a version, a requirement in that version
+// and a pending review of the version's requirement phase.
+type seeded struct {
+	user, id, version, requirement, review string
+}
+
+// seedProject inserts a seeded project. code keeps several projects apart in one schema.
+func seedProject(t *testing.T, pool *pgxpool.Pool, code string) seeded {
+	t.Helper()
+	var p seeded
+	p.user = insertID(t, pool, `
+		INSERT INTO "user" (email, name, password_hash) VALUES ($1, 'Ada', 'hash')
+		RETURNING id::text`, code+"@example.com")
+	p.id = insertID(t, pool, `
+		INSERT INTO project (code, name, owner_id) VALUES ($1, $1, $2)
+		RETURNING id::text`, code, p.user)
+	p.version = insertID(t, pool, `
+		INSERT INTO version (project_id, code) VALUES ($1, 'v1.0')
+		RETURNING id::text`, p.id)
+	p.requirement = insertID(t, pool, `
+		INSERT INTO requirement (project_id, version_id, number, code, name) VALUES ($1, $2, 1, 'REQ-001', 'Checkout')
+		RETURNING id::text`, p.id, p.version)
+	p.review = insertID(t, pool, `
+		INSERT INTO review (version_id, phase, applicant_kind, applicant_user_id) VALUES ($1, 'requirement', 'human', $2)
+		RETURNING id::text`, p.version, p.user)
+	return p
+}
+
+// insertID runs an INSERT … RETURNING id::text and returns the id.
+func insertID(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) string {
+	t.Helper()
+	var id string
+	if err := pool.QueryRow(context.Background(), sql, args...).Scan(&id); err != nil {
+		t.Fatalf("insert: %v\n%s", err, sql)
+	}
+	return id
 }

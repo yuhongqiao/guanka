@@ -5,257 +5,262 @@
 package storedb
 
 import (
-	"github.com/jackc/pgx/v5/pgtype"
+	"time"
+
+	"github.com/google/uuid"
 )
 
 type Activity struct {
-	ID           pgtype.UUID
-	ProjectID    pgtype.UUID
+	ID           uuid.UUID
+	ProjectID    *uuid.UUID
 	ActorKind    string
-	ActorUserID  pgtype.UUID
-	ActorAgentID pgtype.UUID
+	ActorUserID  *uuid.UUID
+	ActorAgentID *uuid.UUID
 	Source       string
 	Action       string
 	ObjectType   string
-	ObjectID     pgtype.UUID
+	ObjectID     *uuid.UUID
 	Detail       []byte
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type Agent struct {
-	ID         pgtype.UUID
-	ProjectID  pgtype.UUID
+	ID         uuid.UUID
+	ProjectID  uuid.UUID
 	Name       string
 	Kind       string
-	OwnerID    pgtype.UUID
+	OwnerID    uuid.UUID
 	TokenHash  []byte
-	LastUsedAt pgtype.Timestamptz
+	LastUsedAt *time.Time
 	Enabled    bool
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type Blocker struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
 	Summary   string
 	WaitingOn string
-	StartedOn pgtype.Date
+	StartedOn time.Time
 	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type BlockerRequirement struct {
-	ID            pgtype.UUID
-	BlockerID     pgtype.UUID
-	RequirementID pgtype.UUID
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	ID            uuid.UUID
+	BlockerID     uuid.UUID
+	RequirementID uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Comment struct {
-	ID            pgtype.UUID
-	ProjectID     pgtype.UUID
-	RequirementID pgtype.UUID
-	TaskID        pgtype.UUID
-	ReviewID      pgtype.UUID
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	RequirementID *uuid.UUID
+	TaskID        *uuid.UUID
+	ReviewID      *uuid.UUID
 	AuthorKind    string
-	AuthorUserID  pgtype.UUID
-	AuthorAgentID pgtype.UUID
+	AuthorUserID  *uuid.UUID
+	AuthorAgentID *uuid.UUID
 	Body          string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Decision struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
 	Summary   string
 	Reason    string
 	Impact    string
-	DecidedBy pgtype.UUID
-	DecidedOn pgtype.Date
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	DecidedBy uuid.UUID
+	DecidedOn time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Member struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
 	Kind      string
-	UserID    pgtype.UUID
-	AgentID   pgtype.UUID
+	UserID    *uuid.UUID
+	AgentID   *uuid.UUID
 	Role      string
 	Status    string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type PhaseApprover struct {
-	ID            pgtype.UUID
-	PhaseConfigID pgtype.UUID
-	UserID        pgtype.UUID
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	ID            uuid.UUID
+	PhaseConfigID uuid.UUID
+	UserID        uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type PhaseConfig struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
 	Phase     string
 	PassRule  string
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type PhaseCriterion struct {
-	ID            pgtype.UUID
-	PhaseConfigID pgtype.UUID
+	ID            uuid.UUID
+	PhaseConfigID uuid.UUID
 	Position      int32
 	Text          string
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Project struct {
-	ID             pgtype.UUID
+	ID             uuid.UUID
 	Code           string
 	Name           string
-	OwnerID        pgtype.UUID
+	OwnerID        uuid.UUID
 	RequirementSeq int32
-	CreatedAt      pgtype.Timestamptz
-	UpdatedAt      pgtype.Timestamptz
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 type Requirement struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
-	VersionID pgtype.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	VersionID uuid.UUID
 	Number    int32
 	Code      string
 	Name      string
 	Priority  string
 	Source    string
-	OwnerID   pgtype.UUID
+	OwnerID   *uuid.UUID
 	DocPath   string
 	TaskSeq   int32
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type RequirementPhase struct {
-	ID              pgtype.UUID
-	RequirementID   pgtype.UUID
+	ID              uuid.UUID
+	RequirementID   uuid.UUID
 	Phase           string
 	Status          string
 	Note            string
 	EditorKind      *string
-	EditorUserID    pgtype.UUID
-	EditorAgentID   pgtype.UUID
+	EditorUserID    *uuid.UUID
+	EditorAgentID   *uuid.UUID
 	BlockedFrom     *string
-	BlockerID       pgtype.UUID
-	PendingReviewID pgtype.UUID
+	BlockerID       *uuid.UUID
+	PendingReviewID *uuid.UUID
 	ForcedOpen      bool
 	Version         int32
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type Review struct {
-	ID               pgtype.UUID
-	VersionID        pgtype.UUID
+	ID               uuid.UUID
+	VersionID        uuid.UUID
 	Phase            string
 	ApplicantKind    string
-	ApplicantUserID  pgtype.UUID
-	ApplicantAgentID pgtype.UUID
+	ApplicantUserID  *uuid.UUID
+	ApplicantAgentID *uuid.UUID
 	SelfCheck        string
 	Status           string
 	Issues           string
-	Deadline         pgtype.Date
-	CreatedAt        pgtype.Timestamptz
-	UpdatedAt        pgtype.Timestamptz
+	Deadline         *time.Time
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 type ReviewItem struct {
-	ID            pgtype.UUID
-	ReviewID      pgtype.UUID
-	RequirementID pgtype.UUID
+	ID            uuid.UUID
+	ReviewID      uuid.UUID
+	RequirementID uuid.UUID
 	ArtifactLinks []byte
-	CreatedAt     pgtype.Timestamptz
-	UpdatedAt     pgtype.Timestamptz
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type ReviewVote struct {
-	ID         pgtype.UUID
-	ReviewID   pgtype.UUID
-	UserID     pgtype.UUID
+	ID         uuid.UUID
+	ReviewID   uuid.UUID
+	UserID     uuid.UUID
 	Conclusion string
 	Comment    string
 	Checks     []byte
-	VotedAt    pgtype.Timestamptz
+	Issues     string
+	Deadline   *time.Time
+	VotedAt    time.Time
 	VoterIp    *string
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type Session struct {
-	ID         pgtype.UUID
+	ID         uuid.UUID
 	TokenHash  []byte
-	UserID     pgtype.UUID
-	ExpiresAt  pgtype.Timestamptz
-	LastSeenAt pgtype.Timestamptz
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
+	UserID     uuid.UUID
+	ExpiresAt  time.Time
+	LastSeenAt time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type Task struct {
-	ID              pgtype.UUID
-	VersionID       pgtype.UUID
+	ID              uuid.UUID
+	VersionID       uuid.UUID
 	Phase           string
-	RequirementID   pgtype.UUID
+	RequirementID   *uuid.UUID
 	Number          int32
 	Code            string
 	Name            string
 	DoneWhen        string
 	AssigneeKind    *string
-	AssigneeUserID  pgtype.UUID
-	AssigneeAgentID pgtype.UUID
+	AssigneeUserID  *uuid.UUID
+	AssigneeAgentID *uuid.UUID
 	Status          string
 	Evidence        string
+	CancelReason    string
 	Version         int32
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type User struct {
-	ID           pgtype.UUID
+	ID           uuid.UUID
 	Email        string
 	Name         string
 	PasswordHash string
 	IsAdmin      bool
 	Status       string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 }
 
 type Version struct {
-	ID        pgtype.UUID
-	ProjectID pgtype.UUID
+	ID        uuid.UUID
+	ProjectID uuid.UUID
 	Code      string
 	Scope     string
 	Status    string
 	TaskSeq   int32
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type VersionPhase struct {
-	ID        pgtype.UUID
-	VersionID pgtype.UUID
+	ID        uuid.UUID
+	VersionID uuid.UUID
 	Phase     string
-	PlannedOn pgtype.Date
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	PlannedOn *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }

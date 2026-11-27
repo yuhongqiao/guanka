@@ -1,6 +1,7 @@
 -- M1 tables. repo, artifact and lint_issue are M2 and are not created here.
 -- Every table has created_at and updated_at. requirement_phase and task carry
 -- version for optimistic locking. Requirement numbers are allocated from project.requirement_seq.
+-- Rule numbers in comments refer to docs/3_方案/总体方案.md §7.
 
 -- +goose Up
 
@@ -61,7 +62,9 @@ CREATE TABLE agent (
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT agent_kind_check CHECK (kind IN ('claude', 'codex', 'other')),
-    CONSTRAINT agent_name_not_blank CHECK (btrim(name) <> '')
+    CONSTRAINT agent_name_not_blank CHECK (btrim(name) <> ''),
+    -- Target of member_agent_project_fkey.
+    CONSTRAINT agent_id_project_unique UNIQUE (id, project_id)
 );
 
 CREATE INDEX agent_project_idx ON agent (project_id);
@@ -73,7 +76,7 @@ CREATE TABLE member (
     project_id uuid NOT NULL REFERENCES project (id),
     kind text NOT NULL,
     user_id uuid REFERENCES "user" (id),
-    agent_id uuid REFERENCES agent (id),
+    agent_id uuid,
     role text NOT NULL,
     status text NOT NULL DEFAULT 'active',
     created_at timestamptz NOT NULL DEFAULT now(),
@@ -84,7 +87,9 @@ CREATE TABLE member (
     CONSTRAINT member_subject_check CHECK (
         (kind = 'human' AND user_id IS NOT NULL AND agent_id IS NULL)
         OR (kind = 'agent' AND agent_id IS NOT NULL AND user_id IS NULL)
-    )
+    ),
+    -- An AI member must be an agent of the same project.
+    CONSTRAINT member_agent_project_fkey FOREIGN KEY (agent_id, project_id) REFERENCES agent (id, project_id)
 );
 
 CREATE UNIQUE INDEX member_human_key ON member (project_id, user_id) WHERE user_id IS NOT NULL;
@@ -141,7 +146,9 @@ CREATE TABLE version (
     CONSTRAINT version_code_unique UNIQUE (project_id, code),
     CONSTRAINT version_code_not_blank CHECK (btrim(code) <> ''),
     CONSTRAINT version_status_check CHECK (status IN ('open', 'closed')),
-    CONSTRAINT version_task_seq_check CHECK (task_seq >= 0)
+    CONSTRAINT version_task_seq_check CHECK (task_seq >= 0),
+    -- Target of requirement_version_project_fkey.
+    CONSTRAINT version_id_project_unique UNIQUE (id, project_id)
 );
 
 CREATE TABLE version_phase (
@@ -160,7 +167,7 @@ CREATE TABLE version_phase (
 CREATE TABLE requirement (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     project_id uuid NOT NULL REFERENCES project (id),
-    version_id uuid NOT NULL REFERENCES version (id),
+    version_id uuid NOT NULL,
     number integer NOT NULL,
     code text NOT NULL,
     name text NOT NULL,
@@ -177,7 +184,11 @@ CREATE TABLE requirement (
     CONSTRAINT requirement_number_check CHECK (number > 0),
     CONSTRAINT requirement_name_not_blank CHECK (btrim(name) <> ''),
     CONSTRAINT requirement_priority_check CHECK (priority IN ('low', 'medium', 'high')),
-    CONSTRAINT requirement_task_seq_check CHECK (task_seq >= 0)
+    CONSTRAINT requirement_task_seq_check CHECK (task_seq >= 0),
+    -- The version must belong to the same project.
+    CONSTRAINT requirement_version_project_fkey FOREIGN KEY (version_id, project_id) REFERENCES version (id, project_id),
+    -- Target of task_requirement_version_fkey.
+    CONSTRAINT requirement_id_version_unique UNIQUE (id, version_id)
 );
 
 CREATE INDEX requirement_version_idx ON requirement (version_id);
@@ -229,6 +240,10 @@ CREATE TABLE review (
     CONSTRAINT review_applicant_check CHECK (
         (applicant_kind = 'human' AND applicant_user_id IS NOT NULL AND applicant_agent_id IS NULL)
         OR (applicant_kind = 'agent' AND applicant_agent_id IS NOT NULL AND applicant_user_id IS NULL)
+    ),
+    -- Rule 6: a conditional pass keeps the votes' issues and the earliest deadline.
+    CONSTRAINT review_conditional_check CHECK (
+        status <> 'conditional' OR (btrim(issues) <> '' AND deadline IS NOT NULL)
     )
 );
 
@@ -254,12 +269,18 @@ CREATE TABLE review_vote (
     conclusion text NOT NULL,
     comment text NOT NULL DEFAULT '',
     checks jsonb NOT NULL DEFAULT '[]',
+    issues text NOT NULL DEFAULT '',
+    deadline date,
     voted_at timestamptz NOT NULL DEFAULT now(),
     voter_ip text,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT review_vote_unique UNIQUE (review_id, user_id),
-    CONSTRAINT review_vote_conclusion_check CHECK (conclusion IN ('pass', 'conditional', 'reject'))
+    CONSTRAINT review_vote_conclusion_check CHECK (conclusion IN ('pass', 'conditional', 'reject')),
+    -- Rule 6: every conditional vote carries its own issues and deadline.
+    CONSTRAINT review_vote_conditional_check CHECK (
+        conclusion <> 'conditional' OR (btrim(issues) <> '' AND deadline IS NOT NULL)
+    )
 );
 
 CREATE INDEX review_vote_user_idx ON review_vote (user_id);
@@ -296,8 +317,10 @@ CREATE TABLE requirement_phase (
         OR (editor_kind = 'human' AND editor_user_id IS NOT NULL AND editor_agent_id IS NULL)
         OR (editor_kind = 'agent' AND editor_agent_id IS NOT NULL AND editor_user_id IS NULL)
     ),
+    -- Rule 3: only a not-started or in-progress phase can be blocked. A phase pending
+    -- review keeps its review until the review is withdrawn or rejected.
     CONSTRAINT requirement_phase_blocked_check CHECK (
-        (status = 'blocked' AND blocker_id IS NOT NULL AND blocked_from IN ('not_started', 'in_progress', 'pending_review'))
+        (status = 'blocked' AND blocker_id IS NOT NULL AND blocked_from IN ('not_started', 'in_progress'))
         OR (status <> 'blocked' AND blocker_id IS NULL AND blocked_from IS NULL)
     ),
     CONSTRAINT requirement_phase_review_check CHECK (
@@ -313,7 +336,7 @@ CREATE TABLE task (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     version_id uuid NOT NULL REFERENCES version (id),
     phase text NOT NULL,
-    requirement_id uuid REFERENCES requirement (id),
+    requirement_id uuid,
     number integer NOT NULL,
     code text NOT NULL,
     name text NOT NULL,
@@ -323,6 +346,7 @@ CREATE TABLE task (
     assignee_agent_id uuid REFERENCES agent (id),
     status text NOT NULL DEFAULT 'not_started',
     evidence text NOT NULL DEFAULT '',
+    cancel_reason text NOT NULL DEFAULT '',
     version integer NOT NULL DEFAULT 1,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
@@ -331,13 +355,17 @@ CREATE TABLE task (
     CONSTRAINT task_phase_check CHECK (phase IN (
         'requirement', 'prototype', 'design', 'development', 'testing', 'release'
     )),
-    CONSTRAINT task_status_check CHECK (status IN ('not_started', 'in_progress', 'pending_review', 'passed')),
+    CONSTRAINT task_status_check CHECK (status IN ('not_started', 'in_progress', 'pending_review', 'passed', 'cancelled')),
+    -- Rule 5: a project manager cancels a task only with a reason.
+    CONSTRAINT task_cancel_reason_check CHECK (status <> 'cancelled' OR btrim(cancel_reason) <> ''),
     CONSTRAINT task_version_check CHECK (version >= 1),
     CONSTRAINT task_assignee_check CHECK (
         (assignee_kind IS NULL AND assignee_user_id IS NULL AND assignee_agent_id IS NULL)
         OR (assignee_kind = 'human' AND assignee_user_id IS NOT NULL AND assignee_agent_id IS NULL)
         OR (assignee_kind = 'agent' AND assignee_agent_id IS NOT NULL AND assignee_user_id IS NULL)
-    )
+    ),
+    -- A task attached to a requirement is in that requirement's version.
+    CONSTRAINT task_requirement_version_fkey FOREIGN KEY (requirement_id, version_id) REFERENCES requirement (id, version_id)
 );
 
 -- REQ-012/T1 and REQ-013/T1 can both exist. A version-level T1 cannot be repeated.
