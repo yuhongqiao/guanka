@@ -24,6 +24,8 @@ import (
 	"guanka/internal/app"
 	"guanka/internal/config"
 	"guanka/internal/httpapi"
+	"guanka/internal/jobs"
+	"guanka/internal/secret"
 	"guanka/internal/store"
 )
 
@@ -120,7 +122,27 @@ func serve() error {
 	}
 	logger.Info("database ready")
 
+	box, err := secret.New(cfg.AppSecret)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
+		return err
+	}
+	jobClient, err := jobs.Start(ctx, pool, logger)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := jobClient.Stop(stopCtx); err != nil {
+			logger.Error("jobs stop", "err", err)
+		}
+	}()
+
 	svc := app.New(pool)
+	svc.SetBox(box)
 	if err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		if errors.Is(err, app.ErrNoAdmin) {
 			logger.Warn("no users yet; set ADMIN_EMAIL and ADMIN_PASSWORD to create an administrator")

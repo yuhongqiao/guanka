@@ -9,7 +9,15 @@ import (
 )
 
 func env(values map[string]string) func(string) string {
-	return func(key string) string { return values[key] }
+	return func(key string) string {
+		if value, ok := values[key]; ok {
+			return value
+		}
+		if key == "APP_SECRET" {
+			return strings.Repeat("s", 32)
+		}
+		return ""
+	}
 }
 
 const testDatabaseURL = "postgres://guanka:guanka@localhost:5432/guanka"

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"guanka/internal/secret"
 	"guanka/internal/store"
 	"guanka/internal/store/storedb"
 )
@@ -19,6 +20,7 @@ type Service struct {
 	loginLimit    *windowLimit
 	mcpLimit      *windowLimit
 	passwordSlots chan struct{}
+	box           *secret.Box
 }
 
 // New returns a service that uses time.Now. pool stays open for the process.

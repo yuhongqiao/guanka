@@ -30,9 +30,13 @@ type Config struct {
 	// Any string pgconn.ParseConfig accepts is valid, including a Unix socket and
 	// keyword/value form.
 	DatabaseURL string
-	// AppSecret is optional in M1. Sessions are random tokens stored as SHA-256,
-	// so this value is not used to sign them yet.
+	// AppSecret encrypts stored credentials. Required, at least 32 characters.
+	// Sessions themselves are random tokens stored as SHA-256.
 	AppSecret string
+	// DataDir is where uploaded files are stored, one copy per SHA-256. Default ./data.
+	DataDir string
+	// MaxUploadMB is the largest single upload. Default 20.
+	MaxUploadMB int
 	// AdminEmail and AdminPassword create the first administrator when the database
 	// has no users. Set both, or neither. The password is not trimmed.
 	AdminEmail    string
@@ -52,6 +56,7 @@ func Load(getenv func(string) string) (Config, error) {
 		PublicURL:      strings.TrimSpace(getenv("PUBLIC_URL")),
 		DatabaseURL:    strings.TrimSpace(getenv("DATABASE_URL")),
 		AppSecret:      strings.TrimSpace(getenv("APP_SECRET")),
+		DataDir:        envOr(getenv, "DATA_DIR", "./data"),
 		WebDir:         strings.TrimSpace(getenv("WEB_DIR")),
 		AdminEmail:     strings.TrimSpace(getenv("ADMIN_EMAIL")),
 		AdminPassword:  getenv("ADMIN_PASSWORD"),
@@ -64,6 +69,11 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, errors.New("PORT must be a number from 1 to 65535"))
 	}
 	cfg.Port = port
+	upload, err := strconv.Atoi(envOr(getenv, "MAX_UPLOAD_MB", "20"))
+	if err != nil || upload < 1 || upload > 1024 {
+		problems = append(problems, errors.New("MAX_UPLOAD_MB must be a number from 1 to 1024"))
+	}
+	cfg.MaxUploadMB = upload
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(envOr(getenv, "LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, errors.New("LOG_LEVEL must be debug, info, warn or error"))
@@ -77,8 +87,8 @@ func Load(getenv func(string) string) (Config, error) {
 	if err := checkWebDir(cfg.WebDir); err != nil {
 		problems = append(problems, err)
 	}
-	if cfg.AppSecret != "" && utf8.RuneCountInString(cfg.AppSecret) < 32 {
-		problems = append(problems, errors.New("APP_SECRET must be at least 32 characters"))
+	if utf8.RuneCountInString(cfg.AppSecret) < 32 {
+		problems = append(problems, errors.New("APP_SECRET is required and must be at least 32 characters"))
 	}
 	if err := checkAdmin(cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		problems = append(problems, err)

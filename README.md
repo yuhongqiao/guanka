@@ -34,9 +34,9 @@ set -a; . ./.env; set +a
 ./bin/guanka                              # http://localhost:3000
 ```
 
-必填是 `DATABASE_URL` 和 `PUBLIC_URL`。`PUBLIC_URL` 必须是 http 或 https 的绝对地址，没有默认值。`HOST` 默认 `0.0.0.0`，局域网可以直接访问；同机有反向代理时设为 `127.0.0.1`。`APP_SECRET` 在 M1 用不到，可以空着。库里还没有用户时，同时设置 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD`（至少 12 个字符）会创建管理员；只设一个，或密码太短，启动会失败。`TRUSTED_PROXIES` 是逗号分隔的 IP 或网段，用来信任反向代理发来的 `X-Forwarded-For`。
+必填是 `DATABASE_URL`、`PUBLIC_URL` 和 `APP_SECRET`（至少 32 个字符，用来加密系统设置里的密码和密钥）。`PUBLIC_URL` 必须是 http 或 https 的绝对地址，没有默认值。`HOST` 默认 `0.0.0.0`，局域网可以直接访问；同机有反向代理时设为 `127.0.0.1`。库里还没有用户时，同时设置 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD`（至少 12 个字符）会创建管理员；只设一个，或密码太短，启动会失败。`TRUSTED_PROXIES` 是逗号分隔的 IP 或网段，用来信任反向代理发来的 `X-Forwarded-For`。上传文件存在 `DATA_DIR`（默认 `./data`），单文件不超过 `MAX_UPLOAD_MB`（默认 20）。
 
-Required: `DATABASE_URL` and `PUBLIC_URL`. `PUBLIC_URL` is an absolute http or https URL and has no default. `HOST` defaults to `0.0.0.0` so the LAN can reach the app; set `127.0.0.1` when a reverse proxy on the same machine terminates TLS. `APP_SECRET` is not used in M1 and may be left empty. Set both `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) to create the first administrator when the database has no users. `TRUSTED_PROXIES` is a comma-separated list of IPs or CIDRs allowed to set `X-Forwarded-For`.
+Required: `DATABASE_URL`, `PUBLIC_URL`, and `APP_SECRET` (at least 32 characters; it encrypts passwords and keys stored in system settings). `PUBLIC_URL` is an absolute http or https URL and has no default. `HOST` defaults to `0.0.0.0` so the LAN can reach the app; set `127.0.0.1` when a reverse proxy on the same machine terminates TLS. Set both `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) to create the first administrator when the database has no users. `TRUSTED_PROXIES` is a comma-separated list of IPs or CIDRs allowed to set `X-Forwarded-For`. Uploads go to `DATA_DIR` (default `./data`) and one file cannot exceed `MAX_UPLOAD_MB` (default 20).
 
 ## 文档 / Docs
 
