@@ -19,7 +19,7 @@ func TestLookupHTTP(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
 	ctx := context.Background()
-	if err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})

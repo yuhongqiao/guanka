@@ -38,7 +38,8 @@ type Config struct {
 	// MaxUploadMB is the largest single upload. Default 20.
 	MaxUploadMB int
 	// AdminEmail and AdminPassword create the first administrator when the database
-	// has no users. Set both, or neither. The password is not trimmed.
+	// has no users. Set both, or neither. Neither means the process generates
+	// admin@guanka.local and logs the password once. The password is not trimmed.
 	AdminEmail    string
 	AdminPassword string
 	// TrustedProxies is a comma-separated list of IPs and CIDRs that may set

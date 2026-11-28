@@ -97,6 +97,12 @@ async function submit() {
         </p>
       </div>
       <Button class="w-full" type="submit" :disabled="pending">{{ t('login.submit') }}</Button>
+      <p class="text-sm text-neutral-500">
+        {{ t('login.noAccount') }}
+        <RouterLink class="text-orange-800 underline" to="/register">{{
+          t('login.register')
+        }}</RouterLink>
+      </p>
     </form>
   </div>
 </template>

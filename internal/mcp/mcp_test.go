@@ -39,7 +39,7 @@ func TestAgentCanReadTheBoard(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
 	ctx := context.Background()
-	if err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
@@ -146,7 +146,7 @@ func TestAgentWalksFromARequirementToTheNextPhase(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
 	ctx := context.Background()
-	if err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")

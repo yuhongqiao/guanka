@@ -33,6 +33,20 @@ func validEmail(email string) bool {
 
 func validPassword(password string) bool { return utf8.RuneCountInString(password) >= 12 }
 
+// readablePassword is a password a person can type from a log line.
+func readablePassword() (string, error) {
+	const alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	tail := make([]byte, len(buf))
+	for i, value := range buf {
+		tail[i] = alphabet[int(value)%len(alphabet)]
+	}
+	return "correct-horse-" + string(tail), nil
+}
+
 func (s *Service) parseDate(value string) (time.Time, error) {
 	parsed, err := time.ParseInLocation("2006-01-02", value, s.Now().Location())
 	if err != nil {

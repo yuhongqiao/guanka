@@ -27,16 +27,13 @@ func newTestService(t *testing.T) *Service {
 func TestBootstrapAndLogin(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()
-	if err := svc.BootstrapAdmin(ctx, "not-an-email", "short"); !errors.As(err, new(*ValidationError)) {
+	if _, err := svc.BootstrapAdmin(ctx, "not-an-email", "short"); !errors.As(err, new(*ValidationError)) {
 		t.Fatalf("invalid admin: %v", err)
 	}
-	if err := svc.BootstrapAdmin(ctx, "", ""); !errors.Is(err, ErrNoAdmin) {
-		t.Fatalf("missing admin: %v", err)
-	}
-	if err := svc.BootstrapAdmin(ctx, adminEmail, adminPass); err != nil {
+	if _, err := svc.BootstrapAdmin(ctx, adminEmail, adminPass); err != nil {
 		t.Fatal(err)
 	}
-	if err := svc.BootstrapAdmin(ctx, "other@example.com", adminPass); err != nil {
+	if _, err := svc.BootstrapAdmin(ctx, "other@example.com", adminPass); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.Login(ctx, adminEmail, "wrong-password-1", "10.0.0.1"); !errors.Is(err, ErrInvalidCredentials) {
@@ -63,7 +60,7 @@ func TestBootstrapAndLogin(t *testing.T) {
 func TestLoginRateLimit(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()
-	if err := svc.BootstrapAdmin(ctx, adminEmail, adminPass); err != nil {
+	if _, err := svc.BootstrapAdmin(ctx, adminEmail, adminPass); err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 10; i++ {
@@ -335,9 +332,56 @@ type session struct {
 
 func (s session) UserActor() Actor { return Human(s.User.ID, SourceWeb) }
 
+func TestEmptyBootstrapIssuesOneAdmin(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	issued, err := svc.BootstrapAdmin(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issued.Email != "admin@guanka.local" || len([]rune(issued.Password)) < 12 {
+		t.Fatalf("issued = %+v", issued)
+	}
+	logged, err := svc.Login(ctx, issued.Email, issued.Password, "10.1.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !logged.User.IsAdmin || !logged.User.MustChangePassword || logged.User.Name != "管理员" || logged.User.GlobalRole != "admin" {
+		t.Fatalf("user = %+v", logged.User)
+	}
+	again, err := svc.BootstrapAdmin(ctx, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again != (IssuedAdmin{}) {
+		t.Fatalf("second issue = %+v", again)
+	}
+}
+
+func TestRegisterSignsInAnOrdinaryUser(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	if _, err := svc.Register(ctx, "", "not-an-email", "short", "10.2.0.1"); !errors.As(err, new(*ValidationError)) {
+		t.Fatalf("invalid register: %v", err)
+	}
+	created, err := svc.Register(ctx, "林夏", "lin@example.com", "correct-horse-9", "10.2.0.2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Token == "" || created.User.IsAdmin || created.User.MustChangePassword || created.User.GlobalRole != "user" || created.User.Name != "林夏" {
+		t.Fatalf("user = %+v token empty = %v", created.User, created.Token == "")
+	}
+	if _, err := svc.Register(ctx, "另一个", "Lin@example.com", "correct-horse-9", "10.2.0.3"); !errors.As(err, new(*AlreadyExistsError)) {
+		t.Fatalf("duplicate = %v", err)
+	}
+	if _, err := svc.Login(ctx, "lin@example.com", "correct-horse-9", "10.2.0.4"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func bootAdmin(t *testing.T, svc *Service) Actor {
 	t.Helper()
-	if err := svc.BootstrapAdmin(context.Background(), adminEmail, adminPass); err != nil {
+	if _, err := svc.BootstrapAdmin(context.Background(), adminEmail, adminPass); err != nil {
 		t.Fatal(err)
 	}
 	return mustLogin(t, svc, adminEmail, adminPass, "10.9.0.1").UserActor()

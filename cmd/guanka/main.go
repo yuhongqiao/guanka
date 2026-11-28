@@ -144,12 +144,13 @@ func serve() error {
 	svc := app.New(pool)
 	svc.SetBox(box)
 	svc.SetFiles(cfg.DataDir, int64(cfg.MaxUploadMB)<<20)
-	if err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
-		if errors.Is(err, app.ErrNoAdmin) {
-			logger.Warn("no users yet; set ADMIN_EMAIL and ADMIN_PASSWORD to create an administrator")
-		} else {
-			return err
-		}
+	issued, err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword)
+	if err != nil {
+		return err
+	}
+	if issued.Password != "" {
+		logger.Warn("首个管理员已创建。请用下面的邮箱和密码登录，然后马上修改。这行只出现一次。",
+			"email", issued.Email, "password", issued.Password)
 	}
 
 	srv := newHTTPServer(net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), httpapi.New(httpapi.Deps{

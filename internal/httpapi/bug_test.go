@@ -15,7 +15,7 @@ import (
 func TestBugHTTP(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
-	if err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})

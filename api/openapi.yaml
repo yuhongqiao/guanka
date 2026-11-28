@@ -1446,6 +1446,20 @@ components:
         - reason
         - rowVersion
       type: object
+    RegisterRequest:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        name:
+          type: string
+        password:
+          type: string
+      required:
+        - name
+        - email
+        - password
+      type: object
     Report-blockerRequest:
       additionalProperties: false
       properties:
@@ -2195,6 +2209,34 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
           description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - auth
+  /api/auth/register:
+    post:
+      operationId: register
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
         default:
           content:
             application/json:

@@ -16,7 +16,7 @@ import (
 func TestLoginCookieAndCurrentUser(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
-	if err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
@@ -69,6 +69,32 @@ func TestLoginCookieAndCurrentUser(t *testing.T) {
 	handler.ServeHTTP(rec, me)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("me status = %d body = %s", rec.Code, rec.Body.String())
+	}
+
+	register := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewBufferString(`{"name":"林夏","email":"lin@example.com","password":"correct-horse-9"}`))
+	register.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, register)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("register status = %d body = %s", rec.Code, rec.Body.String())
+	}
+	registered := rec.Result().Cookies()
+	if len(registered) != 1 || registered[0].Name != "guanka_session" {
+		t.Fatalf("register cookie = %+v", registered)
+	}
+	var created app.User
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if created.IsAdmin || created.MustChangePassword || created.Email != "lin@example.com" {
+		t.Fatalf("registered = %+v", created)
+	}
+	again := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewBufferString(`{"name":"林夏","email":"lin@example.com","password":"correct-horse-9"}`))
+	again.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, again)
+	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "ALREADY_EXISTS" {
+		t.Fatalf("duplicate status = %d body = %s", rec.Code, rec.Body.String())
 	}
 
 	logout := httptest.NewRequest(http.MethodPost, "/api/auth/logout", nil)

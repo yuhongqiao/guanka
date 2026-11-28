@@ -18,25 +18,30 @@ const (
 	sessionTouch = time.Hour
 )
 
+const defaultAdminEmail = "admin@guanka.local"
+
+// IssuedAdmin is the first administrator this process just created with a
+// generated password. Password is empty when nothing was created, or when the
+// deployer already chose ADMIN_PASSWORD.
+type IssuedAdmin struct {
+	Email    string
+	Password string
+}
+
 // BootstrapAdmin creates the first administrator when the database has no users.
-// An empty email and password with no users returns ErrNoAdmin. A set but invalid
-// pair returns a validation error so the process can refuse to start.
-func (s *Service) BootstrapAdmin(ctx context.Context, email, password string) error {
+// An empty email and password creates admin@guanka.local with a random password
+// and returns it once. A set but invalid pair returns a validation error so the
+// process can refuse to start. A later start, or a second process that lost the
+// race, returns an empty IssuedAdmin.
+func (s *Service) BootstrapAdmin(ctx context.Context, email, password string) (IssuedAdmin, error) {
 	email = trim(email)
 	if email == "" && password == "" {
-		n, err := storedb.New(s.pool).CountUsers(ctx)
-		if err != nil {
-			return err
-		}
-		if n == 0 {
-			return ErrNoAdmin
-		}
-		return nil
+		return s.issueDefaultAdmin(ctx)
 	}
 	if email == "" || password == "" || !validEmail(email) || !validPassword(password) {
-		return invalid("env.ADMIN_EMAIL", "ADMIN_EMAIL must be an email and ADMIN_PASSWORD must be at least 12 characters")
+		return IssuedAdmin{}, invalid("env.ADMIN_EMAIL", "ADMIN_EMAIL must be an email and ADMIN_PASSWORD must be at least 12 characters")
 	}
-	return s.tx(ctx, map[string]string{"user_email_key": "env.ADMIN_EMAIL"}, func(q *storedb.Queries) error {
+	err := s.tx(ctx, map[string]string{"user_email_key": "env.ADMIN_EMAIL"}, func(q *storedb.Queries) error {
 		n, err := q.CountUsers(ctx)
 		if err != nil {
 			return err
@@ -46,6 +51,47 @@ func (s *Service) BootstrapAdmin(ctx context.Context, email, password string) er
 		}
 		return s.insertUser(ctx, q, System(SourceJob), email, emailLocal(email), password, true)
 	})
+	return IssuedAdmin{}, err
+}
+
+func (s *Service) issueDefaultAdmin(ctx context.Context) (IssuedAdmin, error) {
+	password, err := readablePassword()
+	if err != nil {
+		return IssuedAdmin{}, err
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return IssuedAdmin{}, err
+	}
+	issued := IssuedAdmin{Email: defaultAdminEmail, Password: password}
+	err = s.tx(ctx, map[string]string{"user_email_key": "env.ADMIN_EMAIL"}, func(q *storedb.Queries) error {
+		n, err := q.CountUsers(ctx)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			issued = IssuedAdmin{}
+			return nil
+		}
+		id, err := q.InsertOrgUser(ctx, storedb.InsertOrgUserParams{
+			Email: defaultAdminEmail, Name: "管理员", PasswordHash: hash,
+			IsAdmin: true, GlobalRole: string(domain.GlobalAdmin), MustChangePassword: true,
+		})
+		if err != nil {
+			return err
+		}
+		return s.record(ctx, q, System(SourceJob), ActivityInput{
+			Action: "user.created", ObjectType: "user", ObjectID: &id, Label: defaultAdminEmail,
+		})
+	})
+	if err != nil {
+		var exists *AlreadyExistsError
+		if errors.As(err, &exists) {
+			return IssuedAdmin{}, nil
+		}
+		return IssuedAdmin{}, err
+	}
+	return issued, nil
 }
 
 // Login checks the email and password and opens a session.
@@ -109,27 +155,84 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginR
 		if loginLock(fresh).Locked(s.Now()) {
 			return ErrAccountLocked
 		}
-		token, hash, err := newSecret()
+		opened, err := s.openSession(ctx, q, fresh)
 		if err != nil {
 			return err
 		}
-		now := s.Now()
-		if _, err := q.InsertSession(ctx, storedb.InsertSessionParams{
-			TokenHash: hash, UserID: fresh.ID, ExpiresAt: now.Add(sessionIdle), LastSeenAt: now,
-		}); err != nil {
-			return err
-		}
-		if err := q.SetLastLogin(ctx, storedb.SetLastLoginParams{ID: fresh.ID, LastLoginAt: &now}); err != nil {
-			return err
-		}
-		fresh.LastLoginAt = &now
-		fresh.FailedLogins = 0
-		fresh.FailedWindowAt = nil
-		fresh.LockedUntil = nil
-		result = LoginResult{Token: token, ExpiresAt: now.Add(sessionIdle), User: toUser(fresh, now)}
+		result = opened
 		return nil
 	})
 	return result, err
+}
+
+// Register creates an ordinary account and signs it in. The person chose the
+// password, so they are not asked to change it. The same address cannot register twice.
+func (s *Service) Register(ctx context.Context, name, email, password, ip string) (LoginResult, error) {
+	if !s.loginLimit.allow(loginLimitKey(ip)) {
+		return LoginResult{}, ErrRateLimited
+	}
+	name = trim(name)
+	email = strings.ToLower(trim(email))
+	if name == "" {
+		return LoginResult{}, invalid("body.name", "enter a name")
+	}
+	if !validEmail(email) {
+		return LoginResult{}, invalid("body.email", "enter an email address")
+	}
+	if !validPassword(password) {
+		return LoginResult{}, invalid("body.password", "use at least 12 characters")
+	}
+	hash, err := HashPassword(password)
+	if err != nil {
+		return LoginResult{}, err
+	}
+	var result LoginResult
+	err = s.tx(ctx, map[string]string{"user_email_key": "body.email"}, func(q *storedb.Queries) error {
+		id, err := q.InsertOrgUser(ctx, storedb.InsertOrgUserParams{
+			Email: email, Name: name, PasswordHash: hash,
+			GlobalRole: string(domain.GlobalUser), MustChangePassword: false,
+		})
+		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, System(SourceWeb), ActivityInput{
+			Action: "user.created", ObjectType: "user", ObjectID: &id, Label: email,
+		}); err != nil {
+			return err
+		}
+		row, err := q.GetUser(ctx, id)
+		if err != nil {
+			return err
+		}
+		opened, err := s.openSession(ctx, q, row)
+		if err != nil {
+			return err
+		}
+		result = opened
+		return nil
+	})
+	return result, err
+}
+
+func (s *Service) openSession(ctx context.Context, q *storedb.Queries, fresh storedb.User) (LoginResult, error) {
+	token, hash, err := newSecret()
+	if err != nil {
+		return LoginResult{}, err
+	}
+	now := s.Now()
+	if _, err := q.InsertSession(ctx, storedb.InsertSessionParams{
+		TokenHash: hash, UserID: fresh.ID, ExpiresAt: now.Add(sessionIdle), LastSeenAt: now,
+	}); err != nil {
+		return LoginResult{}, err
+	}
+	if err := q.SetLastLogin(ctx, storedb.SetLastLoginParams{ID: fresh.ID, LastLoginAt: &now}); err != nil {
+		return LoginResult{}, err
+	}
+	fresh.LastLoginAt = &now
+	fresh.FailedLogins = 0
+	fresh.FailedWindowAt = nil
+	fresh.LockedUntil = nil
+	return LoginResult{Token: token, ExpiresAt: now.Add(sessionIdle), User: toUser(fresh, now)}, nil
 }
 
 func (s *Service) noteLoginFailure(ctx context.Context, userID uuid.UUID) (bool, error) {

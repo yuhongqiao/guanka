@@ -8,6 +8,8 @@ const messages: LocaleMessages = {
     email: '邮箱',
     password: '密码',
     submit: '登录',
+    noAccount: '还没有账号？',
+    register: '注册账号',
   },
   en: {
     title: 'Sign in',
@@ -16,6 +18,8 @@ const messages: LocaleMessages = {
     email: 'Email',
     password: 'Password',
     submit: 'Sign in',
+    noAccount: 'No account yet?',
+    register: 'Create one',
   },
 }
 

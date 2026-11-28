@@ -34,10 +34,6 @@ var ErrRateLimited = errors.New("rate limited")
 // ErrTooLarge is an upload over MAX_UPLOAD_MB. HTTP maps it to 413.
 var ErrTooLarge = errors.New("payload too large")
 
-// ErrNoAdmin means the database has no users and ADMIN_EMAIL / ADMIN_PASSWORD
-// were not set. The server may start, and should log a warning.
-var ErrNoAdmin = errors.New("no administrator configured")
-
 // AlreadyExistsError is a unique-constraint violation. Location is the
 // request field the client should see, such as "body.email". An empty
 // Location means the constraint was not in the caller's map.

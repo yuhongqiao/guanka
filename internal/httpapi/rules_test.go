@@ -43,7 +43,7 @@ func TestClientIPWalksForwardedFor(t *testing.T) {
 func TestSessionCookieRefreshesAndDatabaseErrorsStay500(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
-	if err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer

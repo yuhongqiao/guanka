@@ -96,6 +96,36 @@ func registerAuth(api huma.API, deps Deps) {
 			}{SetCookie: deps.SessionCookie(logged.Token, maxAge).String(), Body: logged.User}, nil
 		})
 
+	huma.Register(api, huma.Operation{OperationID: "register", Method: http.MethodPost, Path: "/api/auth/register", Tags: []string{"auth"}},
+		func(ctx context.Context, in *struct {
+			Body struct {
+				Name     string `json:"name"`
+				Email    string `json:"email"`
+				Password string `json:"password"`
+			}
+		}) (*struct {
+			SetCookie string `header:"Set-Cookie"`
+			Body      app.User
+		}, error) {
+			svc, err := deps.service()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			request, _ := ctx.Value(httpRequestKey{}).(*http.Request)
+			registered, err := svc.Register(ctx, in.Body.Name, in.Body.Email, in.Body.Password, deps.ClientIP(request))
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			maxAge := int(time.Until(registered.ExpiresAt).Seconds())
+			if maxAge < 0 {
+				maxAge = 0
+			}
+			return &struct {
+				SetCookie string `header:"Set-Cookie"`
+				Body      app.User
+			}{SetCookie: deps.SessionCookie(registered.Token, maxAge).String(), Body: registered.User}, nil
+		})
+
 	huma.Register(api, huma.Operation{OperationID: "logout", Method: http.MethodPost, Path: "/api/auth/logout", Tags: []string{"auth"}},
 		func(ctx context.Context, _ *struct{}) (*struct {
 			Status    int    `json:"-"`
