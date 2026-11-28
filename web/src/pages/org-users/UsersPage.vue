@@ -8,7 +8,6 @@ import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
-import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
@@ -177,22 +176,21 @@ async function readFile(event: Event) {
 </script>
 
 <template>
-  <section class="space-y-4 p-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
+  <section class="space-y-4">
+    <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 class="text-xl font-semibold">{{ t('org-users.title') }}</h1>
-        <p class="mt-1 text-sm text-neutral-600">{{ t('org-users.lead') }}</p>
+        <h1 class="text-2xl font-semibold">{{ t('org-users.title') }}</h1>
+        <p class="mt-1 text-sm text-neutral-500">{{ t('org-users.lead') }}</p>
       </div>
       <div v-if="canManage" class="flex gap-2">
         <Button @click="openAdd">{{ t('org-users.add') }}</Button>
         <Button variant="ghost" @click="batching = true">{{ t('org-users.batch') }}</Button>
       </div>
     </div>
-    <form class="flex flex-wrap items-end gap-3" @submit.prevent>
-      <label class="text-sm">
-        {{ t('org-users.search') }}
+    <form class="directory-bar rounded-2xl border px-4 py-3" @submit.prevent>
+      <label class="field field-search">
+        <span>{{ t('org-users.search') }}</span>
         <Input
-          class="mt-1"
           :model-value="q"
           name="q"
           :placeholder="t('org-users.search')"
@@ -200,10 +198,9 @@ async function readFile(event: Event) {
           @update:model-value="write({ q: String($event), page: '1' })"
         />
       </label>
-      <label class="text-sm">
-        {{ t('org-users.department') }}
+      <label class="field">
+        <span>{{ t('org-users.department') }}</span>
         <select
-          class="mt-1 block"
           :aria-label="t('org-users.department')"
           :value="departmentId"
           @change="write({ departmentId: ($event.target as HTMLSelectElement).value, page: '1' })"
@@ -218,10 +215,9 @@ async function readFile(event: Event) {
           </option>
         </select>
       </label>
-      <label class="text-sm">
-        {{ t('org-users.role') }}
+      <label class="field">
+        <span>{{ t('org-users.role') }}</span>
         <select
-          class="mt-1 block"
           :aria-label="t('org-users.role')"
           :value="role"
           @change="write({ role: ($event.target as HTMLSelectElement).value, page: '1' })"
@@ -232,10 +228,9 @@ async function readFile(event: Event) {
           <option value="user">{{ t('org-users.user') }}</option>
         </select>
       </label>
-      <label class="text-sm">
-        {{ t('org-users.status') }}
+      <label class="field">
+        <span>{{ t('org-users.status') }}</span>
         <select
-          class="mt-1 block"
           :aria-label="t('org-users.status')"
           :value="status"
           @change="write({ status: ($event.target as HTMLSelectElement).value, page: '1' })"
@@ -251,130 +246,158 @@ async function readFile(event: Event) {
         type="button"
         variant="ghost"
         @click="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
+        >{{ t('org-users.clear') }}</Button
       >
-        {{ t('org-users.clear') }}
-      </Button>
     </form>
-    <p class="text-sm text-neutral-500">
-      {{ t('org-users.count', { count: users.data.value?.total ?? 0 }) }}
-    </p>
-    <p v-if="formError" role="alert">{{ formError }}</p>
+    <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     <AsyncState
       :pending="users.isPending.value"
       :error="users.error.value"
       :empty="!filtered && (users.data.value?.items.length ?? 0) === 0"
       @retry="users.refetch()"
     >
-      <div v-if="filtered && (users.data.value?.items.length ?? 0) === 0" class="space-y-2 text-sm">
-        <p>{{ t('org-users.noMatch') }}</p>
+      <div class="person-list rounded-2xl border">
+        <p v-if="filtered && (users.data.value?.items.length ?? 0) === 0" class="empty-next m-4">
+          {{ t('org-users.noMatch') }}
+        </p>
+        <RouterLink
+          v-for="item in filtered && (users.data.value?.items.length ?? 0) === 0
+            ? []
+            : (users.data.value?.items ?? [])"
+          :key="item.id"
+          class="person-row"
+          :to="`/org/users/${item.id}`"
+        >
+          <span class="person-mark">{{ item.name.slice(0, 1) }}</span>
+          <span class="person-id">
+            <span class="person-name">{{ item.name }}</span>
+            <span class="person-mail">{{ item.email }}</span>
+          </span>
+          <span class="person-meta">{{
+            [item.departmentName, item.jobTitle].filter(Boolean).join(' · ')
+          }}</span>
+          <span class="role-chip">{{ t(`org-users.${item.globalRole || 'user'}`) }}</span>
+          <span class="pill" :data-tone="item.locked ? 'lock' : item.status">{{
+            item.locked ? t('org-users.locked') : t(`org-users.${item.status}`)
+          }}</span>
+          <span v-if="item.lastLoginAt" class="person-when"
+            >{{ t('org-users.lastLogin') }} {{ showWhen(item.lastLoginAt) }}</span
+          >
+        </RouterLink>
+        <div class="pager">
+          <span class="text-sm text-neutral-500">
+            {{ t('org-users.count', { count: users.data.value?.total ?? 0 }) }}
+            · {{ t('org-users.pageOf', { page, pages }) }}
+          </span>
+          <span class="flex gap-2">
+            <Button
+              variant="ghost"
+              :disabled="page <= 1"
+              @click="write({ page: String(page - 1) })"
+              >{{ t('org-users.prev') }}</Button
+            >
+            <Button
+              variant="ghost"
+              :disabled="page >= pages"
+              @click="write({ page: String(page + 1) })"
+              >{{ t('org-users.next') }}</Button
+            >
+          </span>
+        </div>
       </div>
-      <table v-else class="w-full text-sm">
-        <thead>
-          <tr class="border-b text-left">
-            <th>{{ t('org-users.name') }}</th>
-            <th>{{ t('org-users.email') }}</th>
-            <th>{{ t('org-users.department') }}</th>
-            <th>{{ t('org-users.job') }}</th>
-            <th>{{ t('org-users.role') }}</th>
-            <th>{{ t('org-users.status') }}</th>
-            <th>{{ t('org-users.lastLogin') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in users.data.value?.items ?? []" :key="item.id" class="border-b">
-            <td>
-              <RouterLink class="font-medium underline" :to="`/org/users/${item.id}`">{{
-                item.name
-              }}</RouterLink>
-            </td>
-            <td>{{ item.email }}</td>
-            <td>{{ item.departmentName }}</td>
-            <td>{{ item.jobTitle }}</td>
-            <td>{{ t(`org-users.${item.globalRole || 'user'}`) }}</td>
-            <td>{{ item.locked ? t('org-users.locked') : t(`org-users.${item.status}`) }}</td>
-            <td>{{ showWhen(item.lastLoginAt) }}</td>
-          </tr>
-        </tbody>
-      </table>
     </AsyncState>
-    <div class="flex items-center gap-2">
-      <span class="text-sm text-neutral-500">{{ t('org-users.pageOf', { page, pages }) }}</span>
-      <Button variant="ghost" :disabled="page <= 1" @click="write({ page: String(page - 1) })">{{
-        t('org-users.prev')
-      }}</Button>
-      <Button
-        variant="ghost"
-        :disabled="page >= pages"
-        @click="write({ page: String(page + 1) })"
-        >{{ t('org-users.next') }}</Button
-      >
-    </div>
     <Sheet :open="adding" :title="t('org-users.add')" @close="adding = false">
-      <div v-if="handed" class="space-y-3" role="status">
+      <div v-if="handed" class="grid gap-3" role="status">
         <p>{{ t('org-users.handed', { name: handed.name }) }}</p>
-        <p>{{ handed.email }}</p>
-        <p class="font-mono text-base">{{ handed.password }}</p>
-        <Button type="button" variant="ghost" @click="copyPassword(handed.password)">{{
-          copied ? t('org-users.copied') : t('org-users.copyPassword')
-        }}</Button>
-        <p class="flex gap-3">
-          <RouterLink class="underline" :to="`/org/users/${handed.id}`">{{
+        <p class="text-sm text-neutral-600">{{ handed.email }}</p>
+        <div class="secret-box">
+          <span>{{ handed.password }}</span>
+          <Button type="button" variant="ghost" @click="copyPassword(handed.password)">{{
+            copied ? t('org-users.copied') : t('org-users.copyPassword')
+          }}</Button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <RouterLink class="go-person" :to="`/org/users/${handed.id}`">{{
             t('org-users.openPerson')
           }}</RouterLink>
           <Button type="button" variant="ghost" @click="adding = false">{{
             t('org-users.done')
           }}</Button>
-        </p>
+        </div>
       </div>
-      <form v-else class="space-y-2" @submit.prevent="createUser">
-        <Label>{{ t('org-users.name') }}</Label>
-        <Input v-model="draft.name" name="name" required />
-        <Label>{{ t('org-users.email') }}</Label>
-        <Input v-model="draft.email" name="email" type="email" required />
-        <Label>{{ t('org-users.password') }}</Label>
-        <Input v-model="draft.password" name="password" required />
-        <p class="text-sm text-neutral-600">{{ t('org-users.passwordHint') }}</p>
-        <Button type="button" variant="ghost" @click="draft.password = suggestPassword()">{{
-          t('org-users.suggest')
-        }}</Button>
-        <Label>{{ t('org-users.department') }}</Label>
-        <select v-model="draft.departmentId" :aria-label="t('org-users.department')">
-          <option value="">{{ t('org-users.noneDepartment') }}</option>
-          <option
-            v-for="item in departments.data.value?.items ?? []"
-            :key="item.id"
-            :value="item.id"
-          >
-            {{ item.name }}
-          </option>
-        </select>
-        <Label>{{ t('org-users.job') }}</Label>
-        <Input v-model="draft.jobTitle" name="job" />
-        <Label>{{ t('org-users.phone') }}</Label>
-        <Input v-model="draft.phone" name="phone" />
-        <Label>{{ t('org-users.role') }}</Label>
-        <select v-model="draft.globalRole" :aria-label="t('org-users.role')">
-          <option value="user">{{ t('org-users.user') }}</option>
-          <option value="manager">{{ t('org-users.manager') }}</option>
-          <option value="admin">{{ t('org-users.admin') }}</option>
-        </select>
+      <form v-else class="grid gap-3" @submit.prevent="createUser">
+        <label class="field">
+          <span>{{ t('org-users.name') }}</span>
+          <Input v-model="draft.name" name="name" required />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.email') }}</span>
+          <Input v-model="draft.email" name="email" type="email" required />
+        </label>
+        <div class="field">
+          <span>{{ t('org-users.password') }}</span>
+          <div class="secret-row">
+            <Input v-model="draft.password" name="password" required />
+            <Button type="button" variant="ghost" @click="draft.password = suggestPassword()">{{
+              t('org-users.suggest')
+            }}</Button>
+          </div>
+          <p class="hint">{{ t('org-users.passwordHint') }}</p>
+        </div>
+        <label class="field">
+          <span>{{ t('org-users.department') }}</span>
+          <select v-model="draft.departmentId" :aria-label="t('org-users.department')">
+            <option value="">{{ t('org-users.noneDepartment') }}</option>
+            <option
+              v-for="item in departments.data.value?.items ?? []"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.job') }}</span>
+          <Input v-model="draft.jobTitle" name="job" />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.phone') }}</span>
+          <Input v-model="draft.phone" name="phone" />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.role') }}</span>
+          <select v-model="draft.globalRole" :aria-label="t('org-users.role')">
+            <option value="user">{{ t('org-users.user') }}</option>
+            <option value="manager">{{ t('org-users.manager') }}</option>
+            <option value="admin">{{ t('org-users.admin') }}</option>
+          </select>
+        </label>
         <Button type="submit">{{ t('org-users.submit') }}</Button>
       </form>
     </Sheet>
     <Dialog :open="batching" :title="t('org-users.batch')" @close="batching = false">
-      <form class="space-y-2" @submit.prevent="submitBatch">
-        <Label>{{ t('org-users.password') }}</Label>
-        <Input v-model="batchPassword" name="batch-password" required />
-        <p class="text-sm text-neutral-600">{{ t('org-users.passwordHint') }}</p>
-        <Button type="button" variant="ghost" @click="batchPassword = suggestPassword()">{{
-          t('org-users.suggest')
-        }}</Button>
-        <Label>{{ t('org-users.paste') }}</Label>
-        <Textarea v-model="batchText" name="batch-text" rows="6" required />
-        <Label>{{ t('org-users.file') }}</Label>
-        <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
+      <form class="grid gap-3" @submit.prevent="submitBatch">
+        <div class="field">
+          <span>{{ t('org-users.password') }}</span>
+          <div class="secret-row">
+            <Input v-model="batchPassword" name="batch-password" required />
+            <Button type="button" variant="ghost" @click="batchPassword = suggestPassword()">{{
+              t('org-users.suggest')
+            }}</Button>
+          </div>
+          <p class="hint">{{ t('org-users.passwordHint') }}</p>
+        </div>
+        <label class="field">
+          <span>{{ t('org-users.paste') }}</span>
+          <Textarea v-model="batchText" name="batch-text" rows="6" required />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.file') }}</span>
+          <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
+        </label>
         <Button type="submit">{{ t('org-users.submit') }}</Button>
-        <ul>
+        <ul class="space-y-1 text-sm">
           <li v-for="line in batchLines" :key="line.line">
             {{
               line.ok

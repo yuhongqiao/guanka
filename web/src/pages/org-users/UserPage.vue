@@ -8,7 +8,6 @@ import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
-import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
@@ -247,75 +246,47 @@ async function reset() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl space-y-6 p-6">
-    <RouterLink class="text-sm underline" to="/org/users">{{ t('org-users.back') }}</RouterLink>
+  <section class="mx-auto max-w-5xl space-y-4">
+    <RouterLink class="quiet-link text-sm text-neutral-500" to="/org/users">{{
+      t('org-users.back')
+    }}</RouterLink>
     <AsyncState
       :pending="person.isPending.value"
       :error="person.error.value"
       @retry="person.refetch()"
     >
-      <header class="space-y-1">
-        <h1 class="text-xl font-semibold">{{ person.data.value?.name }}</h1>
-        <p class="text-sm text-neutral-600">{{ person.data.value?.email }}</p>
-        <p class="text-sm text-neutral-600">
-          {{ person.data.value?.departmentName || t('org-users.noneDepartment') }}
-          <span v-if="person.data.value?.jobTitle"> · {{ person.data.value?.jobTitle }}</span>
-          · {{ t(`org-users.${person.data.value?.globalRole || 'user'}`) }}
-          ·
-          {{
-            person.data.value?.locked
-              ? t('org-users.locked')
-              : t(`org-users.${person.data.value?.status || 'active'}`)
-          }}
-        </p>
-        <p v-if="person.data.value?.lastLoginAt" class="text-sm text-neutral-500">
-          {{ t('org-users.lastLogin') }} {{ showWhen(person.data.value.lastLoginAt) }}
-        </p>
-        <p v-if="person.data.value?.mustChangePassword" class="text-sm">
-          {{ t('org-users.mustChange') }}
-        </p>
-      </header>
-      <p v-if="notice" role="status">{{ notice }}</p>
-      <p v-if="formError" role="alert">{{ formError }}</p>
-
-      <form
-        v-if="canManage"
-        class="space-y-3 rounded-lg border bg-white p-4"
-        @submit.prevent="saveProfile"
-      >
-        <h2 class="font-medium">{{ t('org-users.edit') }}</h2>
-        <Label>{{ t('org-users.name') }}</Label>
-        <Input v-model="name" name="edit-name" required />
-        <Label>{{ t('org-users.email') }}</Label>
-        <Input :model-value="person.data.value?.email ?? ''" name="edit-email" disabled />
-        <p class="text-sm text-neutral-600">{{ t('org-users.emailFixed') }}</p>
-        <Label>{{ t('org-users.department') }}</Label>
-        <select
-          v-model="departmentId"
-          name="edit-department"
-          :aria-label="t('org-users.department')"
-        >
-          <option value="">{{ t('org-users.noneDepartment') }}</option>
-          <option
-            v-for="item in departments.data.value?.items ?? []"
-            :key="item.id"
-            :value="item.id"
-          >
-            {{ item.name }}
-          </option>
-        </select>
-        <Label>{{ t('org-users.job') }}</Label>
-        <Input v-model="jobTitle" name="edit-job" />
-        <Label>{{ t('org-users.phone') }}</Label>
-        <Input v-model="phone" name="edit-phone" />
-        <Label>{{ t('org-users.role') }}</Label>
-        <select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
-          <option value="user">{{ t('org-users.user') }}</option>
-          <option value="manager">{{ t('org-users.manager') }}</option>
-          <option value="admin">{{ t('org-users.admin') }}</option>
-        </select>
-        <div class="flex flex-wrap gap-2">
-          <Button type="submit">{{ t('actions.save') }}</Button>
+      <header class="person-head rounded-2xl border p-5">
+        <span class="person-mark person-mark-lg">{{ person.data.value?.name.slice(0, 1) }}</span>
+        <div class="person-id">
+          <h1 class="text-2xl font-semibold">{{ person.data.value?.name }}</h1>
+          <p class="person-mail">{{ person.data.value?.email }}</p>
+          <div class="facts">
+            <span class="pill">{{
+              person.data.value?.departmentName || t('org-users.noneDepartment')
+            }}</span>
+            <span v-if="person.data.value?.jobTitle" class="pill">{{
+              person.data.value.jobTitle
+            }}</span>
+            <span class="role-chip">{{
+              t(`org-users.${person.data.value?.globalRole || 'user'}`)
+            }}</span>
+            <span
+              class="pill"
+              :data-tone="
+                person.data.value?.locked ? 'lock' : person.data.value?.status || 'active'
+              "
+              >{{
+                person.data.value?.locked
+                  ? t('org-users.locked')
+                  : t(`org-users.${person.data.value?.status || 'active'}`)
+              }}</span
+            >
+          </div>
+          <p v-if="person.data.value?.lastLoginAt" class="person-when mt-2">
+            {{ t('org-users.lastLogin') }} {{ showWhen(person.data.value.lastLoginAt) }}
+          </p>
+        </div>
+        <div v-if="canManage" class="person-actions">
           <Button type="button" variant="ghost" @click="resetOpen = true">{{
             t('org-users.reset')
           }}</Button>
@@ -323,119 +294,171 @@ async function reset() {
             t('org-users.unlock')
           }}</Button>
           <Button
-            v-if="
-              person.data.value?.id !== me.data.value?.id && person.data.value?.status === 'active'
-            "
-            type="button"
-            variant="ghost"
-            @click="disableOpen = true"
-            >{{ t('org-users.disable') }}</Button
-          >
-          <Button
             v-if="person.data.value?.status === 'disabled'"
             type="button"
             variant="ghost"
             @click="setStatus('active')"
+            >{{ t('org-users.restore') }}</Button
           >
-            {{ t('org-users.restore') }}
-          </Button>
+          <Button
+            v-if="
+              person.data.value?.id !== me.data.value?.id && person.data.value?.status === 'active'
+            "
+            type="button"
+            class="quiet-danger"
+            variant="ghost"
+            @click="disableOpen = true"
+            >{{ t('org-users.disable') }}</Button
+          >
         </div>
-      </form>
-
-      <h2 class="font-medium">{{ t('org-users.projects') }}</h2>
-      <p v-if="(memberships.data.value?.items.length ?? 0) === 0">
-        {{ t('org-users.noProjects') }}
+      </header>
+      <p v-if="person.data.value?.mustChangePassword" class="banner banner-warn">
+        {{ t('org-users.mustChange') }}
       </p>
-      <table v-else class="w-full text-sm">
-        <thead>
-          <tr class="border-b text-left">
-            <th>{{ t('org-users.project') }}</th>
-            <th>{{ t('org-users.projectRole') }}</th>
-            <th>{{ t('org-users.status') }}</th>
-            <th v-if="canManage" />
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="item in memberships.data.value?.items ?? []" :key="item.id" class="border-b">
-            <td>
-              <RouterLink class="underline" :to="`/projects/${item.code}`"
-                >{{ item.name }} · {{ item.code }}</RouterLink
-              >
-            </td>
-            <td>
-              <select
-                v-if="canManage"
-                :name="`member-${item.code}`"
-                :aria-label="t('org-users.projectRole')"
-                :value="memberRole[item.id] || item.role"
-                @change="memberRole[item.id] = ($event.target as HTMLSelectElement).value"
-              >
-                <option
-                  v-for="choice in ['manager', 'developer', 'tester', 'business', 'guest']"
-                  :key="choice"
-                  :value="choice"
-                >
-                  {{ t(`role.${choice}`) }}
-                </option>
-              </select>
-              <template v-else>{{ t(`role.${item.role}`) }}</template>
-            </td>
-            <td>{{ t(`org-users.${item.status}`) }}</td>
-            <td v-if="canManage" class="space-x-2 text-right">
-              <Button type="button" variant="ghost" @click="saveMember(item)">{{
-                t('org-users.saveRole')
-              }}</Button>
-              <Button
-                v-if="item.status === 'active'"
-                type="button"
-                variant="ghost"
-                @click="leaving = item"
-                >{{ t('org-users.removeProject') }}</Button
-              >
-              <Button v-else type="button" variant="ghost" @click="returnMember(item)">{{
-                t('org-users.returnProject')
-              }}</Button>
-            </td>
-          </tr>
-        </tbody>
-      </table>
+      <p v-if="notice" class="banner" role="status">{{ notice }}</p>
+      <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
 
       <form
         v-if="canManage"
-        class="space-y-2 rounded-lg border bg-white p-4"
-        @submit.prevent="addProject"
+        class="grid gap-4 rounded-2xl border p-5"
+        @submit.prevent="saveProfile"
       >
-        <h2 class="font-medium">{{ t('org-users.addProject') }}</h2>
+        <h2 class="font-semibold">{{ t('org-users.edit') }}</h2>
+        <div class="field-grid">
+          <label class="field">
+            <span>{{ t('org-users.name') }}</span>
+            <Input v-model="name" name="edit-name" required />
+          </label>
+          <label class="field">
+            <span>{{ t('org-users.job') }}</span>
+            <Input v-model="jobTitle" name="edit-job" />
+          </label>
+          <label class="field span-2">
+            <span>{{ t('org-users.email') }}</span>
+            <Input :model-value="person.data.value?.email ?? ''" name="edit-email" disabled />
+            <p class="hint">{{ t('org-users.emailFixed') }}</p>
+          </label>
+          <label class="field">
+            <span>{{ t('org-users.department') }}</span>
+            <select
+              v-model="departmentId"
+              name="edit-department"
+              :aria-label="t('org-users.department')"
+            >
+              <option value="">{{ t('org-users.noneDepartment') }}</option>
+              <option
+                v-for="item in departments.data.value?.items ?? []"
+                :key="item.id"
+                :value="item.id"
+              >
+                {{ item.name }}
+              </option>
+            </select>
+          </label>
+          <label class="field">
+            <span>{{ t('org-users.phone') }}</span>
+            <Input v-model="phone" name="edit-phone" />
+          </label>
+          <label class="field">
+            <span>{{ t('org-users.role') }}</span>
+            <select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
+              <option value="user">{{ t('org-users.user') }}</option>
+              <option value="manager">{{ t('org-users.manager') }}</option>
+              <option value="admin">{{ t('org-users.admin') }}</option>
+            </select>
+          </label>
+        </div>
+        <div>
+          <Button type="submit">{{ t('actions.save') }}</Button>
+        </div>
+      </form>
+
+      <section class="rounded-2xl border p-5">
+        <h2 class="mb-3 font-semibold">{{ t('org-users.projects') }}</h2>
+        <p
+          v-if="(memberships.data.value?.items.length ?? 0) === 0"
+          class="text-sm text-neutral-600"
+        >
+          {{ t('org-users.noProjects') }}
+        </p>
+        <div
+          v-for="item in memberships.data.value?.items ?? []"
+          :key="item.id"
+          class="project-line"
+        >
+          <RouterLink :to="`/projects/${item.code}`">{{ item.name }} · {{ item.code }}</RouterLink>
+          <select
+            v-if="canManage"
+            :name="`member-${item.code}`"
+            :aria-label="t('org-users.projectRole')"
+            :value="memberRole[item.id] || item.role"
+            @change="memberRole[item.id] = ($event.target as HTMLSelectElement).value"
+          >
+            <option
+              v-for="choice in ['manager', 'developer', 'tester', 'business', 'guest']"
+              :key="choice"
+              :value="choice"
+            >
+              {{ t(`role.${choice}`) }}
+            </option>
+          </select>
+          <span v-else class="role-chip">{{ t(`role.${item.role}`) }}</span>
+          <span class="pill" :data-tone="item.status">{{ t(`org-users.${item.status}`) }}</span>
+          <span v-if="canManage" class="project-actions">
+            <Button type="button" variant="ghost" @click="saveMember(item)">{{
+              t('org-users.saveRole')
+            }}</Button>
+            <Button
+              v-if="item.status === 'active'"
+              type="button"
+              class="quiet-danger"
+              variant="ghost"
+              @click="leaving = item"
+              >{{ t('org-users.removeProject') }}</Button
+            >
+            <Button v-else type="button" variant="ghost" @click="returnMember(item)">{{
+              t('org-users.returnProject')
+            }}</Button>
+          </span>
+        </div>
+      </section>
+
+      <form v-if="canManage" class="grid gap-4 rounded-2xl border p-5" @submit.prevent="addProject">
+        <h2 class="font-semibold">{{ t('org-users.addProject') }}</h2>
         <p v-if="projects.isPending.value" class="text-sm text-neutral-500">
           {{ t('states.loading') }}
         </p>
-        <p v-else-if="(projects.data.value?.items.length ?? 0) === 0">
+        <p v-else-if="(projects.data.value?.items.length ?? 0) === 0" class="text-sm">
           {{ t('org-users.noProjectYet') }}
-          <RouterLink class="underline" to="/projects">{{ t('projects.title') }}</RouterLink>
+          <RouterLink to="/projects">{{ t('projects.title') }}</RouterLink>
         </p>
-        <p v-else-if="available.length === 0">
+        <p v-else-if="available.length === 0" class="text-sm text-neutral-600">
           {{ hasRemoved ? t('org-users.returnHint') : t('org-users.onEvery') }}
         </p>
-        <template v-else>
-          <Label for="join-project">{{ t('org-users.project') }}</Label>
-          <Select id="join-project" v-model="projectCode" name="project" required>
-            <option value="">{{ t('org-users.pickProject') }}</option>
-            <option v-for="item in available" :key="item.id" :value="item.code">
-              {{ item.name }} · {{ item.code }}
-            </option>
-          </Select>
-          <Label for="join-role">{{ t('org-users.projectRole') }}</Label>
-          <Select id="join-role" v-model="role" name="role">
-            <option
-              v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
-              :key="item"
-              :value="item"
-            >
-              {{ t(`role.${item}`) }}
-            </option>
-          </Select>
+        <div v-else class="join-grid">
+          <label class="field">
+            <span>{{ t('org-users.project') }}</span>
+            <Select id="join-project" v-model="projectCode" name="project" required>
+              <option value="">{{ t('org-users.pickProject') }}</option>
+              <option v-for="item in available" :key="item.id" :value="item.code">
+                {{ item.name }} · {{ item.code }}
+              </option>
+            </Select>
+          </label>
+          <label class="field">
+            <span>{{ t('org-users.projectRole') }}</span>
+            <Select id="join-role" v-model="role" name="role">
+              <option
+                v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
+                :key="item"
+                :value="item"
+              >
+                {{ t(`role.${item}`) }}
+              </option>
+            </Select>
+          </label>
           <Button type="submit">{{ t('org-users.addProject') }}</Button>
-        </template>
+        </div>
       </form>
     </AsyncState>
 
