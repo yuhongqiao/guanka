@@ -423,7 +423,7 @@ func (q *Queries) ListDepartmentsByName(ctx context.Context, name string) ([]Dep
 }
 
 const listUserMemberships = `-- name: ListUserMemberships :many
-SELECT p.code, p.name, m.role, m.status
+SELECT m.id, p.code, p.name, m.role, m.status
 FROM member m
 JOIN project p ON p.id = m.project_id
 WHERE m.kind = 'human' AND m.user_id = $1
@@ -431,6 +431,7 @@ ORDER BY p.name, p.code
 `
 
 type ListUserMembershipsRow struct {
+	ID     uuid.UUID
 	Code   string
 	Name   string
 	Role   string
@@ -447,6 +448,7 @@ func (q *Queries) ListUserMemberships(ctx context.Context, userID *uuid.UUID) ([
 	for rows.Next() {
 		var i ListUserMembershipsRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Code,
 			&i.Name,
 			&i.Role,

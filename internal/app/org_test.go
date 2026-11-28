@@ -73,7 +73,7 @@ func TestAccountListsTheProjectsAPersonCanOpen(t *testing.T) {
 		t.Fatalf("account: %+v %v", got, err)
 	}
 	projects, err := svc.ListAccountProjects(ctx, admin, person.ID)
-	if err != nil || len(projects) != 1 || projects[0].Code != "shop" || projects[0].Role != "developer" || projects[0].Status != "active" {
+	if err != nil || len(projects) != 1 || projects[0].ID == uuid.Nil || projects[0].Code != "shop" || projects[0].Role != "developer" || projects[0].Status != "active" {
 		t.Fatalf("projects: %+v %v", projects, err)
 	}
 	if _, err := svc.GetAccount(ctx, Human(person.ID, SourceWeb), person.ID); !isCode(err, domain.CodeForbidden) {

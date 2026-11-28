@@ -136,8 +136,8 @@ describe('users page', () => {
     const selects = data.findAll('select')
     expect((selects[1]?.element as HTMLSelectElement).value).toBe('admin')
     expect((selects[2]?.element as HTMLSelectElement).value).toBe('active')
-    const disableButtons = data.findAll('button').filter((item) => item.text() === '停用')
-    expect(disableButtons).toHaveLength(1)
+    expect(data.find(`a[href="/org/users/${other.id}"]`).exists()).toBe(true)
+    expect(data.findAll('button').some((item) => item.text() === '停用')).toBe(false)
 
     await data.get('input[name="q"]').setValue('bea')
     await vi.waitFor(() => expect(seen.some((call) => call.url.includes('q=bea'))).toBe(true))
@@ -151,7 +151,7 @@ describe('users page', () => {
     data.unmount()
   })
 
-  it('adds one user, imports lines, edits, unlocks, and refuses to disable the last admin', async () => {
+  it('adds one user and imports lines', async () => {
     const seen = install((url, method) => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (url.pathname === '/api/departments') {
@@ -174,13 +174,6 @@ describe('users page', () => {
             { line: 2, email: 'bad', ok: false, code: 'VALIDATION_FAILED' },
           ],
         })
-      }
-      if (method === 'PATCH' && url.pathname.includes('/api/users/')) {
-        const body = seen.at(-1)?.body ?? ''
-        if (body.includes('"status":"disabled"')) {
-          return json({ error: { code: 'LAST_ADMIN', message: 'last' } }, 409)
-        }
-        return json({ ...other, locked: false })
       }
       if (url.pathname === '/api/users') return json({ items: [ada, other], total: 2 })
       return json({ items: [], total: 0 })
@@ -220,34 +213,6 @@ describe('users page', () => {
     expect(wrapper.text()).toContain('第 1 行已添加')
     expect(wrapper.text()).toContain('第 2 行失败')
     expect(wrapper.text()).toContain('请检查标出的内容')
-
-    await clickText(wrapper, '编辑')
-    await vi.waitFor(() => expect(wrapper.find('input[name="edit-password"]').exists()).toBe(true))
-    expect(wrapper.get('input[name="edit-name"]').element.closest('form')?.textContent).toContain(
-      '部门',
-    )
-    setField(wrapper, 'edit-name', 'Ada')
-    setField(wrapper, 'edit-password', 'correct-horse-2')
-    submitNamed(wrapper, 'edit-password')
-    await flushPromises()
-    expect(
-      seen.some((call) => call.method === 'PATCH' && call.body.includes('correct-horse-2')),
-    ).toBe(true)
-
-    const confirm = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirm)
-    await clickText(wrapper, '停用')
-    expect(confirm).toHaveBeenCalled()
-    expect(seen.some((call) => call.body.includes('"status":"disabled"'))).toBe(false)
-    confirm.mockReturnValue(true)
-    await clickText(wrapper, '停用')
-    await flushPromises()
-    expect(seen.some((call) => call.body.includes('"status":"disabled"'))).toBe(true)
-    await vi.waitFor(() => expect(wrapper.text()).toContain('至少要留一位在岗的系统管理员'))
-
-    await clickText(wrapper, '解锁')
-    await flushPromises()
-    expect(seen.some((call) => call.body.includes('"unlock":true'))).toBe(true)
     wrapper.unmount()
   })
 
@@ -265,15 +230,23 @@ describe('users page', () => {
     wrapper.unmount()
   })
 
-  it('shows one person, the projects they can open, and a reset password', async () => {
+  it('edits one person, refuses the last admin, and changes a project role', async () => {
     const seen = install((url, method) => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (method === 'GET' && url.pathname === `/api/users/${other.id}`) {
-        return json({ ...other, locked: false, mustChangePassword: true })
+        return json({ ...other, locked: true, mustChangePassword: true, phone: '1' })
       }
       if (url.pathname === `/api/users/${other.id}/projects`) {
         return json({
-          items: [{ code: 'shop', name: '门店', role: 'developer', status: 'active' }],
+          items: [
+            {
+              id: '00000000-0000-0000-0000-0000000000c1',
+              code: 'shop',
+              name: '门店',
+              role: 'developer',
+              status: 'active',
+            },
+          ],
         })
       }
       if (url.pathname === '/api/projects') {
@@ -285,8 +258,13 @@ describe('users page', () => {
         })
       }
       if (method === 'POST' && url.pathname === '/api/projects/lab/members') return json({})
+      if (method === 'PATCH' && url.pathname.includes('/members/')) return json({})
       if (method === 'PATCH' && url.pathname === `/api/users/${other.id}`) {
-        return json({ ...other, locked: false, mustChangePassword: true })
+        const body = seen.at(-1)?.body ?? ''
+        if (body.includes('"status":"disabled"')) {
+          return json({ error: { code: 'LAST_ADMIN', message: 'last' } }, 409)
+        }
+        return json({ ...other, locked: false, mustChangePassword: true, phone: '1' })
       }
       return json({ items: [], total: 0 })
     })
@@ -294,6 +272,43 @@ describe('users page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('实验室'))
     expect(wrapper.text()).toContain('门店')
     expect(wrapper.text()).toContain('必须修改密码')
+    expect(wrapper.get('input[name="edit-name"]').element.closest('form')?.textContent).toContain(
+      '部门',
+    )
+    setField(wrapper, 'edit-name', 'Ada')
+    submitNamed(wrapper, 'edit-name')
+    await flushPromises()
+    expect(seen.some((call) => call.method === 'PATCH' && call.body.includes('"name":"Ada"'))).toBe(
+      true,
+    )
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已保存'))
+
+    await clickText(wrapper, '停用')
+    await clickText(wrapper, '取消')
+    expect(seen.some((call) => call.body.includes('"status":"disabled"'))).toBe(false)
+    await clickText(wrapper, '停用')
+    const confirm = wrapper.findAll('button').filter((item) => item.text() === '停用')
+    await confirm.at(-1)!.trigger('click')
+    await flushPromises()
+    expect(seen.some((call) => call.body.includes('"status":"disabled"'))).toBe(true)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('至少要留一位在岗的系统管理员'))
+
+    await clickText(wrapper, '解锁')
+    await flushPromises()
+    expect(seen.some((call) => call.body.includes('"unlock":true'))).toBe(true)
+
+    await wrapper.get('select[name="member-shop"]').setValue('tester')
+    await clickText(wrapper, '保存角色')
+    await flushPromises()
+    expect(
+      seen.some(
+        (call) =>
+          call.method === 'PATCH' &&
+          call.url.includes('/api/projects/shop/members/') &&
+          call.body.includes('"role":"tester"'),
+      ),
+    ).toBe(true)
+
     await wrapper.get('select[name="project"]').setValue('lab')
     submitNamed(wrapper, 'project')
     await flushPromises()
@@ -305,6 +320,7 @@ describe('users page', () => {
           call.body.includes('bea@example.com'),
       ),
     ).toBe(true)
+    await clickText(wrapper, '重置密码')
     setField(wrapper, 'reset-password', 'correct-horse-9')
     submitNamed(wrapper, 'reset-password')
     await flushPromises()

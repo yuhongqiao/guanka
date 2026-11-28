@@ -34,6 +34,8 @@ components:
       properties:
         code:
           type: string
+        id:
+          type: string
         name:
           type: string
         role:
@@ -41,6 +43,7 @@ components:
         status:
           type: string
       required:
+        - id
         - code
         - name
         - role

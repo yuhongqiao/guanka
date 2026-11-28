@@ -103,7 +103,7 @@ WHERE department_id = $1
 ORDER BY name, id;
 
 -- name: ListUserMemberships :many
-SELECT p.code, p.name, m.role, m.status
+SELECT m.id, p.code, p.name, m.role, m.status
 FROM member m
 JOIN project p ON p.id = m.project_id
 WHERE m.kind = 'human' AND m.user_id = $1

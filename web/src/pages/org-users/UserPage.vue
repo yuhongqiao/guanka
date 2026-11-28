@@ -1,16 +1,18 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { suggestPassword } from '@/lib/password'
 
 const route = useRoute()
 const client = useQueryClient()
@@ -21,10 +23,24 @@ const projectCode = ref('')
 const role = ref('developer')
 const password = ref('')
 const formError = ref('')
+const notice = ref('')
 const resetNotice = ref('')
 const resetPassword = ref('')
+const resetOpen = ref(false)
+const disableOpen = ref(false)
+const leaving = ref<{ id: string; code: string; name: string; role: string } | null>(null)
+const name = ref('')
+const jobTitle = ref('')
+const phone = ref('')
+const departmentId = ref('')
+const globalRole = ref('user')
+const memberRole = reactive<Record<string, string>>({})
 
 const me = useQuery({ queryKey: ['me'], queryFn: () => call(api.GET('/api/auth/me')) })
+const departments = useQuery({
+  queryKey: ['departments'],
+  queryFn: () => call(api.GET('/api/departments')),
+})
 const person = useQuery({
   queryKey: computed(() => ['user', userId.value]),
   queryFn: () =>
@@ -49,13 +65,98 @@ const joined = computed(
 const available = computed(() =>
   (projects.data.value?.items ?? []).filter((item) => !joined.value.has(item.code)),
 )
+const hasRemoved = computed(() =>
+  (memberships.data.value?.items ?? []).some((item) => item.status === 'disabled'),
+)
 
-async function refresh() {
-  await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
+watch(
+  () => person.data.value,
+  (value) => {
+    if (!value) return
+    name.value = value.name
+    jobTitle.value = value.jobTitle ?? ''
+    phone.value = value.phone ?? ''
+    departmentId.value = value.departmentId ?? ''
+    globalRole.value = value.globalRole || 'user'
+  },
+  { immediate: true },
+)
+
+watch(
+  () => memberships.data.value?.items,
+  (items) => {
+    for (const item of items ?? []) memberRole[item.id] = memberRole[item.id] || item.role
+  },
+  { immediate: true },
+)
+
+async function refreshPerson() {
+  await client.invalidateQueries({ queryKey: ['user', userId.value] })
+  await client.invalidateQueries({ queryKey: ['users'] })
+}
+
+async function saveProfile() {
+  formError.value = ''
+  notice.value = ''
+  try {
+    await call(
+      api.PATCH('/api/users/{userId}', {
+        params: { path: { userId: userId.value } },
+        body: {
+          name: name.value,
+          jobTitle: jobTitle.value,
+          phone: phone.value,
+          globalRole: globalRole.value,
+          departmentId: departmentId.value,
+        },
+      }),
+    )
+    notice.value = translate('org-users.saved')
+    await refreshPerson()
+  } catch (err) {
+    formError.value = errorText(translate, err)
+  }
+}
+
+async function setStatus(next: string) {
+  formError.value = ''
+  notice.value = ''
+  try {
+    await call(
+      api.PATCH('/api/users/{userId}', {
+        params: { path: { userId: userId.value } },
+        body: { status: next },
+      }),
+    )
+    disableOpen.value = false
+    notice.value = translate(next === 'active' ? 'org-users.restored' : 'org-users.disabledDone')
+    await refreshPerson()
+  } catch (err) {
+    disableOpen.value = false
+    formError.value = errorText(translate, err)
+  }
+}
+
+async function unlock() {
+  formError.value = ''
+  notice.value = ''
+  try {
+    await call(
+      api.PATCH('/api/users/{userId}', {
+        params: { path: { userId: userId.value } },
+        body: { unlock: true },
+      }),
+    )
+    notice.value = translate('org-users.unlocked')
+    await refreshPerson()
+  } catch (err) {
+    formError.value = errorText(translate, err)
+  }
 }
 
 async function addProject() {
   formError.value = ''
+  notice.value = ''
   const account = person.data.value
   if (!account || !projectCode.value) return
   try {
@@ -66,7 +167,59 @@ async function addProject() {
       }),
     )
     projectCode.value = ''
-    await refresh()
+    notice.value = translate('org-users.joined')
+    await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
+  } catch (err) {
+    formError.value = errorText(translate, err)
+  }
+}
+
+async function saveMember(item: { id: string; code: string; role: string; status: string }) {
+  formError.value = ''
+  notice.value = ''
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/members/{memberId}', {
+        params: { path: { project: item.code, memberId: item.id } },
+        body: { role: memberRole[item.id] || item.role, status: item.status },
+      }),
+    )
+    notice.value = translate('org-users.saved')
+    await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
+  } catch (err) {
+    formError.value = errorText(translate, err)
+  }
+}
+
+async function confirmLeave() {
+  const item = leaving.value
+  if (!item) return
+  formError.value = ''
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/members/{memberId}', {
+        params: { path: { project: item.code, memberId: item.id } },
+        body: { role: memberRole[item.id] || item.role, status: 'disabled' },
+      }),
+    )
+    leaving.value = null
+    await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
+  } catch (err) {
+    leaving.value = null
+    formError.value = errorText(translate, err)
+  }
+}
+
+async function returnMember(item: { id: string; code: string; role: string }) {
+  formError.value = ''
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/members/{memberId}', {
+        params: { path: { project: item.code, memberId: item.id } },
+        body: { role: memberRole[item.id] || item.role, status: 'active' },
+      }),
+    )
+    await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
     formError.value = errorText(translate, err)
   }
@@ -86,7 +239,7 @@ async function reset() {
     password.value = ''
     resetPassword.value = next
     resetNotice.value = translate('org-users.resetHint')
-    await client.invalidateQueries({ queryKey: ['user', userId.value] })
+    await refreshPerson()
   } catch (err) {
     formError.value = errorText(translate, err)
   }
@@ -105,7 +258,7 @@ async function reset() {
         <h1 class="text-xl font-semibold">{{ person.data.value?.name }}</h1>
         <p class="text-sm text-neutral-600">{{ person.data.value?.email }}</p>
         <p class="text-sm text-neutral-600">
-          {{ person.data.value?.departmentName }}
+          {{ person.data.value?.departmentName || t('org-users.noneDepartment') }}
           <span v-if="person.data.value?.jobTitle"> · {{ person.data.value?.jobTitle }}</span>
           · {{ t(`org-users.${person.data.value?.globalRole || 'user'}`) }}
           ·
@@ -122,6 +275,72 @@ async function reset() {
           {{ t('org-users.mustChange') }}
         </p>
       </header>
+      <p v-if="notice" role="status">{{ notice }}</p>
+      <p v-if="formError" role="alert">{{ formError }}</p>
+
+      <form
+        v-if="canManage"
+        class="space-y-3 rounded-lg border bg-white p-4"
+        @submit.prevent="saveProfile"
+      >
+        <h2 class="font-medium">{{ t('org-users.edit') }}</h2>
+        <Label>{{ t('org-users.name') }}</Label>
+        <Input v-model="name" name="edit-name" required />
+        <Label>{{ t('org-users.email') }}</Label>
+        <Input :model-value="person.data.value?.email ?? ''" name="edit-email" disabled />
+        <p class="text-sm text-neutral-600">{{ t('org-users.emailFixed') }}</p>
+        <Label>{{ t('org-users.department') }}</Label>
+        <select
+          v-model="departmentId"
+          name="edit-department"
+          :aria-label="t('org-users.department')"
+        >
+          <option value="">{{ t('org-users.noneDepartment') }}</option>
+          <option
+            v-for="item in departments.data.value?.items ?? []"
+            :key="item.id"
+            :value="item.id"
+          >
+            {{ item.name }}
+          </option>
+        </select>
+        <Label>{{ t('org-users.job') }}</Label>
+        <Input v-model="jobTitle" name="edit-job" />
+        <Label>{{ t('org-users.phone') }}</Label>
+        <Input v-model="phone" name="edit-phone" />
+        <Label>{{ t('org-users.role') }}</Label>
+        <select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
+          <option value="user">{{ t('org-users.user') }}</option>
+          <option value="manager">{{ t('org-users.manager') }}</option>
+          <option value="admin">{{ t('org-users.admin') }}</option>
+        </select>
+        <div class="flex flex-wrap gap-2">
+          <Button type="submit">{{ t('actions.save') }}</Button>
+          <Button type="button" variant="ghost" @click="resetOpen = true">{{
+            t('org-users.reset')
+          }}</Button>
+          <Button v-if="person.data.value?.locked" type="button" variant="ghost" @click="unlock">{{
+            t('org-users.unlock')
+          }}</Button>
+          <Button
+            v-if="
+              person.data.value?.id !== me.data.value?.id && person.data.value?.status === 'active'
+            "
+            type="button"
+            variant="ghost"
+            @click="disableOpen = true"
+            >{{ t('org-users.disable') }}</Button
+          >
+          <Button
+            v-if="person.data.value?.status === 'disabled'"
+            type="button"
+            variant="ghost"
+            @click="setStatus('active')"
+          >
+            {{ t('org-users.restore') }}
+          </Button>
+        </div>
+      </form>
 
       <h2 class="font-medium">{{ t('org-users.projects') }}</h2>
       <p v-if="(memberships.data.value?.items.length ?? 0) === 0">
@@ -133,22 +352,59 @@ async function reset() {
             <th>{{ t('org-users.project') }}</th>
             <th>{{ t('org-users.projectRole') }}</th>
             <th>{{ t('org-users.status') }}</th>
+            <th v-if="canManage" />
           </tr>
         </thead>
         <tbody>
-          <tr v-for="item in memberships.data.value?.items ?? []" :key="item.code" class="border-b">
+          <tr v-for="item in memberships.data.value?.items ?? []" :key="item.id" class="border-b">
             <td>
               <RouterLink class="underline" :to="`/projects/${item.code}`"
                 >{{ item.name }} · {{ item.code }}</RouterLink
               >
             </td>
-            <td>{{ t(`role.${item.role}`) }}</td>
+            <td>
+              <select
+                v-if="canManage"
+                :name="`member-${item.code}`"
+                :aria-label="t('org-users.projectRole')"
+                :value="memberRole[item.id] || item.role"
+                @change="memberRole[item.id] = ($event.target as HTMLSelectElement).value"
+              >
+                <option
+                  v-for="choice in ['manager', 'developer', 'tester', 'business', 'guest']"
+                  :key="choice"
+                  :value="choice"
+                >
+                  {{ t(`role.${choice}`) }}
+                </option>
+              </select>
+              <template v-else>{{ t(`role.${item.role}`) }}</template>
+            </td>
             <td>{{ t(`org-users.${item.status}`) }}</td>
+            <td v-if="canManage" class="space-x-2 text-right">
+              <Button type="button" variant="ghost" @click="saveMember(item)">{{
+                t('org-users.saveRole')
+              }}</Button>
+              <Button
+                v-if="item.status === 'active'"
+                type="button"
+                variant="ghost"
+                @click="leaving = item"
+                >{{ t('org-users.removeProject') }}</Button
+              >
+              <Button v-else type="button" variant="ghost" @click="returnMember(item)">{{
+                t('org-users.returnProject')
+              }}</Button>
+            </td>
           </tr>
         </tbody>
       </table>
 
-      <form v-if="canManage" class="space-y-2" @submit.prevent="addProject">
+      <form
+        v-if="canManage"
+        class="space-y-2 rounded-lg border bg-white p-4"
+        @submit.prevent="addProject"
+      >
         <h2 class="font-medium">{{ t('org-users.addProject') }}</h2>
         <p v-if="projects.isPending.value" class="text-sm text-neutral-500">
           {{ t('states.loading') }}
@@ -157,11 +413,13 @@ async function reset() {
           {{ t('org-users.noProjectYet') }}
           <RouterLink class="underline" to="/projects">{{ t('projects.title') }}</RouterLink>
         </p>
-        <p v-else-if="available.length === 0">{{ t('org-users.onEvery') }}</p>
+        <p v-else-if="available.length === 0">
+          {{ hasRemoved ? t('org-users.returnHint') : t('org-users.onEvery') }}
+        </p>
         <template v-else>
           <Label for="join-project">{{ t('org-users.project') }}</Label>
           <Select id="join-project" v-model="projectCode" name="project" required>
-            <option value="">{{ t('org-users.any') }}</option>
+            <option value="">{{ t('org-users.pickProject') }}</option>
             <option v-for="item in available" :key="item.id" :value="item.code">
               {{ item.name }} · {{ item.code }}
             </option>
@@ -179,24 +437,60 @@ async function reset() {
           <Button type="submit">{{ t('org-users.addProject') }}</Button>
         </template>
       </form>
-
-      <form v-if="canManage" class="space-y-2" @submit.prevent="reset">
-        <h2 class="font-medium">{{ t('org-users.reset') }}</h2>
-        <Label for="reset-password">{{ t('org-users.password') }}</Label>
-        <Input
-          id="reset-password"
-          v-model="password"
-          name="reset-password"
-          type="password"
-          required
-        />
-        <Button type="submit">{{ t('org-users.reset') }}</Button>
-        <p v-if="resetNotice" role="status">
-          {{ resetNotice }}
-          <span class="font-mono">{{ resetPassword }}</span>
-        </p>
-      </form>
-      <p v-if="formError" role="alert">{{ formError }}</p>
     </AsyncState>
+
+    <Dialog :open="resetOpen" :title="t('org-users.reset')" @close="resetOpen = false">
+      <form v-if="!resetNotice" class="space-y-2" @submit.prevent="reset">
+        <p class="text-sm text-neutral-600">{{ t('org-users.passwordHint') }}</p>
+        <Label for="reset-password">{{ t('org-users.password') }}</Label>
+        <Input id="reset-password" v-model="password" name="reset-password" required />
+        <div class="flex gap-2">
+          <Button type="button" variant="ghost" @click="password = suggestPassword()">{{
+            t('org-users.suggest')
+          }}</Button>
+          <Button type="submit">{{ t('org-users.reset') }}</Button>
+        </div>
+      </form>
+      <div v-else class="space-y-2" role="status">
+        <p>{{ resetNotice }}</p>
+        <p class="font-mono text-base">{{ resetPassword }}</p>
+        <Button type="button" variant="ghost" @click="resetOpen = false">{{
+          t('org-users.done')
+        }}</Button>
+      </div>
+    </Dialog>
+
+    <Dialog
+      :open="disableOpen"
+      :title="t('org-users.disableAsk', { name: person.data.value?.name ?? '' })"
+      @close="disableOpen = false"
+    >
+      <p>{{ t('org-users.disableHint') }}</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <Button type="button" variant="ghost" @click="disableOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="button" @click="setStatus('disabled')">{{ t('org-users.disable') }}</Button>
+      </div>
+    </Dialog>
+
+    <Dialog
+      :open="leaving !== null"
+      :title="
+        t('org-users.removeAsk', {
+          name: person.data.value?.name ?? '',
+          project: leaving?.name ?? '',
+        })
+      "
+      @close="leaving = null"
+    >
+      <p>{{ t('org-users.removeHint') }}</p>
+      <div class="mt-4 flex justify-end gap-2">
+        <Button type="button" variant="ghost" @click="leaving = null">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="button" @click="confirmLeave">{{ t('org-users.removeProject') }}</Button>
+      </div>
+    </Dialog>
   </section>
 </template>

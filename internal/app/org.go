@@ -384,10 +384,11 @@ func (s *Service) ListDepartments(ctx context.Context, actor Actor) ([]Departmen
 
 // AccountProject is one project a person belongs to.
 type AccountProject struct {
-	Code   string `json:"code"`
-	Name   string `json:"name"`
-	Role   string `json:"role"`
-	Status string `json:"status"`
+	ID     uuid.UUID `json:"id"`
+	Code   string    `json:"code"`
+	Name   string    `json:"name"`
+	Role   string    `json:"role"`
+	Status string    `json:"status"`
 }
 
 // GetAccount returns one person for someone who can see the organization.
@@ -429,7 +430,7 @@ func (s *Service) ListAccountProjects(ctx context.Context, actor Actor, id uuid.
 		}
 		out = make([]AccountProject, 0, len(rows))
 		for _, row := range rows {
-			out = append(out, AccountProject{Code: row.Code, Name: row.Name, Role: row.Role, Status: row.Status})
+			out = append(out, AccountProject{ID: row.ID, Code: row.Code, Name: row.Name, Role: row.Role, Status: row.Status})
 		}
 		return nil
 	})
