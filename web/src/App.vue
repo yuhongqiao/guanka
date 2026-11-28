@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AppShell from '@/components/layout/AppShell.vue'
-import Button from '@/components/ui/button.vue'
 
 const localeKey = 'guanka.locale'
 const { t, locale } = useI18n()
@@ -47,40 +46,15 @@ async function logout() {
 </script>
 
 <template>
-  <div class="min-h-screen bg-neutral-50 text-neutral-900">
-    <header class="sticky top-0 z-20 border-b border-neutral-800 bg-neutral-950 text-neutral-100">
-      <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-6">
-        <RouterLink
-          to="/projects"
-          class="flex items-center gap-2.5 font-semibold tracking-tight text-white"
-        >
-          <span
-            class="grid size-7 place-items-center rounded-md bg-orange-700 text-sm text-white"
-            aria-hidden="true"
-            >关</span
-          >
-          {{ t('app.name') }}
-        </RouterLink>
-        <div class="flex items-center gap-3 text-sm">
-          <button
-            type="button"
-            class="rounded-full px-3 py-1 text-neutral-300 hover:bg-white/10 hover:text-white"
-            @click="toggleLocale"
-          >
-            {{ t('app.switchLanguage') }}
-          </button>
-          <template v-if="me && !showShell">
-            <span class="text-neutral-300">{{ me.name }}</span>
-            <Button variant="ghost" @click="logout">{{ t('actions.logout') }}</Button>
-          </template>
-        </div>
-      </div>
-    </header>
-    <main>
-      <AppShell v-if="showShell" :me="me" @logout="logout">
-        <RouterView />
-      </AppShell>
-      <RouterView v-else />
-    </main>
+  <div :class="showShell ? 'app-grid' : 'public-shell'">
+    <button type="button" class="lang-switch" @click="toggleLocale">
+      {{ t('app.switchLanguage') }}
+    </button>
+    <AppShell v-if="showShell" :me="me" @logout="logout">
+      <RouterView />
+    </AppShell>
+    <div v-else class="public-main">
+      <RouterView />
+    </div>
   </div>
 </template>

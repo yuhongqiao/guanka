@@ -183,18 +183,18 @@ async function requestReview() {
 
 <template>
   <ProjectHeader :code="code">
-    <div class="flex flex-wrap items-center gap-4 text-sm text-neutral-600">
-      <label class="text-sm">
-        {{ t('board.switchVersion') }}
-        <Select
-          class="ml-2"
-          :model-value="board?.version?.code ?? ''"
-          @update:model-value="setVersion"
-        >
-          <option v-for="item in board?.versions ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
+    <div class="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
+      <label
+        class="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 ring-1 ring-neutral-200"
+      >
+        <span class="shrink-0">{{ t('board.switchVersion') }}</span>
+        <span class="w-28">
+          <Select :model-value="board?.version?.code ?? ''" @update:model-value="setVersion">
+            <option v-for="item in board?.versions ?? []" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+        </span>
       </label>
       <span class="text-sm">{{ t('board.blockers') }} {{ board?.blockers?.length ?? 0 }}</span>
     </div>
@@ -256,6 +256,11 @@ async function requestReview() {
               </tr>
             </thead>
             <tbody>
+              <tr v-if="board.requirements.length === 0">
+                <td class="text-center text-neutral-500" :colspan="PHASES.length + 4">
+                  {{ t('states.empty') }}
+                </td>
+              </tr>
               <tr v-for="row in board.requirements" :key="row.code" class="border-b">
                 <td class="p-2">
                   <RouterLink :to="`/projects/${code}/requirements/${row.code}`">{{
@@ -277,23 +282,46 @@ async function requestReview() {
             </tbody>
           </table>
         </div>
-        <div class="grid gap-6 md:grid-cols-2">
-          <section>
+        <div
+          class="grid gap-4"
+          :class="board.blockers.length ? 'md:grid-cols-2' : 'md:grid-cols-1'"
+        >
+          <section v-if="board.blockers.length" class="rounded-2xl border bg-white p-4">
             <h2 class="font-medium">{{ t('board.blockers') }}</h2>
-            <ul class="mt-2 space-y-2 text-sm">
-              <li v-for="item in board.blockers" :key="item.id" class="rounded border bg-white p-3">
+            <ul class="mt-3 space-y-2 text-sm">
+              <li
+                v-for="item in board.blockers"
+                :key="item.id"
+                class="rounded-lg bg-neutral-50 p-3"
+              >
                 {{ item.summary }} · {{ item.waitingOn }}
               </li>
             </ul>
           </section>
-          <section>
+          <section class="rounded-2xl border bg-white p-4">
             <h2 class="font-medium">{{ t('activity.title') }}</h2>
-            <ul class="mt-2 space-y-2 text-sm">
-              <li v-for="item in activity?.items ?? []" :key="item.id">
-                <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
-                {{ item.label || item.action }}
+            <ul class="mt-3 space-y-2 text-sm">
+              <li
+                v-for="item in activity?.items ?? []"
+                :key="item.id"
+                class="flex items-baseline gap-2"
+              >
+                <ActorName
+                  class="shrink-0 font-medium"
+                  :name="item.actorName"
+                  :kind="item.actorKind"
+                  :owner="item.ownerName"
+                />
+                <span class="min-w-0 flex-1 truncate text-neutral-600">{{
+                  item.label || item.action
+                }}</span>
+                <time class="shrink-0 text-xs text-neutral-400">{{
+                  showDate(item.createdAt)
+                }}</time>
               </li>
-              <li v-if="!activity?.items.length">{{ t('activity.empty') }}</li>
+              <li v-if="!activity?.items.length" class="text-neutral-500">
+                {{ t('activity.empty') }}
+              </li>
             </ul>
           </section>
         </div>

@@ -72,34 +72,52 @@ async function create() {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <ProjectHeader :code="project" />
-    <h1 class="text-2xl font-semibold">{{ t('docs.title') }}</h1>
+  <section class="space-y-5">
+    <ProjectHeader :code="project">
+      <h1 class="text-2xl font-semibold">{{ t('docs.title') }}</h1>
+    </ProjectHeader>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <form v-if="editor" class="grid max-w-xl gap-3" @submit.prevent="create">
-      <Label for="doc-path">{{ t('docs.path') }}</Label>
-      <Input id="doc-path" v-model="form.path" required />
-      <Label for="doc-title">{{ t('docs.name') }}</Label>
-      <Input id="doc-title" v-model="form.title" required />
-      <Label for="doc-body">{{ t('docs.body') }}</Label>
-      <Textarea id="doc-body" v-model="form.body" rows="6" />
-      <Button type="submit">{{ t('docs.create') }}</Button>
-    </form>
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
-      <p v-if="(docs?.items.length ?? 0) === 0" class="text-sm text-neutral-500">
-        {{ t('docs.empty') }}
-      </p>
-      <div v-for="[dir, items] in groups" :key="dir || 'root'" class="space-y-1">
-        <h2 class="text-sm font-medium text-neutral-500">{{ dir || t('docs.root') }}</h2>
-        <ul>
-          <li v-for="doc in items" :key="doc.id">
-            <RouterLink class="underline" :to="`/projects/${project}/docs/${doc.id}`">{{
-              doc.title
-            }}</RouterLink>
-            <span class="ml-2 text-sm text-neutral-500">{{ doc.path }}</span>
-          </li>
-        </ul>
+    <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+      <div class="rounded-2xl border bg-white p-2">
+        <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
+          <p
+            v-if="(docs?.items.length ?? 0) === 0"
+            class="px-3 py-8 text-center text-sm text-neutral-500"
+          >
+            {{ t('docs.empty') }}
+          </p>
+          <div v-for="[dir, items] in groups" :key="dir || 'root'" class="px-2 py-2">
+            <h2 class="px-2 text-xs font-semibold tracking-wide text-neutral-400">
+              {{ dir || t('docs.root') }}
+            </h2>
+            <ul class="mt-1">
+              <li v-for="doc in items" :key="doc.id">
+                <RouterLink
+                  class="quiet-link flex items-baseline justify-between gap-3 rounded-lg px-2 py-2 no-underline hover:bg-neutral-50"
+                  :to="`/projects/${project}/docs/${doc.id}`"
+                >
+                  <span class="font-medium text-neutral-900">{{ doc.title }}</span>
+                  <span class="truncate text-xs text-neutral-400">{{ doc.path }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+          </div>
+        </AsyncState>
       </div>
-    </AsyncState>
+      <form
+        v-if="editor"
+        class="grid gap-3 rounded-2xl border bg-white p-4"
+        @submit.prevent="create"
+      >
+        <h2 class="font-medium">{{ t('docs.create') }}</h2>
+        <Label for="doc-path">{{ t('docs.path') }}</Label>
+        <Input id="doc-path" v-model="form.path" required />
+        <Label for="doc-title">{{ t('docs.name') }}</Label>
+        <Input id="doc-title" v-model="form.title" required />
+        <Label for="doc-body">{{ t('docs.body') }}</Label>
+        <Textarea id="doc-body" v-model="form.body" rows="8" />
+        <Button type="submit">{{ t('docs.create') }}</Button>
+      </form>
+    </div>
   </section>
 </template>

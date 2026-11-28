@@ -43,14 +43,29 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto flex min-h-[70vh] max-w-md items-center px-6">
+  <div class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_28rem]">
+    <section class="hidden flex-col justify-between bg-neutral-950 px-12 py-12 text-white lg:flex">
+      <p class="flex items-center gap-3 text-lg font-semibold">
+        <span class="grid size-8 place-items-center rounded-md bg-orange-700 text-sm">关</span>
+        {{ t('app.name') }}
+      </p>
+      <div>
+        <p class="max-w-md text-4xl leading-tight font-semibold tracking-tight">
+          {{ t('login.lead') }}
+        </p>
+        <p class="mt-4 text-neutral-400">{{ t('login.aside') }}</p>
+      </div>
+      <p class="text-sm text-neutral-500">{{ t('login.title') }}</p>
+    </section>
     <form
-      class="w-full space-y-5 rounded-2xl border border-neutral-200 bg-white p-8 shadow-sm"
+      class="flex w-full flex-col justify-center gap-5 px-8 py-16 sm:px-14"
       @submit.prevent="submit"
     >
+      <div class="lg:hidden">
+        <p class="text-sm text-neutral-500">{{ t('app.name') }}</p>
+      </div>
       <div>
-        <p class="text-sm tracking-wide text-neutral-500">{{ t('app.name') }}</p>
-        <h1 class="mt-1 text-2xl font-semibold">{{ t('login.title') }}</h1>
+        <h1 class="text-2xl font-semibold tracking-tight">{{ t('login.title') }}</h1>
       </div>
       <Alert v-if="error && !fieldMessage(translate, error, 'body.email')">{{
         errorText(translate, error)
