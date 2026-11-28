@@ -679,7 +679,7 @@ async function addComment() {
         >
       </article>
       <form
-        v-if="worker"
+        v-if="worker && detail.version"
         class="space-y-2 rounded-lg border bg-white p-4"
         @submit.prevent="reportBlocker"
       >

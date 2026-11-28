@@ -500,9 +500,13 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		if err != nil {
 			return Requirement{}, err
 		}
+		actions := phaseActions(m, current, gate, int(n), versionClosed)
+		if versionCode == "" {
+			actions = []string{}
+		}
 		state := PhaseState{
 			Phase: string(phase), Status: current.Status, RowVersion: int(current.Version),
-			AllowedActions: phaseActions(m, current, gate, int(n), versionClosed),
+			AllowedActions: actions,
 		}
 		if current.BlockerID != nil {
 			state.BlockerID = current.BlockerID.String()

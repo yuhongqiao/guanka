@@ -39,6 +39,11 @@ func TestRequirementPoolMoveAndContent(t *testing.T) {
 	if first.Version != "" || first.CurrentPhase != "requirement" || first.StoryPoints == nil || *first.StoryPoints != 3 {
 		t.Fatalf("pool requirement %+v", first)
 	}
+	for _, phase := range first.Phases {
+		if len(phase.AllowedActions) != 0 {
+			t.Fatalf("backlog %s actions %v", phase.Phase, phase.AllowedActions)
+		}
+	}
 	secondBody := "换货"
 	second, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Pool: true, Name: "换货", Body: &secondBody})
 	if err != nil {
