@@ -29,7 +29,8 @@ func ToolNames() []string {
 	return []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
 		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
-		"complete_task", "release_task", "log_effort", "request_review", "add_comment", "report_blocker",
+		"complete_task", "release_task", "log_effort", "get_doc", "save_doc", "upload_attachment",
+		"request_review", "add_comment", "report_blocker",
 	}
 }
 
@@ -122,6 +123,8 @@ func explain(err error) error {
 		return errors.New("NOT_FOUND: not found. Next: check the project token and the code")
 	case errors.Is(err, app.ErrConflict):
 		return errors.New("CONFLICT: this was changed by someone else. Next: read it again and retry")
+	case errors.Is(err, app.ErrTooLarge):
+		return errors.New("PAYLOAD_TOO_LARGE: the file is larger than MAX_UPLOAD_MB. Next: send a smaller file")
 	default:
 		return errors.New("INTERNAL: the call failed. Next: tell the user and do not retry unchanged")
 	}

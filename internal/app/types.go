@@ -324,6 +324,72 @@ type BoardRow struct {
 	Blocker   string   `json:"blocker"`
 }
 
+// DocSummary is one online document in the tree.
+type DocSummary struct {
+	ID        uuid.UUID `json:"id"`
+	Path      string    `json:"path"`
+	Title     string    `json:"title"`
+	UpdatedAt string    `json:"updatedAt"`
+}
+
+// DocRef is a requirement mentioned in a document.
+type DocRef struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// Doc is an online document, including the sanitized HTML.
+type Doc struct {
+	ID           uuid.UUID `json:"id"`
+	Path         string    `json:"path"`
+	Title        string    `json:"title"`
+	Body         string    `json:"body"`
+	HTML         string    `json:"html"`
+	RowVersion   int       `json:"rowVersion"`
+	Requirements []DocRef  `json:"requirements"`
+	UpdatedAt    string    `json:"updatedAt"`
+}
+
+// DocInput creates or replaces an online document. RowVersion 0 creates one.
+type DocInput struct {
+	Path       string
+	Title      string
+	Body       string
+	RowVersion int
+}
+
+// DocVersion is one saved copy. HTML is set when two copies are compared.
+type DocVersion struct {
+	Number     int    `json:"number"`
+	Title      string `json:"title"`
+	HTML       string `json:"html,omitempty"`
+	EditorName string `json:"editorName"`
+	CreatedAt  string `json:"createdAt"`
+}
+
+// DocCompare is two saved copies, rendered.
+type DocCompare struct {
+	Left  DocVersion `json:"left"`
+	Right DocVersion `json:"right"`
+}
+
+// DocPreview is sanitized HTML that has not been saved.
+type DocPreview struct {
+	HTML string `json:"html"`
+}
+
+// Attachment is a file hung on a requirement, task, bug, test case, comment, or document.
+type Attachment struct {
+	ID           uuid.UUID `json:"id"`
+	ObjectType   string    `json:"objectType"`
+	ObjectID     uuid.UUID `json:"objectId"`
+	Filename     string    `json:"filename"`
+	ContentType  string    `json:"contentType"`
+	SizeBytes    int64     `json:"sizeBytes"`
+	UploaderName string    `json:"uploaderName"`
+	CreatedAt    string    `json:"createdAt"`
+}
+
 // Page is a list response. Items is never nil.
 type Page[T any] struct {
 	Items []T `json:"items"`

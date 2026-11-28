@@ -11,7 +11,6 @@ const route: RouteRecordRaw[] = [
   soon('/portfolio', 'portfolio', 'nav.portfolio'),
   soon('/projects/:project/bugs', 'bugs', 'nav.bugs'),
   soon('/projects/:project/cases', 'tests', 'nav.tests'),
-  soon('/projects/:project/docs', 'docs', 'nav.docs'),
   soon('/projects/:project/reports', 'reports', 'nav.reports'),
   soon('/notifications', 'notifications', 'nav.bell'),
   soon('/admin/settings', 'admin', 'nav.admin'),

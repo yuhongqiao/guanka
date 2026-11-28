@@ -1,8 +1,11 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 
+	"github.com/google/uuid"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"guanka/internal/app"
@@ -19,6 +22,9 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document by its path. Returns Markdown, not HTML."}, getDoc)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "save_doc", Description: "Create or update an online document. rowVersion 0 creates it. A stale rowVersion is a conflict."}, saveDoc)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, or bug. One file cannot exceed the upload limit."}, uploadAttachment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
@@ -327,4 +333,89 @@ func reportBlocker(ctx context.Context, _ *sdkmcp.CallToolRequest, in blockerIn)
 		Summary: in.Summary, WaitingOn: in.WaitingOn, Requirements: in.Requirements,
 	})
 	return nil, blocker, done(ctx, who, err)
+}
+
+type docPathIn struct {
+	Path string `json:"path" jsonschema:"document path, such as 方案/接口"`
+}
+
+type docOut struct {
+	Path         string       `json:"path"`
+	Title        string       `json:"title"`
+	Body         string       `json:"body"`
+	RowVersion   int          `json:"rowVersion"`
+	Requirements []app.DocRef `json:"requirements"`
+}
+
+func getDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in docPathIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, docOut{}, err
+	}
+	doc, err := who.svc.GetDocByPath(ctx, who.actor, who.project, in.Path)
+	if err != nil {
+		return nil, docOut{}, done(ctx, who, err)
+	}
+	return nil, docOut{
+		Path: doc.Path, Title: doc.Title, Body: doc.Body, RowVersion: doc.RowVersion, Requirements: doc.Requirements,
+	}, done(ctx, who, nil)
+}
+
+type saveDocIn struct {
+	Path       string `json:"path"`
+	Title      string `json:"title"`
+	Body       string `json:"body"`
+	RowVersion int    `json:"rowVersion,omitempty" jsonschema:"0 creates the document"`
+}
+
+func saveDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in saveDocIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, docOut{}, err
+	}
+	doc, err := who.svc.SaveDoc(ctx, who.actor, who.project, app.DocInput{
+		Path: in.Path, Title: in.Title, Body: in.Body, RowVersion: in.RowVersion,
+	})
+	if err != nil {
+		return nil, docOut{}, done(ctx, who, err)
+	}
+	return nil, docOut{
+		Path: doc.Path, Title: doc.Title, Body: doc.Body, RowVersion: doc.RowVersion, Requirements: doc.Requirements,
+	}, done(ctx, who, nil)
+}
+
+type uploadIn struct {
+	ObjectType string `json:"objectType" jsonschema:"requirement, task, or bug"`
+	ObjectID   string `json:"objectId"`
+	Filename   string `json:"filename"`
+	Media      string `json:"media,omitempty"`
+	Content    string `json:"content" jsonschema:"base64 file bytes"`
+}
+
+func uploadAttachment(ctx context.Context, _ *sdkmcp.CallToolRequest, in uploadIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Attachment{}, err
+	}
+	fail := func(err error) (*sdkmcp.CallToolResult, any, error) {
+		return nil, app.Attachment{}, done(ctx, who, err)
+	}
+	switch in.ObjectType {
+	case "requirement", "task", "bug":
+	default:
+		return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "objectType", Message: "use requirement, task, or bug"}}})
+	}
+	if len(in.Content) > (1024<<20)/3*4+16 {
+		return fail(app.ErrTooLarge)
+	}
+	id, err := uuid.Parse(in.ObjectID)
+	if err != nil {
+		return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "objectId", Message: "invalid id"}}})
+	}
+	raw, err := base64.StdEncoding.DecodeString(in.Content)
+	if err != nil {
+		return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "content", Message: "content must be base64"}}})
+	}
+	file, err := who.svc.UploadAttachment(ctx, who.actor, who.project, in.ObjectType, id, in.Filename, in.Media, bytes.NewReader(raw))
+	return nil, file, done(ctx, who, err)
 }

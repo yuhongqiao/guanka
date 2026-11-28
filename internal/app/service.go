@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"guanka/internal/files"
 	"guanka/internal/secret"
 	"guanka/internal/store"
 	"guanka/internal/store/storedb"
@@ -21,6 +22,7 @@ type Service struct {
 	mcpLimit      *windowLimit
 	passwordSlots chan struct{}
 	box           *secret.Box
+	files         files.Store
 }
 
 // New returns a service that uses time.Now. pool stays open for the process.
@@ -42,6 +44,11 @@ func (s *Service) withPassword(ctx context.Context, fn func()) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// SetFiles tells the service where uploads go and how large one file may be.
+func (s *Service) SetFiles(dir string, maxBytes int64) {
+	s.files = files.Store{Dir: dir, MaxBytes: maxBytes}
 }
 
 // SetNow replaces the clock. Tests use it so expiry does not depend on the wall clock.

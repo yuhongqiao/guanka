@@ -1,0 +1,46 @@
+package render
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestHTMLDropsScriptEventHandlersAndJavaScriptLinks(t *testing.T) {
+	got, err := HTML("说明 <script>alert(1)</script>")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(got), "<script") || strings.Contains(got, "alert(1)") {
+		t.Fatalf("script stayed: %s", got)
+	}
+	if !strings.Contains(got, "说明") {
+		t.Fatalf("text dropped: %s", got)
+	}
+
+	got, err = HTML(`<p onclick="alert(1)">正文</p>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(got), "onclick") || strings.Contains(got, "alert(1)") {
+		t.Fatalf("event handler stayed: %s", got)
+	}
+	if !strings.Contains(got, "正文") {
+		t.Fatalf("paragraph dropped: %s", got)
+	}
+
+	got, err = HTML(`[点我](javascript:alert(1))`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(strings.ToLower(got), "javascript:") {
+		t.Fatalf("javascript link stayed: %s", got)
+	}
+
+	got, err = HTML("**加粗**")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, "<strong>加粗</strong>") {
+		t.Fatalf("markdown: %s", got)
+	}
+}

@@ -143,6 +143,7 @@ func serve() error {
 
 	svc := app.New(pool)
 	svc.SetBox(box)
+	svc.SetFiles(cfg.DataDir, int64(cfg.MaxUploadMB)<<20)
 	if err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		if errors.Is(err, app.ErrNoAdmin) {
 			logger.Warn("no users yet; set ADMIN_EMAIL and ADMIN_PASSWORD to create an administrator")

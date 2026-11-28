@@ -115,6 +115,13 @@ export const common = {
       UNKNOWN: '操作失败（{code}）',
     },
     activity: { title: '动态', empty: '还没有动态' },
+    attachments: {
+      title: '附件',
+      empty: '还没有附件。',
+      upload: '上传',
+      paste: '也可以直接粘贴截图。',
+      remove: '删除',
+    },
     actions: {
       login: '登录',
       logout: '退出',
@@ -263,6 +270,13 @@ export const common = {
       UNKNOWN: 'The action failed ({code})',
     },
     activity: { title: 'Activity', empty: 'No activity yet' },
+    attachments: {
+      title: 'Attachments',
+      empty: 'No attachments yet.',
+      upload: 'Upload',
+      paste: 'You can also paste a screenshot.',
+      remove: 'Delete',
+    },
     actions: {
       login: 'Sign in',
       logout: 'Sign out',

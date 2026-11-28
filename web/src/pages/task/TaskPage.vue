@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
+import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ProjectHeader from '@/components/ProjectHeader.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -289,6 +290,7 @@ async function cancel() {
         </aside>
       </div>
     </AsyncState>
+    <AttachmentList v-if="task" :project="project" object-type="task" :object-id="task.id" />
   </section>
 
   <Dialog :open="showAssign" :title="t('task.assign')" @close="showAssign = false">

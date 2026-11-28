@@ -83,6 +83,12 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 		{RoleBusiness, ActionComment, ""},
 		{RoleGuest, ActionComment, CodeForbidden},
 
+		{RoleManager, ActionEditDoc, ""},
+		{RoleDeveloper, ActionEditDoc, ""},
+		{RoleTester, ActionEditDoc, ""},
+		{RoleBusiness, ActionEditDoc, ""},
+		{RoleGuest, ActionEditDoc, CodeForbidden},
+
 		{RoleManager, ActionManage, ""},
 		{RoleDeveloper, ActionManage, CodeForbidden},
 		{RoleTester, ActionManage, CodeForbidden},
@@ -114,12 +120,12 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 
 func TestAgentNeedsBothItsRoleAndTheAgentColumn(t *testing.T) {
 	// The agent column of §8: an agent never skips, forces, approves or manages.
-	agentColumn := []Action{ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment}
+	agentColumn := []Action{ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc}
 	allowed := map[Role][]Action{
 		RoleManager:   agentColumn,
 		RoleDeveloper: agentColumn,
 		RoleTester:    agentColumn,
-		RoleBusiness:  {ActionView, ActionComment},
+		RoleBusiness:  {ActionView, ActionComment, ActionEditDoc},
 		RoleGuest:     {ActionView},
 	}
 	if len(allowed) != len(AllRoles()) {

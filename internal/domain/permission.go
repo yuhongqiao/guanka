@@ -46,6 +46,7 @@ const (
 	ActionRequestReview Action = "request_review" // 申请验收
 	ActionApprove       Action = "approve"        // 验收通过或不通过
 	ActionComment       Action = "comment"        // 评论
+	ActionEditDoc       Action = "edit_doc"       // 编辑在线文档
 	ActionManage        Action = "manage"         // 管理成员、AI 令牌、仓库、验收人
 )
 
@@ -58,6 +59,7 @@ var actions = [...]Action{
 	ActionRequestReview,
 	ActionApprove,
 	ActionComment,
+	ActionEditDoc,
 	ActionManage,
 }
 
@@ -81,7 +83,7 @@ func (a Action) Valid() bool {
 // Allow decides one cell of the §8 matrix.
 // approver is "是否该阶段验收人"; it only changes ActionApprove.
 // An agent needs both the agent column and its role's column to allow the action,
-// so a guest agent can only view and a business agent can only view and comment.
+// so a guest agent can only view and a business agent can view, comment, and edit documents.
 // An agent is never an approver, so its approver flag is ignored.
 // A reason for skipping or forcing a phase is not a permission: phase rules check it.
 func Allow(role Role, agent, approver bool, action Action) *Violation {
@@ -102,7 +104,7 @@ func Allow(role Role, agent, approver bool, action Action) *Violation {
 
 func allowAgent(action Action) *Violation {
 	switch action {
-	case ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment:
+	case ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc:
 		return nil
 	case ActionApprove:
 		return forbidden("agents cannot accept or reject a phase")
@@ -132,6 +134,11 @@ func allowHuman(role Role, approver bool, action Action) *Violation {
 	case ActionComment:
 		if role == RoleGuest {
 			return forbidden("guests cannot comment")
+		}
+		return nil
+	case ActionEditDoc:
+		if role == RoleGuest {
+			return forbidden("guests cannot edit a document")
 		}
 		return nil
 	case ActionApprove:

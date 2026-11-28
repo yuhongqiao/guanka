@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ProjectHeader from '@/components/ProjectHeader.vue'
 import ReasonDialog from '@/components/ReasonDialog.vue'
@@ -745,6 +746,12 @@ async function addComment() {
           <Button type="submit">{{ t('actions.add') }}</Button>
         </form>
       </section>
+      <AttachmentList
+        v-if="detail?.id"
+        :project="project"
+        object-type="requirement"
+        :object-id="detail.id"
+      />
       <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
         <form class="space-y-3" @submit.prevent="moveRequirement">
           <Label for="move-version">{{ t('requirements.version') }}</Label>

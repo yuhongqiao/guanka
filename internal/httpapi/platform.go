@@ -21,7 +21,12 @@ func init() {
 func registerPlatform(api huma.API, deps Deps) {
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		path := ctx.URL().Path
-		if strings.HasPrefix(path, "/api/") && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+		if attachmentPost(ctx.Method(), path, ctx.Header("Content-Type")) {
+			if ctx.Header("X-Guanka-Upload") != "1" {
+				writeAPIError(ctx, http.StatusForbidden, string(domain.CodeForbidden), "the upload header is required")
+				return
+			}
+		} else if strings.HasPrefix(path, "/api/") && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
 			if !jsonContentType(ctx.Header("Content-Type")) {
 				_ = huma.WriteErr(api, ctx, http.StatusUnsupportedMediaType, "unsupported media type")
 				return
@@ -71,6 +76,22 @@ func writeAPIError(ctx huma.Context, status int, code, message string) {
 	_ = json.NewEncoder(ctx.BodyWriter()).Encode(struct {
 		Err ErrorInfo `json:"error"`
 	}{Err: ErrorInfo{Code: code, Message: message}})
+}
+
+func attachmentPost(method, path, contentType string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	rest, ok := strings.CutPrefix(path, "/api/projects/")
+	if !ok {
+		return false
+	}
+	project, suffix, ok := strings.Cut(rest, "/")
+	if !ok || project == "" || strings.Contains(project, "/") || suffix != "attachments" {
+		return false
+	}
+	media, _, err := mime.ParseMediaType(contentType)
+	return err == nil && media == "multipart/form-data"
 }
 
 func jsonContentType(header string) bool {
