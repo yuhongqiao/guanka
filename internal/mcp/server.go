@@ -29,7 +29,7 @@ func ToolNames() []string {
 	return []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
 		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
-		"complete_task", "release_task", "request_review", "add_comment", "report_blocker",
+		"complete_task", "release_task", "log_effort", "request_review", "add_comment", "report_blocker",
 	}
 }
 

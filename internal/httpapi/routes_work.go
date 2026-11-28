@@ -358,6 +358,8 @@ func registerTasks(api huma.API, deps Deps) {
 			Phase       string `query:"phase"`
 			Assignee    string `query:"assignee"`
 			Status      string `query:"status"`
+			Priority    string `query:"priority"`
+			Overdue     string `query:"overdue"`
 			Limit       string `query:"limit"`
 			Offset      string `query:"offset"`
 		}) (*body[app.Page[app.Task]], error) {
@@ -375,7 +377,8 @@ func registerTasks(api huma.API, deps Deps) {
 			}
 			value, err := svc.ListTasks(ctx, who, in.Project, app.TaskFilter{
 				Requirement: in.Requirement, Version: in.Version, Phase: in.Phase,
-				Assignee: in.Assignee, Status: in.Status, Limit: limit, Offset: offset,
+				Assignee: in.Assignee, Status: in.Status, Priority: in.Priority, Overdue: truthy(in.Overdue),
+				Limit: limit, Offset: offset,
 			})
 			return result(ctx, value, err)
 		})
@@ -389,7 +392,11 @@ func registerTasks(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.CreateRequirementTask(ctx, who, in.Project, in.Req, in.Body.input())
+			input, err := in.Body.input()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.CreateRequirementTask(ctx, who, in.Project, in.Req, input)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "create-version-task", Method: http.MethodPost, Path: "/api/projects/{project}/versions/{version}/tasks", Tags: []string{"tasks"}},
@@ -402,7 +409,11 @@ func registerTasks(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.CreateVersionTask(ctx, who, in.Project, in.Version, in.Body.input())
+			input, err := in.Body.input()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.CreateVersionTask(ctx, who, in.Project, in.Version, input)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "claim-task", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/claim", Tags: []string{"tasks"}},
@@ -460,16 +471,213 @@ func registerTasks(api huma.API, deps Deps) {
 			value, err := svc.CancelTask(ctx, who, in.Project, in.TaskID, in.Body.RowVersion, in.Body.Reason)
 			return result(ctx, value, err)
 		})
+	huma.Register(api, huma.Operation{OperationID: "get-task", Method: http.MethodGet, Path: "/api/projects/{project}/tasks/{taskId}", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.GetTask(ctx, who, in.Project, in.TaskID)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "update-task", Method: http.MethodPatch, Path: "/api/projects/{project}/tasks/{taskId}", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+			Body    taskPatchBody
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			input, err := in.Body.input()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.UpdateTask(ctx, who, in.Project, in.TaskID, input)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "assign-task", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/assign", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+			Body    struct {
+				UserID  string `json:"userId"`
+				AgentID string `json:"agentId"`
+			}
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			userID, err := parseOptionalID(in.Body.UserID, "body.userId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			agentID, err := parseOptionalID(in.Body.AgentID, "body.agentId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.AssignTask(ctx, who, in.Project, in.TaskID, userID, agentID)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-efforts", Method: http.MethodGet, Path: "/api/projects/{project}/tasks/{taskId}/efforts", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+		}) (*body[[]app.Effort], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListEfforts(ctx, who, in.Project, in.TaskID)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "log-effort", Method: http.MethodPost, Path: "/api/projects/{project}/tasks/{taskId}/efforts", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			TaskID  string `path:"taskId"`
+			Body    struct {
+				Hours          float64  `json:"hours"`
+				SpentOn        string   `json:"spentOn"`
+				RemainingHours *float64 `json:"remainingHours,omitempty"`
+				Note           string   `json:"note"`
+			}
+		}) (*body[app.Task], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.LogEffort(ctx, who, in.Project, in.TaskID, app.EffortInput{
+				Hours: in.Body.Hours, SpentOn: in.Body.SpentOn, Remaining: in.Body.RemainingHours, Note: in.Body.Note,
+			})
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "export-tasks", Method: http.MethodGet, Path: "/api/projects/{project}/tasks-export", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project     string `path:"project"`
+			Requirement string `query:"requirement"`
+			Version     string `query:"version"`
+			Phase       string `query:"phase"`
+			Assignee    string `query:"assignee"`
+			Status      string `query:"status"`
+			Priority    string `query:"priority"`
+			Overdue     string `query:"overdue"`
+		}) (*body[csvFile], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			file, err := svc.ExportTasks(ctx, who, in.Project, app.TaskFilter{
+				Requirement: in.Requirement, Version: in.Version, Phase: in.Phase,
+				Assignee: in.Assignee, Status: in.Status, Priority: in.Priority, Overdue: truthy(in.Overdue),
+			})
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &body[csvFile]{Body: csvFile{Filename: in.Project + "-tasks.csv", Body: file}}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "preview-task-import", Method: http.MethodPost, Path: "/api/projects/{project}/task-imports", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    taskImportBody
+		}) (*body[app.TaskImport], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.PreviewTaskImport(ctx, who, in.Project, in.Body.Version, in.Body.Text)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "commit-task-import", Method: http.MethodPost, Path: "/api/projects/{project}/task-imports/commit", Tags: []string{"tasks"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    taskImportBody
+		}) (*body[app.TaskImport], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CommitTaskImport(ctx, who, in.Project, in.Body.Version, in.Body.Text)
+			return result(ctx, value, err)
+		})
 }
 
 type taskBody struct {
-	Phase    string `json:"phase"`
-	Name     string `json:"name"`
-	DoneWhen string `json:"doneWhen"`
+	Phase           string   `json:"phase"`
+	Name            string   `json:"name"`
+	DoneWhen        string   `json:"doneWhen"`
+	Priority        *int     `json:"priority,omitempty"`
+	DueOn           *string  `json:"dueOn,omitempty"`
+	EstimateHours   *float64 `json:"estimateHours,omitempty"`
+	AssigneeUserID  *string  `json:"assigneeUserId,omitempty"`
+	AssigneeAgentID *string  `json:"assigneeAgentId,omitempty"`
 }
 
-func (b taskBody) input() app.TaskInput {
-	return app.TaskInput{Phase: b.Phase, Name: b.Name, DoneWhen: b.DoneWhen}
+func (b taskBody) input() (app.TaskInput, error) {
+	in := app.TaskInput{
+		Phase: b.Phase, Name: b.Name, DoneWhen: b.DoneWhen, Priority: b.Priority, Estimate: b.EstimateHours,
+	}
+	if b.DueOn != nil {
+		due, clear, err := parseOptionalTime(b.DueOn, "body.dueOn")
+		if err != nil {
+			return in, err
+		}
+		if !clear {
+			in.DueOn = due
+		}
+	}
+	if b.AssigneeUserID != nil {
+		id, err := parseOptionalID(*b.AssigneeUserID, "body.assigneeUserId")
+		if err != nil {
+			return in, err
+		}
+		in.AssigneeUser = id
+	}
+	if b.AssigneeAgentID != nil {
+		id, err := parseOptionalID(*b.AssigneeAgentID, "body.assigneeAgentId")
+		if err != nil {
+			return in, err
+		}
+		in.AssigneeAgent = id
+	}
+	return in, nil
+}
+
+type taskPatchBody struct {
+	Priority      *int     `json:"priority,omitempty"`
+	DueOn         *string  `json:"dueOn,omitempty"`
+	ClearDue      *bool    `json:"clearDue,omitempty"`
+	EstimateHours *float64 `json:"estimateHours,omitempty"`
+	ClearEstimate *bool    `json:"clearEstimate,omitempty"`
+}
+
+func (b taskPatchBody) input() (app.TaskInput, error) {
+	in := app.TaskInput{Priority: b.Priority, Estimate: b.EstimateHours}
+	if b.ClearEstimate != nil {
+		in.ClearEstimate = *b.ClearEstimate
+	}
+	if b.ClearDue != nil {
+		in.ClearDue = *b.ClearDue
+	}
+	due, clear, err := parseOptionalTime(b.DueOn, "body.dueOn")
+	if err != nil {
+		return in, err
+	}
+	if clear {
+		in.ClearDue = true
+	} else {
+		in.DueOn = due
+	}
+	return in, nil
+}
+
+type taskImportBody struct {
+	Version string `json:"version"`
+	Text    string `json:"text"`
 }
 
 func registerReviews(api huma.API, deps Deps) {

@@ -636,7 +636,18 @@ async function addComment() {
             :key="task.id"
             class="rounded border p-2"
           >
-            <p>{{ task.code }} {{ task.name }} · {{ t(`taskStatus.${task.status}`) }}</p>
+            <p>
+              <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`"
+                >{{ task.code }} {{ task.name }}</RouterLink
+              >
+              · {{ t(`taskStatus.${task.status}`) }}
+              <span v-if="task.overdue" class="text-red-700"> · {{ t('tasks.overdue') }}</span>
+            </p>
+            <p class="text-neutral-500">
+              {{ task.assigneeName || t('tasks.unassigned') }} · {{ t('tasks.priority') }}
+              {{ task.priority }}
+              <template v-if="task.dueOn"> · {{ task.dueOn }}</template>
+            </p>
             <p class="text-neutral-500">{{ task.doneWhen }}</p>
             <div class="mt-1 flex flex-wrap gap-2">
               <Button

@@ -16,8 +16,9 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. Returns its code and the default document path."}, createRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "update_requirement", Description: "Change a requirement's name, body, acceptance criteria, or document path."}, updateRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "start_phase", Description: "Start a requirement phase that is not started."}, startPhase)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task."}, createTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
@@ -172,7 +173,7 @@ func startPhase(ctx context.Context, _ *sdkmcp.CallToolRequest, in startPhaseIn)
 	return nil, row, done(ctx, who, err)
 }
 
-type createTaskIn struct {
+type createTaskItem struct {
 	Requirement string `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
 	Version     string `json:"version,omitempty" jsonschema:"required for a version-level task"`
 	Phase       string `json:"phase"`
@@ -180,10 +181,30 @@ type createTaskIn struct {
 	DoneWhen    string `json:"doneWhen"`
 }
 
+type createTaskIn struct {
+	Requirement string           `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
+	Version     string           `json:"version,omitempty" jsonschema:"required for a version-level task"`
+	Phase       string           `json:"phase"`
+	Name        string           `json:"name"`
+	DoneWhen    string           `json:"doneWhen"`
+	Tasks       []createTaskItem `json:"tasks,omitempty" jsonschema:"create all of these in one transaction; a failure creates none"`
+}
+
 func createTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in createTaskIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Task{}, err
+	}
+	if len(in.Tasks) > 0 {
+		drafts := make([]app.TaskDraft, 0, len(in.Tasks))
+		for _, item := range in.Tasks {
+			drafts = append(drafts, app.TaskDraft{
+				Requirement: item.Requirement, Version: item.Version,
+				Input: app.TaskInput{Phase: item.Phase, Name: item.Name, DoneWhen: item.DoneWhen},
+			})
+		}
+		tasks, err := who.svc.CreateTasks(ctx, who.actor, who.project, drafts)
+		return nil, tasks, done(ctx, who, err)
 	}
 	input := app.TaskInput{Phase: in.Phase, Name: in.Name, DoneWhen: in.DoneWhen}
 	var task app.Task
@@ -192,6 +213,25 @@ func createTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in createTaskIn)
 	} else {
 		task, err = who.svc.CreateRequirementTask(ctx, who.actor, who.project, in.Requirement, input)
 	}
+	return nil, task, done(ctx, who, err)
+}
+
+type logEffortIn struct {
+	Task           string   `json:"task" jsonschema:"uuid, REQ-012/T3, or v1.0/T1"`
+	Hours          float64  `json:"hours"`
+	SpentOn        string   `json:"spentOn,omitempty" jsonschema:"YYYY-MM-DD; empty means today"`
+	RemainingHours *float64 `json:"remainingHours,omitempty" jsonschema:"remaining hours after this entry"`
+	Note           string   `json:"note,omitempty"`
+}
+
+func logEffort(ctx context.Context, _ *sdkmcp.CallToolRequest, in logEffortIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Task{}, err
+	}
+	task, err := who.svc.LogEffort(ctx, who.actor, who.project, in.Task, app.EffortInput{
+		Hours: in.Hours, SpentOn: in.SpentOn, Remaining: in.RemainingHours, Note: in.Note,
+	})
 	return nil, task, done(ctx, who, err)
 }
 

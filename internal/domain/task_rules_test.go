@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestTaskStatusValues(t *testing.T) {
@@ -248,6 +249,53 @@ func TestTaskNeedsVersion(t *testing.T) {
 	}
 	if got := codeOf(TaskNeedsVersion(false)); got != CodeStatusNotAllowed {
 		t.Fatalf("backlog = %s, want %s", got, CodeStatusNotAllowed)
+	}
+}
+
+func TestAssignEditAndEffortFollowTheTaskStatus(t *testing.T) {
+	assign := map[TaskStatus]bool{}
+	edit := map[TaskStatus]bool{}
+	effort := map[TaskStatus]bool{}
+	for _, status := range AllTaskStatuses() {
+		if CanAssignTask(status) == nil {
+			assign[status] = true
+		}
+		if CanEditTaskPlan(status) == nil {
+			edit[status] = true
+		}
+		if CanLogEffort(status) == nil {
+			effort[status] = true
+		}
+	}
+	if !assign[TaskStatusNotStarted] || !assign[TaskStatusInProgress] || assign[TaskStatusPendingReview] || assign[TaskStatusPassed] || assign[TaskStatusCancelled] {
+		t.Fatalf("assign %v", assign)
+	}
+	if edit[TaskStatusPassed] || edit[TaskStatusCancelled] || !edit[TaskStatusNotStarted] {
+		t.Fatalf("edit %v", edit)
+	}
+	if effort[TaskStatusCancelled] || !effort[TaskStatusPassed] || !effort[TaskStatusNotStarted] {
+		t.Fatalf("effort %v", effort)
+	}
+}
+
+func TestTaskOverdueIsAPastDueDateOnOpenWork(t *testing.T) {
+	past := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
+	today := time.Date(2026, 11, 28, 15, 0, 0, 0, time.Local)
+	same := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+	if !TaskOverdue(&past, TaskStatusNotStarted, today) {
+		t.Fatal("a waiting task due yesterday is overdue")
+	}
+	if !TaskOverdue(&past, TaskStatusInProgress, today) {
+		t.Fatal("a task in progress due yesterday is overdue")
+	}
+	if TaskOverdue(&same, TaskStatusInProgress, today) {
+		t.Fatal("due today is not overdue")
+	}
+	if TaskOverdue(&past, TaskStatusPendingReview, today) || TaskOverdue(&past, TaskStatusPassed, today) || TaskOverdue(&past, TaskStatusCancelled, today) {
+		t.Fatal("a finished task is not overdue")
+	}
+	if TaskOverdue(nil, TaskStatusNotStarted, today) {
+		t.Fatal("no due date is not overdue")
 	}
 }
 

@@ -147,7 +147,45 @@ type Task struct {
 	Version        string    `json:"version"`
 	AssigneeKind   string    `json:"assigneeKind,omitempty"`
 	AssigneeName   string    `json:"assigneeName,omitempty"`
+	AssigneeID     string    `json:"assigneeId,omitempty"`
+	Priority       int       `json:"priority"`
+	DueOn          string    `json:"dueOn,omitempty"`
+	EstimateHours  *float64  `json:"estimateHours,omitempty"`
+	SpentHours     *float64  `json:"spentHours,omitempty"`
+	RemainingHours *float64  `json:"remainingHours,omitempty"`
+	Overdue        bool      `json:"overdue"`
 	AllowedActions []string  `json:"allowedActions"`
+}
+
+// Effort is one time entry on a task.
+type Effort struct {
+	ID             uuid.UUID `json:"id"`
+	ActorKind      string    `json:"actorKind"`
+	ActorName      string    `json:"actorName"`
+	SpentOn        string    `json:"spentOn"`
+	Hours          float64   `json:"hours"`
+	RemainingHours *float64  `json:"remainingHours,omitempty"`
+	Note           string    `json:"note"`
+}
+
+// TaskImportLine is one row of a task import, before or after it is written.
+type TaskImportLine struct {
+	Line        int    `json:"line"`
+	OK          bool   `json:"ok"`
+	Reason      string `json:"reason,omitempty"`
+	Requirement string `json:"requirement"`
+	Phase       string `json:"phase"`
+	Name        string `json:"name"`
+	DoneWhen    string `json:"doneWhen"`
+	Assignee    string `json:"assignee"`
+	Estimate    string `json:"estimate"`
+	Due         string `json:"due"`
+}
+
+// TaskImport is a preview or the tasks a confirmed import created.
+type TaskImport struct {
+	Lines []TaskImportLine `json:"lines"`
+	Tasks []Task           `json:"tasks"`
 }
 
 // Review is a phase review and its ballots.

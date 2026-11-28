@@ -1,0 +1,584 @@
+<script setup lang="ts">
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute } from 'vue-router'
+import { api, call } from '@/api/client'
+import AsyncState from '@/components/AsyncState.vue'
+import ProjectHeader from '@/components/ProjectHeader.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import Textarea from '@/components/ui/textarea.vue'
+import { errorText } from '@/lib/errors'
+import { PHASES, canWork } from '@/lib/phases'
+
+const columns = ['not_started', 'in_progress', 'pending_review', 'passed'] as const
+
+const route = useRoute()
+const queryClient = useQueryClient()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project))
+const error = ref<unknown>(null)
+const hint = ref('')
+const view = ref<'list' | 'board'>('list')
+const showCreate = ref(false)
+const showImport = ref(false)
+const importText = ref('')
+const preview = ref<ImportLine[]>([])
+const dragging = ref('')
+const completeID = ref('')
+const evidence = ref('')
+const filters = reactive({
+  version: '',
+  phase: '',
+  requirement: '',
+  assignee: '',
+  status: '',
+  priority: '',
+  overdue: '',
+})
+const draft = reactive({
+  version: '',
+  requirement: '',
+  phase: 'development',
+  name: '',
+  doneWhen: '',
+  assignee: '',
+  priority: '3',
+  estimate: '',
+  due: '',
+})
+
+type ImportLine = {
+  line: number
+  ok: boolean
+  reason?: string
+  name: string
+  requirement: string
+  phase: string
+}
+
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const {
+  data: page,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'tasks', { ...filters }]),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/tasks', {
+        params: {
+          path: { project: project.value },
+          query: {
+            version: filters.version || undefined,
+            phase: filters.phase || undefined,
+            requirement: filters.requirement || undefined,
+            assignee: filters.assignee || undefined,
+            status: filters.status || undefined,
+            priority: filters.priority || undefined,
+            overdue: filters.overdue || undefined,
+            limit: '200',
+          },
+        },
+      }),
+    ),
+})
+const { data: versions } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'versions']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: requirements } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/requirements', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
+const { data: members } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'members']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
+    ),
+})
+
+const worker = computed(() => canWork(projectInfo.value?.myRole))
+const items = computed(() => page.value?.items ?? [])
+const people = computed(() =>
+  (members.value?.items ?? []).filter((item) => item.status === 'active'),
+)
+const requirementOptions = computed(() =>
+  (requirements.value?.items ?? []).filter(
+    (item) => !filters.version || item.version === filters.version,
+  ),
+)
+const canCommit = computed(() => preview.value.length > 0 && preview.value.every((line) => line.ok))
+
+watch(
+  versions,
+  (value) => {
+    if (filters.version || !value?.items?.length) return
+    const open = value.items.find((item) => item.status !== 'closed')
+    if (open) filters.version = open.code
+  },
+  { immediate: true },
+)
+
+function hours(value?: number) {
+  return value == null ? '—' : String(value)
+}
+
+function reasonText(code: string) {
+  const specific = String(t(`tasks.reasons.${code}`))
+  if (specific !== `tasks.reasons.${code}`) return specific
+  const generic = String(t(`errors.${code}`))
+  if (generic !== `errors.${code}`) return generic
+  return code
+}
+
+function columnItems(status: string) {
+  return items.value.filter((item) => item.status === status)
+}
+
+async function refresh() {
+  await queryClient.invalidateQueries({ queryKey: ['projects', project.value] })
+}
+
+function openCreate() {
+  draft.version = filters.version
+  draft.requirement = ''
+  draft.name = ''
+  draft.doneWhen = ''
+  draft.assignee = ''
+  draft.priority = '3'
+  draft.estimate = ''
+  draft.due = ''
+  showCreate.value = true
+}
+
+function taskBody() {
+  const body: {
+    phase: string
+    name: string
+    doneWhen: string
+    priority?: number
+    dueOn?: string
+    estimateHours?: number
+    assigneeUserId?: string
+    assigneeAgentId?: string
+  } = {
+    phase: draft.phase,
+    name: draft.name,
+    doneWhen: draft.doneWhen,
+    priority: Number(draft.priority || 3),
+  }
+  if (draft.due) body.dueOn = draft.due
+  if (draft.estimate) body.estimateHours = Number(draft.estimate)
+  if (draft.assignee.startsWith('user:')) body.assigneeUserId = draft.assignee.slice(5)
+  if (draft.assignee.startsWith('agent:')) body.assigneeAgentId = draft.assignee.slice(6)
+  return body
+}
+
+async function createTask() {
+  error.value = null
+  try {
+    const body = taskBody()
+    if (draft.requirement) {
+      await call(
+        api.POST('/api/projects/{project}/requirements/{req}/tasks', {
+          params: { path: { project: project.value, req: draft.requirement } },
+          body,
+        }),
+      )
+    } else {
+      await call(
+        api.POST('/api/projects/{project}/versions/{version}/tasks', {
+          params: { path: { project: project.value, version: draft.version } },
+          body,
+        }),
+      )
+    }
+    showCreate.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function download() {
+  error.value = null
+  try {
+    const file = await call(
+      api.GET('/api/projects/{project}/tasks-export', {
+        params: {
+          path: { project: project.value },
+          query: {
+            version: filters.version || undefined,
+            phase: filters.phase || undefined,
+            requirement: filters.requirement || undefined,
+            assignee: filters.assignee || undefined,
+            status: filters.status || undefined,
+            priority: filters.priority || undefined,
+            overdue: filters.overdue || undefined,
+          },
+        },
+      }),
+    )
+    const blob = new Blob([file.body], { type: 'text/csv;charset=utf-8' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = file.filename
+    link.click()
+    URL.revokeObjectURL(link.href)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function readFile(event: Event) {
+  const file = (event.target as HTMLInputElement).files?.[0]
+  if (!file) return
+  importText.value = await file.text()
+}
+
+async function runImport(commit: boolean) {
+  error.value = null
+  try {
+    const result = await call(
+      api.POST(
+        commit
+          ? '/api/projects/{project}/task-imports/commit'
+          : '/api/projects/{project}/task-imports',
+        {
+          params: { path: { project: project.value } },
+          body: { version: filters.version, text: importText.value },
+        },
+      ),
+    )
+    preview.value = result.lines
+    if (commit) {
+      showImport.value = false
+      preview.value = []
+      importText.value = ''
+      await refresh()
+    }
+  } catch (err) {
+    error.value = err
+  }
+}
+
+function dragStart(event: DragEvent, id: string) {
+  dragging.value = id
+  hint.value = ''
+  event.dataTransfer?.setData('text/plain', id)
+}
+
+async function drop(status: string) {
+  const task = items.value.find((item) => item.id === dragging.value)
+  dragging.value = ''
+  if (!task || task.status === status) return
+  if (status === 'passed') {
+    hint.value = String(t('tasks.noAccept'))
+    return
+  }
+  if (status === 'pending_review') {
+    if (task.status !== 'in_progress') {
+      hint.value = String(t('tasks.cannotDrop'))
+      return
+    }
+    completeID.value = task.id
+    evidence.value = ''
+    return
+  }
+  if (status === 'in_progress' && task.status === 'not_started') {
+    await act(task.id, 'claim')
+    return
+  }
+  if (status === 'not_started' && task.status === 'in_progress') {
+    await act(task.id, 'release')
+    return
+  }
+  hint.value = String(t('tasks.cannotDrop'))
+}
+
+async function act(id: string, action: 'claim' | 'release' | 'complete') {
+  error.value = null
+  try {
+    if (action === 'claim') {
+      await call(
+        api.POST('/api/projects/{project}/tasks/{taskId}/claim', {
+          params: { path: { project: project.value, taskId: id } },
+        }),
+      )
+    } else if (action === 'release') {
+      await call(
+        api.POST('/api/projects/{project}/tasks/{taskId}/release', {
+          params: { path: { project: project.value, taskId: id } },
+        }),
+      )
+    } else {
+      await call(
+        api.POST('/api/projects/{project}/tasks/{taskId}/complete', {
+          params: { path: { project: project.value, taskId: id } },
+          body: { evidence: evidence.value },
+        }),
+      )
+      completeID.value = ''
+    }
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <ProjectHeader :code="project" />
+  <section class="mx-auto max-w-6xl space-y-6 p-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-semibold">{{ t('tasks.title') }}</h1>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          variant="ghost"
+          :class="view === 'list' ? 'bg-neutral-100' : ''"
+          @click="view = 'list'"
+        >
+          {{ t('tasks.list') }}
+        </Button>
+        <Button
+          variant="ghost"
+          :class="view === 'board' ? 'bg-neutral-100' : ''"
+          @click="view = 'board'"
+        >
+          {{ t('tasks.board') }}
+        </Button>
+        <Button variant="ghost" @click="download">{{ t('tasks.export') }}</Button>
+        <Button v-if="worker" variant="ghost" @click="showImport = true">{{
+          t('tasks.import')
+        }}</Button>
+        <Button v-if="worker" @click="openCreate">{{ t('tasks.create') }}</Button>
+      </div>
+    </div>
+    <form
+      class="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-4"
+      @submit.prevent="refetch()"
+    >
+      <Select v-model="filters.version" name="version">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+          {{ item.code }}
+        </option>
+      </Select>
+      <Select v-model="filters.phase" name="phase">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option v-for="phase in PHASES" :key="phase" :value="phase">
+          {{ t(`phase.${phase}`) }}
+        </option>
+      </Select>
+      <Select v-model="filters.requirement" name="requirement">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option value="none">{{ t('tasks.versionTasks') }}</option>
+        <option v-for="item in requirementOptions" :key="item.id" :value="item.code">
+          {{ item.code }} {{ item.name }}
+        </option>
+      </Select>
+      <Select v-model="filters.assignee" name="assignee">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option value="me">{{ t('tasks.mine') }}</option>
+        <option
+          v-for="member in people"
+          :key="member.id"
+          :value="member.kind === 'agent' ? member.agentId : member.userId"
+        >
+          {{ member.name }}
+        </option>
+      </Select>
+      <Select v-model="filters.status" name="status">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option
+          v-for="status in ['not_started', 'in_progress', 'pending_review', 'passed', 'cancelled']"
+          :key="status"
+          :value="status"
+        >
+          {{ t(`taskStatus.${status}`) }}
+        </option>
+      </Select>
+      <Select v-model="filters.priority" name="priority">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ n }}</option>
+      </Select>
+      <Select v-model="filters.overdue" name="overdue">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option value="true">{{ t('tasks.onlyOverdue') }}</option>
+      </Select>
+    </form>
+    <Alert v-if="hint">{{ hint }}</Alert>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <p v-if="view === 'board' && !filters.version" class="text-sm text-neutral-500">
+      {{ t('tasks.pickVersion') }}
+    </p>
+    <AsyncState :pending="isPending" :error="loadError" :empty="false" @retry="refetch()">
+      <p v-if="view === 'list' && items.length === 0" class="text-sm text-neutral-500">
+        {{ t('tasks.empty') }}
+      </p>
+      <div v-else-if="view === 'list'" class="overflow-x-auto rounded-lg border bg-white">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2">{{ t('tasks.name') }}</th>
+              <th class="p-2">{{ t('tasks.requirement') }}</th>
+              <th class="p-2">{{ t('tasks.phase') }}</th>
+              <th class="p-2">{{ t('tasks.assignee') }}</th>
+              <th class="p-2">{{ t('tasks.status') }}</th>
+              <th class="p-2">{{ t('tasks.priority') }}</th>
+              <th class="p-2">{{ t('tasks.due') }}</th>
+              <th class="p-2">{{ t('tasks.estimate') }}</th>
+              <th class="p-2">{{ t('tasks.spent') }}</th>
+              <th class="p-2">{{ t('tasks.remaining') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="task in items" :key="task.id" class="border-b">
+              <td class="p-2">
+                <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`">
+                  {{ task.code }} {{ task.name }}
+                </RouterLink>
+                <span v-if="task.overdue" class="ml-2 text-red-700">{{ t('tasks.overdue') }}</span>
+              </td>
+              <td class="p-2">{{ task.requirement || task.version }}</td>
+              <td class="p-2">{{ t(`phase.${task.phase}`) }}</td>
+              <td class="p-2">{{ task.assigneeName || t('tasks.unassigned') }}</td>
+              <td class="p-2">{{ t(`taskStatus.${task.status}`) }}</td>
+              <td class="p-2">{{ task.priority }}</td>
+              <td class="p-2">{{ task.dueOn || '—' }}</td>
+              <td class="p-2">{{ hours(task.estimateHours) }}</td>
+              <td class="p-2">{{ hours(task.spentHours) }}</td>
+              <td class="p-2">{{ hours(task.remainingHours) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div v-else class="grid gap-3 md:grid-cols-4">
+        <section
+          v-for="status in columns"
+          :key="status"
+          class="min-h-48 rounded-lg border bg-neutral-50 p-2"
+          @dragover.prevent
+          @drop.prevent="drop(status)"
+        >
+          <h2 class="mb-2 text-sm font-medium">{{ t(`taskStatus.${status}`) }}</h2>
+          <article
+            v-for="task in columnItems(status)"
+            :key="task.id"
+            class="mb-2 cursor-grab rounded-lg border bg-white p-2 text-sm"
+            :draggable="status !== 'passed'"
+            @dragstart="dragStart($event, task.id)"
+          >
+            <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`">
+              {{ task.code }} {{ task.name }}
+            </RouterLink>
+            <p class="text-neutral-500">
+              {{ task.assigneeName || t('tasks.unassigned') }}
+              <template v-if="task.dueOn"> · {{ task.dueOn }}</template>
+            </p>
+            <p v-if="task.overdue" class="text-red-700">{{ t('tasks.overdue') }}</p>
+          </article>
+        </section>
+      </div>
+    </AsyncState>
+  </section>
+
+  <Dialog :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">
+    <form class="grid gap-3" @submit.prevent="createTask">
+      <Label for="task-version">{{ t('tasks.version') }}</Label>
+      <Select id="task-version" v-model="draft.version">
+        <option value="">{{ t('tasks.all') }}</option>
+        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+          {{ item.code }}
+        </option>
+      </Select>
+      <Label for="task-req">{{ t('tasks.requirement') }}</Label>
+      <Select id="task-req" v-model="draft.requirement">
+        <option value="">{{ t('tasks.versionTasks') }}</option>
+        <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
+          {{ item.code }} {{ item.name }}
+        </option>
+      </Select>
+      <Label for="task-phase">{{ t('tasks.phase') }}</Label>
+      <Select id="task-phase" v-model="draft.phase">
+        <option v-for="phase in PHASES" :key="phase" :value="phase">
+          {{ t(`phase.${phase}`) }}
+        </option>
+      </Select>
+      <Label for="task-name">{{ t('tasks.name') }}</Label>
+      <Input id="task-name" v-model="draft.name" required />
+      <Label for="task-done">{{ t('tasks.doneWhen') }}</Label>
+      <Input id="task-done" v-model="draft.doneWhen" />
+      <Label for="task-who">{{ t('tasks.assignee') }}</Label>
+      <Select id="task-who" v-model="draft.assignee">
+        <option value="">{{ t('tasks.unassigned') }}</option>
+        <option
+          v-for="member in people"
+          :key="member.id"
+          :value="member.kind === 'agent' ? `agent:${member.agentId}` : `user:${member.userId}`"
+        >
+          {{ member.name }}
+        </option>
+      </Select>
+      <Label for="task-priority">{{ t('tasks.priority') }}</Label>
+      <Select id="task-priority" v-model="draft.priority">
+        <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ n }}</option>
+      </Select>
+      <Label for="task-estimate">{{ t('tasks.estimate') }}</Label>
+      <Input id="task-estimate" v-model="draft.estimate" />
+      <Label for="task-due">{{ t('tasks.due') }}</Label>
+      <Input id="task-due" v-model="draft.due" type="date" />
+      <Button type="submit" :disabled="!draft.requirement && !draft.version">{{
+        t('actions.create')
+      }}</Button>
+    </form>
+  </Dialog>
+
+  <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
+    <form class="grid gap-3" @submit.prevent="runImport(false)">
+      <p class="text-sm text-neutral-500">{{ t('tasks.columns') }}</p>
+      <Textarea v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
+      <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
+      <div class="flex gap-2">
+        <Button type="button" @click="runImport(false)">{{ t('tasks.preview') }}</Button>
+        <Button type="button" :disabled="!canCommit" @click="runImport(true)">{{
+          t('tasks.confirm')
+        }}</Button>
+      </div>
+    </form>
+    <ul v-if="preview.length" class="mt-4 space-y-1 text-sm">
+      <li v-for="line in preview" :key="line.line">
+        {{ t('tasks.line', { line: line.line }) }} {{ line.name }} —
+        {{ line.ok ? t('tasks.importOk') : reasonText(line.reason || '') }}
+      </li>
+    </ul>
+  </Dialog>
+
+  <Dialog :open="completeID !== ''" :title="t('tasks.evidenceTitle')" @close="completeID = ''">
+    <form class="grid gap-3" @submit.prevent="act(completeID, 'complete')">
+      <Textarea v-model="evidence" />
+      <Button type="submit">{{ t('actions.complete') }}</Button>
+    </form>
+  </Dialog>
+</template>

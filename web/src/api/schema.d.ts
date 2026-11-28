@@ -646,6 +646,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/task-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview-task-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/task-imports/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["commit-task-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/tasks": {
         parameters: {
             query?: never;
@@ -656,6 +688,54 @@ export interface paths {
         get: operations["list-tasks"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-task"];
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks/{taskId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign-task"];
         delete?: never;
         options?: never;
         head?: never;
@@ -704,6 +784,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["complete-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks/{taskId}/efforts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-efforts"];
+        put?: never;
+        post: operations["log-effort"];
         delete?: never;
         options?: never;
         head?: never;
@@ -863,6 +959,10 @@ export interface components {
             email: string;
             role: string;
         };
+        "Assign-taskRequest": {
+            agentId: string;
+            userId: string;
+        };
         Ballot: {
             checks: components["schemas"]["Check"][];
             comment?: string;
@@ -1008,6 +1108,17 @@ export interface components {
             name: string;
             status: string;
         };
+        Effort: {
+            actorKind: string;
+            actorName: string;
+            /** Format: double */
+            hours: number;
+            id: string;
+            note: string;
+            /** Format: double */
+            remainingHours?: number;
+            spentOn: string;
+        };
         ErrorBody: {
             error: components["schemas"]["ErrorInfo"];
         };
@@ -1044,6 +1155,14 @@ export interface components {
         Item: {
             links: string[];
             requirement: string;
+        };
+        "Log-effortRequest": {
+            /** Format: double */
+            hours: number;
+            note: string;
+            /** Format: double */
+            remainingHours?: number;
+            spentOn: string;
         };
         LoginRequest: {
             email: string;
@@ -1279,25 +1398,73 @@ export interface components {
         };
         Task: {
             allowedActions: string[];
+            assigneeId?: string;
             assigneeKind?: string;
             assigneeName?: string;
             code: string;
             doneWhen: string;
+            dueOn?: string;
+            /** Format: double */
+            estimateHours?: number;
             evidence?: string;
             id: string;
             name: string;
+            overdue: boolean;
             phase: string;
+            /** Format: int64 */
+            priority: number;
             ref: string;
+            /** Format: double */
+            remainingHours?: number;
             requirement?: string;
             /** Format: int64 */
             rowVersion: number;
+            /** Format: double */
+            spentHours?: number;
             status: string;
             version: string;
         };
         TaskBody: {
+            assigneeAgentId?: string;
+            assigneeUserId?: string;
             doneWhen: string;
+            dueOn?: string;
+            /** Format: double */
+            estimateHours?: number;
             name: string;
             phase: string;
+            /** Format: int64 */
+            priority?: number;
+        };
+        TaskImport: {
+            lines: components["schemas"]["TaskImportLine"][];
+            tasks: components["schemas"]["Task"][];
+        };
+        TaskImportBody: {
+            text: string;
+            version: string;
+        };
+        TaskImportLine: {
+            assignee: string;
+            doneWhen: string;
+            due: string;
+            estimate: string;
+            /** Format: int64 */
+            line: number;
+            name: string;
+            ok: boolean;
+            phase: string;
+            reason?: string;
+            requirement: string;
+        };
+        TaskPatchBody: {
+            clearDue?: boolean;
+            clearEstimate?: boolean;
+            dueOn?: string;
+            /** Format: double */
+            estimateHours?: number;
+            /** Format: int64 */
+            priority?: number;
         };
         "Update-departmentRequest": {
             leaderId?: string;
@@ -3152,6 +3319,76 @@ export interface operations {
             };
         };
     };
+    "preview-task-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskImportBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskImport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "commit-task-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskImportBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskImport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-tasks": {
         parameters: {
             query?: {
@@ -3160,6 +3397,8 @@ export interface operations {
                 phase?: string;
                 assignee?: string;
                 status?: string;
+                priority?: string;
+                overdue?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -3178,6 +3417,149 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageTask"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-tasks": {
+        parameters: {
+            query?: {
+                requirement?: string;
+                version?: string;
+                phase?: string;
+                assignee?: string;
+                status?: string;
+                priority?: string;
+                overdue?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "assign-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assign-taskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
                 };
             };
             /** @description Error */
@@ -3272,6 +3654,74 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["Complete-taskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-efforts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Effort"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "log-effort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Log-effortRequest"];
             };
         };
         responses: {

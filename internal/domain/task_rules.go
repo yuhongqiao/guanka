@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"strings"
+	"time"
 )
 
 // TaskStatus is the state of one task; task.status stores these values. Transitions
@@ -156,6 +157,49 @@ func TasksReadyForReview(statuses []TaskStatus) *Violation {
 		}
 	}
 	return nil
+}
+
+// CanAssignTask lets a planner give a waiting task to someone, which claims it
+// for them, or move a task that is already in progress to another member.
+func CanAssignTask(from TaskStatus) *Violation {
+	switch from {
+	case TaskStatusNotStarted, TaskStatusInProgress:
+		return nil
+	default:
+		return &Violation{Code: CodeStatusNotAllowed, Message: "only a task that is waiting or in progress can be assigned"}
+	}
+}
+
+// CanEditTaskPlan allows priority, due date and the estimate to change until
+// the task has passed or been cancelled.
+func CanEditTaskPlan(from TaskStatus) *Violation {
+	switch from {
+	case TaskStatusPassed, TaskStatusCancelled:
+		return &Violation{Code: CodeStatusNotAllowed, Message: "a passed or cancelled task cannot be edited"}
+	default:
+		return nil
+	}
+}
+
+// CanLogEffort refuses effort on a cancelled task. Passed and completed tasks
+// can still receive a late entry.
+func CanLogEffort(from TaskStatus) *Violation {
+	if from == TaskStatusCancelled {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "a cancelled task does not take effort"}
+	}
+	return nil
+}
+
+// TaskOverdue reports a task whose due date is before today and that is still
+// waiting or in progress. Today itself is not overdue. due is a calendar date.
+func TaskOverdue(due *time.Time, status TaskStatus, today time.Time) bool {
+	if due == nil || due.IsZero() {
+		return false
+	}
+	if status != TaskStatusNotStarted && status != TaskStatusInProgress {
+		return false
+	}
+	return today.In(time.Local).Format("2006-01-02") > due.UTC().Format("2006-01-02")
 }
 
 // TaskNeedsVersion rejects a task on a requirement that is still in the backlog.
