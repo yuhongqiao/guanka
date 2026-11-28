@@ -16,11 +16,11 @@ import (
 	"guanka/internal/store/storetest"
 )
 
-func TestToolsAreExactlyTheThirteen(t *testing.T) {
+func TestToolsAreExactlyTheFourteen(t *testing.T) {
 	names := mcp.ToolNames()
 	want := []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
-		"create_requirement", "start_phase", "create_task", "claim_task",
+		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
 		"complete_task", "release_task", "request_review", "add_comment", "report_blocker",
 	}
 	if !slices.Equal(names, want) {

@@ -262,6 +262,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-backlog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/blockers": {
         parameters: {
             query?: never;
@@ -438,6 +454,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/requirements-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-requirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/batch-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["batch-move-requirements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/requirements/{req}": {
         parameters: {
             query?: never;
@@ -452,6 +500,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update-requirement"];
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["move-requirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{project}/requirements/{req}/phases/{phase}/skip": {
@@ -480,6 +544,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["start-phase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/rank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rank-requirement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -897,6 +977,10 @@ export interface components {
             mcpJson: string;
             token: string;
         };
+        CsvFile: {
+            body: string;
+            filename: string;
+        };
         Decision: {
             decidedBy: string;
             decidedOn: string;
@@ -983,6 +1067,10 @@ export interface components {
             role: string;
             status: string;
             userId?: string;
+        };
+        MoveBody: {
+            codes: string[];
+            version: string;
         };
         PageAIAgent: {
             items: components["schemas"]["AIAgent"][];
@@ -1088,6 +1176,10 @@ export interface components {
             myRole?: string;
             name: string;
         };
+        "Rank-requirementRequest": {
+            /** Format: int64 */
+            index: number;
+        };
         "Report-blockerRequest": {
             requirements: string[];
             summary: string;
@@ -1100,21 +1192,67 @@ export interface components {
             version: string;
         };
         Requirement: {
+            acceptance: string;
+            body: string;
+            bodyLocked: boolean;
+            children: components["schemas"]["RequirementLink"][];
             code: string;
+            confirmVia: string;
+            confirmedAt?: string;
+            confirmedBy: string;
+            createdAt: string;
+            currentPhase: string;
             docPath: string;
             id: string;
             name: string;
             ownerId?: string;
             phases: components["schemas"]["PhaseState"][];
             priority: string;
+            raisedBy: string;
+            related?: string;
+            relation?: string;
+            revisions: components["schemas"]["RequirementRevision"][];
+            /** Format: int64 */
+            sortOrder: number;
+            source: string;
+            /** Format: double */
+            storyPoints?: number;
+            /** Format: int64 */
+            taskCount: number;
+            updatedAt: string;
             version: string;
         };
         RequirementBody: {
+            acceptance?: string;
+            body?: string;
+            clearConfirmed?: boolean;
+            clearPoints?: boolean;
+            confirmVia?: string;
+            confirmedAt?: string;
+            confirmedBy?: string;
             docPath: string;
             name: string;
             ownerId: string;
+            pool: boolean;
             priority: string;
+            raisedBy?: string;
+            related?: string;
+            relation?: string;
+            source?: string;
+            /** Format: double */
+            storyPoints?: number;
             version: string;
+        };
+        RequirementLink: {
+            code: string;
+            name: string;
+            relation: string;
+        };
+        RequirementRevision: {
+            acceptance: string;
+            /** Format: date-time */
+            at: string;
+            body: string;
         };
         Review: {
             allowedActions: string[];
@@ -1940,6 +2078,37 @@ export interface operations {
             };
         };
     };
+    "list-backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-blockers": {
         parameters: {
             query?: {
@@ -2419,6 +2588,11 @@ export interface operations {
         parameters: {
             query?: {
                 version?: string;
+                pool?: boolean;
+                phase?: string;
+                priority?: string;
+                q?: string;
+                ownerId?: string;
             };
             header?: never;
             path: {
@@ -2470,6 +2644,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-requirements": {
+        parameters: {
+            query?: {
+                version?: string;
+                pool?: boolean;
+                phase?: string;
+                priority?: string;
+                q?: string;
+                ownerId?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "batch-move-requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequirement"];
                 };
             };
             /** @description Error */
@@ -2551,6 +2798,42 @@ export interface operations {
             };
         };
     };
+    "move-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "skip-phase": {
         parameters: {
             query?: never;
@@ -2602,6 +2885,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PhaseChangeBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "rank-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rank-requirementRequest"];
             };
         };
         responses: {

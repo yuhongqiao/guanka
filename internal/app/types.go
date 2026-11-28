@@ -79,14 +79,46 @@ type PhasePlan struct {
 
 // Requirement is the detail the requirement page reads.
 type Requirement struct {
-	ID       uuid.UUID    `json:"id"`
-	Code     string       `json:"code"`
-	Name     string       `json:"name"`
-	Priority string       `json:"priority"`
-	DocPath  string       `json:"docPath"`
-	OwnerID  *uuid.UUID   `json:"ownerId,omitempty"`
-	Version  string       `json:"version"`
-	Phases   []PhaseState `json:"phases"`
+	ID           uuid.UUID             `json:"id"`
+	Code         string                `json:"code"`
+	Name         string                `json:"name"`
+	Priority     string                `json:"priority"`
+	DocPath      string                `json:"docPath"`
+	OwnerID      *uuid.UUID            `json:"ownerId,omitempty"`
+	Version      string                `json:"version"`
+	Phases       []PhaseState          `json:"phases"`
+	Body         string                `json:"body"`
+	Acceptance   string                `json:"acceptance"`
+	SortOrder    int                   `json:"sortOrder"`
+	StoryPoints  *float64              `json:"storyPoints,omitempty"`
+	Source       string                `json:"source"`
+	RaisedBy     string                `json:"raisedBy"`
+	ConfirmedBy  string                `json:"confirmedBy"`
+	ConfirmVia   string                `json:"confirmVia"`
+	ConfirmedAt  string                `json:"confirmedAt,omitempty"`
+	Related      string                `json:"related,omitempty"`
+	Relation     string                `json:"relation,omitempty"`
+	CurrentPhase string                `json:"currentPhase"`
+	BodyLocked   bool                  `json:"bodyLocked"`
+	TaskCount    int                   `json:"taskCount"`
+	CreatedAt    string                `json:"createdAt"`
+	UpdatedAt    string                `json:"updatedAt"`
+	Children     []RequirementLink     `json:"children"`
+	Revisions    []RequirementRevision `json:"revisions"`
+}
+
+// RequirementLink is a supplement or a change of this requirement.
+type RequirementLink struct {
+	Code     string `json:"code"`
+	Name     string `json:"name"`
+	Relation string `json:"relation"`
+}
+
+// RequirementRevision is one earlier copy of the body and acceptance criteria.
+type RequirementRevision struct {
+	Body       string    `json:"body"`
+	Acceptance string    `json:"acceptance"`
+	At         time.Time `json:"at"`
 }
 
 // PhaseState is one phase of one requirement, including what the caller may do.

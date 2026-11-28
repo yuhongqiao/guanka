@@ -140,7 +140,7 @@ func TestRequirementNumbersTasksAndReview(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	listed, err := svc.ListRequirements(ctx, admin, "shop", "v1.0")
+	listed, err := svc.ListRequirements(ctx, admin, "shop", RequirementFilter{Version: "v1.0"})
 	if err != nil {
 		t.Fatal(err)
 	}

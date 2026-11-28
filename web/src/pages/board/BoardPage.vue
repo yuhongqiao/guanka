@@ -33,6 +33,8 @@ const showCreate = ref(false)
 const showReview = ref(false)
 const name = ref('')
 const priority = ref('medium')
+const bodyText = ref('')
+const acceptance = ref('')
 const selfCheck = ref('')
 const links = ref<Record<string, string>>({})
 
@@ -131,13 +133,18 @@ async function register() {
           name: name.value,
           priority: priority.value,
           version: board.value?.version?.code ?? '',
+          pool: false,
           docPath: '',
           ownerId: '',
+          body: bodyText.value,
+          acceptance: acceptance.value,
         },
       }),
     )
     showCreate.value = false
     name.value = ''
+    bodyText.value = ''
+    acceptance.value = ''
     await invalidateProject(code.value)
     await router.push(`/projects/${code.value}/requirements/${created.code}`)
   } catch (err) {
@@ -302,6 +309,10 @@ async function requestReview() {
           <option value="medium">{{ t('priority.medium') }}</option>
           <option value="high">{{ t('priority.high') }}</option>
         </Select>
+        <Label for="board-body">{{ t('requirement.body') }}</Label>
+        <Textarea id="board-body" v-model="bodyText" rows="4" />
+        <Label for="board-acceptance">{{ t('requirement.acceptance') }}</Label>
+        <Textarea id="board-acceptance" v-model="acceptance" rows="3" />
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Button type="submit">{{ t('actions.create') }}</Button>
       </form>

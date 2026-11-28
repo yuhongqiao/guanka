@@ -13,7 +13,8 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, and the latest comments."}, getRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours."}, listTasks)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. Returns its code and the default document path."}, createRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. Returns its code and the default document path."}, createRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "update_requirement", Description: "Change a requirement's name, body, acceptance criteria, or document path."}, updateRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "start_phase", Description: "Start a requirement phase that is not started."}, startPhase)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
@@ -111,10 +112,13 @@ func getRules(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkm
 }
 
 type createRequirementIn struct {
-	Name     string `json:"name"`
-	Priority string `json:"priority,omitempty" jsonschema:"low, medium or high"`
-	Version  string `json:"version,omitempty"`
-	DocPath  string `json:"docPath,omitempty"`
+	Name       string `json:"name"`
+	Priority   string `json:"priority,omitempty" jsonschema:"low, medium or high"`
+	Version    string `json:"version,omitempty"`
+	DocPath    string `json:"docPath,omitempty"`
+	Pool       bool   `json:"pool,omitempty" jsonschema:"true registers the requirement into the backlog"`
+	Body       string `json:"body,omitempty"`
+	Acceptance string `json:"acceptance,omitempty" jsonschema:"one acceptance line per line"`
 }
 
 func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRequirementIn) (*sdkmcp.CallToolResult, any, error) {
@@ -122,8 +126,34 @@ func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in create
 	if err != nil {
 		return nil, app.Requirement{}, err
 	}
-	row, err := who.svc.RegisterRequirement(ctx, who.actor, who.project, app.RequirementInput{
-		Name: in.Name, Priority: in.Priority, Version: in.Version, DocPath: in.DocPath,
+	input := app.RequirementInput{
+		Name: in.Name, Priority: in.Priority, Version: in.Version, DocPath: in.DocPath, Pool: in.Pool,
+	}
+	if in.Body != "" {
+		input.Body = &in.Body
+	}
+	if in.Acceptance != "" {
+		input.Acceptance = &in.Acceptance
+	}
+	row, err := who.svc.RegisterRequirement(ctx, who.actor, who.project, input)
+	return nil, row, done(ctx, who, err)
+}
+
+type updateRequirementIn struct {
+	Requirement string  `json:"requirement"`
+	Name        string  `json:"name,omitempty"`
+	DocPath     string  `json:"docPath,omitempty"`
+	Body        *string `json:"body,omitempty"`
+	Acceptance  *string `json:"acceptance,omitempty"`
+}
+
+func updateRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in updateRequirementIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Requirement{}, err
+	}
+	row, err := who.svc.UpdateRequirement(ctx, who.actor, who.project, in.Requirement, app.RequirementInput{
+		Name: in.Name, DocPath: in.DocPath, Body: in.Body, Acceptance: in.Acceptance,
 	})
 	return nil, row, done(ctx, who, err)
 }

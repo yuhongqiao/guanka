@@ -28,7 +28,7 @@ type callerKey struct{}
 func ToolNames() []string {
 	return []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
-		"create_requirement", "start_phase", "create_task", "claim_task",
+		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
 		"complete_task", "release_task", "request_review", "add_comment", "report_blocker",
 	}
 }

@@ -303,7 +303,7 @@ func (q *Queries) ListPendingReviewsInProject(ctx context.Context, projectID uui
 }
 
 const listReviewItems = `-- name: ListReviewItems :many
-SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name
+SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name, req.acceptance
 FROM review_item ri
 JOIN requirement req ON req.id = ri.requirement_id
 WHERE ri.review_id = $1
@@ -316,6 +316,7 @@ type ListReviewItemsRow struct {
 	ArtifactLinks []byte
 	Code          string
 	Name          string
+	Acceptance    string
 }
 
 func (q *Queries) ListReviewItems(ctx context.Context, reviewID uuid.UUID) ([]ListReviewItemsRow, error) {
@@ -333,6 +334,7 @@ func (q *Queries) ListReviewItems(ctx context.Context, reviewID uuid.UUID) ([]Li
 			&i.ArtifactLinks,
 			&i.Code,
 			&i.Name,
+			&i.Acceptance,
 		); err != nil {
 			return nil, err
 		}

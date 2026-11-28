@@ -95,6 +95,9 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 			if err != nil {
 				return err
 			}
+			if v := domain.CanLeaveTheBacklog(req.VersionID != nil); v != nil {
+				return v
+			}
 			row, err := q.LockRequirementPhase(ctx, storedb.LockRequirementPhaseParams{RequirementID: req.ID, Phase: in.Phase})
 			if err != nil {
 				return err
@@ -271,6 +274,11 @@ func (s *Service) Vote(ctx context.Context, actor Actor, project string, reviewI
 		if err != nil {
 			return err
 		}
+		items, err := q.ListReviewItems(ctx, row.ID)
+		if err != nil {
+			return err
+		}
+		texts = append(texts, acceptanceCriteria(row.Phase, items)...)
 		checks, err := normalizeChecks(texts, in.Checks)
 		if err != nil {
 			return err
@@ -600,6 +608,7 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 	if err != nil {
 		return Review{}, err
 	}
+	texts = append(texts, acceptanceCriteria(row.Phase, items)...)
 	approvers, err := q.ListCurrentApproverIDs(ctx, storedb.ListCurrentApproverIDsParams{ProjectID: m.Project.ID, Phase: row.Phase})
 	if err != nil {
 		return Review{}, err
@@ -752,6 +761,19 @@ func containsAction(actions []string, action string) bool {
 		}
 	}
 	return false
+}
+
+func acceptanceCriteria(phase string, items []storedb.ListReviewItemsRow) []string {
+	if phase != string(domain.PhaseRequirement) && phase != string(domain.PhaseTesting) {
+		return nil
+	}
+	var lines []string
+	for _, item := range items {
+		for _, line := range domain.AcceptanceLines(item.Acceptance) {
+			lines = append(lines, item.Code+": "+line)
+		}
+	}
+	return lines
 }
 
 func reviewHas(review Review, code string) bool {

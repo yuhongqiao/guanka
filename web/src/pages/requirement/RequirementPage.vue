@@ -11,6 +11,7 @@ import ReasonDialog from '@/components/ReasonDialog.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
@@ -29,6 +30,18 @@ const name = ref('')
 const priority = ref('medium')
 const docPath = ref('')
 const ownerId = ref('')
+const bodyText = ref('')
+const acceptance = ref('')
+const points = ref('')
+const source = ref('')
+const raisedBy = ref('')
+const confirmedBy = ref('')
+const confirmVia = ref('')
+const confirmedAt = ref('')
+const moveOpen = ref(false)
+const moveTarget = ref('')
+const childName = ref('')
+const childRelation = ref('supplement')
 const comment = ref('')
 const commentLimit = ref(50)
 const summary = ref('')
@@ -45,6 +58,14 @@ const draftBase = ref<{
   priority: string
   docPath: string
   ownerId: string
+  body: string
+  acceptance: string
+  points: string
+  source: string
+  raisedBy: string
+  confirmedBy: string
+  confirmVia: string
+  confirmedAt: string
 } | null>(null)
 const pendingAction = ref<null | {
   kind: 'skip' | 'force' | 'cancel'
@@ -79,22 +100,53 @@ watch(
       (name.value !== base.name ||
         priority.value !== base.priority ||
         docPath.value !== base.docPath ||
-        ownerId.value !== base.ownerId)
+        ownerId.value !== base.ownerId ||
+        bodyText.value !== base.body ||
+        acceptance.value !== base.acceptance ||
+        points.value !== base.points ||
+        source.value !== base.source ||
+        raisedBy.value !== base.raisedBy ||
+        confirmedBy.value !== base.confirmedBy ||
+        confirmVia.value !== base.confirmVia ||
+        confirmedAt.value !== base.confirmedAt)
     if (dirty) return
     name.value = row.name
     priority.value = row.priority
     docPath.value = row.docPath
     ownerId.value = row.ownerId ?? ''
+    bodyText.value = row.body
+    acceptance.value = row.acceptance
+    points.value = row.storyPoints == null ? '' : String(row.storyPoints)
+    source.value = row.source
+    raisedBy.value = row.raisedBy
+    confirmedBy.value = row.confirmedBy
+    confirmVia.value = row.confirmVia
+    confirmedAt.value = row.confirmedAt ? row.confirmedAt.slice(0, 10) : ''
     draftBase.value = {
       code: row.code,
       name: name.value,
       priority: priority.value,
       docPath: docPath.value,
       ownerId: ownerId.value,
+      body: bodyText.value,
+      acceptance: acceptance.value,
+      points: points.value,
+      source: source.value,
+      raisedBy: raisedBy.value,
+      confirmedBy: confirmedBy.value,
+      confirmVia: confirmVia.value,
+      confirmedAt: confirmedAt.value,
     }
   },
   { immediate: true },
 )
+const { data: versions } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'versions']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
+    ),
+})
 const { data: members } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'members']),
   queryFn: () =>
@@ -153,6 +205,15 @@ const links = computed(() =>
   ),
 )
 const worker = computed(() => canWork(projectInfo.value?.myRole))
+const openVersions = computed(() =>
+  (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
+)
+const acceptanceLines = computed(() =>
+  acceptance.value
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line !== ''),
+)
 
 async function refresh() {
   await invalidateProject(project.value)
@@ -170,6 +231,17 @@ async function save() {
           docPath: docPath.value,
           ownerId: ownerId.value,
           version: detail.value?.version ?? '',
+          pool: (detail.value?.version ?? '') === '',
+          body: detail.value?.bodyLocked ? undefined : bodyText.value,
+          acceptance: detail.value?.bodyLocked ? undefined : acceptance.value,
+          source: source.value,
+          raisedBy: raisedBy.value,
+          confirmedBy: confirmedBy.value,
+          confirmVia: confirmVia.value,
+          confirmedAt: confirmedAt.value || undefined,
+          clearConfirmed: confirmedAt.value === '',
+          storyPoints: points.value === '' ? undefined : Number(points.value),
+          clearPoints: points.value === '',
         },
       }),
     )
@@ -316,6 +388,60 @@ async function clearBlocker(id: string) {
   }
 }
 
+async function moveRequirement() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/requirements/{req}/move', {
+        params: { path: { project: project.value, req: req.value } },
+        body: { version: moveTarget.value, codes: [req.value] },
+      }),
+    )
+    moveOpen.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function addChild() {
+  error.value = null
+  try {
+    const created = await call(
+      api.POST('/api/projects/{project}/requirements', {
+        params: { path: { project: project.value } },
+        body: {
+          name: childName.value,
+          priority: 'medium',
+          version: detail.value?.version ?? '',
+          pool: (detail.value?.version ?? '') === '',
+          docPath: '',
+          ownerId: '',
+        },
+      }),
+    )
+    await call(
+      api.PATCH('/api/projects/{project}/requirements/{req}', {
+        params: { path: { project: project.value, req: created.code } },
+        body: {
+          version: created.version,
+          pool: created.version === '',
+          name: '',
+          priority: '',
+          docPath: '',
+          ownerId: '',
+          related: req.value,
+          relation: childRelation.value,
+        },
+      }),
+    )
+    childName.value = ''
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
 async function addComment() {
   error.value = null
   try {
@@ -337,7 +463,12 @@ async function addComment() {
   <ProjectHeader :code="project" />
   <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
     <section v-if="detail" class="mx-auto max-w-4xl space-y-6 p-6">
-      <h1 class="text-2xl font-semibold">{{ detail.code }} {{ detail.name }}</h1>
+      <div class="flex items-center justify-between gap-3">
+        <h1 class="text-2xl font-semibold">{{ detail.code }} {{ detail.name }}</h1>
+        <Button v-if="worker" variant="ghost" @click="moveOpen = true">{{
+          t('requirement.move')
+        }}</Button>
+      </div>
       <form v-if="worker" class="grid gap-3 rounded-lg border bg-white p-4" @submit.prevent="save">
         <Label for="req-name">{{ t('board.name') }}</Label>
         <Input id="req-name" v-model="name" />
@@ -359,8 +490,87 @@ async function addComment() {
             {{ member.name }}
           </option>
         </Select>
+        <Label for="req-body">{{ t('requirement.body') }}</Label>
+        <Textarea id="req-body" v-model="bodyText" rows="6" :disabled="detail.bodyLocked" />
+        <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
+        <Textarea
+          id="req-acceptance"
+          v-model="acceptance"
+          rows="4"
+          :disabled="detail.bodyLocked"
+          :placeholder="t('requirement.acceptanceHint')"
+        />
+        <Label for="req-points">{{ t('requirement.points') }}</Label>
+        <Input id="req-points" v-model="points" type="number" min="0" step="0.5" />
+        <Label for="req-source">{{ t('requirement.source') }}</Label>
+        <Select id="req-source" v-model="source">
+          <option value="">{{ t('requirement.sourceNone') }}</option>
+          <option value="contract">{{ t('requirement.sourceContract') }}</option>
+          <option value="meeting">{{ t('requirement.sourceMeeting') }}</option>
+          <option value="chat">{{ t('requirement.sourceChat') }}</option>
+          <option value="email">{{ t('requirement.sourceEmail') }}</option>
+          <option value="verbal">{{ t('requirement.sourceVerbal') }}</option>
+          <option value="other">{{ t('requirement.sourceOther') }}</option>
+        </Select>
+        <Label for="req-raised">{{ t('requirement.raisedBy') }}</Label>
+        <Input id="req-raised" v-model="raisedBy" />
+        <Label for="req-confirmed-by">{{ t('requirement.confirmedBy') }}</Label>
+        <Input id="req-confirmed-by" v-model="confirmedBy" />
+        <Label for="req-via">{{ t('requirement.confirmVia') }}</Label>
+        <Input id="req-via" v-model="confirmVia" />
+        <Label for="req-confirmed-at">{{ t('requirement.confirmedAt') }}</Label>
+        <Input id="req-confirmed-at" v-model="confirmedAt" type="date" />
         <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
+      <article v-else class="space-y-3 rounded-lg border bg-white p-4">
+        <h2 class="font-medium">{{ t('requirement.body') }}</h2>
+        <p class="whitespace-pre-wrap text-sm">{{ detail.body || t('states.none') }}</p>
+        <h2 class="font-medium">{{ t('requirement.acceptance') }}</h2>
+        <ul class="list-disc pl-5 text-sm">
+          <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
+          <li v-if="acceptanceLines.length === 0">{{ t('states.none') }}</li>
+        </ul>
+      </article>
+      <Alert v-if="detail.bodyLocked">{{ t('requirement.locked') }}</Alert>
+      <ul v-if="acceptanceLines.length && worker" class="list-disc pl-5 text-sm">
+        <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
+      </ul>
+      <section class="space-y-2 rounded-lg border bg-white p-4">
+        <h2 class="font-medium">{{ t('requirement.children') }}</h2>
+        <p v-if="detail.related" class="text-sm">
+          {{ t(`requirement.${detail.relation || 'supplement'}`) }}
+          <RouterLink class="underline" :to="`/projects/${project}/requirements/${detail.related}`">
+            {{ detail.related }}
+          </RouterLink>
+        </p>
+        <ul class="text-sm">
+          <li v-for="child in detail.children" :key="child.code">
+            {{ t(`requirement.${child.relation}`) }}
+            <RouterLink class="underline" :to="`/projects/${project}/requirements/${child.code}`">
+              {{ child.code }} {{ child.name }}
+            </RouterLink>
+          </li>
+        </ul>
+        <form v-if="worker && detail.bodyLocked" class="grid gap-2" @submit.prevent="addChild">
+          <Input v-model="childName" name="child-name" :placeholder="t('board.name')" required />
+          <Select v-model="childRelation">
+            <option value="supplement">{{ t('requirement.supplement') }}</option>
+            <option value="change">{{ t('requirement.change') }}</option>
+          </Select>
+          <Button type="submit">{{ t('requirement.addChild') }}</Button>
+        </form>
+      </section>
+      <section v-if="detail.revisions.length" class="space-y-2">
+        <h2 class="font-medium">{{ t('requirement.history') }}</h2>
+        <article
+          v-for="(revision, index) in detail.revisions"
+          :key="index"
+          class="rounded-lg border p-3 text-sm"
+        >
+          <p class="text-neutral-500">{{ revision.at }}</p>
+          <p class="whitespace-pre-wrap">{{ revision.body }}</p>
+        </article>
+      </section>
       <p v-else-if="docHref">
         <a :href="docHref">{{ docPath }}</a>
       </p>
@@ -524,6 +734,18 @@ async function addComment() {
           <Button type="submit">{{ t('actions.add') }}</Button>
         </form>
       </section>
+      <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
+        <form class="space-y-3" @submit.prevent="moveRequirement">
+          <Label for="move-version">{{ t('requirements.version') }}</Label>
+          <Select id="move-version" v-model="moveTarget">
+            <option value="">{{ t('requirement.backToPool') }}</option>
+            <option v-for="item in openVersions" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+          <Button type="submit">{{ t('requirement.move') }}</Button>
+        </form>
+      </Dialog>
       <ReasonDialog
         v-model:open="reasonOpen"
         v-model:reason="reason"

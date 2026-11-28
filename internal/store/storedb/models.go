@@ -468,6 +468,17 @@ type RequirementPhase struct {
 	PassedAt        *time.Time
 }
 
+type RequirementRevision struct {
+	ID            uuid.UUID
+	RequirementID uuid.UUID
+	Body          string
+	Acceptance    string
+	EditorKind    string
+	EditorUserID  *uuid.UUID
+	EditorAgentID *uuid.UUID
+	CreatedAt     time.Time
+}
+
 type Review struct {
 	ID               uuid.UUID
 	VersionID        uuid.UUID

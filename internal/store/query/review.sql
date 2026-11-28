@@ -24,7 +24,7 @@ JOIN version v ON v.id = r.version_id
 WHERE r.id = $1 AND v.project_id = $2;
 
 -- name: ListReviewItems :many
-SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name
+SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name, req.acceptance
 FROM review_item ri
 JOIN requirement req ON req.id = ri.requirement_id
 WHERE ri.review_id = $1

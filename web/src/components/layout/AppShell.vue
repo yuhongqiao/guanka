@@ -50,6 +50,7 @@ const projectLinks = computed(() => {
   if (!code) return []
   return [
     { name: 'board', to: `/projects/${code}` },
+    { name: 'backlog', to: `/projects/${code}/backlog` },
     { name: 'requirements', to: `/projects/${code}/requirements` },
     { name: 'tasks', to: `/projects/${code}/tasks` },
     { name: 'bugs', to: `/projects/${code}/bugs` },

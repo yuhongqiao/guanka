@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -72,14 +74,58 @@ func (b versionBody) input() app.VersionInput {
 func registerRequirements(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "list-requirements", Method: http.MethodGet, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
 		func(ctx context.Context, in *struct {
-			Project string `path:"project"`
-			Version string `query:"version"`
+			Project  string `path:"project"`
+			Version  string `query:"version"`
+			Pool     bool   `query:"pool"`
+			Phase    string `query:"phase"`
+			Priority string `query:"priority"`
+			Query    string `query:"q"`
+			OwnerID  string `query:"ownerId"`
 		}) (*body[app.Page[app.Requirement]], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.ListRequirements(ctx, who, in.Project, in.Version)
+			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ListRequirements(ctx, who, in.Project, filter)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "export-requirements", Method: http.MethodGet, Path: "/api/projects/{project}/requirements-export", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project  string `path:"project"`
+			Version  string `query:"version"`
+			Pool     bool   `query:"pool"`
+			Phase    string `query:"phase"`
+			Priority string `query:"priority"`
+			Query    string `query:"q"`
+			OwnerID  string `query:"ownerId"`
+		}) (*body[csvFile], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			file, err := svc.ExportRequirements(ctx, who, in.Project, filter)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &body[csvFile]{Body: csvFile{Filename: in.Project + "-requirements.csv", Body: file}}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "list-backlog", Method: http.MethodGet, Path: "/api/projects/{project}/backlog", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+		}) (*body[app.Page[app.Requirement]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListRequirements(ctx, who, in.Project, app.RequirementFilter{Pool: true})
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "create-requirement", Method: http.MethodPost, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
@@ -127,6 +173,49 @@ func registerRequirements(api huma.API, deps Deps) {
 			value, err := svc.UpdateRequirement(ctx, who, in.Project, in.Req, input)
 			return result(ctx, value, err)
 		})
+	huma.Register(api, huma.Operation{OperationID: "move-requirement", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/move", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    moveBody
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			page, err := svc.MoveRequirements(ctx, who, in.Project, []string{in.Req}, in.Body.Version)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &body[app.Requirement]{Body: page.Items[0]}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "batch-move-requirements", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/batch-move", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    moveBody
+		}) (*body[app.Page[app.Requirement]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.MoveRequirements(ctx, who, in.Project, in.Body.Codes, in.Body.Version)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "rank-requirement", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/rank", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    struct {
+				Index int `json:"index"`
+			}
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.RankRequirement(ctx, who, in.Project, in.Req, in.Body.Index)
+			return result(ctx, value, err)
+		})
 	huma.Register(api, huma.Operation{OperationID: "start-phase", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/phases/{phase}/start", Tags: []string{"requirements"}},
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
@@ -161,11 +250,24 @@ func registerRequirements(api huma.API, deps Deps) {
 }
 
 type requirementBody struct {
-	Version  string `json:"version"`
-	Name     string `json:"name"`
-	Priority string `json:"priority"`
-	DocPath  string `json:"docPath"`
-	OwnerID  string `json:"ownerId"`
+	Version        string   `json:"version"`
+	Pool           bool     `json:"pool"`
+	Name           string   `json:"name"`
+	Priority       string   `json:"priority"`
+	DocPath        string   `json:"docPath"`
+	OwnerID        string   `json:"ownerId"`
+	Body           *string  `json:"body,omitempty"`
+	Acceptance     *string  `json:"acceptance,omitempty"`
+	StoryPoints    *float64 `json:"storyPoints,omitempty"`
+	ClearPoints    bool     `json:"clearPoints,omitempty"`
+	Source         *string  `json:"source,omitempty"`
+	RaisedBy       *string  `json:"raisedBy,omitempty"`
+	ConfirmedBy    *string  `json:"confirmedBy,omitempty"`
+	ConfirmVia     *string  `json:"confirmVia,omitempty"`
+	ConfirmedAt    *string  `json:"confirmedAt,omitempty"`
+	ClearConfirmed bool     `json:"clearConfirmed,omitempty"`
+	Related        *string  `json:"related,omitempty"`
+	Relation       *string  `json:"relation,omitempty"`
 }
 
 func (b requirementBody) input() (app.RequirementInput, error) {
@@ -173,7 +275,58 @@ func (b requirementBody) input() (app.RequirementInput, error) {
 	if err != nil {
 		return app.RequirementInput{}, err
 	}
-	return app.RequirementInput{Version: b.Version, Name: b.Name, Priority: b.Priority, DocPath: b.DocPath, OwnerID: owner}, nil
+	confirmedAt, clearConfirmed, err := parseOptionalTime(b.ConfirmedAt, "body.confirmedAt")
+	if err != nil {
+		return app.RequirementInput{}, err
+	}
+	if b.ClearConfirmed {
+		clearConfirmed = true
+		confirmedAt = nil
+	}
+	return app.RequirementInput{
+		Version: b.Version, Pool: b.Pool, Name: b.Name, Priority: b.Priority, DocPath: b.DocPath, OwnerID: owner,
+		Body: b.Body, Acceptance: b.Acceptance, StoryPoints: b.StoryPoints, ClearPoints: b.ClearPoints,
+		Source: b.Source, RaisedBy: b.RaisedBy, ConfirmedBy: b.ConfirmedBy, ConfirmVia: b.ConfirmVia,
+		ConfirmedAt: confirmedAt, ClearConfirmed: clearConfirmed, Related: b.Related, Relation: b.Relation,
+	}, nil
+}
+
+type moveBody struct {
+	Version string   `json:"version"`
+	Codes   []string `json:"codes"`
+}
+
+type csvFile struct {
+	Filename string `json:"filename"`
+	Body     string `json:"body"`
+}
+
+func requirementFilter(version string, pool bool, phase, priority, query, ownerID string) (app.RequirementFilter, error) {
+	owner, err := parseOptionalID(ownerID, "query.ownerId")
+	if err != nil {
+		return app.RequirementFilter{}, err
+	}
+	return app.RequirementFilter{
+		Version: version, Pool: pool, Phase: phase, Priority: priority, Query: query, OwnerID: owner,
+	}, nil
+}
+
+func parseOptionalTime(value *string, location string) (*time.Time, bool, error) {
+	if value == nil {
+		return nil, false, nil
+	}
+	text := strings.TrimSpace(*value)
+	if text == "" {
+		return nil, true, nil
+	}
+	parsed, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		parsed, err = time.Parse("2006-01-02", text)
+	}
+	if err != nil {
+		return nil, false, &app.ValidationError{Fields: []app.FieldError{{Location: location, Message: "use a date or an RFC3339 time"}}}
+	}
+	return &parsed, false, nil
 }
 
 type phaseChangeBody struct {

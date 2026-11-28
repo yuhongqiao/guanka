@@ -55,6 +55,9 @@ func (s *Service) ReportBlocker(ctx context.Context, actor Actor, project string
 			if err != nil {
 				return err
 			}
+			if v := domain.CanLeaveTheBacklog(req.VersionID != nil); v != nil {
+				return v
+			}
 			phases, err := q.ListRequirementPhases(ctx, req.ID)
 			if err != nil {
 				return err

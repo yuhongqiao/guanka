@@ -13,11 +13,36 @@ import (
 )
 
 // RequirementInput registers or updates a requirement.
+// Pointer fields on an update are applied only when set. Pool registers into the backlog.
 type RequirementInput struct {
+	Version        string
+	Pool           bool
+	Name           string
+	Priority       string
+	DocPath        string
+	OwnerID        *uuid.UUID
+	Body           *string
+	Acceptance     *string
+	StoryPoints    *float64
+	ClearPoints    bool
+	SortOrder      *int
+	Source         *string
+	RaisedBy       *string
+	ConfirmedBy    *string
+	ConfirmVia     *string
+	ConfirmedAt    *time.Time
+	ClearConfirmed bool
+	Related        *string
+	Relation       *string
+}
+
+// RequirementFilter selects requirements. Pool limits the list to the backlog.
+type RequirementFilter struct {
 	Version  string
-	Name     string
+	Pool     bool
+	Phase    string
 	Priority string
-	DocPath  string
+	Query    string
 	OwnerID  *uuid.UUID
 }
 
@@ -56,15 +81,20 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
 			return err
 		}
-		version, err := s.resolveVersion(ctx, q, m.Project.ID, trim(in.Version))
-		if err != nil {
-			return err
-		}
-		if _, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: version.ID, ProjectID: m.Project.ID}); err != nil {
-			return err
-		}
-		if v := domain.ClosedVersion(version.Status == "closed"); v != nil {
-			return v
+		var version storedb.Version
+		var versionID *uuid.UUID
+		if !in.Pool {
+			version, err = s.resolveVersion(ctx, q, m.Project.ID, trim(in.Version))
+			if err != nil {
+				return err
+			}
+			if _, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: version.ID, ProjectID: m.Project.ID}); err != nil {
+				return err
+			}
+			if v := domain.ClosedVersion(version.Status == "closed"); v != nil {
+				return v
+			}
+			versionID = &version.ID
 		}
 		if in.OwnerID != nil {
 			if _, err := q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: m.Project.ID, UserID: in.OwnerID}); err != nil {
@@ -86,9 +116,23 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		if !domain.AcceptDocPath(doc) {
 			return invalid("body.docPath", "use an http(s) URL or a relative path")
 		}
+		content, err := newRequirementContent(in)
+		if err != nil {
+			return err
+		}
+		if content.relatedCode != "" || content.relation != "" {
+			return invalid("body.related", "link a supplement after the requirement exists")
+		}
+		sort, err := q.NextRequirementSort(ctx, m.Project.ID)
+		if err != nil {
+			return err
+		}
 		row, err := q.InsertRequirement(ctx, storedb.InsertRequirementParams{
-			ProjectID: m.Project.ID, VersionID: &version.ID, Number: number, Code: code,
+			ProjectID: m.Project.ID, VersionID: versionID, Number: number, Code: code,
 			Name: in.Name, Priority: in.Priority, OwnerID: in.OwnerID, DocPath: doc,
+			Body: content.body, Acceptance: content.acceptance, SortOrder: sort,
+			StoryPoints: content.points, Source: content.source, RaisedBy: content.raisedBy,
+			ConfirmedBy: content.confirmedBy, ConfirmVia: content.confirmVia, ConfirmedAt: content.confirmedAt,
 		})
 		if err != nil {
 			return err
@@ -114,14 +158,14 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		}); err != nil {
 			return err
 		}
-		out, err = s.requirementView(ctx, q, m, row, version.Code, version.Status == "closed")
+		out, err = s.requirementView(ctx, q, m, row, version.Code, version.Status == "closed", true)
 		return err
 	})
 	return out, err
 }
 
-// ListRequirements lists requirements, optionally for one version.
-func (s *Service) ListRequirements(ctx context.Context, actor Actor, project, version string) (Page[Requirement], error) {
+// ListRequirements lists requirements for one version, the backlog, or the whole project.
+func (s *Service) ListRequirements(ctx context.Context, actor Actor, project string, filter RequirementFilter) (Page[Requirement], error) {
 	var out Page[Requirement]
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
@@ -132,26 +176,29 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project, ve
 			return err
 		}
 		var rows []storedb.Requirement
-		if version != "" {
-			ver, err := s.resolveVersion(ctx, q, m.Project.ID, version)
+		if filter.Pool {
+			rows, err = q.ListBacklog(ctx, m.Project.ID)
+		} else if filter.Version != "" {
+			var ver storedb.Version
+			ver, err = s.resolveVersion(ctx, q, m.Project.ID, filter.Version)
 			if err != nil {
 				return err
 			}
 			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &ver.ID})
-			if err != nil {
-				return err
-			}
 		} else {
 			rows, err = q.ListRequirementsByProject(ctx, m.Project.ID)
-			if err != nil {
-				return err
-			}
+		}
+		if err != nil {
+			return err
 		}
 		items := make([]Requirement, 0, len(rows))
 		for _, row := range rows {
-			item, err := s.requirementByRow(ctx, q, m, row)
+			item, err := s.requirementByRow(ctx, q, m, row, false)
 			if err != nil {
 				return err
+			}
+			if !matchesRequirement(item, filter) {
+				continue
 			}
 			items = append(items, item)
 		}
@@ -179,13 +226,13 @@ func (s *Service) GetRequirement(ctx context.Context, actor Actor, project, code
 		if err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, row)
+		out, err = s.requirementByRow(ctx, q, m, row, true)
 		return err
 	})
 	return out, err
 }
 
-// UpdateRequirement changes the name, priority, owner or document path.
+// UpdateRequirement changes the requirement. Body and acceptance lock after the requirement phase passes.
 func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, code string, in RequirementInput) (Requirement, error) {
 	var out Requirement
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -231,8 +278,35 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 			}
 			owner = in.OwnerID
 		}
+		next, err := applyRequirementContent(ctx, q, m.Project.ID, row, in)
+		if err != nil {
+			return err
+		}
+		if next.body != row.Body || next.acceptance != row.Acceptance {
+			phases, err := q.ListRequirementPhases(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			for _, phase := range phases {
+				if phase.Phase == string(domain.PhaseRequirement) {
+					if v := domain.CanEditRequirementBody(domain.Status(phase.Status)); v != nil {
+						return v
+					}
+				}
+			}
+			kind, userID, agentID := actorCols(actor)
+			if err := q.InsertRequirementRevision(ctx, storedb.InsertRequirementRevisionParams{
+				RequirementID: row.ID, Body: row.Body, Acceptance: row.Acceptance,
+				EditorKind: derefString(kind), EditorUserID: userID, EditorAgentID: agentID,
+			}); err != nil {
+				return err
+			}
+		}
 		updated, err := q.UpdateRequirement(ctx, storedb.UpdateRequirementParams{
 			ID: row.ID, Name: name, Priority: priority, OwnerID: owner, DocPath: doc,
+			Body: next.body, Acceptance: next.acceptance, SortOrder: next.sort, StoryPoints: next.points,
+			Source: next.source, RaisedBy: next.raisedBy, ConfirmedBy: next.confirmedBy, ConfirmVia: next.confirmVia,
+			ConfirmedAt: next.confirmedAt, RelatedRequirementID: next.relatedID, Relation: next.relation, VersionID: row.VersionID,
 		})
 		if err != nil {
 			return err
@@ -246,7 +320,7 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 		}); err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, updated)
+		out, err = s.requirementByRow(ctx, q, m, updated, true)
 		return err
 	})
 	return out, err
@@ -278,6 +352,9 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 		}
 		if err != nil {
 			return err
+		}
+		if v := domain.CanLeaveTheBacklog(row.VersionID != nil); v != nil {
+			return v
 		}
 		phases, err := q.ListRequirementPhases(ctx, row.ID)
 		if err != nil {
@@ -370,7 +447,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 		if err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, fresh)
+		out, err = s.requirementByRow(ctx, q, m, fresh, true)
 		return err
 	})
 	return out, err
@@ -391,7 +468,7 @@ func (s *Service) resolveVersion(ctx context.Context, q *storedb.Queries, projec
 	return row, err
 }
 
-func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement) (Requirement, error) {
+func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, full bool) (Requirement, error) {
 	versions, err := q.ListVersions(ctx, row.ProjectID)
 	if err != nil {
 		return Requirement{}, err
@@ -404,10 +481,10 @@ func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m me
 			closed = item.Status == "closed"
 		}
 	}
-	return s.requirementView(ctx, q, m, row, code, closed)
+	return s.requirementView(ctx, q, m, row, code, closed, full)
 }
 
-func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, versionCode string, versionClosed bool) (Requirement, error) {
+func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, versionCode string, versionClosed, full bool) (Requirement, error) {
 	phases, err := q.ListRequirementPhases(ctx, row.ID)
 	if err != nil {
 		return Requirement{}, err
@@ -438,10 +515,58 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		}
 		states = append(states, state)
 	}
-	return Requirement{
+	item := Requirement{
 		ID: row.ID, Code: row.Code, Name: row.Name, Priority: row.Priority, DocPath: row.DocPath,
 		OwnerID: row.OwnerID, Version: versionCode, Phases: states,
-	}, nil
+		Body: row.Body, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
+		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
+		Relation: row.Relation, CurrentPhase: currentPhaseName(states),
+		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
+		Children:  []RequirementLink{}, Revisions: []RequirementRevision{},
+	}
+	reqID := row.ID
+	tasks, err := q.CountRequirementTasks(ctx, &reqID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.TaskCount = int(tasks)
+	if row.ConfirmedAt != nil {
+		item.ConfirmedAt = row.ConfirmedAt.UTC().Format(time.RFC3339)
+	}
+	if row.RelatedRequirementID != nil {
+		code, err := q.RequirementCode(ctx, *row.RelatedRequirementID)
+		if err != nil {
+			return Requirement{}, err
+		}
+		item.Related = code
+	}
+	for _, phase := range states {
+		if phase.Phase == string(domain.PhaseRequirement) && phase.Status == string(domain.StatusPassed) {
+			item.BodyLocked = true
+		}
+	}
+	if !full {
+		return item, nil
+	}
+	relatedID := row.ID
+	children, err := q.ListChildRequirements(ctx, storedb.ListChildRequirementsParams{ProjectID: row.ProjectID, RelatedRequirementID: &relatedID})
+	if err != nil {
+		return Requirement{}, err
+	}
+	for _, child := range children {
+		item.Children = append(item.Children, RequirementLink{Code: child.Code, Name: child.Name, Relation: child.Relation})
+	}
+	revisions, err := q.ListRequirementRevisions(ctx, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	for _, revision := range revisions {
+		item.Revisions = append(item.Revisions, RequirementRevision{
+			Body: revision.Body, Acceptance: revision.Acceptance, At: revision.CreatedAt,
+		})
+	}
+	return item, nil
 }
 
 func phaseGate(phases []storedb.RequirementPhase, phase domain.Phase) (storedb.RequirementPhase, domain.Gate, error) {
