@@ -1,0 +1,53 @@
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { me, mountApp } from '@/test/mount'
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('login page', () => {
+  it('opens the password page when the account must change its password', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(String(input), init)
+        const url = new URL(request.url)
+        if (url.pathname === '/api/auth/login') return json({ ...me, mustChangePassword: true })
+        if (url.pathname === '/api/me') {
+          return json({ error: { code: 'PASSWORD_CHANGE_REQUIRED', message: 'change' } }, 403)
+        }
+        if (url.pathname === '/api/auth/me') return json({ ...me, mustChangePassword: true })
+        return json({ items: [], total: 0 })
+      }),
+    )
+    const wrapper = await mountApp('/login')
+    await wrapper.get('#email').setValue('ada@example.com')
+    await wrapper.get('#password').setValue('correct-horse-1')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('首次登录或密码被重置，请先修改密码'))
+    wrapper.unmount()
+  })
+
+  it('shows the locked-account message', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ error: { code: 'ACCOUNT_LOCKED', message: 'locked' } }, 401)),
+    )
+    const wrapper = await mountApp('/login')
+    await wrapper.get('#email').setValue('ada@example.com')
+    await wrapper.get('#password').setValue('wrong-password')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('账号已锁定，请稍后再试或联系管理员'))
+    wrapper.unmount()
+  })
+})

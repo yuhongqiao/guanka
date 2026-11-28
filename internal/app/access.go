@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"guanka/internal/domain"
@@ -12,18 +13,35 @@ import (
 
 // membership is the caller's place on one project. A missing or disabled
 // member is ErrNotFound, so the project looks like it does not exist.
+// A system administrator or a manager who is not a member still enters:
+// Oversight is set, and can allows only what 模块设计 §3 lists.
 type membership struct {
-	Project storedb.Project
-	Member  storedb.Member
-	Role    domain.Role
-	Agent   bool
+	Project   storedb.Project
+	Member    storedb.Member
+	Role      domain.Role
+	Agent     bool
+	Global    domain.GlobalRole
+	Oversight bool
 }
 
 func (m membership) can(action domain.Action, approver bool) error {
-	if v := domain.Allow(m.Role, m.Agent, approver, action); v != nil {
-		return v
+	if m.Member.ID != uuid.Nil {
+		if err := domain.Allow(m.Role, m.Agent, approver, action); err == nil {
+			return nil
+		} else if m.Global != domain.GlobalAdmin {
+			return err
+		}
 	}
-	return nil
+	if m.Global == domain.GlobalAdmin && (action == domain.ActionView || action == domain.ActionManage) {
+		return nil
+	}
+	if m.Global == domain.GlobalManager && action == domain.ActionView {
+		return nil
+	}
+	if m.Member.ID == uuid.Nil {
+		return forbid("this account is not a member of the project")
+	}
+	return domain.Allow(m.Role, m.Agent, approver, action)
 }
 
 func (s *Service) enter(ctx context.Context, q *storedb.Queries, actor Actor, code string) (membership, error) {
@@ -33,6 +51,19 @@ func (s *Service) enter(ctx context.Context, q *storedb.Queries, actor Actor, co
 	}
 	if err != nil {
 		return membership{}, err
+	}
+	var global domain.GlobalRole
+	if actor.Kind == KindHuman {
+		user, err := q.GetUser(ctx, actor.UserID)
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return membership{}, ErrNotFound
+			}
+			return membership{}, err
+		}
+		if user.Status == "active" {
+			global = domain.GlobalRole(user.GlobalRole)
+		}
 	}
 	var member storedb.Member
 	switch actor.Kind {
@@ -46,10 +77,16 @@ func (s *Service) enter(ctx context.Context, q *storedb.Queries, actor Actor, co
 		return membership{}, ErrNotFound
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
+		if global == domain.GlobalAdmin || global == domain.GlobalManager {
+			return membership{Project: project, Global: global, Oversight: true}, nil
+		}
 		return membership{}, ErrNotFound
 	}
 	if err != nil {
 		return membership{}, err
 	}
-	return membership{Project: project, Member: member, Role: domain.Role(member.Role), Agent: actor.Kind == KindAgent}, nil
+	return membership{
+		Project: project, Member: member, Role: domain.Role(member.Role),
+		Agent: actor.Kind == KindAgent, Global: global,
+	}, nil
 }

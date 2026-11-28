@@ -5,7 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 
-const props = defineProps<{ me?: { name: string; isAdmin: boolean } | null }>()
+const props = defineProps<{
+  me?: { name: string; isAdmin: boolean; globalRole?: string } | null
+}>()
 const emit = defineEmits<{ logout: [] }>()
 const { t } = useI18n()
 const route = useRoute()
@@ -38,6 +40,10 @@ const filtered = computed(() => {
     (item) => item.name.toLowerCase().includes(needle) || item.code.toLowerCase().includes(needle),
   )
 })
+
+const globalRole = computed(() => props.me?.globalRole ?? '')
+const canManageOrg = computed(() => props.me?.isAdmin === true || globalRole.value === 'admin')
+const canViewOrg = computed(() => canManageOrg.value || globalRole.value === 'manager')
 
 const projectLinks = computed(() => {
   const code = project.value
@@ -105,14 +111,21 @@ async function jump() {
             }}</span>
           </RouterLink>
         </template>
-        <RouterLink
-          v-if="props.me?.isAdmin"
-          class="mt-3 rounded px-2 py-1 hover:bg-neutral-100"
-          to="/users"
-        >
-          <span class="max-md:sr-only">{{ t('nav.org') }}</span>
-          <span class="md:hidden" aria-hidden="true">组</span>
-        </RouterLink>
+        <template v-if="canViewOrg">
+          <p class="mt-3 px-2 text-xs text-neutral-500 max-md:sr-only">{{ t('nav.org') }}</p>
+          <RouterLink class="rounded px-2 py-1 hover:bg-neutral-100" to="/org/users">
+            <span class="max-md:sr-only">{{ t('nav.users') }}</span>
+            <span class="md:hidden" aria-hidden="true">用</span>
+          </RouterLink>
+          <RouterLink class="rounded px-2 py-1 hover:bg-neutral-100" to="/org/departments">
+            <span class="max-md:sr-only">{{ t('nav.departments') }}</span>
+            <span class="md:hidden" aria-hidden="true">部</span>
+          </RouterLink>
+          <RouterLink class="rounded px-2 py-1 hover:bg-neutral-100" to="/org/activity">
+            <span class="max-md:sr-only">{{ t('nav.company') }}</span>
+            <span class="md:hidden" aria-hidden="true">动</span>
+          </RouterLink>
+        </template>
         <RouterLink
           v-if="props.me?.isAdmin"
           class="rounded px-2 py-1 hover:bg-neutral-100"

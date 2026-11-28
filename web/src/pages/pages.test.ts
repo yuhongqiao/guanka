@@ -86,7 +86,7 @@ describe('page states', () => {
   })
 
   it('shows the same three states for users, versions and reviews', async () => {
-    for (const path of ['/users', '/projects/shop/versions', '/projects/shop/reviews']) {
+    for (const path of ['/org/users', '/projects/shop/versions', '/projects/shop/reviews']) {
       stubFetch((url) => pageFor(url, 'empty'))
       const empty = await mountApp(path)
       await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))

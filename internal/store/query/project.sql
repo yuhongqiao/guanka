@@ -14,6 +14,14 @@ JOIN member m ON m.project_id = p.id
 WHERE m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
 ORDER BY p.created_at DESC, p.id DESC;
 
+-- name: ListAllProjects :many
+SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at,
+       coalesce(m.role, '')::text AS role
+FROM project p
+LEFT JOIN member m ON m.project_id = p.id
+    AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
+ORDER BY p.created_at DESC, p.id DESC;
+
 -- name: NextRequirementNumber :one
 UPDATE project
 SET requirement_seq = requirement_seq + 1

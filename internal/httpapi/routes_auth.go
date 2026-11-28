@@ -130,8 +130,12 @@ func registerAuth(api huma.API, deps Deps) {
 
 	huma.Register(api, huma.Operation{OperationID: "list-users", Method: http.MethodGet, Path: "/api/users", Tags: []string{"users"}},
 		func(ctx context.Context, in *struct {
-			Limit  string `query:"limit"`
-			Offset string `query:"offset"`
+			Limit        string `query:"limit"`
+			Offset       string `query:"offset"`
+			Q            string `query:"q"`
+			Role         string `query:"role"`
+			Status       string `query:"status"`
+			DepartmentID string `query:"departmentId"`
 		}) (*body[app.Page[app.User]], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -145,24 +149,45 @@ func registerAuth(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
-			value, err := svc.ListUsers(ctx, who, limit, offset)
+			departmentID, err := parseOptionalID(in.DepartmentID, "query.departmentId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.ListUsers(ctx, who, app.UserQuery{
+				Text: in.Q, Role: in.Role, Status: in.Status, DepartmentID: departmentID, Limit: limit, Offset: offset,
+			})
 			return result(ctx, value, err)
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "create-user", Method: http.MethodPost, Path: "/api/users", Tags: []string{"users"}},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Email    string `json:"email"`
-				Name     string `json:"name"`
-				Password string `json:"password"`
-				IsAdmin  bool   `json:"isAdmin"`
+				Email        string `json:"email"`
+				Name         string `json:"name"`
+				Password     string `json:"password"`
+				IsAdmin      bool   `json:"isAdmin,omitempty"`
+				GlobalRole   string `json:"globalRole,omitempty"`
+				JobTitle     string `json:"jobTitle,omitempty"`
+				Phone        string `json:"phone,omitempty"`
+				DepartmentID string `json:"departmentId,omitempty"`
 			}
 		}) (*body[app.User], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.CreateUser(ctx, who, in.Body.Email, in.Body.Name, in.Body.Password, in.Body.IsAdmin)
+			role := strings.TrimSpace(in.Body.GlobalRole)
+			if role == "" && in.Body.IsAdmin {
+				role = "admin"
+			}
+			departmentID, err := parseOptionalID(in.Body.DepartmentID, "body.departmentId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.CreateAccount(ctx, who, app.AccountInput{
+				Email: in.Body.Email, Name: in.Body.Name, Password: in.Body.Password,
+				JobTitle: in.Body.JobTitle, Phone: in.Body.Phone, GlobalRole: role, DepartmentID: departmentID,
+			})
 			return result(ctx, value, err)
 		})
 
@@ -170,9 +195,15 @@ func registerAuth(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			UserID string `path:"userId"`
 			Body   struct {
-				Status   *string `json:"status,omitempty"`
-				Password *string `json:"password,omitempty"`
-				IsAdmin  *bool   `json:"isAdmin,omitempty"`
+				Status       *string `json:"status,omitempty"`
+				Password     *string `json:"password,omitempty"`
+				IsAdmin      *bool   `json:"isAdmin,omitempty"`
+				Name         *string `json:"name,omitempty"`
+				JobTitle     *string `json:"jobTitle,omitempty"`
+				Phone        *string `json:"phone,omitempty"`
+				GlobalRole   *string `json:"globalRole,omitempty"`
+				DepartmentID *string `json:"departmentId,omitempty"`
+				Unlock       bool    `json:"unlock,omitempty"`
 			}
 		}) (*body[app.User], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -183,9 +214,25 @@ func registerAuth(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
-			value, err := svc.UpdateUser(ctx, who, id, app.UserPatch{Status: in.Body.Status, Password: in.Body.Password, IsAdmin: in.Body.IsAdmin})
+			departmentID, set, err := optionalDepartment(in.Body.DepartmentID)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.UpdateUser(ctx, who, id, app.UserPatch{
+				Status: in.Body.Status, Password: in.Body.Password, IsAdmin: in.Body.IsAdmin,
+				Name: in.Body.Name, JobTitle: in.Body.JobTitle, Phone: in.Body.Phone,
+				GlobalRole: in.Body.GlobalRole, DepartmentID: departmentID, DepartmentSet: set, Unlock: in.Body.Unlock,
+			})
 			return result(ctx, value, err)
 		})
+}
+
+func optionalDepartment(value *string) (*uuid.UUID, bool, error) {
+	if value == nil {
+		return nil, false, nil
+	}
+	id, err := parseOptionalID(*value, "body.departmentId")
+	return id, true, err
 }
 
 func requestContextUser(ctx context.Context) (app.User, bool) {

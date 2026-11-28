@@ -58,4 +58,19 @@ describe('shell', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('先选择一个项目')
   })
+
+  it('shows the organization pages to a manager and hides the admin link', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') {
+        return json({ ...me, isAdmin: false, globalRole: 'manager' })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('组织'))
+    expect(wrapper.text()).toContain('用户')
+    expect(wrapper.text()).toContain('部门')
+    expect(wrapper.text()).toContain('全公司动态')
+    expect(wrapper.text()).not.toContain('后台')
+  })
 })

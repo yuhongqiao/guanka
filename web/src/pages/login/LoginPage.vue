@@ -28,6 +28,10 @@ async function submit() {
       api.POST('/api/auth/login', { body: { email: email.value, password: password.value } }),
     )
     client.setQueryData(['me'], user)
+    if (user.mustChangePassword) {
+      await router.push({ name: 'profile', hash: '#password' })
+      return
+    }
     const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/projects'
     await router.push(redirect)
   } catch (err) {

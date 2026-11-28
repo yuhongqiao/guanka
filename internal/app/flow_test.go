@@ -68,7 +68,11 @@ func TestLoginRateLimit(t *testing.T) {
 	}
 	for i := 0; i < 10; i++ {
 		_, err := svc.Login(ctx, adminEmail, "wrong-password-1", "10.1.0.1")
-		if !errors.Is(err, ErrInvalidCredentials) {
+		want := ErrInvalidCredentials
+		if i >= 4 {
+			want = ErrAccountLocked
+		}
+		if !errors.Is(err, want) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
 	}

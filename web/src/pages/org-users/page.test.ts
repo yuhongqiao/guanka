@@ -1,0 +1,263 @@
+import type { VueWrapper } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { me, mountApp } from '@/test/mount'
+
+const ada = {
+  ...me,
+  departmentName: '研发',
+  jobTitle: '工程师',
+  globalRole: 'admin',
+  status: 'active',
+  locked: false,
+  lastLoginAt: '2026-11-28T01:02:00Z',
+}
+const other = {
+  id: '00000000-0000-0000-0000-000000000002',
+  email: 'bea@example.com',
+  name: 'Bea',
+  isAdmin: false,
+  globalRole: 'user',
+  status: 'active',
+  locked: true,
+  departmentName: '研发',
+  jobTitle: '测试',
+  lastLoginAt: '2026-11-27T00:00:00Z',
+}
+
+function install(answer: (url: URL, method: string) => Response | Promise<Response>) {
+  const seen: { url: string; method: string; body: string }[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = input instanceof Request ? input : new Request(String(input), init)
+      const body =
+        request.method === 'GET' || request.method === 'HEAD' ? '' : await request.clone().text()
+      seen.push({ url: request.url, method: request.method, body })
+      return answer(new URL(request.url), request.method)
+    }),
+  )
+  return seen
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+function setField(wrapper: VueWrapper, name: string, value: string) {
+  const node = wrapper.get(`[name="${name}"]`)
+  const element = node.element as HTMLInputElement | HTMLTextAreaElement
+  element.value = value
+  element.dispatchEvent(new Event('input', { bubbles: true }))
+  element.dispatchEvent(new Event('change', { bubbles: true }))
+}
+
+function submitNamed(wrapper: VueWrapper, name: string) {
+  wrapper
+    .get(`[name="${name}"]`)
+    .element.closest('form')
+    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+}
+
+async function clickText(wrapper: VueWrapper, text: string) {
+  const button = wrapper.findAll('button').find((item) => item.text() === text)
+  expect(button, text).toBeTruthy()
+  await button!.trigger('click')
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+describe('users page', () => {
+  it('shows loading, an empty list, an error, and a page of people', async () => {
+    install((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/users') return new Promise<Response>(() => {})
+      return json({ items: [], total: 0 })
+    })
+    const loading = await mountApp('/org/users')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    install((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      return json({ items: [], total: 0 })
+    })
+    const empty = await mountApp('/org/users')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    expect(empty.text()).toContain('添加用户')
+    empty.unmount()
+
+    install((url) => {
+      if (url.pathname === '/api/users')
+        return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+      if (url.pathname === '/api/auth/me') return json(me)
+      return json({ items: [], total: 0 })
+    })
+    const failed = await mountApp('/org/users')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    await clickText(failed, '重试')
+    failed.unmount()
+
+    const seen = install((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/departments') {
+        return json({
+          items: [
+            {
+              id: '00000000-0000-0000-0000-0000000000d1',
+              name: '研发',
+              sortOrder: 0,
+              userCount: 1,
+            },
+          ],
+        })
+      }
+      if (url.pathname === '/api/users') {
+        return json({ items: [ada, other], total: 41 })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const data = await mountApp('/org/users?q=a&role=admin&status=active')
+    await vi.waitFor(() => expect(data.text()).toContain('Bea'))
+    expect(data.text()).toContain('ada@example.com')
+    expect(data.text()).toContain('研发')
+    expect(data.text()).toContain('工程师')
+    expect(data.text()).toContain('系统管理员')
+    expect(data.text()).toContain('已锁定')
+    expect(data.text()).toContain('2026-11-28 01:02')
+    expect(data.get('input[name="q"]').element).toHaveProperty('value', 'a')
+    const selects = data.findAll('select')
+    expect((selects[1]?.element as HTMLSelectElement).value).toBe('admin')
+    expect((selects[2]?.element as HTMLSelectElement).value).toBe('active')
+    const disableButtons = data.findAll('button').filter((item) => item.text() === '停用')
+    expect(disableButtons).toHaveLength(1)
+
+    await data.get('input[name="q"]').setValue('bea')
+    await vi.waitFor(() => expect(seen.some((call) => call.url.includes('q=bea'))).toBe(true))
+    await selects[1]!.setValue('manager')
+    await vi.waitFor(() =>
+      expect(seen.some((call) => call.url.includes('role=manager'))).toBe(true),
+    )
+    const next = data.findAll('button').find((item) => item.text() === '下一页')
+    await next!.trigger('click')
+    await vi.waitFor(() => expect(seen.some((call) => call.url.includes('offset=20'))).toBe(true))
+    data.unmount()
+  })
+
+  it('adds one user, imports lines, edits, unlocks, and refuses to disable the last admin', async () => {
+    const seen = install((url, method) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/departments') {
+        return json({
+          items: [
+            {
+              id: '00000000-0000-0000-0000-0000000000d1',
+              name: '研发',
+              sortOrder: 0,
+              userCount: 1,
+            },
+          ],
+        })
+      }
+      if (method === 'POST' && url.pathname === '/api/users') return json({ ...ada, name: '甲' })
+      if (method === 'POST' && url.pathname === '/api/users/batch') {
+        return json({
+          items: [
+            { line: 1, email: 'jia@example.com', ok: true },
+            { line: 2, email: 'bad', ok: false, code: 'VALIDATION_FAILED' },
+          ],
+        })
+      }
+      if (method === 'PATCH' && url.pathname.includes('/api/users/')) {
+        const body = seen.at(-1)?.body ?? ''
+        if (body.includes('"status":"disabled"')) {
+          return json({ error: { code: 'LAST_ADMIN', message: 'last' } }, 409)
+        }
+        return json({ ...other, locked: false })
+      }
+      if (url.pathname === '/api/users') return json({ items: [ada, other], total: 2 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/org/users')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Bea'))
+
+    await clickText(wrapper, '添加用户')
+    await vi.waitFor(() => expect(wrapper.find('input[name="name"]').exists()).toBe(true))
+    setField(wrapper, 'name', '甲')
+    setField(wrapper, 'email', 'jia@example.com')
+    setField(wrapper, 'password', 'correct-horse-1')
+    setField(wrapper, 'job', '工程师')
+    setField(wrapper, 'phone', '1')
+    submitNamed(wrapper, 'email')
+    await flushPromises()
+    expect(
+      seen.some((call) => call.method === 'POST' && call.body.includes('jia@example.com')),
+    ).toBe(true)
+
+    await clickText(wrapper, '批量添加')
+    await vi.waitFor(() => expect(wrapper.find('textarea[name="batch-text"]').exists()).toBe(true))
+    const fileInput = wrapper.get('input[type="file"]').element
+    const file = new File(['甲,jia@example.com,研发\n'], 'people.csv', { type: 'text/csv' })
+    Object.defineProperty(fileInput, 'files', { value: [file] })
+    fileInput.dispatchEvent(new Event('change'))
+    await flushPromises()
+    expect(
+      (wrapper.get('textarea[name="batch-text"]').element as HTMLTextAreaElement).value,
+    ).toContain('jia@example.com')
+    setField(wrapper, 'batch-password', 'correct-horse-1')
+    submitNamed(wrapper, 'batch-text')
+    await flushPromises()
+    expect(wrapper.text()).toContain('第 1 行已添加')
+    expect(wrapper.text()).toContain('第 2 行失败')
+    expect(wrapper.text()).toContain('请检查标出的内容')
+
+    await clickText(wrapper, '编辑')
+    await vi.waitFor(() => expect(wrapper.find('input[name="edit-password"]').exists()).toBe(true))
+    expect(wrapper.get('input[name="edit-name"]').element.closest('form')?.textContent).toContain(
+      '部门',
+    )
+    setField(wrapper, 'edit-name', 'Ada')
+    setField(wrapper, 'edit-password', 'correct-horse-2')
+    submitNamed(wrapper, 'edit-password')
+    await flushPromises()
+    expect(
+      seen.some((call) => call.method === 'PATCH' && call.body.includes('correct-horse-2')),
+    ).toBe(true)
+
+    const confirm = vi.fn(() => false)
+    vi.stubGlobal('confirm', confirm)
+    await clickText(wrapper, '停用')
+    expect(confirm).toHaveBeenCalled()
+    expect(seen.some((call) => call.body.includes('"status":"disabled"'))).toBe(false)
+    confirm.mockReturnValue(true)
+    await clickText(wrapper, '停用')
+    await flushPromises()
+    expect(seen.some((call) => call.body.includes('"status":"disabled"'))).toBe(true)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('至少要留一位在岗的系统管理员'))
+
+    await clickText(wrapper, '解锁')
+    await flushPromises()
+    expect(seen.some((call) => call.body.includes('"unlock":true'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('hides write actions from a manager', async () => {
+    install((url) => {
+      if (url.pathname === '/api/auth/me')
+        return json({ ...me, isAdmin: false, globalRole: 'manager' })
+      if (url.pathname === '/api/users') return json({ items: [other], total: 1 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/org/users')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Bea'))
+    expect(wrapper.findAll('button').some((item) => item.text() === '添加用户')).toBe(false)
+    expect(wrapper.findAll('button').some((item) => item.text() === '停用')).toBe(false)
+    wrapper.unmount()
+  })
+})

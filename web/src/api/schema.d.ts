@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-company-activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -52,6 +68,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-departments"];
+        put?: never;
+        post: operations["create-department"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departments/{departmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete-department"];
+        options?: never;
+        head?: never;
+        patch: operations["update-department"];
+        trace?: never;
+    };
+    "/api/departments/{departmentId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-department-members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -63,6 +127,38 @@ export interface paths {
         get: operations["get-health"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-me"];
+        trace?: never;
+    };
+    "/api/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["change-password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -614,6 +710,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["batch-users"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users/{userId}": {
         parameters: {
             query?: never;
@@ -656,6 +768,7 @@ export interface components {
             objectId?: string;
             objectType: string;
             ownerName?: string;
+            project?: string;
         };
         "Add-commentRequest": {
             body: string;
@@ -678,6 +791,17 @@ export interface components {
             issues?: string;
             name: string;
             userId: string;
+        };
+        "Batch-usersRequest": {
+            password: string;
+            text: string;
+        };
+        BatchLine: {
+            code?: string;
+            email?: string;
+            /** Format: int64 */
+            line: number;
+            ok: boolean;
         };
         Blocker: {
             id: string;
@@ -707,10 +831,23 @@ export interface components {
             /** Format: int64 */
             taskTotal: number;
         };
+        "BodyStruct { Items ListBatchLine \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["BatchLine"][];
+        };
+        "BodyStruct { Items ListDepartment \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["Department"][];
+        };
+        "BodyStruct { Items ListDepartmentMember \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["DepartmentMember"][];
+        };
         "Cancel-taskRequest": {
             reason: string;
             /** Format: int64 */
             rowVersion: number;
+        };
+        "Change-passwordRequest": {
+            oldPassword: string;
+            password: string;
         };
         Check: {
             result: string;
@@ -734,15 +871,26 @@ export interface components {
             ownerId: string;
             role: string;
         };
+        "Create-departmentRequest": {
+            leaderId?: string;
+            name: string;
+            parentId?: string;
+            /** Format: int64 */
+            sortOrder?: number;
+        };
         "Create-projectRequest": {
             code: string;
             name: string;
         };
         "Create-userRequest": {
+            departmentId?: string;
             email: string;
-            isAdmin: boolean;
+            globalRole?: string;
+            isAdmin?: boolean;
+            jobTitle?: string;
             name: string;
             password: string;
+            phone?: string;
         };
         CreatedAgent: {
             agent: components["schemas"]["AIAgent"];
@@ -756,6 +904,25 @@ export interface components {
             impact: string;
             reason: string;
             summary: string;
+        };
+        Department: {
+            id: string;
+            leaderId?: string;
+            leaderName?: string;
+            name: string;
+            parentId?: string;
+            /** Format: int64 */
+            sortOrder: number;
+            /** Format: int64 */
+            userCount: number;
+        };
+        DepartmentMember: {
+            email: string;
+            globalRole: string;
+            id: string;
+            jobTitle?: string;
+            name: string;
+            status: string;
         };
         ErrorBody: {
             error: components["schemas"]["ErrorInfo"];
@@ -994,6 +1161,19 @@ export interface components {
             name: string;
             phase: string;
         };
+        "Update-departmentRequest": {
+            leaderId?: string;
+            name: string;
+            parentId?: string;
+            /** Format: int64 */
+            sortOrder?: number;
+        };
+        "Update-meRequest": {
+            emailNotify: boolean;
+            jobTitle?: string;
+            name: string;
+            phone?: string;
+        };
         "Update-memberRequest": {
             role: string;
             status: string;
@@ -1007,15 +1187,31 @@ export interface components {
             name: string;
         };
         "Update-userRequest": {
+            departmentId?: string;
+            globalRole?: string;
             isAdmin?: boolean;
+            jobTitle?: string;
+            name?: string;
             password?: string;
+            phone?: string;
             status?: string;
+            unlock?: boolean;
         };
         User: {
+            departmentId?: string;
+            departmentName?: string;
             email: string;
+            emailNotify: boolean;
+            globalRole?: string;
             id: string;
             isAdmin: boolean;
+            jobTitle?: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+            locked: boolean;
+            mustChangePassword: boolean;
             name: string;
+            phone?: string;
             status: string;
         };
         Version: {
@@ -1049,6 +1245,40 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-company-activity": {
+        parameters: {
+            query?: {
+                project?: string;
+                userId?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageActivity"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1140,6 +1370,163 @@ export interface operations {
             };
         };
     };
+    "list-departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListDepartment \"json:\\\"items\\\"\" }Body"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-department": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create-departmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-department": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-department": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-departmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-department-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListDepartmentMember \"json:\\\"items\\\"\" }Body"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "get-health": {
         parameters: {
             query?: never;
@@ -1157,6 +1544,99 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthBody"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-meRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Change-passwordRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -2671,6 +3151,10 @@ export interface operations {
             query?: {
                 limit?: string;
                 offset?: string;
+                q?: string;
+                role?: string;
+                status?: string;
+                departmentId?: string;
             };
             header?: never;
             path?: never;
@@ -2718,6 +3202,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "batch-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Batch-usersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListBatchLine \"json:\\\"items\\\"\" }Body"];
                 };
             };
             /** @description Error */

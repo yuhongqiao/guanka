@@ -18,6 +18,9 @@ const (
 	CodeConditionalIncomplete  RuleCode = "CONDITIONAL_INCOMPLETE"    // REQ-006: a conditional pass needs issues and a deadline
 	CodeLastManager            RuleCode = "LAST_MANAGER"              // REQ-003: the last active human manager stays
 	CodeVersionClosed          RuleCode = "VERSION_CLOSED"            // REQ-004: a closed version takes no new work
+	CodeAccountLocked          RuleCode = "ACCOUNT_LOCKED"            // REQ-012: too many failed logins
+	CodePasswordChangeRequired RuleCode = "PASSWORD_CHANGE_REQUIRED"  // REQ-012: the next login must change the password
+	CodeLastAdmin              RuleCode = "LAST_ADMIN"                // REQ-012: the last active system administrator stays
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is

@@ -500,6 +500,7 @@ type User struct {
 	LastLoginAt        *time.Time
 	MustChangePassword bool
 	EmailNotify        bool
+	FailedWindowAt     *time.Time
 }
 
 type Version struct {

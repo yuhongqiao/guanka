@@ -51,6 +51,8 @@ components:
           type: string
         ownerName:
           type: string
+        project:
+          type: string
       required:
         - id
         - action
@@ -120,6 +122,33 @@ components:
         - name
         - conclusion
         - checks
+      type: object
+    Batch-usersRequest:
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+        text:
+          type: string
+      required:
+        - password
+        - text
+      type: object
+    BatchLine:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        email:
+          type: string
+        line:
+          format: int64
+          type: integer
+        ok:
+          type: boolean
+      required:
+        - line
+        - ok
       type: object
     Blocker:
       additionalProperties: false
@@ -208,6 +237,36 @@ components:
         - taskTotal
         - blocker
       type: object
+    BodyStruct { Items ListBatchLine "json:\"items\"" }Body:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/BatchLine"
+          type: array
+      required:
+        - items
+      type: object
+    BodyStruct { Items ListDepartment "json:\"items\"" }Body:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Department"
+          type: array
+      required:
+        - items
+      type: object
+    BodyStruct { Items ListDepartmentMember "json:\"items\"" }Body:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/DepartmentMember"
+          type: array
+      required:
+        - items
+      type: object
     Cancel-taskRequest:
       additionalProperties: false
       properties:
@@ -219,6 +278,17 @@ components:
       required:
         - rowVersion
         - reason
+      type: object
+    Change-passwordRequest:
+      additionalProperties: false
+      properties:
+        oldPassword:
+          type: string
+        password:
+          type: string
+      required:
+        - oldPassword
+        - password
       type: object
     Check:
       additionalProperties: false
@@ -279,6 +349,21 @@ components:
         - role
         - ownerId
       type: object
+    Create-departmentRequest:
+      additionalProperties: false
+      properties:
+        leaderId:
+          type: string
+        name:
+          type: string
+        parentId:
+          type: string
+        sortOrder:
+          format: int64
+          type: integer
+      required:
+        - name
+      type: object
     Create-projectRequest:
       additionalProperties: false
       properties:
@@ -293,19 +378,26 @@ components:
     Create-userRequest:
       additionalProperties: false
       properties:
+        departmentId:
+          type: string
         email:
+          type: string
+        globalRole:
           type: string
         isAdmin:
           type: boolean
+        jobTitle:
+          type: string
         name:
           type: string
         password:
+          type: string
+        phone:
           type: string
       required:
         - email
         - name
         - password
-        - isAdmin
       type: object
     CreatedAgent:
       additionalProperties: false
@@ -343,6 +435,53 @@ components:
         - impact
         - decidedBy
         - decidedOn
+      type: object
+    Department:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        leaderId:
+          type: string
+        leaderName:
+          type: string
+        name:
+          type: string
+        parentId:
+          type: string
+        sortOrder:
+          format: int64
+          type: integer
+        userCount:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - sortOrder
+        - userCount
+      type: object
+    DepartmentMember:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        globalRole:
+          type: string
+        id:
+          type: string
+        jobTitle:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - email
+        - globalRole
+        - status
       type: object
     ErrorBody:
       additionalProperties: false
@@ -1003,6 +1142,36 @@ components:
         - name
         - doneWhen
       type: object
+    Update-departmentRequest:
+      additionalProperties: false
+      properties:
+        leaderId:
+          type: string
+        name:
+          type: string
+        parentId:
+          type: string
+        sortOrder:
+          format: int64
+          type: integer
+      required:
+        - name
+      type: object
+    Update-meRequest:
+      additionalProperties: false
+      properties:
+        emailNotify:
+          type: boolean
+        jobTitle:
+          type: string
+        name:
+          type: string
+        phone:
+          type: string
+      required:
+        - name
+        - emailNotify
+      type: object
     Update-memberRequest:
       additionalProperties: false
       properties:
@@ -1043,23 +1212,54 @@ components:
     Update-userRequest:
       additionalProperties: false
       properties:
+        departmentId:
+          type: string
+        globalRole:
+          type: string
         isAdmin:
           type: boolean
+        jobTitle:
+          type: string
+        name:
+          type: string
         password:
+          type: string
+        phone:
           type: string
         status:
           type: string
+        unlock:
+          type: boolean
       type: object
     User:
       additionalProperties: false
       properties:
+        departmentId:
+          type: string
+        departmentName:
+          type: string
         email:
+          type: string
+        emailNotify:
+          type: boolean
+        globalRole:
           type: string
         id:
           type: string
         isAdmin:
           type: boolean
+        jobTitle:
+          type: string
+        lastLoginAt:
+          format: date-time
+          type: string
+        locked:
+          type: boolean
+        mustChangePassword:
+          type: boolean
         name:
+          type: string
+        phone:
           type: string
         status:
           type: string
@@ -1069,6 +1269,9 @@ components:
         - name
         - isAdmin
         - status
+        - emailNotify
+        - mustChangePassword
+        - locked
       type: object
     Version:
       additionalProperties: false
@@ -1138,6 +1341,45 @@ info:
   version: 0.1.0
 openapi: 3.1.0
 paths:
+  /api/activity:
+    get:
+      operationId: list-company-activity
+      parameters:
+        - explode: false
+          in: query
+          name: project
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: userId
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageActivity"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - org
   /api/auth/login:
     post:
       operationId: login
@@ -1202,6 +1444,120 @@ paths:
           description: Error
       tags:
         - auth
+  /api/departments:
+    get:
+      operationId: list-departments
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyStruct { Items ListDepartment \"json:\\\"items\\\"\" }Body"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - org
+    post:
+      operationId: create-department
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Create-departmentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Department"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - org
+  /api/departments/{departmentId}:
+    delete:
+      operationId: delete-department
+      parameters:
+        - in: path
+          name: departmentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - org
+    patch:
+      operationId: update-department
+      parameters:
+        - in: path
+          name: departmentId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-departmentRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Department"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - org
+  /api/departments/{departmentId}/members:
+    get:
+      operationId: list-department-members
+      parameters:
+        - in: path
+          name: departmentId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyStruct { Items ListDepartmentMember \"json:\\\"items\\\"\" }Body"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - org
   /api/health:
     get:
       operationId: get-health
@@ -1221,6 +1577,67 @@ paths:
       summary: Health check
       tags:
         - meta
+  /api/me:
+    get:
+      operationId: get-me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - me
+    patch:
+      operationId: update-me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-meRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - me
+  /api/me/password:
+    post:
+      operationId: change-password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Change-passwordRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - me
   /api/meta/phases:
     get:
       operationId: get-phases
@@ -2627,6 +3044,26 @@ paths:
           name: offset
           schema:
             type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: role
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: departmentId
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -2656,6 +3093,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - users
+  /api/users/batch:
+    post:
+      operationId: batch-users
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Batch-usersRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyStruct { Items ListBatchLine \"json:\\\"items\\\"\" }Body"
           description: OK
         default:
           content:

@@ -25,6 +25,9 @@ var ErrUnauthenticated = errors.New("unauthenticated")
 // the message does not say which part was wrong.
 var ErrInvalidCredentials = errors.New("invalid credentials")
 
+// ErrAccountLocked is a login refused because the account failed too many times.
+var ErrAccountLocked = errors.New("account locked")
+
 // ErrRateLimited is too many login attempts or MCP calls. HTTP maps it to 429.
 var ErrRateLimited = errors.New("rate limited")
 

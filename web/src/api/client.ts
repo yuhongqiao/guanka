@@ -21,10 +21,16 @@ export class ApiError extends Error {
 }
 
 let onUnauthenticated: (() => void) | undefined
+let onPasswordChange: (() => void) | undefined
 
 /** Called when any request returns 401 UNAUTHENTICATED. Login failures use a different code. */
 export function setUnauthorizedHandler(handler: () => void) {
   onUnauthenticated = handler
+}
+
+/** Called when a signed-in person must change the password before any other call. */
+export function setPasswordHandler(handler: () => void) {
+  onPasswordChange = handler
 }
 
 /**
@@ -106,6 +112,7 @@ export function unwrap<T>(result: Result<T>): T {
     fromBody?.details ?? [],
   )
   if (error.status === 401 && error.code === 'UNAUTHENTICATED') onUnauthenticated?.()
+  if (error.code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChange?.()
   throw error
 }
 

@@ -45,6 +45,8 @@ func fail(ctx context.Context, err error) error {
 		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "UNAUTHENTICATED", Message: "sign in"}}
 	case errors.Is(err, app.ErrInvalidCredentials):
 		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "INVALID_CREDENTIALS", Message: "email or password is incorrect"}}
+	case errors.Is(err, app.ErrAccountLocked):
+		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "ACCOUNT_LOCKED", Message: "this account is locked; try again later"}}
 	case errors.Is(err, app.ErrRateLimited):
 		return &ErrorBody{status: http.StatusTooManyRequests, Err: ErrorInfo{Code: "RATE_LIMITED", Message: "too many requests"}}
 	default:

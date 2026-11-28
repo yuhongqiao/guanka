@@ -262,6 +262,55 @@ func (q *Queries) InsertPhaseCriterion(ctx context.Context, arg InsertPhaseCrite
 	return err
 }
 
+const listAllProjects = `-- name: ListAllProjects :many
+SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at,
+       coalesce(m.role, '')::text AS role
+FROM project p
+LEFT JOIN member m ON m.project_id = p.id
+    AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
+ORDER BY p.created_at DESC, p.id DESC
+`
+
+type ListAllProjectsRow struct {
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	OwnerID        uuid.UUID
+	RequirementSeq int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Role           string
+}
+
+func (q *Queries) ListAllProjects(ctx context.Context, userID *uuid.UUID) ([]ListAllProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listAllProjects, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllProjectsRow
+	for rows.Next() {
+		var i ListAllProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.OwnerID,
+			&i.RequirementSeq,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPhaseApproverRows = `-- name: ListPhaseApproverRows :many
 SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase
 FROM phase_approver a

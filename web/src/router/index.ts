@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
-import { api, call, setUnauthorizedHandler } from '@/api/client'
+import { ApiError, api, call, setPasswordHandler, setUnauthorizedHandler } from '@/api/client'
 import { queryClient } from '@/api/query'
 
 declare module 'vue-router' {
@@ -26,12 +26,18 @@ export const router = createRouter({ history: createWebHistory(), routes })
 router.beforeEach(async (to) => {
   if (to.meta.public === true) return true
   try {
-    await queryClient.ensureQueryData({
+    const me = await queryClient.ensureQueryData({
       queryKey: ['me'],
       queryFn: () => call(api.GET('/api/auth/me')),
     })
+    if (me.mustChangePassword && to.name !== 'profile') {
+      return { name: 'profile', hash: '#password' }
+    }
     return true
-  } catch {
+  } catch (err) {
+    if (err instanceof ApiError && err.code === 'PASSWORD_CHANGE_REQUIRED') {
+      return to.name === 'profile' ? true : { name: 'profile', hash: '#password' }
+    }
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 })
@@ -41,4 +47,9 @@ setUnauthorizedHandler(() => {
   if (router.currentRoute.value.meta.public === true) return
   const redirect = router.currentRoute.value.fullPath
   void router.push({ name: 'login', query: { redirect } })
+})
+
+setPasswordHandler(() => {
+  if (router.currentRoute.value.name === 'profile') return
+  void router.push({ name: 'profile', hash: '#password' })
 })

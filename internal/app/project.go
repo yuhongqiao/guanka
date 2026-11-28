@@ -33,6 +33,9 @@ func (s *Service) CreateProject(ctx context.Context, actor Actor, code, name str
 			}
 			return err
 		}
+		if v := domain.AllowGlobal(domain.GlobalRole(user.GlobalRole), domain.GlobalCreateProject, everyoneMayCreate(ctx, q)); v != nil {
+			return v
+		}
 		id, err := q.InsertProject(ctx, storedb.InsertProjectParams{Code: code, Name: name, OwnerID: user.ID})
 		if err != nil {
 			return err
@@ -82,13 +85,31 @@ func (s *Service) ListProjects(ctx context.Context, actor Actor) (Page[Project],
 	}
 	var out Page[Project]
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		rows, err := q.ListProjectsForUser(ctx, &actor.UserID)
-		if err != nil {
+		user, err := q.GetUser(ctx, actor.UserID)
+		if err != nil || user.Status != "active" {
+			if errors.Is(err, pgx.ErrNoRows) || err == nil {
+				return ErrUnauthenticated
+			}
 			return err
 		}
-		items := make([]Project, 0, len(rows))
-		for _, row := range rows {
-			items = append(items, Project{ID: row.ID, Code: row.Code, Name: row.Name, MyRole: row.Role})
+		items := make([]Project, 0)
+		if domain.AllowGlobal(domain.GlobalRole(user.GlobalRole), domain.GlobalViewAllProjects, false) == nil {
+			id := actor.UserID
+			rows, err := q.ListAllProjects(ctx, &id)
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				items = append(items, Project{ID: row.ID, Code: row.Code, Name: row.Name, MyRole: row.Role})
+			}
+		} else {
+			rows, err := q.ListProjectsForUser(ctx, &actor.UserID)
+			if err != nil {
+				return err
+			}
+			for _, row := range rows {
+				items = append(items, Project{ID: row.ID, Code: row.Code, Name: row.Name, MyRole: row.Role})
+			}
 		}
 		out = Page[Project]{Items: items, Total: len(items)}
 		return nil

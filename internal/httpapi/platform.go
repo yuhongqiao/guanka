@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"guanka/internal/app"
+	"guanka/internal/domain"
 )
 
 func init() {
@@ -49,13 +51,26 @@ func registerPlatform(api huma.API, deps Deps) {
 				}
 				ctx.AppendHeader("Set-Cookie", deps.SessionCookie(token, maxAge).String())
 			}
+			if session.User.MustChangePassword && !domain.AllowsDuringPasswordChange(ctx.Method(), path) {
+				writeAPIError(ctx, http.StatusForbidden, string(domain.CodePasswordChangeRequired), "change the password before doing anything else")
+				return
+			}
 			ctx = huma.WithValue(ctx, currentUserKey{}, session.User)
 		}
 		next(ctx)
 	})
 	registerAuth(api, deps)
+	registerOrg(api, deps)
 	registerProject(api, deps)
 	registerWork(api, deps)
+}
+
+func writeAPIError(ctx huma.Context, status int, code, message string) {
+	ctx.SetStatus(status)
+	ctx.SetHeader("Content-Type", "application/json")
+	_ = json.NewEncoder(ctx.BodyWriter()).Encode(struct {
+		Err ErrorInfo `json:"error"`
+	}{Err: ErrorInfo{Code: code, Message: message}})
 }
 
 func jsonContentType(header string) bool {

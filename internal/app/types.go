@@ -8,11 +8,20 @@ import (
 
 // User is a person who can sign in. Password hashes never leave the service.
 type User struct {
-	ID      uuid.UUID `json:"id"`
-	Email   string    `json:"email"`
-	Name    string    `json:"name"`
-	IsAdmin bool      `json:"isAdmin"`
-	Status  string    `json:"status"`
+	ID                 uuid.UUID  `json:"id"`
+	Email              string     `json:"email"`
+	Name               string     `json:"name"`
+	IsAdmin            bool       `json:"isAdmin"`
+	Status             string     `json:"status"`
+	GlobalRole         string     `json:"globalRole,omitempty"`
+	JobTitle           string     `json:"jobTitle,omitempty"`
+	Phone              string     `json:"phone,omitempty"`
+	DepartmentID       *uuid.UUID `json:"departmentId,omitempty"`
+	DepartmentName     string     `json:"departmentName,omitempty"`
+	EmailNotify        bool       `json:"emailNotify"`
+	MustChangePassword bool       `json:"mustChangePassword"`
+	Locked             bool       `json:"locked"`
+	LastLoginAt        *time.Time `json:"lastLoginAt,omitempty"`
 }
 
 // LoginResult is a new session. Token is the raw cookie value, shown once.
@@ -192,6 +201,7 @@ type Activity struct {
 	OwnerName  string    `json:"ownerName,omitempty"`
 	ObjectType string    `json:"objectType"`
 	ObjectID   string    `json:"objectId,omitempty"`
+	Project    string    `json:"project,omitempty"`
 	CreatedAt  time.Time `json:"createdAt"`
 }
 

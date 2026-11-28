@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"guanka/internal/domain"
 	"guanka/internal/store/storedb"
 )
 
@@ -81,7 +82,19 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginR
 	}); err != nil {
 		return LoginResult{}, err
 	}
+	if user.ID != uuid.Nil && user.Status == "active" && loginLock(user).Locked(s.Now()) {
+		return LoginResult{}, ErrAccountLocked
+	}
 	if user.ID == uuid.Nil || !matched || user.Status != "active" {
+		if user.ID != uuid.Nil && user.Status == "active" {
+			locked, err := s.noteLoginFailure(ctx, user.ID)
+			if err != nil {
+				return LoginResult{}, err
+			}
+			if locked {
+				return LoginResult{}, ErrAccountLocked
+			}
+		}
 		return LoginResult{}, ErrInvalidCredentials
 	}
 	var result LoginResult
@@ -93,6 +106,9 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginR
 		if fresh.Status != "active" {
 			return ErrInvalidCredentials
 		}
+		if loginLock(fresh).Locked(s.Now()) {
+			return ErrAccountLocked
+		}
 		token, hash, err := newSecret()
 		if err != nil {
 			return err
@@ -103,10 +119,34 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginR
 		}); err != nil {
 			return err
 		}
-		result = LoginResult{Token: token, ExpiresAt: now.Add(sessionIdle), User: toUser(fresh)}
+		if err := q.SetLastLogin(ctx, storedb.SetLastLoginParams{ID: fresh.ID, LastLoginAt: &now}); err != nil {
+			return err
+		}
+		fresh.LastLoginAt = &now
+		fresh.FailedLogins = 0
+		fresh.FailedWindowAt = nil
+		fresh.LockedUntil = nil
+		result = LoginResult{Token: token, ExpiresAt: now.Add(sessionIdle), User: toUser(fresh, now)}
 		return nil
 	})
 	return result, err
+}
+
+func (s *Service) noteLoginFailure(ctx context.Context, userID uuid.UUID) (bool, error) {
+	locked := false
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		row, err := q.GetUser(ctx, userID)
+		if err != nil {
+			return err
+		}
+		now := s.Now()
+		next := loginLock(row).Fail(now)
+		locked = next.Locked(now)
+		return q.SetLoginFailure(ctx, storedb.SetLoginFailureParams{
+			ID: userID, FailedLogins: int32(next.Failures), FailedWindowAt: timePtr(next.Window), LockedUntil: timePtr(next.Until),
+		})
+	})
+	return locked, err
 }
 
 // Logout deletes the session for token. An unknown token still succeeds.
@@ -154,7 +194,7 @@ func (s *Service) CurrentUser(ctx context.Context, token string) (Session, error
 				view.ExpiresAt = now.Add(sessionIdle)
 			}
 		}
-		view.User = User{ID: row.UserID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.UserStatus}
+		view.User = userFromSession(row, s.Now())
 		return nil
 	})
 	if drop {
@@ -190,34 +230,66 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, email, name, pass
 		if err != nil {
 			return err
 		}
-		created = toUser(row)
+		created = toUser(row, s.Now())
 		return nil
 	})
 	return created, err
 }
 
-// ListUsers returns people. Only an administrator can call it.
-func (s *Service) ListUsers(ctx context.Context, actor Actor, limit, offset int) (Page[User], error) {
-	lim, off, err := page(limit, offset)
+// UserQuery filters the company directory. Empty fields mean "any".
+type UserQuery struct {
+	Text         string
+	Role         string
+	Status       string
+	DepartmentID *uuid.UUID
+	Limit        int
+	Offset       int
+}
+
+// ListUsers returns people. A system administrator or a manager can call it.
+func (s *Service) ListUsers(ctx context.Context, actor Actor, query UserQuery) (Page[User], error) {
+	lim, off, err := page(query.Limit, query.Offset)
 	if err != nil {
 		return Page[User]{}, err
 	}
+	query.Text = strings.ToLower(trim(query.Text))
+	query.Role = trim(query.Role)
+	query.Status = trim(query.Status)
+	if query.Role != "" && !domain.GlobalRole(query.Role).Valid() {
+		return Page[User]{}, invalid("query.role", "role must be admin, manager or user")
+	}
+	if query.Status != "" && query.Status != "active" && query.Status != "disabled" && query.Status != "locked" {
+		return Page[User]{}, invalid("query.status", "status must be active, disabled or locked")
+	}
 	var out Page[User]
 	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
-		if _, err := s.requireAdmin(ctx, q, actor); err != nil {
+		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalViewOrg); err != nil {
 			return err
 		}
-		rows, err := q.ListUsers(ctx, storedb.ListUsersParams{Limit: lim, Offset: off})
+		args := storedb.SearchUsersParams{
+			Query: query.Text, DepartmentID: query.DepartmentID, Role: query.Role, Status: query.Status,
+			AsOf: s.Now(), RowLimit: lim, RowOffset: off,
+		}
+		rows, err := q.SearchUsers(ctx, args)
 		if err != nil {
 			return err
 		}
-		total, err := q.CountUserRows(ctx)
+		total, err := q.CountSearchUsers(ctx, storedb.CountSearchUsersParams{
+			Query: query.Text, DepartmentID: query.DepartmentID, Role: query.Role, Status: query.Status, AsOf: s.Now(),
+		})
 		if err != nil {
 			return err
 		}
 		items := make([]User, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, toUser(row))
+			item := toUser(storedb.User{
+				ID: row.ID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status,
+				DepartmentID: row.DepartmentID, JobTitle: row.JobTitle, Phone: row.Phone, GlobalRole: row.GlobalRole,
+				LockedUntil: row.LockedUntil, LastLoginAt: row.LastLoginAt, MustChangePassword: row.MustChangePassword,
+				EmailNotify: row.EmailNotify,
+			}, s.Now())
+			item.DepartmentName = row.DepartmentName
+			items = append(items, item)
 		}
 		out = Page[User]{Items: items, Total: int(total)}
 		return nil
@@ -225,11 +297,19 @@ func (s *Service) ListUsers(ctx context.Context, actor Actor, limit, offset int)
 	return out, err
 }
 
-// UserPatch changes status, password or the administrator flag. Nil fields stay as they are.
+// UserPatch changes an account. Nil fields stay as they are.
+// DepartmentSet with a nil DepartmentID clears the department.
 type UserPatch struct {
-	Status   *string
-	Password *string
-	IsAdmin  *bool
+	Status        *string
+	Password      *string
+	IsAdmin       *bool
+	Name          *string
+	JobTitle      *string
+	Phone         *string
+	GlobalRole    *string
+	DepartmentID  *uuid.UUID
+	DepartmentSet bool
+	Unlock        bool
 }
 
 // UpdateUser applies a patch. Disabling a user or resetting a password deletes their sessions.
@@ -247,25 +327,74 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 		if err != nil {
 			return err
 		}
+		beforeStatus, beforeRole := row.Status, row.GlobalRole
 		status := row.Status
 		if patch.Status != nil {
 			status = trim(*patch.Status)
 			if status != "active" && status != "disabled" {
 				return invalid("body.status", "status must be active or disabled")
 			}
-			if status == "disabled" && userID == admin.ID {
-				return forbid("you cannot disable your own account")
+		}
+		role := domain.GlobalRole(row.GlobalRole)
+		if patch.GlobalRole != nil {
+			role = domain.GlobalRole(trim(*patch.GlobalRole))
+			if !role.Valid() {
+				return invalid("body.globalRole", "role must be admin, manager or user")
+			}
+		} else if patch.IsAdmin != nil {
+			if *patch.IsAdmin {
+				role = domain.GlobalAdmin
+			} else {
+				role = domain.GlobalUser
 			}
 		}
-		isAdmin := row.IsAdmin
-		if patch.IsAdmin != nil {
-			isAdmin = *patch.IsAdmin
-			if !isAdmin && userID == admin.ID {
-				return forbid("you cannot remove your own administrator access")
+		if patch.Name != nil {
+			row.Name = trim(*patch.Name)
+			if row.Name == "" {
+				return invalid("body.name", "enter a name")
+			}
+		}
+		if patch.JobTitle != nil {
+			row.JobTitle = trim(*patch.JobTitle)
+		}
+		if patch.Phone != nil {
+			row.Phone = trim(*patch.Phone)
+		}
+		if patch.DepartmentSet {
+			row.DepartmentID = patch.DepartmentID
+			if patch.DepartmentID != nil {
+				if _, err := q.GetDepartment(ctx, *patch.DepartmentID); err != nil {
+					if errors.Is(err, pgx.ErrNoRows) {
+						return invalid("body.departmentId", "unknown department")
+					}
+					return err
+				}
 			}
 		}
 		if patch.Password != nil && !validPassword(*patch.Password) {
 			return invalid("body.password", "use at least 12 characters")
+		}
+		self := userID == admin.ID
+		removing := row.GlobalRole == string(domain.GlobalAdmin) && row.Status == "active" &&
+			(status != "active" || role != domain.GlobalAdmin)
+		if removing {
+			n, err := q.CountActiveAdmins(ctx)
+			if err != nil {
+				return err
+			}
+			if v := domain.KeepLastAdmin(int(n), true); v != nil {
+				return v
+			}
+		}
+		if status == "disabled" && status != row.Status {
+			if v := domain.CanDisableSelf(self); v != nil {
+				return v
+			}
+		}
+		if role != domain.GlobalRole(row.GlobalRole) {
+			if v := domain.CanChangeOwnRole(self, role); v != nil {
+				return v
+			}
 		}
 		if status != row.Status {
 			if err := q.SetUserStatus(ctx, storedb.SetUserStatusParams{ID: userID, Status: status}); err != nil {
@@ -277,14 +406,33 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 			if err != nil {
 				return err
 			}
-			if err := q.SetUserPassword(ctx, storedb.SetUserPasswordParams{ID: userID, PasswordHash: hash}); err != nil {
+			if err := q.SetUserPassword(ctx, storedb.SetUserPasswordParams{ID: userID, PasswordHash: hash, MustChangePassword: true}); err != nil {
+				return err
+			}
+			row.MustChangePassword = true
+		}
+		if string(role) != row.GlobalRole {
+			if err := q.SetUserGlobalRole(ctx, storedb.SetUserGlobalRoleParams{ID: userID, GlobalRole: string(role)}); err != nil {
+				return err
+			}
+			row.GlobalRole = string(role)
+			row.IsAdmin = role == domain.GlobalAdmin
+		}
+		if patch.Name != nil || patch.JobTitle != nil || patch.Phone != nil || patch.DepartmentSet {
+			if err := q.UpdateUserProfile(ctx, storedb.UpdateUserProfileParams{
+				ID: userID, Name: row.Name, JobTitle: row.JobTitle, Phone: row.Phone,
+				DepartmentID: row.DepartmentID, EmailNotify: row.EmailNotify,
+			}); err != nil {
 				return err
 			}
 		}
-		if isAdmin != row.IsAdmin {
-			if err := q.SetUserAdmin(ctx, storedb.SetUserAdminParams{ID: userID, IsAdmin: isAdmin}); err != nil {
+		if patch.Unlock {
+			if err := q.SetLoginFailure(ctx, storedb.SetLoginFailureParams{ID: userID}); err != nil {
 				return err
 			}
+			row.LockedUntil = nil
+			row.FailedLogins = 0
+			row.FailedWindowAt = nil
 		}
 		if status == "disabled" || patch.Password != nil {
 			if err := q.DeleteUserSessions(ctx, userID); err != nil {
@@ -305,15 +453,14 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 		if err := s.record(ctx, q, actor, ActivityInput{
 			Action: "user.updated", ObjectType: "user", ObjectID: &userID, Label: row.Name,
 			Detail: map[string]any{
-				"before": map[string]any{"status": row.Status, "isAdmin": row.IsAdmin},
-				"after":  map[string]any{"status": status, "isAdmin": isAdmin},
+				"before": map[string]any{"status": beforeStatus, "globalRole": beforeRole},
+				"after":  map[string]any{"status": status, "globalRole": string(role)},
 			},
 		}); err != nil {
 			return err
 		}
 		row.Status = status
-		row.IsAdmin = isAdmin
-		updated = toUser(row)
+		updated = toUser(row, s.Now())
 		return nil
 	})
 	return updated, err
@@ -352,8 +499,40 @@ func (s *Service) requireAdmin(ctx context.Context, q *storedb.Queries, actor Ac
 	return row, nil
 }
 
-func toUser(row storedb.User) User {
-	return User{ID: row.ID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status}
+func toUser(row storedb.User, now time.Time) User {
+	return User{
+		ID: row.ID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status,
+		GlobalRole: row.GlobalRole, JobTitle: row.JobTitle, Phone: row.Phone, DepartmentID: row.DepartmentID,
+		EmailNotify: row.EmailNotify, MustChangePassword: row.MustChangePassword, LastLoginAt: row.LastLoginAt,
+		Locked: row.LockedUntil != nil && row.LockedUntil.After(now),
+	}
+}
+
+func userFromSession(row storedb.GetSessionByTokenRow, now time.Time) User {
+	return User{
+		ID: row.UserID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.UserStatus,
+		GlobalRole: row.GlobalRole, JobTitle: row.JobTitle, Phone: row.Phone, DepartmentID: row.DepartmentID,
+		EmailNotify: row.EmailNotify, MustChangePassword: row.MustChangePassword, LastLoginAt: row.LastLoginAt,
+		Locked: row.LockedUntil != nil && row.LockedUntil.After(now),
+	}
+}
+
+func loginLock(row storedb.User) domain.LoginLock {
+	lock := domain.LoginLock{Failures: int(row.FailedLogins)}
+	if row.FailedWindowAt != nil {
+		lock.Window = *row.FailedWindowAt
+	}
+	if row.LockedUntil != nil {
+		lock.Until = *row.LockedUntil
+	}
+	return lock
+}
+
+func timePtr(value time.Time) *time.Time {
+	if value.IsZero() {
+		return nil
+	}
+	return &value
 }
 
 func emailLocal(email string) string {
