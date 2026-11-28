@@ -28,7 +28,7 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid> or review:<uuid>."}, addComment)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12."}, addComment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "report_blocker", Description: "Report a blocker and mark the current workable phase of each requirement."}, reportBlocker)
 	registerBugTools(server)
 }
@@ -306,7 +306,7 @@ func requestReview(ctx context.Context, _ *sdkmcp.CallToolRequest, in reviewIn) 
 }
 
 type commentIn struct {
-	Target string `json:"target" jsonschema:"requirement:REQ-012, task:<uuid> or review:<uuid>"`
+	Target string `json:"target" jsonschema:"requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12"`
 	Body   string `json:"body"`
 }
 

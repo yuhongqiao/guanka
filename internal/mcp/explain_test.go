@@ -16,6 +16,10 @@ func TestNextStepNamesTheCause(t *testing.T) {
 	if !strings.Contains(nextStep(domain.CodeReviewScopeNotReady), "request_review") {
 		t.Fatal(nextStep(domain.CodeReviewScopeNotReady))
 	}
+	severe := nextStep(domain.CodeOpenSevereBugs)
+	if !strings.Contains(severe, "person") || !strings.Contains(severe, "request_review") {
+		t.Fatal(severe)
+	}
 	exists := explain(&app.AlreadyExistsError{Location: "body.code"})
 	if !strings.Contains(exists.Error(), "ALREADY_EXISTS") || !strings.Contains(exists.Error(), "Next:") {
 		t.Fatal(exists)

@@ -38,7 +38,8 @@ const agentKind = ref('claude')
 const agentRole = ref('developer')
 const createdToken = ref('')
 const createdMcp = ref('')
-const copied = ref(false)
+const copiedWhat = ref('')
+const guide = ref('claude')
 const memberRole = reactive<Record<string, string>>({})
 const nameBase = ref<{ project: string; name: string } | null>(null)
 const phaseBase = ref<{
@@ -161,7 +162,7 @@ function confirmDiscardToken(): boolean {
   if (!window.confirm(translate('project-settings.confirmCloseToken'))) return false
   createdToken.value = ''
   createdMcp.value = ''
-  copied.value = false
+  copiedWhat.value = ''
   return true
 }
 
@@ -298,9 +299,11 @@ async function createAgent() {
         body: { name: agentName.value, kind: agentKind.value, role: agentRole.value, ownerId: '' },
       }),
     )
-    copied.value = false
+    copiedWhat.value = ''
     createdMcp.value = created.mcpJson
     createdToken.value = created.token
+    guide.value =
+      agentKind.value === 'codex' || agentKind.value === 'claude' ? agentKind.value : 'other'
     agentName.value = ''
     await invalidateProject(project.value)
   } catch (err) {
@@ -308,12 +311,53 @@ async function createAgent() {
   }
 }
 
-async function copyToken() {
+const endpoint = computed(() => {
   try {
-    await navigator.clipboard.writeText(createdToken.value)
-    copied.value = true
+    const parsed = JSON.parse(createdMcp.value) as {
+      mcpServers?: { guanka?: { url?: string } }
+    }
+    return parsed.mcpServers?.guanka?.url ?? ''
   } catch {
-    copied.value = false
+    return ''
+  }
+})
+const cursorConfig = computed(() =>
+  JSON.stringify(
+    {
+      mcpServers: {
+        guanka: {
+          url: endpoint.value,
+          headers: { Authorization: `Bearer ${createdToken.value}` },
+        },
+      },
+    },
+    null,
+    2,
+  ),
+)
+const codexConfig = computed(
+  () => `[mcp_servers.guanka]\nurl = "${endpoint.value}"\nbearer_token_env_var = "GUANKA_TOKEN"\n`,
+)
+const otherConfig = computed(() => `${endpoint.value}\nAuthorization: Bearer ${createdToken.value}`)
+const guideConfig = computed(() => {
+  if (guide.value === 'cursor') return cursorConfig.value
+  if (guide.value === 'codex') return codexConfig.value
+  if (guide.value === 'other') return otherConfig.value
+  return createdMcp.value
+})
+const guideSteps = computed(() => {
+  if (guide.value === 'cursor') return translate('project-settings.stepsCursor')
+  if (guide.value === 'codex') return translate('project-settings.stepsCodex')
+  if (guide.value === 'other') return translate('project-settings.stepsOther')
+  return translate('project-settings.stepsClaude')
+})
+
+async function copyText(value: string, key: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    copiedWhat.value = key
+  } catch {
+    copiedWhat.value = ''
   }
 }
 
@@ -509,9 +553,19 @@ async function revoke(id: string) {
             class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
           >
             <span>
-              {{ agent.name }} · {{ t(`agentKind.${agent.kind}`) }} ·
-              {{ t('project-settings.lastUsed', { time: usedAt(agent.lastUsedAt) }) }}
-              <template v-if="!agent.enabled"> · {{ t('org-users.disabled') }}</template>
+              <span class="block">
+                {{ agent.name }} · {{ t(`agentKind.${agent.kind}`) }} ·
+                {{ t(`role.${agent.role}`) }}
+                <template v-if="agent.ownerName"> · {{ agent.ownerName }}</template>
+              </span>
+              <span class="text-neutral-500">
+                <template v-if="!agent.enabled">{{ t('org-users.disabled') }}</template>
+                <template v-else-if="agent.lastUsedAt">
+                  {{ t('project-settings.connected') }} ·
+                  {{ t('project-settings.lastUsed', { time: usedAt(agent.lastUsedAt) }) }}
+                </template>
+                <template v-else>{{ t('project-settings.waiting') }}</template>
+              </span>
             </span>
             <Button v-if="agent.enabled" variant="ghost" @click="revoke(agent.id)">{{
               t('actions.revoke')
@@ -522,13 +576,38 @@ async function revoke(id: string) {
     </AsyncState>
     <Dialog :open="tokenOpen" :title="t('project-settings.tokenOnce')" @close="confirmDiscardToken">
       <p data-testid="token-value" class="break-all font-mono text-sm">{{ createdToken }}</p>
-      <Button class="mt-3" @click="copyToken">{{
-        copied ? t('project-settings.copied') : t('project-settings.copy')
+      <Button class="mt-3" type="button" @click="copyText(createdToken, 'token')">{{
+        copiedWhat === 'token' ? t('project-settings.copied') : t('project-settings.copy')
       }}</Button>
-      <p class="mt-4 text-sm">{{ t('project-settings.mcp') }}</p>
-      <pre class="mt-1 overflow-auto whitespace-pre-wrap text-sm">{{ createdMcp }}</pre>
+      <Tabs
+        class="mt-4"
+        :model-value="guide"
+        :tabs="[
+          { id: 'claude', label: t('project-settings.guideClaude') },
+          { id: 'cursor', label: t('project-settings.guideCursor') },
+          { id: 'codex', label: t('project-settings.guideCodex') },
+          { id: 'other', label: t('project-settings.guideOther') },
+        ]"
+        @update:model-value="guide = $event"
+      />
+      <p class="mt-3 text-sm">{{ guideSteps }}</p>
+      <pre class="mt-2 overflow-auto whitespace-pre-wrap text-sm">{{ guideConfig }}</pre>
+      <Button class="mt-2" type="button" @click="copyText(guideConfig, 'config')">{{
+        copiedWhat === 'config' ? t('project-settings.copied') : t('project-settings.copyConfig')
+      }}</Button>
+      <p class="mt-4 text-sm">{{ t('project-settings.firstWords') }}</p>
+      <Button
+        class="mt-2"
+        type="button"
+        @click="copyText(translate('project-settings.firstWords'), 'words')"
+        >{{
+          copiedWhat === 'words' ? t('project-settings.copied') : t('project-settings.copyWords')
+        }}</Button
+      >
       <div class="mt-4 flex justify-end">
-        <Button variant="ghost" @click="confirmDiscardToken">{{ t('actions.close') }}</Button>
+        <Button variant="ghost" type="button" @click="confirmDiscardToken">{{
+          t('actions.close')
+        }}</Button>
       </div>
     </Dialog>
   </section>

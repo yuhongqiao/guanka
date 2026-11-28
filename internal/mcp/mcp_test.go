@@ -3,15 +3,20 @@ package mcp_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/google/uuid"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"guanka/internal/app"
+	"guanka/internal/domain"
 	"guanka/internal/mcp"
 	"guanka/internal/store/storetest"
 )
@@ -135,6 +140,147 @@ func TestAgentCanReadTheBoard(t *testing.T) {
 	if response.StatusCode == http.StatusForbidden || response.StatusCode == http.StatusNotFound {
 		t.Fatalf("stateless mcp status = %d body = %s", response.StatusCode, body)
 	}
+}
+
+func TestAgentWalksFromARequirementToTheNextPhase(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "Shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", app.VersionInput{Code: "v1.0", Scope: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	approver, err := svc.CreateUser(ctx, admin, "lee@example.com", "李四", "battery-staple", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AddMember(ctx, admin, "shop", "lee@example.com", "business"); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := svc.ListPhaseConfigs(ctx, admin, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"requirement", "prototype"} {
+		criteria := []string{}
+		for _, cfg := range configs {
+			if cfg.Phase == phase {
+				criteria = cfg.Criteria
+			}
+		}
+		if _, err := svc.UpdatePhaseConfig(ctx, admin, "shop", phase, "all", criteria, []uuid.UUID{approver.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	created, err := svc.CreateAgent(ctx, admin, "shop", app.AgentInput{Name: "Cursor", Kind: "other", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint:   server.URL,
+		HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: created.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	registered := toolValue[app.Requirement](t, ctx, session, "create_requirement", map[string]any{
+		"name": "退货", "version": "v1.0",
+	})
+	if registered.Code != "REQ-001" || registered.Phases[0].Status != "in_progress" {
+		t.Fatalf("registered %+v", registered)
+	}
+	refused, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "start_phase", Arguments: map[string]any{"requirement": "REQ-001", "phase": "requirement"},
+	})
+	if err != nil || !refused.IsError || !strings.Contains(toolText(refused), "Next:") {
+		t.Fatalf("starting an open phase: %v %+v", err, refused)
+	}
+	task := toolValue[app.Task](t, ctx, session, "create_task", map[string]any{
+		"requirement": "REQ-001", "phase": "requirement", "name": "写需求", "doneWhen": "写完",
+	})
+	if task.Ref != "REQ-001/T1" {
+		t.Fatalf("task %+v", task)
+	}
+	claimed := toolValue[app.Task](t, ctx, session, "claim_task", map[string]any{"task": "REQ-001/T1"})
+	if claimed.Status != "in_progress" {
+		t.Fatalf("claimed %+v", claimed)
+	}
+	done := toolValue[app.Task](t, ctx, session, "complete_task", map[string]any{
+		"task": "REQ-001/T1", "evidence": "go test ./...",
+	})
+	if done.Status != "pending_review" {
+		t.Fatalf("completed %+v", done)
+	}
+	review := toolValue[app.Review](t, ctx, session, "request_review", map[string]any{
+		"version": "v1.0", "phase": "requirement", "selfCheck": "已自查",
+		"items": []map[string]any{{"requirement": "REQ-001", "links": []string{"https://example.com/req"}}},
+	})
+	checks := make([]app.Check, len(review.Criteria))
+	for i, text := range review.Criteria {
+		checks[i] = app.Check{Text: text, Result: "pass"}
+	}
+	if _, err := svc.Vote(ctx, app.Human(approver.ID, app.SourceWeb), "shop", review.ID, app.VoteInput{
+		Conclusion: "pass", Checks: checks,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	next := toolValue[app.Requirement](t, ctx, session, "start_phase", map[string]any{
+		"requirement": "REQ-001", "phase": "prototype",
+	})
+	if len(next.Phases) < 2 || next.Phases[1].Status != "in_progress" {
+		t.Fatalf("prototype %+v", next.Phases)
+	}
+	agents, err := svc.ListAgents(ctx, admin, "shop")
+	if err != nil || len(agents.Items) != 1 || agents.Items[0].LastUsedAt == nil {
+		t.Fatalf("connection %+v %v", agents.Items, err)
+	}
+	who, _, err := svc.AuthenticateAgent(ctx, created.Token)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AddMember(ctx, who, "shop", "ada@example.com", "developer"); !errors.As(err, new(*domain.Violation)) {
+		t.Fatalf("agent manages members: %v", err)
+	}
+}
+
+func toolValue[T any](t *testing.T, ctx context.Context, session *sdkmcp.ClientSession, name string, args map[string]any) T {
+	t.Helper()
+	result, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: name, Arguments: args})
+	if err != nil || result.IsError {
+		t.Fatalf("%s: %v %s", name, err, toolText(result))
+	}
+	var out T
+	raw, err := json.Marshal(result.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("%s payload %s: %v", name, raw, err)
+	}
+	return out
+}
+
+func toolText(result *sdkmcp.CallToolResult) string {
+	if result == nil {
+		return ""
+	}
+	raw, _ := json.Marshal(result)
+	return string(raw)
 }
 
 type bearerTrip struct {

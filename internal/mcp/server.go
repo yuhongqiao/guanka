@@ -150,7 +150,7 @@ func nextStep(code domain.RuleCode) string {
 	case domain.CodeVersionClosed:
 		return "Next: ask a person to reopen the version"
 	case domain.CodeOpenSevereBugs:
-		return "Next: close the severity 1 and 2 bugs named in the message, then request_review again"
+		return "Next: ask a person to close the severity 1 and 2 bugs named in the message, then request_review again"
 	default:
 		return "Next: do not bypass the refusal. Tell the user"
 	}
