@@ -53,7 +53,10 @@ func (s *Service) CreateRequirementTask(ctx context.Context, actor Actor, projec
 		if err != nil {
 			return err
 		}
-		version, err := s.versionByID(ctx, q, m.Project.ID, req.VersionID)
+		if v := domain.TaskNeedsVersion(req.VersionID != nil); v != nil {
+			return v
+		}
+		version, err := s.versionByID(ctx, q, m.Project.ID, *req.VersionID)
 		if err != nil {
 			return err
 		}
@@ -130,7 +133,7 @@ func (s *Service) CreateVersionTask(ctx context.Context, actor Actor, project, v
 		if v := domain.ClosedVersion(locked.Status == "closed"); v != nil {
 			return v
 		}
-		rows, err := q.ListRequirementPhasesForVersion(ctx, locked.ID)
+		rows, err := q.ListRequirementPhasesForVersion(ctx, &locked.ID)
 		if err != nil {
 			return err
 		}

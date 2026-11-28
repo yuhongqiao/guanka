@@ -99,8 +99,8 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 			if err != nil {
 				return err
 			}
-			if v := domain.ReviewItemReady(req.VersionID == locked.ID, domain.Status(row.Status)); v != nil {
-				if row.Status != string(domain.StatusInProgress) && req.VersionID == locked.ID {
+			if v := domain.ReviewItemReady(deref(req.VersionID) == locked.ID, domain.Status(row.Status)); v != nil {
+				if row.Status != string(domain.StatusInProgress) && deref(req.VersionID) == locked.ID {
 					v.Message = req.Code + " is not in progress in this phase"
 				}
 				return v

@@ -567,7 +567,7 @@ type ListBlockerRequirementsRow struct {
 	RequirementID uuid.UUID
 	Code          string
 	Name          string
-	VersionID     uuid.UUID
+	VersionID     *uuid.UUID
 }
 
 func (q *Queries) ListBlockerRequirements(ctx context.Context, dollar_1 []uuid.UUID) ([]ListBlockerRequirementsRow, error) {
@@ -814,7 +814,7 @@ type OpenBlockersForVersionRow struct {
 	StartedOn time.Time
 }
 
-func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID uuid.UUID) ([]OpenBlockersForVersionRow, error) {
+func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID *uuid.UUID) ([]OpenBlockersForVersionRow, error) {
 	rows, err := q.db.Query(ctx, openBlockersForVersion, versionID)
 	if err != nil {
 		return nil, err

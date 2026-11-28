@@ -157,3 +157,12 @@ func TasksReadyForReview(statuses []TaskStatus) *Violation {
 	}
 	return nil
 }
+
+// TaskNeedsVersion rejects a task on a requirement that is still in the backlog.
+// A backlog requirement has no version, and a task always belongs to one.
+func TaskNeedsVersion(inVersion bool) *Violation {
+	if inVersion {
+		return nil
+	}
+	return &Violation{Code: CodeStatusNotAllowed, Message: "a requirement in the backlog has no version"}
+}

@@ -87,7 +87,7 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 			return invalid("body.docPath", "use an http(s) URL or a relative path")
 		}
 		row, err := q.InsertRequirement(ctx, storedb.InsertRequirementParams{
-			ProjectID: m.Project.ID, VersionID: version.ID, Number: number, Code: code,
+			ProjectID: m.Project.ID, VersionID: &version.ID, Number: number, Code: code,
 			Name: in.Name, Priority: in.Priority, OwnerID: in.OwnerID, DocPath: doc,
 		})
 		if err != nil {
@@ -137,7 +137,7 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project, ve
 			if err != nil {
 				return err
 			}
-			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: ver.ID})
+			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &ver.ID})
 			if err != nil {
 				return err
 			}
@@ -399,7 +399,7 @@ func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m me
 	code := ""
 	closed := false
 	for _, item := range versions {
-		if item.ID == row.VersionID {
+		if item.ID == deref(row.VersionID) {
 			code = item.Code
 			closed = item.Status == "closed"
 		}
@@ -535,7 +535,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			return err
 		}
 		out.Version = &view
-		reqs, err := q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: version.ID})
+		reqs, err := q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &version.ID})
 		if err != nil {
 			return err
 		}
@@ -543,11 +543,11 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		if err != nil {
 			return err
 		}
-		phaseRows, err := q.ListRequirementPhasesForVersion(ctx, version.ID)
+		phaseRows, err := q.ListRequirementPhasesForVersion(ctx, &version.ID)
 		if err != nil {
 			return err
 		}
-		blockers, err := q.OpenBlockersForVersion(ctx, version.ID)
+		blockers, err := q.OpenBlockersForVersion(ctx, &version.ID)
 		if err != nil {
 			return err
 		}

@@ -118,16 +118,18 @@ type Bug struct {
 	Version         int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	SprintID        *uuid.UUID
 }
 
 type BurndownSnapshot struct {
 	ID             uuid.UUID
-	VersionID      uuid.UUID
+	VersionID      *uuid.UUID
 	Day            time.Time
 	RemainingTasks int32
 	RemainingHours float64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
+	SprintID       *uuid.UUID
 }
 
 type Comment struct {
@@ -284,21 +286,26 @@ type PhaseCriterion struct {
 }
 
 type Project struct {
-	ID             uuid.UUID
-	Code           string
-	Name           string
-	OwnerID        uuid.UUID
-	RequirementSeq int32
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
-	Status         string
-	DepartmentID   *uuid.UUID
-	Summary        string
-	StartsOn       *time.Time
-	EndsOn         *time.Time
-	BugSeq         int32
-	CaseSeq        int32
-	RunSeq         int32
+	ID               uuid.UUID
+	Code             string
+	Name             string
+	OwnerID          uuid.UUID
+	RequirementSeq   int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Status           string
+	DepartmentID     *uuid.UUID
+	Summary          string
+	StartsOn         *time.Time
+	EndsOn           *time.Time
+	BugSeq           int32
+	CaseSeq          int32
+	RunSeq           int32
+	SkippedPhases    []string
+	SprintDays       int32
+	DigestEnabled    bool
+	DigestAt         string
+	ReviewRemindDays int32
 }
 
 type Repo struct {
@@ -316,21 +323,23 @@ type Repo struct {
 }
 
 type Requirement struct {
-	ID         uuid.UUID
-	ProjectID  uuid.UUID
-	VersionID  uuid.UUID
-	Number     int32
-	Code       string
-	Name       string
-	Priority   string
-	Source     string
-	OwnerID    *uuid.UUID
-	DocPath    string
-	TaskSeq    int32
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
-	Body       string
-	Acceptance string
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	VersionID   *uuid.UUID
+	Number      int32
+	Code        string
+	Name        string
+	Priority    string
+	Source      string
+	OwnerID     *uuid.UUID
+	DocPath     string
+	TaskSeq     int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+	Body        string
+	Acceptance  string
+	SortOrder   int32
+	StoryPoints *float64
 }
 
 type RequirementPhase struct {
@@ -402,6 +411,26 @@ type Session struct {
 	UpdatedAt  time.Time
 }
 
+type Sprint struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	VersionID   uuid.UUID
+	Number      int32
+	Code        string
+	Name        string
+	Goal        string
+	StartsOn    time.Time
+	EndsOn      time.Time
+	Status      string
+	ReviewNotes string
+	WentWell    string
+	Improve     string
+	Actions     string
+	Version     int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type SystemSetting struct {
 	Key       string
 	Value     []byte
@@ -432,6 +461,7 @@ type Task struct {
 	EstimateHours   *float64
 	SpentHours      *float64
 	RemainingHours  *float64
+	SprintID        *uuid.UUID
 }
 
 type TestCase struct {

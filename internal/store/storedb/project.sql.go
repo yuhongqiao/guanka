@@ -140,7 +140,7 @@ func (q *Queries) GetHumanMemberAnyStatus(ctx context.Context, arg GetHumanMembe
 }
 
 const getProjectByCode = `-- name: GetProjectByCode :one
-SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq FROM project WHERE code = $1
+SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days FROM project WHERE code = $1
 `
 
 func (q *Queries) GetProjectByCode(ctx context.Context, code string) (Project, error) {
@@ -162,6 +162,11 @@ func (q *Queries) GetProjectByCode(ctx context.Context, code string) (Project, e
 		&i.BugSeq,
 		&i.CaseSeq,
 		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
 	)
 	return i, err
 }
@@ -607,7 +612,7 @@ func (q *Queries) LockPhaseConfig(ctx context.Context, arg LockPhaseConfigParams
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq FROM project WHERE id = $1 FOR UPDATE
+SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days FROM project WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -629,6 +634,11 @@ func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) (Project, error
 		&i.BugSeq,
 		&i.CaseSeq,
 		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
 	)
 	return i, err
 }
@@ -695,7 +705,7 @@ func (q *Queries) UpdateMember(ctx context.Context, arg UpdateMemberParams) (Mem
 }
 
 const updateProjectName = `-- name: UpdateProjectName :one
-UPDATE project SET name = $2 WHERE id = $1 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq
+UPDATE project SET name = $2 WHERE id = $1 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days
 `
 
 type UpdateProjectNameParams struct {
@@ -722,6 +732,11 @@ func (q *Queries) UpdateProjectName(ctx context.Context, arg UpdateProjectNamePa
 		&i.BugSeq,
 		&i.CaseSeq,
 		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
 	)
 	return i, err
 }

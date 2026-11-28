@@ -242,6 +242,15 @@ func TestTasksReadyForReviewLeavesOutCancelledTasks(t *testing.T) {
 	checkEveryTaskStatus(t, seen)
 }
 
+func TestTaskNeedsVersion(t *testing.T) {
+	if TaskNeedsVersion(true) != nil {
+		t.Fatal("a requirement in a version can have a task")
+	}
+	if got := codeOf(TaskNeedsVersion(false)); got != CodeStatusNotAllowed {
+		t.Fatalf("backlog = %s, want %s", got, CodeStatusNotAllowed)
+	}
+}
+
 // checkEveryTaskStatus fails when a table has no case for some task status, so a new
 // status cannot be added without deciding what each task rule does with it.
 func checkEveryTaskStatus(t *testing.T, seen map[TaskStatus]bool) {

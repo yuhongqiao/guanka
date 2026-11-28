@@ -25,7 +25,7 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 	got := tableNames(t, pool)
 	for _, name := range []string{
 		"user", "session", "project", "member", "agent", "phase_config", "requirement", "requirement_phase", "task", "review", "review_vote", "activity",
-		"department", "effort", "bug", "test_case", "test_run", "test_run_case", "doc", "doc_version", "attachment",
+		"department", "effort", "bug", "test_case", "test_run", "test_run_case", "doc", "doc_version", "attachment", "sprint",
 		"notification", "notify_hook", "system_setting", "burndown_snapshot", "repo", "artifact", "lint_issue",
 	} {
 		if !slices.Contains(got, name) {
