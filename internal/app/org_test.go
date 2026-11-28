@@ -52,6 +52,38 @@ func TestLoginLockFollowsTheClockAndAnAdminCanUnlock(t *testing.T) {
 	}
 }
 
+func TestAccountListsTheProjectsAPersonCanOpen(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	person, err := svc.CreateAccount(ctx, admin, AccountInput{
+		Email: "dev@example.com", Name: "开发", Password: otherPass, GlobalRole: "user",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AddMember(ctx, admin, "shop", person.Email, "developer"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.GetAccount(ctx, admin, person.ID)
+	if err != nil || got.Email != person.Email {
+		t.Fatalf("account: %+v %v", got, err)
+	}
+	projects, err := svc.ListAccountProjects(ctx, admin, person.ID)
+	if err != nil || len(projects) != 1 || projects[0].Code != "shop" || projects[0].Role != "developer" || projects[0].Status != "active" {
+		t.Fatalf("projects: %+v %v", projects, err)
+	}
+	if _, err := svc.GetAccount(ctx, Human(person.ID, SourceWeb), person.ID); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("a normal user cannot open the directory: %v", err)
+	}
+	if _, err := svc.ListAccountProjects(ctx, admin, uuid.New()); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("unknown person: %v", err)
+	}
+}
+
 func TestLastAdminAndOwnAccount(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()

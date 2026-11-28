@@ -22,6 +22,8 @@ const messages: LocaleMessages = {
     revokePermanent: '吊销后不能恢复，要换令牌就新建代理',
     confirmRevoke: '确定吊销这个代理？吊销后不能恢复。',
     confirmCloseToken: '关掉后就再也看不到这个令牌，确定关闭？',
+    pick: '从已有的人里选',
+    missingAccount: '这个邮箱还没有账号。先在组织里添加这个人。',
   },
   en: {
     nav: 'Settings',
@@ -44,6 +46,8 @@ const messages: LocaleMessages = {
     revokePermanent: 'A revoked agent cannot be restored. Create a new agent to replace the token.',
     confirmRevoke: 'Revoke this agent? This cannot be undone.',
     confirmCloseToken: 'This token will not be shown again. Close it?',
+    pick: 'Choose an existing person',
+    missingAccount: 'This email has no account. Add the person in the organization first.',
   },
 }
 

@@ -72,7 +72,8 @@ describe('page states', () => {
 
     stubFetch((url) => pageFor(url, 'empty'))
     const empty = await mountApp('/projects')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    await vi.waitFor(() => expect(empty.text()).toContain('你还没有参与任何项目'))
+    expect(empty.text()).toContain('新建一个项目，然后把人加进来。')
     empty.unmount()
 
     stubFetch((url) => pageFor(url, 'error'))

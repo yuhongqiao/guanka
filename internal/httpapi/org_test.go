@@ -66,6 +66,22 @@ func TestOrgHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"mustChangePassword":true`)) {
 		t.Fatalf("create manager %d %s", rec.Code, rec.Body.String())
 	}
+	var createdUser struct {
+		ID string `json:"id"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &createdUser)
+	rec = serve(handler, withCookie(httptest.NewRequest(http.MethodGet, "/api/users/"+createdUser.ID, nil), admin))
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"email":"m@example.com"`)) {
+		t.Fatalf("get user %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, withCookie(httptest.NewRequest(http.MethodGet, "/api/users/"+createdUser.ID+"/projects", nil), admin))
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"items":[]`)) {
+		t.Fatalf("user projects %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, withCookie(httptest.NewRequest(http.MethodGet, "/api/users/00000000-0000-0000-0000-000000000099", nil), admin))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("missing user %d %s", rec.Code, rec.Body.String())
+	}
 	manager := loginCookie(t, handler, "m@example.com", "correct-horse-1", "192.0.2.41")
 	rec = serve(handler, withCookie(httptest.NewRequest(http.MethodGet, "/api/projects", nil), manager))
 	if rec.Code != http.StatusForbidden || decodeError(t, rec).Code != "PASSWORD_CHANGE_REQUIRED" {

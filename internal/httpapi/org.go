@@ -10,6 +10,48 @@ import (
 )
 
 func registerOrg(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "get-user", Method: http.MethodGet, Path: "/api/users/{userId}", Tags: []string{"users"}},
+		func(ctx context.Context, in *struct {
+			UserID string `path:"userId"`
+		}) (*body[app.User], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.UserID, "path.userId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.GetAccount(ctx, who, id)
+			return result(ctx, value, err)
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "list-user-projects", Method: http.MethodGet, Path: "/api/users/{userId}/projects", Tags: []string{"users"}},
+		func(ctx context.Context, in *struct {
+			UserID string `path:"userId"`
+		}) (*body[struct {
+			Items []app.AccountProject `json:"items"`
+		}], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			id, err := parseID(in.UserID, "path.userId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			items, err := svc.ListAccountProjects(ctx, who, id)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			if items == nil {
+				items = []app.AccountProject{}
+			}
+			return result(ctx, struct {
+				Items []app.AccountProject `json:"items"`
+			}{Items: items}, nil)
+		})
+
 	huma.Register(api, huma.Operation{OperationID: "batch-users", Method: http.MethodPost, Path: "/api/users/batch", Tags: []string{"users"}},
 		func(ctx context.Context, in *struct {
 			Body struct {

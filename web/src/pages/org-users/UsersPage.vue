@@ -11,6 +11,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 
 const { t } = useI18n()
@@ -20,6 +21,7 @@ const router = useRouter()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const formError = ref('')
 const adding = ref(false)
+const handed = ref<{ id: string; name: string; email: string; password: string } | null>(null)
 const batching = ref(false)
 const editing = ref(false)
 const batchText = ref('')
@@ -101,15 +103,23 @@ function blankDraft() {
   }
 }
 
+function openAdd() {
+  handed.value = null
+  blankDraft()
+  formError.value = ''
+  adding.value = true
+}
+
 async function createUser() {
   formError.value = ''
+  const password = draft.value.password
   try {
-    await call(
+    const created = await call(
       api.POST('/api/users', {
         body: {
           email: draft.value.email,
           name: draft.value.name,
-          password: draft.value.password,
+          password,
           globalRole: draft.value.globalRole,
           jobTitle: draft.value.jobTitle,
           phone: draft.value.phone,
@@ -117,8 +127,12 @@ async function createUser() {
         },
       }),
     )
-    adding.value = false
-    blankDraft()
+    handed.value = {
+      id: created.id,
+      name: created.name,
+      email: created.email,
+      password,
+    }
     await refresh()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -231,15 +245,7 @@ function openEdit(item: {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-xl font-semibold">{{ t('org-users.title') }}</h1>
       <div v-if="canManage" class="flex gap-2">
-        <Button
-          @click="
-            () => {
-              blankDraft()
-              adding = true
-            }
-          "
-          >{{ t('org-users.add') }}</Button
-        >
+        <Button @click="openAdd">{{ t('org-users.add') }}</Button>
         <Button variant="ghost" @click="batching = true">{{ t('org-users.batch') }}</Button>
       </div>
     </div>
@@ -307,13 +313,17 @@ function openEdit(item: {
         </thead>
         <tbody>
           <tr v-for="item in users.data.value?.items ?? []" :key="item.id" class="border-b">
-            <td>{{ item.name }}</td>
+            <td>
+              <RouterLink class="underline" :to="`/org/users/${item.id}`">{{
+                item.name
+              }}</RouterLink>
+            </td>
             <td>{{ item.email }}</td>
             <td>{{ item.departmentName }}</td>
             <td>{{ item.jobTitle }}</td>
             <td>{{ t(`org-users.${item.globalRole || 'user'}`) }}</td>
             <td>{{ item.locked ? t('org-users.locked') : t(`org-users.${item.status}`) }}</td>
-            <td>{{ item.lastLoginAt?.slice(0, 16).replace('T', ' ') }}</td>
+            <td>{{ showWhen(item.lastLoginAt) }}</td>
             <td v-if="canManage" class="space-x-2 text-right">
               <Button variant="ghost" @click="openEdit(item)">{{ t('org-users.edit') }}</Button>
               <Button v-if="item.locked" variant="ghost" @click="unlock(item.id)">{{
@@ -348,7 +358,20 @@ function openEdit(item: {
       >
     </div>
     <Sheet :open="adding" :title="t('org-users.add')" @close="adding = false">
-      <form class="space-y-2" @submit.prevent="createUser">
+      <div v-if="handed" class="space-y-3" role="status">
+        <p>{{ t('org-users.handed', { name: handed.name }) }}</p>
+        <p>{{ handed.email }}</p>
+        <p class="font-mono text-base">{{ handed.password }}</p>
+        <p class="flex gap-3">
+          <RouterLink class="underline" :to="`/org/users/${handed.id}`">{{
+            t('org-users.openPerson')
+          }}</RouterLink>
+          <Button type="button" variant="ghost" @click="adding = false">{{
+            t('org-users.done')
+          }}</Button>
+        </p>
+      </div>
+      <form v-else class="space-y-2" @submit.prevent="createUser">
         <Label>{{ t('org-users.name') }}</Label>
         <Input v-model="draft.name" name="name" required />
         <Label>{{ t('org-users.email') }}</Label>

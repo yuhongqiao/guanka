@@ -1165,13 +1165,29 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: operations["get-user"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch: operations["update-user"];
+        trace?: never;
+    };
+    "/api/users/{userId}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-user-projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -1188,6 +1204,12 @@ export interface components {
             name: string;
             ownerName: string;
             role: string;
+        };
+        AccountProject: {
+            code: string;
+            name: string;
+            role: string;
+            status: string;
         };
         Activity: {
             action: string;
@@ -1282,6 +1304,9 @@ export interface components {
             taskDone: number;
             /** Format: int64 */
             taskTotal: number;
+        };
+        "BodyStruct { Items ListAccountProject \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["AccountProject"][];
         };
         "BodyStruct { Items ListBatchLine \"json:\\\"items\\\"\" }Body": {
             items: components["schemas"]["BatchLine"][];
@@ -5221,6 +5246,37 @@ export interface operations {
             };
         };
     };
+    "get-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "update-user": {
         parameters: {
             query?: never;
@@ -5243,6 +5299,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-user-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListAccountProject \"json:\\\"items\\\"\" }Body"];
                 };
             };
             /** @description Error */

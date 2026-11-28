@@ -29,6 +29,23 @@ components:
         - ownerName
         - memberId
       type: object
+    AccountProject:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        status:
+          type: string
+      required:
+        - code
+        - name
+        - role
+        - status
+      type: object
     Activity:
       additionalProperties: false
       properties:
@@ -291,6 +308,16 @@ components:
         - taskDone
         - taskTotal
         - blocker
+      type: object
+    BodyStruct { Items ListAccountProject "json:\"items\"" }Body:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/AccountProject"
+          type: array
+      required:
+        - items
       type: object
     BodyStruct { Items ListBatchLine "json:\"items\"" }Body:
       additionalProperties: false
@@ -5170,6 +5197,29 @@ paths:
       tags:
         - users
   /api/users/{userId}:
+    get:
+      operationId: get-user
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - users
     patch:
       operationId: update-user
       parameters:
@@ -5190,6 +5240,30 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - users
+  /api/users/{userId}/projects:
+    get:
+      operationId: list-user-projects
+      parameters:
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyStruct { Items ListAccountProject \"json:\\\"items\\\"\" }Body"
           description: OK
         default:
           content:

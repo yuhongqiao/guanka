@@ -75,6 +75,10 @@ async function save() {
 async function changePassword() {
   formError.value = ''
   notice.value = ''
+  const required =
+    profile.data.value?.mustChangePassword === true ||
+    (profile.error.value instanceof ApiError &&
+      profile.error.value.code === 'PASSWORD_CHANGE_REQUIRED')
   if (nextPassword.value !== confirmPassword.value) {
     formError.value = translate('profile.mismatch')
     return
@@ -91,7 +95,8 @@ async function changePassword() {
     await client.invalidateQueries({ queryKey: ['me'] })
     await client.invalidateQueries({ queryKey: ['profile'] })
     notice.value = translate('profile.changed')
-    if (route.hash === '#password') await router.replace({ name: 'profile' })
+    if (required) await router.replace('/projects')
+    else if (route.hash === '#password') await router.replace({ name: 'profile' })
   } catch (err) {
     formError.value = errorText(translate, err)
   }

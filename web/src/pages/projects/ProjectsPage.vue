@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import { queryClient } from '@/api/query'
@@ -12,6 +12,13 @@ import Label from '@/components/ui/label.vue'
 import { errorText, fieldMessage } from '@/lib/errors'
 
 const { t } = useI18n()
+const me = useQuery({ queryKey: ['me'], queryFn: () => call(api.GET('/api/auth/me')) })
+const canCreate = computed(
+  () =>
+    me.data.value?.isAdmin === true ||
+    me.data.value?.globalRole === 'admin' ||
+    me.data.value?.globalRole === 'manager',
+)
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const code = ref('')
 const name = ref('')
@@ -47,7 +54,11 @@ async function create() {
 <template>
   <section class="mx-auto max-w-3xl space-y-6 p-6">
     <h1 class="text-2xl font-semibold">{{ t('projects.title') }}</h1>
-    <form class="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-3" @submit.prevent="create">
+    <form
+      v-if="canCreate"
+      class="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-3"
+      @submit.prevent="create"
+    >
       <div>
         <Label for="project-code">{{ t('projects.code') }}</Label>
         <Input id="project-code" v-model="code" class="mt-1" required />
@@ -63,13 +74,12 @@ async function create() {
       </div>
       <Alert v-if="error" class="sm:col-span-3">{{ errorText(translate, error) }}</Alert>
     </form>
-    <AsyncState
-      :pending="isPending"
-      :error="loadError"
-      :empty="(projects?.items.length ?? 0) === 0"
-      @retry="refetch()"
-    >
-      <ul class="space-y-2">
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <div v-if="(projects?.items.length ?? 0) === 0" class="space-y-2 text-sm text-neutral-600">
+        <p>{{ t('projects.empty') }}</p>
+        <p>{{ canCreate ? t('projects.emptyAdmin') : t('projects.emptyUser') }}</p>
+      </div>
+      <ul v-else class="space-y-2">
         <li v-for="item in projects?.items ?? []" :key="item.id">
           <RouterLink
             class="flex items-center justify-between rounded-2xl border border-neutral-200 bg-white px-5 py-4 shadow-sm hover:border-orange-800"

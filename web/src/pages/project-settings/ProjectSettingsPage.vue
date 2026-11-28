@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { api, call } from '@/api/client'
+import { ApiError, api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import ProjectHeader from '@/components/ProjectHeader.vue'
@@ -26,6 +26,7 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project))
 const tab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : 'general'))
 const error = ref<unknown>(null)
+const missingAccount = ref(false)
 const name = ref('')
 const email = ref('')
 const role = ref('developer')
@@ -203,8 +204,25 @@ async function saveName() {
   }
 }
 
+const directory = useQuery({
+  queryKey: ['users', 'directory'],
+  enabled: computed(() => tab.value === 'members'),
+  retry: false,
+  queryFn: () =>
+    call(
+      api.GET('/api/users', {
+        params: { query: { limit: '200', offset: '0', status: 'active' } },
+      }),
+    ),
+})
+const candidates = computed(() => {
+  const taken = new Set((members.value?.items ?? []).map((item) => item.email).filter(Boolean))
+  return (directory.data.value?.items ?? []).filter((item) => item.email && !taken.has(item.email))
+})
+
 async function addMember() {
   error.value = null
+  missingAccount.value = false
   try {
     await call(
       api.POST('/api/projects/{project}/members', {
@@ -215,7 +233,8 @@ async function addMember() {
     email.value = ''
     await invalidateProject(project.value)
   } catch (err) {
-    error.value = err
+    missingAccount.value = err instanceof ApiError && err.code === 'NOT_FOUND'
+    error.value = missingAccount.value ? null : err
   }
 }
 
@@ -319,7 +338,13 @@ async function revoke(id: string) {
   <section class="mx-auto max-w-4xl space-y-4 p-6">
     <h1 class="text-2xl font-semibold">{{ t('project-settings.title') }}</h1>
     <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="missingAccount">
+      {{ t('project-settings.missingAccount') }}
+      <RouterLink v-if="directory.data.value" class="underline" to="/org/users">{{
+        t('nav.users')
+      }}</RouterLink>
+    </Alert>
+    <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <form
         v-if="tab === 'general'"
@@ -331,7 +356,21 @@ async function revoke(id: string) {
         <Button v-if="manager" type="submit">{{ t('actions.save') }}</Button>
       </form>
       <div v-else-if="tab === 'members'" class="space-y-4">
-        <form v-if="manager" class="flex flex-wrap gap-2" @submit.prevent="addMember">
+        <form v-if="manager" class="flex flex-wrap items-center gap-2" @submit.prevent="addMember">
+          <Label v-if="candidates.length" class="sr-only" for="member-pick">{{
+            t('project-settings.pick')
+          }}</Label>
+          <Select
+            v-if="candidates.length"
+            id="member-pick"
+            :model-value="email"
+            @update:model-value="email = String($event)"
+          >
+            <option value="">{{ t('project-settings.pick') }}</option>
+            <option v-for="person in candidates" :key="person.id" :value="person.email">
+              {{ person.name }} · {{ person.email }}
+            </option>
+          </Select>
           <Label class="sr-only" for="member-email">{{ t('project-settings.email') }}</Label>
           <Input id="member-email" v-model="email" type="email" required />
           <Label class="sr-only" for="member-role">{{ t('project-settings.role') }}</Label>
@@ -352,7 +391,16 @@ async function revoke(id: string) {
             :key="member.id"
             class="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
           >
-            <span>{{ member.name }} · {{ t(`role.${memberRole[member.id] ?? member.role}`) }}</span>
+            <span>
+              <RouterLink
+                v-if="member.userId && directory.data.value"
+                class="underline"
+                :to="`/org/users/${member.userId}`"
+                >{{ member.name }}</RouterLink
+              >
+              <template v-else>{{ member.name }}</template>
+              · {{ t(`role.${memberRole[member.id] ?? member.role}`) }}
+            </span>
             <div v-if="manager && member.kind === 'human'" class="flex gap-2">
               <Label class="sr-only" :for="`member-role-${member.id}`">{{
                 t('project-settings.role')
@@ -380,7 +428,7 @@ async function revoke(id: string) {
                   )
                 "
               >
-                {{ member.status === 'active' ? t('users.disable') : t('users.enable') }}
+                {{ member.status === 'active' ? t('org-users.disable') : t('org-users.restore') }}
               </Button>
             </div>
           </li>
@@ -463,7 +511,7 @@ async function revoke(id: string) {
             <span>
               {{ agent.name }} · {{ t(`agentKind.${agent.kind}`) }} ·
               {{ t('project-settings.lastUsed', { time: usedAt(agent.lastUsedAt) }) }}
-              <template v-if="!agent.enabled"> · {{ t('users.disable') }}</template>
+              <template v-if="!agent.enabled"> · {{ t('org-users.disabled') }}</template>
             </span>
             <Button v-if="agent.enabled" variant="ghost" @click="revoke(agent.id)">{{
               t('actions.revoke')

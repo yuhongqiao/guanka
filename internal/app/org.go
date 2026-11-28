@@ -382,6 +382,60 @@ func (s *Service) ListDepartments(ctx context.Context, actor Actor) ([]Departmen
 	return out, err
 }
 
+// AccountProject is one project a person belongs to.
+type AccountProject struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	Role   string `json:"role"`
+	Status string `json:"status"`
+}
+
+// GetAccount returns one person for someone who can see the organization.
+func (s *Service) GetAccount(ctx context.Context, actor Actor, id uuid.UUID) (User, error) {
+	var out User
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalViewOrg); err != nil {
+			return err
+		}
+		row, err := q.GetUser(ctx, id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		out, err = s.withDepartment(ctx, q, row)
+		return err
+	})
+	return out, err
+}
+
+// ListAccountProjects returns every project membership for one person, including paused ones.
+func (s *Service) ListAccountProjects(ctx context.Context, actor Actor, id uuid.UUID) ([]AccountProject, error) {
+	var out []AccountProject
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalViewOrg); err != nil {
+			return err
+		}
+		if _, err := q.GetUser(ctx, id); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			return err
+		}
+		rows, err := q.ListUserMemberships(ctx, &id)
+		if err != nil {
+			return err
+		}
+		out = make([]AccountProject, 0, len(rows))
+		for _, row := range rows {
+			out = append(out, AccountProject{Code: row.Code, Name: row.Name, Role: row.Role, Status: row.Status})
+		}
+		return nil
+	})
+	return out, err
+}
+
 // ListDepartmentMembers returns the people in one department.
 func (s *Service) ListDepartmentMembers(ctx context.Context, actor Actor, id uuid.UUID) ([]DepartmentMember, error) {
 	var out []DepartmentMember

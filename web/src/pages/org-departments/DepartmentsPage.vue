@@ -223,7 +223,10 @@ async function remove() {
       </p>
       <ul v-else-if="!creating">
         <li v-for="person in members.data.value?.items ?? []" :key="person.id">
-          {{ person.name }} {{ person.email }}
+          <RouterLink class="underline" :to="`/org/users/${person.id}`">{{
+            person.name
+          }}</RouterLink>
+          {{ person.email }}
         </li>
       </ul>
     </form>

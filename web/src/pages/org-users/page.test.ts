@@ -1,6 +1,7 @@
 import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { showWhen } from '@/lib/date'
 import { me, mountApp } from '@/test/mount'
 
 const ada = {
@@ -130,7 +131,7 @@ describe('users page', () => {
     expect(data.text()).toContain('工程师')
     expect(data.text()).toContain('系统管理员')
     expect(data.text()).toContain('已锁定')
-    expect(data.text()).toContain('2026-11-28 01:02')
+    expect(data.text()).toContain(showWhen('2026-11-28T01:02:00Z'))
     expect(data.get('input[name="q"]').element).toHaveProperty('value', 'a')
     const selects = data.findAll('select')
     expect((selects[1]?.element as HTMLSelectElement).value).toBe('admin')
@@ -199,6 +200,9 @@ describe('users page', () => {
     expect(
       seen.some((call) => call.method === 'POST' && call.body.includes('jia@example.com')),
     ).toBe(true)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已添加 甲'))
+    expect(wrapper.text()).toContain('correct-horse-1')
+    expect(wrapper.text()).toContain('打开这个人')
 
     await clickText(wrapper, '批量添加')
     await vi.waitFor(() => expect(wrapper.find('textarea[name="batch-text"]').exists()).toBe(true))
@@ -258,6 +262,54 @@ describe('users page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Bea'))
     expect(wrapper.findAll('button').some((item) => item.text() === '添加用户')).toBe(false)
     expect(wrapper.findAll('button').some((item) => item.text() === '停用')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('shows one person, the projects they can open, and a reset password', async () => {
+    const seen = install((url, method) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (method === 'GET' && url.pathname === `/api/users/${other.id}`) {
+        return json({ ...other, locked: false, mustChangePassword: true })
+      }
+      if (url.pathname === `/api/users/${other.id}/projects`) {
+        return json({
+          items: [{ code: 'shop', name: '门店', role: 'developer', status: 'active' }],
+        })
+      }
+      if (url.pathname === '/api/projects') {
+        return json({
+          items: [
+            { id: '00000000-0000-0000-0000-000000000010', code: 'shop', name: '门店' },
+            { id: '00000000-0000-0000-0000-000000000011', code: 'lab', name: '实验室' },
+          ],
+        })
+      }
+      if (method === 'POST' && url.pathname === '/api/projects/lab/members') return json({})
+      if (method === 'PATCH' && url.pathname === `/api/users/${other.id}`) {
+        return json({ ...other, locked: false, mustChangePassword: true })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(`/org/users/${other.id}`)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('实验室'))
+    expect(wrapper.text()).toContain('门店')
+    expect(wrapper.text()).toContain('必须修改密码')
+    await wrapper.get('select[name="project"]').setValue('lab')
+    submitNamed(wrapper, 'project')
+    await flushPromises()
+    expect(
+      seen.some(
+        (call) =>
+          call.method === 'POST' &&
+          call.url.includes('/api/projects/lab/members') &&
+          call.body.includes('bea@example.com'),
+      ),
+    ).toBe(true)
+    setField(wrapper, 'reset-password', 'correct-horse-9')
+    submitNamed(wrapper, 'reset-password')
+    await flushPromises()
+    expect(wrapper.text()).toContain('已重置')
+    expect(wrapper.text()).toContain('correct-horse-9')
     wrapper.unmount()
   })
 })

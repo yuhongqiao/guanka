@@ -422,6 +422,46 @@ func (q *Queries) ListDepartmentsByName(ctx context.Context, name string) ([]Dep
 	return items, nil
 }
 
+const listUserMemberships = `-- name: ListUserMemberships :many
+SELECT p.code, p.name, m.role, m.status
+FROM member m
+JOIN project p ON p.id = m.project_id
+WHERE m.kind = 'human' AND m.user_id = $1
+ORDER BY p.name, p.code
+`
+
+type ListUserMembershipsRow struct {
+	Code   string
+	Name   string
+	Role   string
+	Status string
+}
+
+func (q *Queries) ListUserMemberships(ctx context.Context, userID *uuid.UUID) ([]ListUserMembershipsRow, error) {
+	rows, err := q.db.Query(ctx, listUserMemberships, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListUserMembershipsRow
+	for rows.Next() {
+		var i ListUserMembershipsRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.Role,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const searchUsers = `-- name: SearchUsers :many
 SELECT
     u.id, u.email, u.name, u.is_admin, u.status, u.created_at, u.updated_at,
