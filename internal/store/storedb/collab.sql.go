@@ -13,7 +13,7 @@ import (
 )
 
 const clearBlocker = `-- name: ClearBlocker :one
-UPDATE blocker SET status = 'cleared' WHERE id = $1 AND status = 'open' RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at
+UPDATE blocker SET status = 'cleared' WHERE id = $1 AND status = 'open' RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id
 `
 
 func (q *Queries) ClearBlocker(ctx context.Context, id uuid.UUID) (Blocker, error) {
@@ -28,6 +28,7 @@ func (q *Queries) ClearBlocker(ctx context.Context, id uuid.UUID) (Blocker, erro
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -197,7 +198,7 @@ func (q *Queries) GetAgentInProject(ctx context.Context, arg GetAgentInProjectPa
 }
 
 const getBlocker = `-- name: GetBlocker :one
-SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at FROM blocker WHERE id = $1 AND project_id = $2
+SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id FROM blocker WHERE id = $1 AND project_id = $2
 `
 
 type GetBlockerParams struct {
@@ -217,6 +218,7 @@ func (q *Queries) GetBlocker(ctx context.Context, arg GetBlockerParams) (Blocker
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -262,7 +264,7 @@ func (q *Queries) InsertAgentRow(ctx context.Context, arg InsertAgentRowParams) 
 const insertBlocker = `-- name: InsertBlocker :one
 INSERT INTO blocker (project_id, summary, waiting_on, started_on, status)
 VALUES ($1, $2, $3, $4, 'open')
-RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at
+RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id
 `
 
 type InsertBlockerParams struct {
@@ -289,6 +291,7 @@ func (q *Queries) InsertBlocker(ctx context.Context, arg InsertBlockerParams) (B
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -738,7 +741,7 @@ func (q *Queries) ListDecisions(ctx context.Context, arg ListDecisionsParams) ([
 }
 
 const listOpenBlockers = `-- name: ListOpenBlockers :many
-SELECT b.id, b.project_id, b.summary, b.waiting_on, b.started_on, b.status, b.created_at, b.updated_at
+SELECT b.id, b.project_id, b.summary, b.waiting_on, b.started_on, b.status, b.created_at, b.updated_at, b.dependency_id
 FROM blocker b
 WHERE b.project_id = $1 AND b.status = 'open'
 ORDER BY b.started_on, b.created_at
@@ -762,6 +765,7 @@ func (q *Queries) ListOpenBlockers(ctx context.Context, projectID uuid.UUID) ([]
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DependencyID,
 		); err != nil {
 			return nil, err
 		}
@@ -774,7 +778,7 @@ func (q *Queries) ListOpenBlockers(ctx context.Context, projectID uuid.UUID) ([]
 }
 
 const lockBlocker = `-- name: LockBlocker :one
-SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at FROM blocker WHERE id = $1 AND project_id = $2 FOR UPDATE
+SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id FROM blocker WHERE id = $1 AND project_id = $2 FOR UPDATE
 `
 
 type LockBlockerParams struct {
@@ -794,6 +798,7 @@ func (q *Queries) LockBlocker(ctx context.Context, arg LockBlockerParams) (Block
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }

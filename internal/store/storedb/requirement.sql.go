@@ -70,7 +70,7 @@ func (q *Queries) CountOpenPhaseTasks(ctx context.Context, arg CountOpenPhaseTas
 }
 
 const getRequirementByCode = `-- name: GetRequirementByCode :one
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points FROM requirement WHERE project_id = $1 AND code = $2
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points, raised_by, confirmed_by, confirm_via, confirmed_at, related_requirement_id, relation FROM requirement WHERE project_id = $1 AND code = $2
 `
 
 type GetRequirementByCodeParams struct {
@@ -99,6 +99,12 @@ func (q *Queries) GetRequirementByCode(ctx context.Context, arg GetRequirementBy
 		&i.Acceptance,
 		&i.SortOrder,
 		&i.StoryPoints,
+		&i.RaisedBy,
+		&i.ConfirmedBy,
+		&i.ConfirmVia,
+		&i.ConfirmedAt,
+		&i.RelatedRequirementID,
+		&i.Relation,
 	)
 	return i, err
 }
@@ -109,7 +115,7 @@ INSERT INTO requirement (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8
 )
-RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points
+RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points, raised_by, confirmed_by, confirm_via, confirmed_at, related_requirement_id, relation
 `
 
 type InsertRequirementParams struct {
@@ -153,6 +159,12 @@ func (q *Queries) InsertRequirement(ctx context.Context, arg InsertRequirementPa
 		&i.Acceptance,
 		&i.SortOrder,
 		&i.StoryPoints,
+		&i.RaisedBy,
+		&i.ConfirmedBy,
+		&i.ConfirmVia,
+		&i.ConfirmedAt,
+		&i.RelatedRequirementID,
+		&i.Relation,
 	)
 	return i, err
 }
@@ -371,7 +383,7 @@ func (q *Queries) ListRequirementPhasesForVersion(ctx context.Context, versionID
 }
 
 const listRequirementsByProject = `-- name: ListRequirementsByProject :many
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points FROM requirement WHERE project_id = $1 ORDER BY number
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points, raised_by, confirmed_by, confirm_via, confirmed_at, related_requirement_id, relation FROM requirement WHERE project_id = $1 ORDER BY number
 `
 
 func (q *Queries) ListRequirementsByProject(ctx context.Context, projectID uuid.UUID) ([]Requirement, error) {
@@ -401,6 +413,12 @@ func (q *Queries) ListRequirementsByProject(ctx context.Context, projectID uuid.
 			&i.Acceptance,
 			&i.SortOrder,
 			&i.StoryPoints,
+			&i.RaisedBy,
+			&i.ConfirmedBy,
+			&i.ConfirmVia,
+			&i.ConfirmedAt,
+			&i.RelatedRequirementID,
+			&i.Relation,
 		); err != nil {
 			return nil, err
 		}
@@ -413,7 +431,7 @@ func (q *Queries) ListRequirementsByProject(ctx context.Context, projectID uuid.
 }
 
 const listRequirementsByVersion = `-- name: ListRequirementsByVersion :many
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY number
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points, raised_by, confirmed_by, confirm_via, confirmed_at, related_requirement_id, relation FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY number
 `
 
 type ListRequirementsByVersionParams struct {
@@ -448,6 +466,12 @@ func (q *Queries) ListRequirementsByVersion(ctx context.Context, arg ListRequire
 			&i.Acceptance,
 			&i.SortOrder,
 			&i.StoryPoints,
+			&i.RaisedBy,
+			&i.ConfirmedBy,
+			&i.ConfirmVia,
+			&i.ConfirmedAt,
+			&i.RelatedRequirementID,
+			&i.Relation,
 		); err != nil {
 			return nil, err
 		}
@@ -460,7 +484,7 @@ func (q *Queries) ListRequirementsByVersion(ctx context.Context, arg ListRequire
 }
 
 const lockRequirement = `-- name: LockRequirement :one
-SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points FROM requirement WHERE id = $1 AND project_id = $2 FOR UPDATE
+SELECT id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points, raised_by, confirmed_by, confirm_via, confirmed_at, related_requirement_id, relation FROM requirement WHERE id = $1 AND project_id = $2 FOR UPDATE
 `
 
 type LockRequirementParams struct {
@@ -489,6 +513,12 @@ func (q *Queries) LockRequirement(ctx context.Context, arg LockRequirementParams
 		&i.Acceptance,
 		&i.SortOrder,
 		&i.StoryPoints,
+		&i.RaisedBy,
+		&i.ConfirmedBy,
+		&i.ConfirmVia,
+		&i.ConfirmedAt,
+		&i.RelatedRequirementID,
+		&i.Relation,
 	)
 	return i, err
 }
@@ -781,7 +811,7 @@ const updateRequirement = `-- name: UpdateRequirement :one
 UPDATE requirement
 SET name = $2, priority = $3, owner_id = $4, doc_path = $5
 WHERE id = $1
-RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points
+RETURNING id, project_id, version_id, number, code, name, priority, source, owner_id, doc_path, task_seq, created_at, updated_at, body, acceptance, sort_order, story_points, raised_by, confirmed_by, confirm_via, confirmed_at, related_requirement_id, relation
 `
 
 type UpdateRequirementParams struct {
@@ -819,6 +849,12 @@ func (q *Queries) UpdateRequirement(ctx context.Context, arg UpdateRequirementPa
 		&i.Acceptance,
 		&i.SortOrder,
 		&i.StoryPoints,
+		&i.RaisedBy,
+		&i.ConfirmedBy,
+		&i.ConfirmVia,
+		&i.ConfirmedAt,
+		&i.RelatedRequirementID,
+		&i.Relation,
 	)
 	return i, err
 }

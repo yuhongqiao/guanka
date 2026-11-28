@@ -116,7 +116,7 @@ func (q *Queries) LatestOpenVersion(ctx context.Context, projectID uuid.UUID) (V
 }
 
 const listVersionPhases = `-- name: ListVersionPhases :many
-SELECT id, version_id, phase, planned_on, created_at, updated_at FROM version_phase WHERE version_id = $1
+SELECT id, version_id, phase, planned_on, created_at, updated_at, baseline_on FROM version_phase WHERE version_id = $1
 `
 
 func (q *Queries) ListVersionPhases(ctx context.Context, versionID uuid.UUID) ([]VersionPhase, error) {
@@ -135,6 +135,7 @@ func (q *Queries) ListVersionPhases(ctx context.Context, versionID uuid.UUID) ([
 			&i.PlannedOn,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BaselineOn,
 		); err != nil {
 			return nil, err
 		}
