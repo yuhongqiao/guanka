@@ -31,6 +31,7 @@ func ToolNames() []string {
 		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
 		"complete_task", "release_task", "log_effort", "get_doc", "save_doc", "upload_attachment",
 		"request_review", "add_comment", "report_blocker",
+		"list_bugs", "report_bug", "resolve_bug",
 	}
 }
 
@@ -148,6 +149,8 @@ func nextStep(code domain.RuleCode) string {
 		return "Next: an AI cannot do this. Ask a person"
 	case domain.CodeVersionClosed:
 		return "Next: ask a person to reopen the version"
+	case domain.CodeOpenSevereBugs:
+		return "Next: close the severity 1 and 2 bugs named in the message, then request_review again"
 	default:
 		return "Next: do not bypass the refusal. Tell the user"
 	}

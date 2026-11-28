@@ -98,6 +98,20 @@ components:
         - email
         - role
       type: object
+    Assign-bugsRequest:
+      additionalProperties: false
+      properties:
+        agentId:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/BugChangeBody"
+          type: array
+        userId:
+          type: string
+      required:
+        - items
+      type: object
     Assign-taskRequest:
       additionalProperties: false
       properties:
@@ -308,6 +322,162 @@ components:
       required:
         - items
       type: object
+    Bug:
+      additionalProperties: false
+      properties:
+        activations:
+          format: int64
+          type: integer
+        allowedActions:
+          items:
+            type: string
+          type: array
+        assigneeId:
+          type: string
+        assigneeKind:
+          type: string
+        assigneeName:
+          type: string
+        closedAt:
+          type: string
+        closerName:
+          type: string
+        code:
+          type: string
+        createdAt:
+          type: string
+        dueOn:
+          type: string
+        duplicateOf:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        priority:
+          format: int64
+          type: integer
+        reporterId:
+          type: string
+        reporterKind:
+          type: string
+        reporterName:
+          type: string
+        requirement:
+          type: string
+        resolution:
+          type: string
+        resolvedAt:
+          type: string
+        resolverName:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        severity:
+          format: int64
+          type: integer
+        status:
+          type: string
+        steps:
+          type: string
+        stepsHtml:
+          type: string
+        task:
+          type: string
+        title:
+          type: string
+        updatedAt:
+          type: string
+        version:
+          type: string
+      required:
+        - id
+        - code
+        - title
+        - severity
+        - priority
+        - kind
+        - status
+        - reporterKind
+        - activations
+        - rowVersion
+        - allowedActions
+        - createdAt
+        - updatedAt
+      type: object
+    BugAssignBody:
+      additionalProperties: false
+      properties:
+        agentId:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        userId:
+          type: string
+      required:
+        - rowVersion
+      type: object
+    BugBody:
+      additionalProperties: false
+      properties:
+        agentId:
+          type: string
+        dueOn:
+          type: string
+        kind:
+          type: string
+        priority:
+          format: int64
+          type: integer
+        requirement:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        severity:
+          format: int64
+          type: integer
+        steps:
+          type: string
+        task:
+          type: string
+        title:
+          type: string
+        userId:
+          type: string
+        version:
+          type: string
+      required:
+        - title
+      type: object
+    BugChangeBody:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - code
+        - rowVersion
+      type: object
+    BugResolveBody:
+      additionalProperties: false
+      properties:
+        duplicateOf:
+          type: string
+        resolution:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - resolution
+        - rowVersion
+      type: object
     Cancel-taskRequest:
       additionalProperties: false
       properties:
@@ -341,6 +511,15 @@ components:
       required:
         - text
         - result
+      type: object
+    Close-bugRequest:
+      additionalProperties: false
+      properties:
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
       type: object
     Comment:
       additionalProperties: false
@@ -922,6 +1101,20 @@ components:
         - items
         - total
       type: object
+    PageBug:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Bug"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     PageComment:
       additionalProperties: false
       properties:
@@ -1211,6 +1404,18 @@ components:
       required:
         - index
       type: object
+    Reactivate-bugRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - reason
+        - rowVersion
+      type: object
     Report-blockerRequest:
       additionalProperties: false
       properties:
@@ -1409,6 +1614,21 @@ components:
         - body
         - acceptance
         - at
+      type: object
+    Resolve-bugsRequest:
+      additionalProperties: false
+      properties:
+        duplicateOf:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/BugChangeBody"
+          type: array
+        resolution:
+          type: string
+      required:
+        - items
+        - resolution
       type: object
     Review:
       additionalProperties: false
@@ -2658,6 +2878,486 @@ paths:
           description: Error
       tags:
         - requirements
+  /api/projects/{project}/bug-batches/assign:
+    post:
+      operationId: assign-bugs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Assign-bugsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bug-batches/resolve:
+    post:
+      operationId: resolve-bugs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Resolve-bugsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs:
+    get:
+      operationId: list-bugs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: search
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: severity
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: priority
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: kind
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: assignee
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: reporter
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: requirement
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: open
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+    post:
+      operationId: report-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BugBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs-export:
+    get:
+      operationId: export-bugs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: search
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: severity
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: priority
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: kind
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: assignee
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: reporter
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: requirement
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: open
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CsvFile"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}:
+    get:
+      operationId: get-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+    patch:
+      operationId: update-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BugBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/assign:
+    post:
+      operationId: assign-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BugAssignBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/close:
+    post:
+      operationId: close-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Close-bugRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/reactivate:
+    post:
+      operationId: reactivate-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reactivate-bugRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/resolve:
+    post:
+      operationId: resolve-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BugResolveBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
   /api/projects/{project}/comments:
     get:
       operationId: list-comments

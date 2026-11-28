@@ -358,6 +358,150 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/bug-batches/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bug-batches/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-bugs"];
+        put?: never;
+        post: operations["report-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-bugs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-bug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-bug"];
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["close-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reactivate-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/comments": {
         parameters: {
             query?: never;
@@ -1071,6 +1215,11 @@ export interface components {
             email: string;
             role: string;
         };
+        "Assign-bugsRequest": {
+            agentId?: string;
+            items: components["schemas"]["BugChangeBody"][];
+            userId?: string;
+        };
         "Assign-taskRequest": {
             agentId: string;
             userId: string;
@@ -1143,6 +1292,76 @@ export interface components {
         "BodyStruct { Items ListDepartmentMember \"json:\\\"items\\\"\" }Body": {
             items: components["schemas"]["DepartmentMember"][];
         };
+        Bug: {
+            /** Format: int64 */
+            activations: number;
+            allowedActions: string[];
+            assigneeId?: string;
+            assigneeKind?: string;
+            assigneeName?: string;
+            closedAt?: string;
+            closerName?: string;
+            code: string;
+            createdAt: string;
+            dueOn?: string;
+            duplicateOf?: string;
+            id: string;
+            kind: string;
+            /** Format: int64 */
+            priority: number;
+            reporterId?: string;
+            reporterKind: string;
+            reporterName?: string;
+            requirement?: string;
+            resolution?: string;
+            resolvedAt?: string;
+            resolverName?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            /** Format: int64 */
+            severity: number;
+            status: string;
+            steps?: string;
+            stepsHtml?: string;
+            task?: string;
+            title: string;
+            updatedAt: string;
+            version?: string;
+        };
+        BugAssignBody: {
+            agentId?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            userId?: string;
+        };
+        BugBody: {
+            agentId?: string;
+            dueOn?: string;
+            kind?: string;
+            /** Format: int64 */
+            priority?: number;
+            requirement?: string;
+            /** Format: int64 */
+            rowVersion?: number;
+            /** Format: int64 */
+            severity?: number;
+            steps?: string;
+            task?: string;
+            title: string;
+            userId?: string;
+            version?: string;
+        };
+        BugChangeBody: {
+            code: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        BugResolveBody: {
+            duplicateOf?: string;
+            resolution: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
         "Cancel-taskRequest": {
             reason: string;
             /** Format: int64 */
@@ -1155,6 +1374,10 @@ export interface components {
         Check: {
             result: string;
             text: string;
+        };
+        "Close-bugRequest": {
+            /** Format: int64 */
+            rowVersion: number;
         };
         Comment: {
             authorKind: string;
@@ -1382,6 +1605,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageBug: {
+            items: components["schemas"]["Bug"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageComment: {
             items: components["schemas"]["Comment"][];
             /** Format: int64 */
@@ -1483,6 +1711,11 @@ export interface components {
             /** Format: int64 */
             index: number;
         };
+        "Reactivate-bugRequest": {
+            reason: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
         "Report-blockerRequest": {
             requirements: string[];
             summary: string;
@@ -1556,6 +1789,11 @@ export interface components {
             /** Format: date-time */
             at: string;
             body: string;
+        };
+        "Resolve-bugsRequest": {
+            duplicateOf?: string;
+            items: components["schemas"]["BugChangeBody"][];
+            resolution: string;
         };
         Review: {
             allowedActions: string[];
@@ -2718,6 +2956,415 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Board"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "assign-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assign-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "resolve-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolve-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-bugs": {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: string;
+                severity?: string;
+                priority?: string;
+                kind?: string;
+                assignee?: string;
+                reporter?: string;
+                version?: string;
+                requirement?: string;
+                sort?: string;
+                order?: string;
+                open?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "report-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-bugs": {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: string;
+                severity?: string;
+                priority?: string;
+                kind?: string;
+                assignee?: string;
+                reporter?: string;
+                version?: string;
+                requirement?: string;
+                sort?: string;
+                order?: string;
+                open?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "assign-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugAssignBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "close-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Close-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "reactivate-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reactivate-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "resolve-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugResolveBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
                 };
             };
             /** @description Error */

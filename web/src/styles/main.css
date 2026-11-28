@@ -515,3 +515,64 @@ summary::-webkit-details-marker {
   background: #fff7ed;
   box-shadow: inset 3px 0 0 #c2410c;
 }
+
+.sev {
+  display: inline-flex;
+  min-width: 1.5rem;
+  justify-content: center;
+  border-radius: 999px;
+  padding: 0.1rem 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sev-1 {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.sev-2 {
+  background: #ffedd5;
+  color: #9a3412;
+}
+
+.sev-3 {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.sev-4 {
+  background: #f5f5f4;
+  color: #57534e;
+}
+
+.bug-steps {
+  font-size: 0.95rem;
+  line-height: 1.6;
+}
+
+.bug-steps p {
+  margin: 0.4rem 0;
+}
+
+.bug-layout {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.empty-next {
+  display: grid;
+  justify-items: start;
+  gap: 0.75rem;
+  border: 1px dashed var(--color-neutral-300);
+  border-radius: 1rem;
+  padding: 1.25rem;
+  color: #57534e;
+}
+
+@media (min-width: 960px) {
+  .bug-layout {
+    grid-template-columns: minmax(0, 1.6fr) minmax(16rem, 0.8fr);
+  }
+}

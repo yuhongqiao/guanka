@@ -126,6 +126,9 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 		if v := domain.TasksReadyForReview(taskStatuses(versionStatuses, true)); v != nil {
 			return v
 		}
+		if err := s.severeBugs(ctx, q, m.Project.ID, domain.Phase(in.Phase), ids); err != nil {
+			return err
+		}
 		_, userID, agentID := actorCols(actor)
 		review, err := q.InsertReview(ctx, storedb.InsertReviewParams{
 			VersionID: locked.ID, Phase: in.Phase, ApplicantKind: string(actor.Kind),

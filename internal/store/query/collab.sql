@@ -54,10 +54,10 @@ SELECT count(*)::bigint FROM decision WHERE project_id = $1;
 
 -- name: InsertComment :one
 INSERT INTO comment (
-    project_id, requirement_id, task_id, review_id,
+    project_id, requirement_id, task_id, review_id, bug_id,
     author_kind, author_user_id, author_agent_id, body
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 RETURNING *;
 
@@ -73,6 +73,7 @@ WHERE c.project_id = $1
   AND (sqlc.narg('requirement_id')::uuid IS NULL OR c.requirement_id = sqlc.narg('requirement_id'))
   AND (sqlc.narg('task_id')::uuid IS NULL OR c.task_id = sqlc.narg('task_id'))
   AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'))
+  AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 
@@ -81,7 +82,8 @@ SELECT count(*)::bigint FROM comment c
 WHERE c.project_id = $1
   AND (sqlc.narg('requirement_id')::uuid IS NULL OR c.requirement_id = sqlc.narg('requirement_id'))
   AND (sqlc.narg('task_id')::uuid IS NULL OR c.task_id = sqlc.narg('task_id'))
-  AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'));
+  AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'))
+  AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'));
 
 -- name: ListActivityFiltered :many
 SELECT

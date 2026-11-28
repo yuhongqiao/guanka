@@ -89,6 +89,18 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 		{RoleBusiness, ActionEditDoc, ""},
 		{RoleGuest, ActionEditDoc, CodeForbidden},
 
+		{RoleManager, ActionReportBug, ""},
+		{RoleDeveloper, ActionReportBug, ""},
+		{RoleTester, ActionReportBug, ""},
+		{RoleBusiness, ActionReportBug, ""},
+		{RoleGuest, ActionReportBug, CodeForbidden},
+
+		{RoleManager, ActionCloseBug, ""},
+		{RoleDeveloper, ActionCloseBug, CodeForbidden},
+		{RoleTester, ActionCloseBug, ""},
+		{RoleBusiness, ActionCloseBug, CodeForbidden},
+		{RoleGuest, ActionCloseBug, CodeForbidden},
+
 		{RoleManager, ActionManage, ""},
 		{RoleDeveloper, ActionManage, CodeForbidden},
 		{RoleTester, ActionManage, CodeForbidden},
@@ -120,12 +132,12 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 
 func TestAgentNeedsBothItsRoleAndTheAgentColumn(t *testing.T) {
 	// The agent column of §8: an agent never skips, forces, approves or manages.
-	agentColumn := []Action{ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc}
+	agentColumn := []Action{ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc, ActionReportBug}
 	allowed := map[Role][]Action{
 		RoleManager:   agentColumn,
 		RoleDeveloper: agentColumn,
 		RoleTester:    agentColumn,
-		RoleBusiness:  {ActionView, ActionComment, ActionEditDoc},
+		RoleBusiness:  {ActionView, ActionComment, ActionEditDoc, ActionReportBug},
 		RoleGuest:     {ActionView},
 	}
 	if len(allowed) != len(AllRoles()) {
@@ -152,6 +164,9 @@ func TestAgentNeedsBothItsRoleAndTheAgentColumn(t *testing.T) {
 
 func TestDeveloperAndTesterShareEveryCell(t *testing.T) {
 	for _, action := range AllActions() {
+		if action == ActionCloseBug {
+			continue
+		}
 		for _, approver := range []bool{false, true} {
 			dev := codeOf(Allow(RoleDeveloper, false, approver, action))
 			tester := codeOf(Allow(RoleTester, false, approver, action))
@@ -159,6 +174,12 @@ func TestDeveloperAndTesterShareEveryCell(t *testing.T) {
 				t.Errorf("action %s approver %v: developer %s, tester %s", action, approver, dev, tester)
 			}
 		}
+	}
+	if codeOf(Allow(RoleTester, false, false, ActionCloseBug)) != "" {
+		t.Fatal("tester close")
+	}
+	if codeOf(Allow(RoleDeveloper, false, false, ActionCloseBug)) != CodeForbidden {
+		t.Fatal("developer close cell")
 	}
 }
 

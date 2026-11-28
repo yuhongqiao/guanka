@@ -5,7 +5,7 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 export function errorText(t: Translate, err: unknown): string {
   if (err instanceof ApiError) {
     const key = `errors.${err.code}`
-    const text = t(key, { code: err.code })
+    const text = t(key, { code: err.code, codes: err.message })
     return text === key ? t('errors.UNKNOWN', { code: err.code }) : text
   }
   return t('errors.UNKNOWN', { code: 'UNKNOWN' })

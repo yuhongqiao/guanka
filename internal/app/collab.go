@@ -294,6 +294,13 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.TaskID = &task.ID
 			label = task.Code
+		case len(in.Target) > 4 && in.Target[:4] == "bug:":
+			bug, err := s.findBug(ctx, q, m.Project.ID, in.Target[4:])
+			if err != nil {
+				return err
+			}
+			params.BugID = &bug.ID
+			label = bug.Code
 		case len(in.Target) > 7 && in.Target[:7] == "review:":
 			id, err := uuid.Parse(in.Target[7:])
 			if err != nil {
@@ -307,7 +314,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.ReviewID = &id
 		default:
-			return invalid("query.target", "target must be requirement:CODE, task:REF or review:UUID")
+			return invalid("query.target", "target must be requirement:CODE, task:REF, review:UUID or bug:CODE")
 		}
 		row, err := q.InsertComment(ctx, params)
 		if err != nil {
@@ -359,6 +366,13 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 			}
 			params.TaskID = &task.ID
 			count.TaskID = &task.ID
+		case len(target) > 4 && target[:4] == "bug:":
+			bug, err := s.findBug(ctx, q, m.Project.ID, target[4:])
+			if err != nil {
+				return err
+			}
+			params.BugID = &bug.ID
+			count.BugID = &bug.ID
 		case len(target) > 7 && target[:7] == "review:":
 			id, err := uuid.Parse(target[7:])
 			if err != nil {
@@ -367,7 +381,7 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 			params.ReviewID = &id
 			count.ReviewID = &id
 		default:
-			return invalid("query.target", "target must be requirement:CODE, task:REF or review:UUID")
+			return invalid("query.target", "target must be requirement:CODE, task:REF, review:UUID or bug:CODE")
 		}
 		rows, err := q.ListComments(ctx, params)
 		if err != nil {

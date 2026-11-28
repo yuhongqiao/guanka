@@ -21,6 +21,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerAgents(api, deps)
 	registerDocs(api, deps)
 	registerAttachments(api, deps)
+	registerBugs(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {

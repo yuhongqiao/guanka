@@ -9,7 +9,6 @@ function soon(path: string, name: string, title: string): RouteRecordRaw {
 const route: RouteRecordRaw[] = [
   soon('/my', 'my', 'nav.my'),
   soon('/portfolio', 'portfolio', 'nav.portfolio'),
-  soon('/projects/:project/bugs', 'bugs', 'nav.bugs'),
   soon('/projects/:project/cases', 'tests', 'nav.tests'),
   soon('/projects/:project/reports', 'reports', 'nav.reports'),
   soon('/notifications', 'notifications', 'nav.bell'),

@@ -16,13 +16,14 @@ import (
 	"guanka/internal/store/storetest"
 )
 
-func TestToolsAreExactlyTheEighteen(t *testing.T) {
+func TestToolsAreExactlyTheTwentyOne(t *testing.T) {
 	names := mcp.ToolNames()
 	want := []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
 		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
 		"complete_task", "release_task", "log_effort", "get_doc", "save_doc", "upload_attachment",
 		"request_review", "add_comment", "report_blocker",
+		"list_bugs", "report_bug", "resolve_bug",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v", names)
@@ -85,6 +86,18 @@ func TestAgentCanReadTheBoard(t *testing.T) {
 	}
 	if result.IsError {
 		t.Fatalf("get_board error: %+v", result)
+	}
+	reported, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "report_bug", Arguments: map[string]any{"title": "打不开", "severity": 2},
+	})
+	if err != nil || reported.IsError {
+		t.Fatalf("report_bug: %v %+v", err, reported)
+	}
+	resolved, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "resolve_bug", Arguments: map[string]any{"bug": "BUG-1", "resolution": "fixed", "rowVersion": 1},
+	})
+	if err != nil || resolved.IsError {
+		t.Fatalf("resolve_bug: %v %+v", err, resolved)
 	}
 
 	missing, err := http.NewRequest(http.MethodPost, server.URL, nil)

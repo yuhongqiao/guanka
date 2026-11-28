@@ -30,7 +30,12 @@ export function requestURL(input: RequestInfo | URL) {
 export function stubFetch(handler: (url: URL, init?: RequestInit) => Response | Promise<Response>) {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => handler(requestURL(input), init)),
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+      let body = init?.body
+      if (body === undefined && input instanceof Request) body = await input.clone().text()
+      return handler(requestURL(input), { ...init, method, body })
+    }),
   )
 }
 

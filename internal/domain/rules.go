@@ -21,6 +21,7 @@ const (
 	CodeAccountLocked          RuleCode = "ACCOUNT_LOCKED"            // REQ-012: too many failed logins
 	CodePasswordChangeRequired RuleCode = "PASSWORD_CHANGE_REQUIRED"  // REQ-012: the next login must change the password
 	CodeLastAdmin              RuleCode = "LAST_ADMIN"                // REQ-012: the last active system administrator stays
+	CodeOpenSevereBugs         RuleCode = "OPEN_SEVERE_BUGS"          // REQ-016: testing and release wait for severe bugs
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is

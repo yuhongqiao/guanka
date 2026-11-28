@@ -30,6 +30,25 @@ const { data: projects } = useQuery({
   enabled: computed(() => route.meta.public !== true),
 })
 
+const { data: openBugs } = useQuery({
+  queryKey: computed(() => [
+    'projects',
+    project.value,
+    'bugs',
+    { assignee: 'me', status: 'active' },
+  ]),
+  enabled: computed(() => project.value !== ''),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/bugs', {
+        params: {
+          path: { project: project.value },
+          query: { assignee: 'me', status: 'active', limit: '1' },
+        },
+      }),
+    ),
+})
+
 const { data: pendingReviews } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'reviews', { mine: 'true' }]),
   enabled: computed(() => project.value !== ''),
@@ -181,6 +200,22 @@ async function jump() {
             >
               <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="icons[link.name]" /></svg>
               <span class="min-w-0 flex-1 truncate">{{ t(`nav.${link.name}`) }}</span>
+            </RouterLink>
+            <RouterLink
+              v-if="link.name === 'bugs'"
+              class="side-count"
+              :class="{
+                'side-count-on': route.query.assignee === 'me' && route.query.status === 'active',
+                'sr-only': (openBugs?.total ?? 0) === 0,
+              }"
+              :to="{
+                path: `/projects/${project}/bugs`,
+                query: { assignee: 'me', status: 'active' },
+              }"
+              :aria-label="t('bugs.openMine', { count: openBugs?.total ?? 0 })"
+              data-testid="open-bugs"
+            >
+              {{ openBugs?.total ?? 0 }}
             </RouterLink>
             <RouterLink
               v-if="link.name === 'reviews'"

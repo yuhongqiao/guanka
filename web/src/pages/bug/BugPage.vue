@@ -1,0 +1,535 @@
+<script setup lang="ts">
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute } from 'vue-router'
+import { api, call } from '@/api/client'
+import type { components } from '@/api/schema'
+import AttachmentList from '@/components/attachments/AttachmentList.vue'
+import ProjectHeader from '@/components/ProjectHeader.vue'
+import Alert from '@/components/ui/alert.vue'
+import AsyncState from '@/components/AsyncState.vue'
+import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import { showWhen } from '@/lib/date'
+import { errorText } from '@/lib/errors'
+
+type Member = components['schemas']['Member']
+
+const route = useRoute()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const queryClient = useQueryClient()
+const project = computed(() => String(route.params.project ?? ''))
+const code = computed(() => String(route.params.bugId ?? ''))
+const error = ref<unknown>(null)
+const note = ref('')
+const comment = ref('')
+const assignTo = ref('')
+const resolution = ref('fixed')
+const duplicateOf = ref('')
+const reason = ref('')
+const showEdit = ref(false)
+const showAssign = ref(false)
+const showResolve = ref(false)
+const showClose = ref(false)
+const showReactivate = ref(false)
+const edit = reactive({
+  title: '',
+  steps: '',
+  severity: '3',
+  priority: '3',
+  kind: 'code',
+  version: '',
+  requirement: '',
+  task: '',
+  dueOn: '',
+})
+
+const {
+  data: bug,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'bug', code.value]),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/bugs/{bug}', {
+        params: { path: { project: project.value, bug: code.value } },
+      }),
+    ),
+})
+
+const { data: comments } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'comments', 'bug', code.value]),
+  enabled: computed(() => Boolean(bug.value?.id)),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/comments', {
+        params: { path: { project: project.value }, query: { target: `bug:${code.value}` } },
+      }),
+    ),
+})
+
+const { data: history } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'activity', 'bug', bug.value?.id]),
+  enabled: computed(() => Boolean(bug.value?.id)),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/activity', {
+        params: {
+          path: { project: project.value },
+          query: { objectType: 'bug', objectId: bug.value?.id, limit: '50' },
+        },
+      }),
+    ),
+})
+
+const { data: members } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'members']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: versions } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'versions']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: requirements } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/requirements', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
+
+const people = computed(() =>
+  (members.value?.items ?? []).filter((item) => item.status === 'active'),
+)
+
+function allows(action: string) {
+  return bug.value?.allowedActions?.includes(action) ?? false
+}
+
+function personValue(member: Member) {
+  if (member.kind === 'agent' && member.agentId) return member.agentId
+  return member.userId ?? ''
+}
+
+function party(value: string) {
+  if (value.startsWith('agent:')) return { agentId: value.slice(6) }
+  if (value.startsWith('user:')) return { userId: value.slice(5) }
+  return {}
+}
+
+function actionText(action: string) {
+  const name = action.startsWith('bug.') ? action.slice(4) : action
+  const key = `bug.action.${name}`
+  const text = translate(key)
+  return text === key ? action : text
+}
+
+async function refresh() {
+  note.value = translate('bug.done')
+  await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bug', code.value] })
+  await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
+  await queryClient.invalidateQueries({
+    queryKey: ['projects', project.value, 'comments', 'bug', code.value],
+  })
+  await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'activity'] })
+}
+
+function startEdit() {
+  if (!bug.value?.code) return
+  edit.title = bug.value.title
+  edit.steps = bug.value.steps ?? ''
+  edit.severity = String(bug.value.severity)
+  edit.priority = String(bug.value.priority)
+  edit.kind = bug.value.kind
+  edit.version = bug.value.version ?? ''
+  edit.requirement = bug.value.requirement ?? ''
+  edit.task = bug.value.task ?? ''
+  edit.dueOn = bug.value.dueOn ?? ''
+  error.value = null
+  showEdit.value = true
+}
+
+async function saveEdit() {
+  if (!bug.value) return
+  error.value = null
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/bugs/{bug}', {
+        params: { path: { project: project.value, bug: code.value } },
+        body: {
+          title: edit.title,
+          steps: edit.steps,
+          severity: Number(edit.severity),
+          priority: Number(edit.priority),
+          kind: edit.kind,
+          version: edit.version,
+          requirement: edit.requirement,
+          task: edit.task,
+          dueOn: edit.dueOn,
+          rowVersion: bug.value.rowVersion,
+        },
+      }),
+    )
+    showEdit.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function saveAssign() {
+  if (!bug.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/bugs/{bug}/assign', {
+        params: { path: { project: project.value, bug: code.value } },
+        body: { ...party(assignTo.value), rowVersion: bug.value.rowVersion },
+      }),
+    )
+    showAssign.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function saveResolve() {
+  if (!bug.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/bugs/{bug}/resolve', {
+        params: { path: { project: project.value, bug: code.value } },
+        body: {
+          resolution: resolution.value,
+          duplicateOf: resolution.value === 'duplicate' ? duplicateOf.value : undefined,
+          rowVersion: bug.value.rowVersion,
+        },
+      }),
+    )
+    showResolve.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function saveClose() {
+  if (!bug.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/bugs/{bug}/close', {
+        params: { path: { project: project.value, bug: code.value } },
+        body: { rowVersion: bug.value.rowVersion },
+      }),
+    )
+    showClose.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function saveReactivate() {
+  if (!bug.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/bugs/{bug}/reactivate', {
+        params: { path: { project: project.value, bug: code.value } },
+        body: { reason: reason.value, rowVersion: bug.value.rowVersion },
+      }),
+    )
+    showReactivate.value = false
+    reason.value = ''
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function sendComment() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/comments', {
+        params: { path: { project: project.value } },
+        body: { target: `bug:${code.value}`, body: comment.value },
+      }),
+    )
+    comment.value = ''
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <ProjectHeader :code="project" />
+  <section class="space-y-4">
+    <RouterLink class="text-sm underline" :to="`/projects/${project}/bugs`">{{
+      t('bug.back')
+    }}</RouterLink>
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <div v-if="bug?.code">
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+          <h1 class="text-xl font-semibold">{{ bug.code }} {{ bug.title }}</h1>
+          <div class="flex flex-wrap gap-2">
+            <Button v-if="allows('edit')" variant="ghost" @click="startEdit">{{
+              t('bug.edit')
+            }}</Button>
+            <Button v-if="allows('assign')" variant="ghost" @click="showAssign = true">{{
+              t('bug.assign')
+            }}</Button>
+            <Button v-if="allows('resolve')" @click="showResolve = true">{{
+              t('bug.resolve')
+            }}</Button>
+            <Button v-if="allows('close')" @click="showClose = true">{{ t('bug.close') }}</Button>
+            <Button v-if="allows('reactivate')" variant="ghost" @click="showReactivate = true">
+              {{ t('bug.reactivate') }}
+            </Button>
+          </div>
+        </div>
+        <p v-if="note" role="status" class="mb-3 text-sm text-neutral-600">{{ note }}</p>
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <div class="bug-layout">
+          <div class="space-y-4">
+            <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
+            <!-- The server already stripped scripts from stepsHtml. -->
+            <!-- eslint-disable-next-line vue/no-v-html -->
+            <div v-if="bug.stepsHtml" class="bug-steps" v-html="bug.stepsHtml" />
+            <p v-else-if="bug.steps" class="whitespace-pre-wrap text-sm leading-relaxed">
+              {{ bug.steps }}
+            </p>
+            <p v-else class="text-sm text-neutral-500">{{ t('bug.noSteps') }}</p>
+            <AttachmentList :project="project" object-type="bug" :object-id="bug.id" />
+            <p v-if="bug.resolution" class="text-sm">
+              {{ t('bug.resolution') }}：{{ t(`bug.resolutionValue.${bug.resolution}`) }}
+              <span v-if="bug.duplicateOf">{{ bug.duplicateOf }}</span>
+            </p>
+            <h2 class="text-base font-semibold">{{ t('bug.comment') }}</h2>
+            <ul class="space-y-2">
+              <li
+                v-for="item in comments?.items ?? []"
+                :key="item.id"
+                class="rounded-lg border border-neutral-200 p-3"
+              >
+                <p class="text-sm font-medium">{{ item.authorName }}</p>
+                <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
+              </li>
+            </ul>
+            <Label>
+              {{ t('bug.comment') }}
+              <textarea
+                v-model="comment"
+                rows="3"
+                data-testid="comment-body"
+                class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+              />
+            </Label>
+            <Button @click="sendComment">{{ t('bug.send') }}</Button>
+            <h2 class="text-base font-semibold">{{ t('bug.history') }}</h2>
+            <ul class="space-y-1 text-sm">
+              <li v-for="item in history?.items ?? []" :key="item.id">
+                {{ showWhen(item.createdAt) }} {{ item.actorName }} {{ actionText(item.action) }}
+              </li>
+            </ul>
+          </div>
+          <dl class="space-y-2 text-sm">
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.status') }}</dt>
+              <dd>{{ t(`bug.statusValue.${bug.status}`) }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.severity') }}</dt>
+              <dd>
+                <span class="sev" :class="`sev-${bug.severity}`">{{ bug.severity }}</span>
+                {{ t(`bug.severityLevel.${bug.severity}`) }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.priority') }}</dt>
+              <dd>{{ bug.priority }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.kind') }}</dt>
+              <dd>{{ t(`bug.kindValue.${bug.kind}`) }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.assignee') }}</dt>
+              <dd>{{ bug.assigneeName || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.reporter') }}</dt>
+              <dd>{{ bug.reporterName || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.version') }}</dt>
+              <dd>{{ bug.version || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.requirement') }}</dt>
+              <dd>
+                <RouterLink
+                  v-if="bug.requirement"
+                  class="underline"
+                  :to="`/projects/${project}/requirements/${bug.requirement}`"
+                >
+                  {{ bug.requirement }}
+                </RouterLink>
+                <span v-else>—</span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.task') }}</dt>
+              <dd>{{ bug.task || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.case') }}</dt>
+              <dd>{{ t('bug.noCase') }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.due') }}</dt>
+              <dd>{{ bug.dueOn || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.activations') }}</dt>
+              <dd>{{ bug.activations }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.resolver') }}</dt>
+              <dd>{{ bug.resolverName || '—' }} {{ showWhen(bug.resolvedAt) }}</dd>
+            </div>
+            <div>
+              <dt class="text-neutral-500">{{ t('bug.closer') }}</dt>
+              <dd>{{ bug.closerName || '—' }} {{ showWhen(bug.closedAt) }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+    </AsyncState>
+  </section>
+
+  <Dialog :open="showEdit" :title="t('bug.edit')" @close="showEdit = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <div class="mt-3 space-y-3">
+      <Label>{{ t('bugs.name') }}<Input v-model="edit.title" data-testid="bug-title" /></Label>
+      <Label>
+        {{ t('bug.steps') }}
+        <textarea
+          v-model="edit.steps"
+          rows="6"
+          class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+        />
+      </Label>
+      <Select v-model="edit.severity">
+        <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+          {{ t(`bug.severityLevel.${level}`) }}
+        </option>
+      </Select>
+      <Select v-model="edit.priority">
+        <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+          {{ level }}
+        </option>
+      </Select>
+      <Select v-model="edit.kind">
+        <option
+          v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+          :key="kind"
+          :value="kind"
+        >
+          {{ t(`bug.kindValue.${kind}`) }}
+        </option>
+      </Select>
+      <Select v-model="edit.version">
+        <option value="">{{ t('bugs.any') }}</option>
+        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+          {{ item.code }}
+        </option>
+      </Select>
+      <Select v-model="edit.requirement">
+        <option value="">{{ t('bugs.any') }}</option>
+        <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
+          {{ item.code }}
+        </option>
+      </Select>
+      <Label>{{ t('bug.task') }}<Input v-model="edit.task" /></Label>
+      <Label>{{ t('bug.due') }}<Input v-model="edit.dueOn" type="date" /></Label>
+      <Button @click="saveEdit">{{ t('bug.save') }}</Button>
+    </div>
+  </Dialog>
+
+  <Dialog :open="showAssign" :title="t('bug.assign')" @close="showAssign = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Select v-model="assignTo" class="mt-3" data-testid="assign-person">
+      <option value="">{{ t('bugs.none') }}</option>
+      <option
+        v-for="member in people"
+        :key="member.id"
+        :value="`${member.kind === 'agent' ? 'agent' : 'user'}:${personValue(member)}`"
+      >
+        {{ member.name }}
+      </option>
+    </Select>
+    <Button class="mt-3" @click="saveAssign">{{ t('bug.save') }}</Button>
+  </Dialog>
+
+  <Dialog :open="showResolve" :title="t('bug.resolve')" @close="showResolve = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Select v-model="resolution" class="mt-3" data-testid="resolve-kind">
+      <option
+        v-for="item in [
+          'fixed',
+          'wontfix',
+          'duplicate',
+          'by_design',
+          'not_repro',
+          'deferred',
+          'external',
+        ]"
+        :key="item"
+        :value="item"
+      >
+        {{ t(`bug.resolutionValue.${item}`) }}
+      </option>
+    </Select>
+    <Label v-if="resolution === 'duplicate'" class="mt-3">
+      {{ t('bug.duplicate') }}
+      <Input v-model="duplicateOf" />
+    </Label>
+    <Button class="mt-3" @click="saveResolve">{{ t('bug.save') }}</Button>
+  </Dialog>
+
+  <Dialog :open="showClose" :title="t('bug.close')" @close="showClose = false">
+    <p class="text-sm">{{ t('bug.closeHint') }}</p>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Button class="mt-3" @click="saveClose">{{ t('bug.confirmClose') }}</Button>
+  </Dialog>
+
+  <Dialog :open="showReactivate" :title="t('bug.reactivate')" @close="showReactivate = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Label class="mt-3">
+      {{ t('bug.reason') }}
+      <Input v-model="reason" data-testid="reactivate-reason" />
+    </Label>
+    <Button class="mt-3" @click="saveReactivate">{{ t('bug.save') }}</Button>
+  </Dialog>
+</template>

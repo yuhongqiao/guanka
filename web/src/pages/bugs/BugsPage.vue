@@ -1,0 +1,691 @@
+<script setup lang="ts">
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { ApiError, api, call } from '@/api/client'
+import type { components } from '@/api/schema'
+import AttachmentList from '@/components/attachments/AttachmentList.vue'
+import ProjectHeader from '@/components/ProjectHeader.vue'
+import Alert from '@/components/ui/alert.vue'
+import AsyncState from '@/components/AsyncState.vue'
+import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import Sheet from '@/components/ui/sheet.vue'
+import { showWhen } from '@/lib/date'
+import { errorText } from '@/lib/errors'
+
+type Bug = components['schemas']['Bug']
+type Member = components['schemas']['Member']
+
+const pageSize = 50
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const queryClient = useQueryClient()
+const project = computed(() => String(route.params.project ?? ''))
+const error = ref<unknown>(null)
+const searchText = ref(queryText(route.query.q))
+const showCreate = ref(false)
+const showAssign = ref(false)
+const showResolve = ref(false)
+const created = ref<Bug | null>(null)
+const staged = ref<File[]>([])
+const pickedCodes = ref<string[]>([])
+const assignTo = ref('')
+const resolution = ref('fixed')
+const duplicateOf = ref('')
+const form = reactive({
+  title: '',
+  steps: '',
+  severity: '3',
+  priority: '3',
+  kind: 'code',
+  version: '',
+  requirement: '',
+  task: '',
+  assignee: '',
+  dueOn: '',
+})
+
+const pageNo = computed(() => {
+  const value = Number(route.query.page)
+  return Number.isInteger(value) && value > 0 ? value : 1
+})
+
+const listQuery = computed(() => ({
+  search: queryText(route.query.q) || undefined,
+  status: queryText(route.query.status) || undefined,
+  severity: queryText(route.query.severity) || undefined,
+  priority: queryText(route.query.priority) || undefined,
+  kind: queryText(route.query.kind) || undefined,
+  assignee: queryText(route.query.assignee) || undefined,
+  reporter: queryText(route.query.reporter) || undefined,
+  version: queryText(route.query.version) || undefined,
+  requirement: queryText(route.query.requirement) || undefined,
+  sort: queryText(route.query.sort) || 'number',
+  order: queryText(route.query.order) || 'desc',
+  open: route.query.open === '1' ? 'true' : undefined,
+  limit: String(pageSize),
+  offset: String((pageNo.value - 1) * pageSize),
+}))
+
+const {
+  data: list,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'bugs', 'list', listQuery.value]),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/bugs', {
+        params: { path: { project: project.value }, query: listQuery.value },
+      }),
+    ),
+})
+
+const { data: versions } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'versions']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: requirements } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/requirements', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
+const { data: members } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'members']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
+    ),
+})
+
+const people = computed(() =>
+  (members.value?.items ?? []).filter((item) => item.status === 'active'),
+)
+const rows = computed(() => list.value?.items ?? [])
+const pickedItems = computed(() =>
+  rows.value
+    .filter((bug) => pickedCodes.value.includes(bug.code))
+    .map((bug) => ({ code: bug.code, rowVersion: bug.rowVersion })),
+)
+const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
+
+function queryText(value: unknown) {
+  return typeof value === 'string' ? value : ''
+}
+
+function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  if (resetPage) delete next.page
+  void router.replace({ query: next })
+}
+
+function shortcut(name: string) {
+  if (name !== 'all' && name !== 'mine' && name !== 'reported' && name !== 'open') return
+  if (name === 'all') {
+    setQuery({
+      q: undefined,
+      assignee: undefined,
+      reporter: undefined,
+      open: undefined,
+      status: undefined,
+      severity: undefined,
+      priority: undefined,
+      kind: undefined,
+      version: undefined,
+      requirement: undefined,
+    })
+    searchText.value = ''
+    return
+  }
+  setQuery({
+    assignee: name === 'mine' ? 'me' : undefined,
+    reporter: name === 'reported' ? 'me' : undefined,
+    open: name === 'open' ? '1' : undefined,
+  })
+}
+
+function shortcutOn(name: string) {
+  const assignee = queryText(route.query.assignee)
+  const reporter = queryText(route.query.reporter)
+  const open = route.query.open === '1'
+  if (name === 'mine') return assignee === 'me' && reporter === '' && !open
+  if (name === 'reported') return reporter === 'me' && assignee === '' && !open
+  if (name === 'open') return open && assignee === '' && reporter === ''
+  return assignee === '' && reporter === '' && !open && queryText(route.query.status) === ''
+}
+
+function personValue(member: Member) {
+  if (member.kind === 'agent' && member.agentId) return member.agentId
+  return member.userId ?? ''
+}
+
+function party(value: string) {
+  if (value.startsWith('agent:')) return { agentId: value.slice(6) }
+  if (value.startsWith('user:')) return { userId: value.slice(5) }
+  return {}
+}
+
+function toggle(code: string, on: boolean) {
+  pickedCodes.value = on
+    ? [...pickedCodes.value, code]
+    : pickedCodes.value.filter((item) => item !== code)
+}
+
+function go(delta: number) {
+  const next = pageNo.value + delta
+  if (next < 1 || (delta > 0 && !hasNext.value)) return
+  setQuery({ page: next <= 1 ? undefined : String(next) }, false)
+}
+
+function openCreate() {
+  error.value = null
+  created.value = null
+  staged.value = []
+  Object.assign(form, {
+    title: '',
+    steps: '',
+    severity: '3',
+    priority: '3',
+    kind: 'code',
+    version: '',
+    requirement: '',
+    task: '',
+    assignee: '',
+    dueOn: '',
+  })
+  showCreate.value = true
+}
+
+function onPaste(event: ClipboardEvent) {
+  if (!showCreate.value || created.value) return
+  const file = event.clipboardData?.files?.[0]
+  if (!file) return
+  event.preventDefault()
+  staged.value = [...staged.value, file]
+}
+
+onMounted(() => window.addEventListener('paste', onPaste))
+onUnmounted(() => window.removeEventListener('paste', onPaste))
+
+async function uploadFile(objectId: string, file: File) {
+  const body = new FormData()
+  body.set('objectType', 'bug')
+  body.set('objectId', objectId)
+  body.set('file', file)
+  const response = await fetch(`/api/projects/${project.value}/attachments`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'X-Guanka-Upload': '1' },
+    body,
+  })
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      error?: { code?: string; message?: string }
+    } | null
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'UNKNOWN',
+      payload?.error?.message ?? response.statusText,
+    )
+  }
+}
+
+async function saveBug() {
+  error.value = null
+  try {
+    const bug = await call(
+      api.POST('/api/projects/{project}/bugs', {
+        params: { path: { project: project.value } },
+        body: {
+          title: form.title,
+          steps: form.steps,
+          severity: Number(form.severity),
+          priority: Number(form.priority),
+          kind: form.kind,
+          version: form.version,
+          requirement: form.requirement,
+          task: form.task,
+          dueOn: form.dueOn,
+          ...party(form.assignee),
+        },
+      }),
+    )
+    created.value = bug
+    for (const file of staged.value) await uploadFile(bug.id, file)
+    staged.value = []
+    await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
+    await queryClient.invalidateQueries({
+      queryKey: ['attachments', project.value, 'bug', bug.id],
+    })
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function download() {
+  error.value = null
+  try {
+    const file = await call(
+      api.GET('/api/projects/{project}/bugs-export', {
+        params: { path: { project: project.value }, query: listQuery.value },
+      }),
+    )
+    const blob = new Blob([file.body], { type: 'text/csv;charset=utf-8' })
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = file.filename
+    link.click()
+    URL.revokeObjectURL(link.href)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function runAssign() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/bug-batches/assign', {
+        params: { path: { project: project.value } },
+        body: { items: pickedItems.value, ...party(assignTo.value) },
+      }),
+    )
+    pickedCodes.value = []
+    showAssign.value = false
+    await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function runResolve() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/bug-batches/resolve', {
+        params: { path: { project: project.value } },
+        body: {
+          items: pickedItems.value,
+          resolution: resolution.value,
+          duplicateOf: resolution.value === 'duplicate' ? duplicateOf.value : undefined,
+        },
+      }),
+    )
+    pickedCodes.value = []
+    showResolve.value = false
+    await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <ProjectHeader :code="project">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-xl font-semibold">{{ t('bugs.title') }}</h1>
+      <div class="flex gap-2">
+        <Button variant="ghost" @click="download">{{ t('bugs.export') }}</Button>
+        <Button @click="openCreate">{{ t('bugs.create') }}</Button>
+      </div>
+    </div>
+  </ProjectHeader>
+  <section class="space-y-4">
+    <div class="flex flex-wrap gap-2">
+      <Button
+        v-for="name in ['all', 'mine', 'reported', 'open']"
+        :key="name"
+        variant="ghost"
+        :class="shortcutOn(name) ? 'border-orange-800' : ''"
+        @click="shortcut(name)"
+      >
+        {{ t(`bugs.${name}`) }}
+      </Button>
+    </div>
+    <form class="flex flex-wrap items-end gap-2" @submit.prevent="setQuery({ q: searchText })">
+      <Label class="min-w-40 flex-1">
+        {{ t('bugs.search') }}
+        <Input v-model="searchText" data-testid="bug-search" />
+      </Label>
+      <Button variant="ghost" @click="setQuery({ q: searchText })">{{ t('bugs.search') }}</Button>
+      <span class="w-28">
+        <Select
+          :model-value="queryText(route.query.status)"
+          data-testid="filter-status"
+          @update:model-value="setQuery({ status: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.any') }}</option>
+          <option value="active">{{ t('bugs.statusValue.active') }}</option>
+          <option value="resolved">{{ t('bugs.statusValue.resolved') }}</option>
+          <option value="closed">{{ t('bugs.statusValue.closed') }}</option>
+        </Select>
+      </span>
+      <span class="w-28">
+        <Select
+          :model-value="queryText(route.query.severity)"
+          data-testid="filter-severity"
+          @update:model-value="setQuery({ severity: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.severity') }}</option>
+          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+            {{ t(`bugs.severityLevel.${level}`) }}
+          </option>
+        </Select>
+      </span>
+      <span class="w-28">
+        <Select
+          :model-value="queryText(route.query.priority)"
+          @update:model-value="setQuery({ priority: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.priority') }}</option>
+          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+            {{ level }}
+          </option>
+        </Select>
+      </span>
+      <span class="w-28">
+        <Select
+          :model-value="queryText(route.query.kind)"
+          @update:model-value="setQuery({ kind: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.kind') }}</option>
+          <option
+            v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+            :key="kind"
+            :value="kind"
+          >
+            {{ t(`bugs.kindValue.${kind}`) }}
+          </option>
+        </Select>
+      </span>
+      <span class="w-36">
+        <Select
+          :model-value="queryText(route.query.assignee)"
+          @update:model-value="setQuery({ assignee: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.assignee') }}</option>
+          <option value="me">{{ t('bugs.mine') }}</option>
+          <option v-for="member in people" :key="member.id" :value="personValue(member)">
+            {{ member.name }}
+          </option>
+        </Select>
+      </span>
+      <span class="w-36">
+        <Select
+          :model-value="queryText(route.query.version)"
+          @update:model-value="setQuery({ version: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.version') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </span>
+      <span class="w-36">
+        <Select
+          :model-value="queryText(route.query.requirement)"
+          @update:model-value="setQuery({ requirement: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.requirement') }}</option>
+          <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </span>
+      <span class="w-28">
+        <Select
+          :model-value="queryText(route.query.sort) || 'number'"
+          @update:model-value="setQuery({ sort: $event === 'number' ? undefined : $event })"
+        >
+          <option
+            v-for="item in ['number', 'severity', 'priority', 'updated']"
+            :key="item"
+            :value="item"
+          >
+            {{ t(`bugs.sortValue.${item}`) }}
+          </option>
+        </Select>
+      </span>
+      <Button
+        variant="ghost"
+        @click="setQuery({ order: route.query.order === 'asc' ? 'desc' : 'asc' })"
+      >
+        {{ route.query.order === 'asc' ? '↑' : '↓' }}
+      </Button>
+    </form>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <div v-if="pickedItems.length" class="flex flex-wrap items-center gap-2">
+      <span class="text-sm">{{ t('bugs.selected', { count: pickedItems.length }) }}</span>
+      <Button variant="ghost" @click="showAssign = true">{{ t('bugs.batchAssign') }}</Button>
+      <Button variant="ghost" @click="showResolve = true">{{ t('bugs.batchResolve') }}</Button>
+    </div>
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <div v-if="rows.length === 0" class="empty-next">
+        <p>{{ t('bugs.empty') }}</p>
+        <Button @click="openCreate">{{ t('bugs.create') }}</Button>
+      </div>
+      <div v-else class="overflow-x-auto" data-testid="bug-list">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2"></th>
+              <th class="p-2">{{ t('bugs.code') }}</th>
+              <th class="p-2">{{ t('bugs.name') }}</th>
+              <th class="p-2">{{ t('bugs.severity') }}</th>
+              <th class="p-2">{{ t('bugs.priority') }}</th>
+              <th class="p-2">{{ t('bugs.status') }}</th>
+              <th class="p-2">{{ t('bugs.assignee') }}</th>
+              <th class="p-2">{{ t('bugs.reporter') }}</th>
+              <th class="p-2">{{ t('bugs.requirement') }}</th>
+              <th class="p-2">{{ t('bugs.updated') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in rows" :key="item.id" class="border-b">
+              <td class="p-2">
+                <input
+                  type="checkbox"
+                  :checked="pickedCodes.includes(item.code)"
+                  :aria-label="item.code"
+                  @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
+                />
+              </td>
+              <td class="p-2">
+                <RouterLink class="underline" :to="`/projects/${project}/bugs/${item.code}`">{{
+                  item.code
+                }}</RouterLink>
+              </td>
+              <td class="p-2">{{ item.title }}</td>
+              <td class="p-2">
+                <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
+                {{ t(`bugs.severityLevel.${item.severity}`) }}
+              </td>
+              <td class="p-2">{{ item.priority }}</td>
+              <td class="p-2">{{ t(`bugs.statusValue.${item.status}`) }}</td>
+              <td class="p-2">{{ item.assigneeName }}</td>
+              <td class="p-2">{{ item.reporterName }}</td>
+              <td class="p-2">
+                <RouterLink
+                  v-if="item.requirement"
+                  class="underline"
+                  :to="`/projects/${project}/requirements/${item.requirement}`"
+                >
+                  {{ item.requirement }}
+                </RouterLink>
+              </td>
+              <td class="p-2">{{ showWhen(item.updatedAt).slice(0, 10) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="mt-3 flex items-center gap-2 text-sm">
+        <Button variant="ghost" @click="go(-1)">{{ t('bugs.prev') }}</Button>
+        <span>{{ t('bugs.page', { page: pageNo }) }}</span>
+        <Button variant="ghost" @click="go(1)">{{ t('bugs.next') }}</Button>
+      </div>
+    </AsyncState>
+  </section>
+
+  <Sheet :open="showCreate" :title="t('bugs.create')" @close="showCreate = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <p v-if="created" class="mt-3 text-sm" role="status">{{ t('bugs.saved') }}</p>
+    <RouterLink
+      v-if="created"
+      class="mt-2 inline-block text-sm underline"
+      :to="`/projects/${project}/bugs/${created.code}`"
+    >
+      {{ created.code }} {{ t('bugs.openDetail') }}
+    </RouterLink>
+    <form v-if="!created" class="mt-4 space-y-3" @submit.prevent="saveBug">
+      <Label>
+        {{ t('bugs.name') }}
+        <Input v-model="form.title" data-testid="bug-title" />
+      </Label>
+      <Label>
+        {{ t('bugs.steps') }}
+        <textarea
+          v-model="form.steps"
+          rows="6"
+          class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+        />
+      </Label>
+      <p class="text-sm text-neutral-600">{{ t('bugs.pasteHint') }}</p>
+      <ul v-if="staged.length" class="text-sm">
+        <li v-for="file in staged" :key="file.name">{{ file.name }}</li>
+      </ul>
+      <div class="flex flex-wrap gap-2">
+        <span class="w-28">
+          <Select v-model="form.severity">
+            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+              {{ t(`bugs.severityLevel.${level}`) }}
+            </option>
+          </Select>
+        </span>
+        <span class="w-28">
+          <Select v-model="form.priority">
+            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+              {{ level }}
+            </option>
+          </Select>
+        </span>
+        <span class="w-36">
+          <Select v-model="form.kind">
+            <option
+              v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+              :key="kind"
+              :value="kind"
+            >
+              {{ t(`bugs.kindValue.${kind}`) }}
+            </option>
+          </Select>
+        </span>
+      </div>
+      <Label>
+        {{ t('bugs.version') }}
+        <Select v-model="form.version">
+          <option value="">{{ t('bugs.any') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </Label>
+      <Label>
+        {{ t('bugs.requirement') }}
+        <Select v-model="form.requirement">
+          <option value="">{{ t('bugs.any') }}</option>
+          <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </Label>
+      <Label>
+        {{ t('bugs.task') }}
+        <Input v-model="form.task" />
+      </Label>
+      <Label>
+        {{ t('bugs.assignee') }}
+        <Select v-model="form.assignee">
+          <option value="">{{ t('bugs.none') }}</option>
+          <option
+            v-for="member in people"
+            :key="member.id"
+            :value="`${member.kind === 'agent' ? 'agent' : 'user'}:${personValue(member)}`"
+          >
+            {{ member.name }}
+          </option>
+        </Select>
+      </Label>
+      <Label>
+        {{ t('bugs.due') }}
+        <Input v-model="form.dueOn" type="date" />
+      </Label>
+      <Button data-testid="bug-save" @click="saveBug">{{ t('bugs.save') }}</Button>
+    </form>
+    <div v-if="created" class="mt-4">
+      <AttachmentList :project="project" object-type="bug" :object-id="created.id" />
+    </div>
+  </Sheet>
+
+  <Dialog :open="showAssign" :title="t('bugs.batchAssign')" @close="showAssign = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Select v-model="assignTo" class="mt-3" data-testid="assign-person">
+      <option value="">{{ t('bugs.none') }}</option>
+      <option
+        v-for="member in people"
+        :key="member.id"
+        :value="`${member.kind === 'agent' ? 'agent' : 'user'}:${personValue(member)}`"
+      >
+        {{ member.name }}
+      </option>
+    </Select>
+    <Button class="mt-3" @click="runAssign">{{ t('bugs.save') }}</Button>
+  </Dialog>
+
+  <Dialog :open="showResolve" :title="t('bugs.batchResolve')" @close="showResolve = false">
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Select v-model="resolution" class="mt-3" data-testid="resolve-kind">
+      <option
+        v-for="item in [
+          'fixed',
+          'wontfix',
+          'duplicate',
+          'by_design',
+          'not_repro',
+          'deferred',
+          'external',
+        ]"
+        :key="item"
+        :value="item"
+      >
+        {{ t(`bugs.resolutionValue.${item}`) }}
+      </option>
+    </Select>
+    <Label v-if="resolution === 'duplicate'" class="mt-3">
+      {{ t('bugs.duplicate') }}
+      <Input v-model="duplicateOf" />
+    </Label>
+    <Button class="mt-3" @click="runResolve">{{ t('bugs.save') }}</Button>
+  </Dialog>
+</template>

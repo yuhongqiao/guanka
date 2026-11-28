@@ -1,0 +1,116 @@
+-- name: NextBugNumber :one
+UPDATE project
+SET bug_seq = bug_seq + 1
+WHERE id = sqlc.arg('id')
+RETURNING bug_seq;
+
+-- name: InsertBug :one
+INSERT INTO bug (
+    project_id, number, code, title, steps, severity, priority, kind,
+    found_version_id, requirement_id, task_id,
+    assignee_kind, assignee_user_id, assignee_agent_id,
+    reporter_kind, reporter_user_id, reporter_agent_id, due_on
+) VALUES (
+    sqlc.arg('project_id'), sqlc.arg('number'), sqlc.arg('code'), sqlc.arg('title'), sqlc.arg('steps'),
+    sqlc.arg('severity'), sqlc.arg('priority'), sqlc.arg('kind'),
+    sqlc.narg('found_version_id'), sqlc.narg('requirement_id'), sqlc.narg('task_id'),
+    sqlc.narg('assignee_kind'), sqlc.narg('assignee_user_id'), sqlc.narg('assignee_agent_id'),
+    sqlc.arg('reporter_kind'), sqlc.narg('reporter_user_id'), sqlc.narg('reporter_agent_id'), sqlc.narg('due_on')
+)
+RETURNING *;
+
+-- name: GetBugByCode :one
+SELECT * FROM bug
+WHERE project_id = sqlc.arg('project_id') AND upper(code) = upper(sqlc.arg('code'));
+
+-- name: GetBugInProject :one
+SELECT * FROM bug
+WHERE id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');
+
+-- name: ListProjectBugs :many
+SELECT * FROM bug
+WHERE project_id = sqlc.arg('project_id')
+ORDER BY number DESC;
+
+-- name: UpdateBug :one
+UPDATE bug SET
+    title = sqlc.arg('title'),
+    steps = sqlc.arg('steps'),
+    severity = sqlc.arg('severity'),
+    priority = sqlc.arg('priority'),
+    kind = sqlc.arg('kind'),
+    found_version_id = sqlc.narg('found_version_id'),
+    requirement_id = sqlc.narg('requirement_id'),
+    task_id = sqlc.narg('task_id'),
+    due_on = sqlc.narg('due_on'),
+    version = version + 1
+WHERE id = sqlc.arg('id')
+  AND project_id = sqlc.arg('project_id')
+  AND version = sqlc.arg('version')
+RETURNING *;
+
+-- name: AssignBug :one
+UPDATE bug SET
+    assignee_kind = sqlc.narg('assignee_kind'),
+    assignee_user_id = sqlc.narg('assignee_user_id'),
+    assignee_agent_id = sqlc.narg('assignee_agent_id'),
+    version = version + 1
+WHERE id = sqlc.arg('id')
+  AND project_id = sqlc.arg('project_id')
+  AND status = 'active'
+  AND version = sqlc.arg('version')
+RETURNING *;
+
+-- name: ResolveBug :one
+UPDATE bug SET
+    status = 'resolved',
+    resolution = sqlc.arg('resolution'),
+    duplicate_of = sqlc.narg('duplicate_of'),
+    resolved_by = sqlc.narg('resolved_by'),
+    resolved_at = sqlc.arg('resolved_at'),
+    assignee_kind = sqlc.narg('assignee_kind'),
+    assignee_user_id = sqlc.narg('assignee_user_id'),
+    assignee_agent_id = sqlc.narg('assignee_agent_id'),
+    version = version + 1
+WHERE id = sqlc.arg('id')
+  AND project_id = sqlc.arg('project_id')
+  AND status = 'active'
+  AND version = sqlc.arg('version')
+RETURNING *;
+
+-- name: CloseBug :one
+UPDATE bug SET
+    status = 'closed',
+    closed_by = sqlc.narg('closed_by'),
+    closed_at = sqlc.arg('closed_at'),
+    version = version + 1
+WHERE id = sqlc.arg('id')
+  AND project_id = sqlc.arg('project_id')
+  AND status = 'resolved'
+  AND version = sqlc.arg('version')
+RETURNING *;
+
+-- name: ReactivateBug :one
+UPDATE bug SET
+    status = 'active',
+    resolution = '',
+    duplicate_of = NULL,
+    resolved_by = NULL,
+    resolved_at = NULL,
+    closed_by = NULL,
+    closed_at = NULL,
+    activations = activations + 1,
+    version = version + 1
+WHERE id = sqlc.arg('id')
+  AND project_id = sqlc.arg('project_id')
+  AND status IN ('resolved', 'closed')
+  AND version = sqlc.arg('version')
+RETURNING *;
+
+-- name: ListOpenSevereBugs :many
+SELECT id, code, requirement_id
+FROM bug
+WHERE project_id = sqlc.arg('project_id')
+  AND severity <= 2
+  AND status <> 'closed'
+ORDER BY number;

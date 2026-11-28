@@ -74,6 +74,7 @@ WHERE c.project_id = $1
   AND ($2::uuid IS NULL OR c.requirement_id = $2)
   AND ($3::uuid IS NULL OR c.task_id = $3)
   AND ($4::uuid IS NULL OR c.review_id = $4)
+  AND ($5::uuid IS NULL OR c.bug_id = $5)
 `
 
 type CountCommentsParams struct {
@@ -81,6 +82,7 @@ type CountCommentsParams struct {
 	RequirementID *uuid.UUID
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
+	BugID         *uuid.UUID
 }
 
 func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (int64, error) {
@@ -89,6 +91,7 @@ func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (i
 		arg.RequirementID,
 		arg.TaskID,
 		arg.ReviewID,
+		arg.BugID,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -313,12 +316,12 @@ func (q *Queries) InsertBlockerRequirement(ctx context.Context, arg InsertBlocke
 
 const insertComment = `-- name: InsertComment :one
 INSERT INTO comment (
-    project_id, requirement_id, task_id, review_id,
+    project_id, requirement_id, task_id, review_id, bug_id,
     author_kind, author_user_id, author_agent_id, body
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
-RETURNING id, project_id, requirement_id, task_id, review_id, author_kind, author_user_id, author_agent_id, body, created_at, updated_at
+RETURNING id, project_id, requirement_id, task_id, review_id, author_kind, author_user_id, author_agent_id, body, created_at, updated_at, bug_id
 `
 
 type InsertCommentParams struct {
@@ -326,6 +329,7 @@ type InsertCommentParams struct {
 	RequirementID *uuid.UUID
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
+	BugID         *uuid.UUID
 	AuthorKind    string
 	AuthorUserID  *uuid.UUID
 	AuthorAgentID *uuid.UUID
@@ -338,6 +342,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (C
 		arg.RequirementID,
 		arg.TaskID,
 		arg.ReviewID,
+		arg.BugID,
 		arg.AuthorKind,
 		arg.AuthorUserID,
 		arg.AuthorAgentID,
@@ -356,6 +361,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (C
 		&i.Body,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BugID,
 	)
 	return i, err
 }
@@ -600,7 +606,7 @@ func (q *Queries) ListBlockerRequirements(ctx context.Context, dollar_1 []uuid.U
 }
 
 const listComments = `-- name: ListComments :many
-SELECT c.id, c.project_id, c.requirement_id, c.task_id, c.review_id, c.author_kind, c.author_user_id, c.author_agent_id, c.body, c.created_at, c.updated_at,
+SELECT c.id, c.project_id, c.requirement_id, c.task_id, c.review_id, c.author_kind, c.author_user_id, c.author_agent_id, c.body, c.created_at, c.updated_at, c.bug_id,
     coalesce(u.name, ag.name, '')::text AS author_name,
     coalesce(owner.name, '')::text AS owner_name
 FROM comment c
@@ -611,8 +617,9 @@ WHERE c.project_id = $1
   AND ($2::uuid IS NULL OR c.requirement_id = $2)
   AND ($3::uuid IS NULL OR c.task_id = $3)
   AND ($4::uuid IS NULL OR c.review_id = $4)
+  AND ($5::uuid IS NULL OR c.bug_id = $5)
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $6 OFFSET $5
+LIMIT $7 OFFSET $6
 `
 
 type ListCommentsParams struct {
@@ -620,6 +627,7 @@ type ListCommentsParams struct {
 	RequirementID *uuid.UUID
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
+	BugID         *uuid.UUID
 	RowOffset     int32
 	RowLimit      int32
 }
@@ -636,6 +644,7 @@ type ListCommentsRow struct {
 	Body          string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	BugID         *uuid.UUID
 	AuthorName    string
 	OwnerName     string
 }
@@ -646,6 +655,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 		arg.RequirementID,
 		arg.TaskID,
 		arg.ReviewID,
+		arg.BugID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -668,6 +678,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 			&i.Body,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BugID,
 			&i.AuthorName,
 			&i.OwnerName,
 		); err != nil {

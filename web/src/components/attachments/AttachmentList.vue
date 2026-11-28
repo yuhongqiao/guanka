@@ -84,9 +84,6 @@ function onFile(event: Event) {
 function onPaste(event: ClipboardEvent) {
   const file = event.clipboardData?.files?.[0]
   if (!file || !canUpload.value) return
-  const target = event.target
-  if (target instanceof HTMLElement && target.closest('input, textarea, [contenteditable="true"]'))
-    return
   event.preventDefault()
   void upload(file)
 }
