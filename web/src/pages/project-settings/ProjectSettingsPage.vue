@@ -183,11 +183,63 @@ const tabs = computed(() => {
     { id: 'phases', label: t('project-settings.phases') },
   ]
   if (manager.value) items.push({ id: 'agents', label: t('project-settings.agents') })
+  items.push({ id: 'methodology', label: t('project-settings.methodology') })
   return items
 })
 
 function setTab(next: string) {
   void router.replace({ query: { tab: next } })
+}
+
+const skipped = ref<string[]>([])
+const sprintDays = ref('14')
+const digestEnabled = ref(false)
+const digestAt = ref('09:00')
+const remindDays = ref('2')
+const { data: methodology } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'methodology']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/settings/methodology', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+  enabled: computed(() => tab.value === 'methodology'),
+})
+watch(methodology, (value) => {
+  if (!value) return
+  skipped.value = [...value.skippedPhases]
+  sprintDays.value = String(value.sprintDays)
+  digestEnabled.value = value.digestEnabled
+  digestAt.value = value.digestAt
+  remindDays.value = String(value.reviewRemindDays)
+})
+
+function toggleSkip(phase: string, on: boolean) {
+  skipped.value = on
+    ? [...skipped.value.filter((item) => item !== phase), phase]
+    : skipped.value.filter((item) => item !== phase)
+}
+
+async function saveMethodology() {
+  error.value = null
+  try {
+    await call(
+      api.PUT('/api/projects/{project}/settings/methodology', {
+        params: { path: { project: project.value } },
+        body: {
+          skippedPhases: skipped.value,
+          sprintDays: Number(sprintDays.value),
+          digestEnabled: digestEnabled.value,
+          digestAt: digestAt.value,
+          reviewRemindDays: Number(remindDays.value),
+        },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
 }
 
 async function saveName() {
@@ -573,6 +625,46 @@ async function revoke(id: string) {
           </li>
         </ul>
       </div>
+      <form
+        v-else-if="tab === 'methodology'"
+        class="space-y-4 rounded-lg border bg-white p-4"
+        @submit.prevent="saveMethodology"
+      >
+        <p class="text-sm text-neutral-500">{{ t('project-settings.methodologyHint') }}</p>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="skip-prototype"
+            :checked="skipped.includes('prototype')"
+            :disabled="!manager"
+            @change="toggleSkip('prototype', ($event.target as HTMLInputElement).checked)"
+          />
+          {{ t('phase.prototype') }}
+        </label>
+        <label class="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="skip-design"
+            :checked="skipped.includes('design')"
+            :disabled="!manager"
+            @change="toggleSkip('design', ($event.target as HTMLInputElement).checked)"
+          />
+          {{ t('phase.design') }}
+        </label>
+        <Label for="sprint-days">{{ t('project-settings.sprintDays') }}</Label>
+        <Input id="sprint-days" v-model="sprintDays" type="number" min="1" :disabled="!manager" />
+        <label class="flex items-center gap-2 text-sm">
+          <input v-model="digestEnabled" type="checkbox" name="digest" :disabled="!manager" />
+          {{ t('project-settings.digest') }}
+        </label>
+        <Label for="digest-at">{{ t('project-settings.digestAt') }}</Label>
+        <Input id="digest-at" v-model="digestAt" type="time" :disabled="!manager" />
+        <Label for="remind-days">{{ t('project-settings.remindDays') }}</Label>
+        <Input id="remind-days" v-model="remindDays" type="number" min="0" :disabled="!manager" />
+        <Button v-if="manager" type="button" @click="saveMethodology">{{
+          t('actions.save')
+        }}</Button>
+      </form>
     </AsyncState>
     <Dialog :open="tokenOpen" :title="t('project-settings.tokenOnce')" @close="confirmDiscardToken">
       <p data-testid="token-value" class="break-all font-mono text-sm">{{ createdToken }}</p>

@@ -918,6 +918,166 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/settings/methodology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-methodology"];
+        put: operations["update-methodology"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-sprints"];
+        put?: never;
+        post: operations["create-sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-sprint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-sprint"];
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sprint-actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/burndown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sprint-burndown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["close-sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sprint-items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sprint-plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sprint-review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start-sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/task-imports": {
         parameters: {
             query?: never;
@@ -1404,6 +1564,13 @@ export interface components {
             /** Format: int64 */
             rowVersion: number;
         };
+        BurndownPoint: {
+            day: string;
+            /** Format: double */
+            remainingHours: number;
+            /** Format: int64 */
+            remainingTasks: number;
+        };
         "Cancel-taskRequest": {
             reason: string;
             /** Format: int64 */
@@ -1418,6 +1585,11 @@ export interface components {
             text: string;
         };
         "Close-bugRequest": {
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        "Close-sprintRequest": {
+            move?: string;
             /** Format: int64 */
             rowVersion: number;
         };
@@ -1449,6 +1621,13 @@ export interface components {
         "Create-projectRequest": {
             code: string;
             name: string;
+        };
+        "Create-sprintRequest": {
+            endsOn?: string;
+            goal?: string;
+            name: string;
+            startsOn?: string;
+            version?: string;
         };
         "Create-userRequest": {
             departmentId?: string;
@@ -1623,6 +1802,15 @@ export interface components {
             status: string;
             userId?: string;
         };
+        Methodology: {
+            digestAt: string;
+            digestEnabled: boolean;
+            /** Format: int64 */
+            reviewRemindDays: number;
+            skippedPhases: string[];
+            /** Format: int64 */
+            sprintDays: number;
+        };
         MoveBody: {
             codes: string[];
             version: string;
@@ -1684,6 +1872,11 @@ export interface components {
         };
         PageReview: {
             items: components["schemas"]["Review"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageSprint: {
+            items: components["schemas"]["Sprint"][];
             /** Format: int64 */
             total: number;
         };
@@ -1865,6 +2058,70 @@ export interface components {
             name: string;
             requirement: string;
         };
+        Sprint: {
+            actions: string;
+            code: string;
+            /** Format: int64 */
+            done: number;
+            endsOn: string;
+            /** Format: double */
+            estimateHours: number;
+            goal: string;
+            id: string;
+            improve: string;
+            name: string;
+            reviewNotes: string;
+            /** Format: int64 */
+            rowVersion: number;
+            startsOn: string;
+            status: string;
+            /** Format: int64 */
+            total: number;
+            version: string;
+            wentWell: string;
+        };
+        "Sprint-itemsRequest": {
+            addBugs?: string[];
+            addTasks?: string[];
+            removeBugs?: string[];
+            removeTasks?: string[];
+        };
+        SprintItem: {
+            assignee?: string;
+            code: string;
+            /** Format: double */
+            estimateHours?: number;
+            id: string;
+            kind: string;
+            name: string;
+            phase?: string;
+            requirement?: string;
+            status: string;
+        };
+        SprintPhaseReady: {
+            name: string;
+            phase: string;
+            ready: boolean;
+            requirement: string;
+            status: string;
+        };
+        SprintPlan: {
+            /** Format: double */
+            estimateHours: number;
+            people: string[];
+            scheduled: components["schemas"]["SprintItem"][];
+            unscheduled: components["schemas"]["SprintItem"][];
+        };
+        SprintReview: {
+            bugs: components["schemas"]["SprintItem"][];
+            notes: string;
+            phases: components["schemas"]["SprintPhaseReady"][];
+            tasks: components["schemas"]["SprintItem"][];
+        };
+        "Start-sprintRequest": {
+            /** Format: int64 */
+            rowVersion: number;
+        };
         Task: {
             allowedActions: string[];
             assigneeId?: string;
@@ -1890,6 +2147,7 @@ export interface components {
             rowVersion: number;
             /** Format: double */
             spentHours?: number;
+            sprint?: string;
             status: string;
             version: string;
         };
@@ -1959,6 +2217,18 @@ export interface components {
         };
         "Update-projectRequest": {
             name: string;
+        };
+        "Update-sprintRequest": {
+            actions?: string;
+            endsOn?: string;
+            goal?: string;
+            improve?: string;
+            name?: string;
+            reviewNotes?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            startsOn?: string;
+            wentWell?: string;
         };
         "Update-userRequest": {
             departmentId?: string;
@@ -4604,6 +4874,442 @@ export interface operations {
             };
         };
     };
+    "get-methodology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Methodology"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-methodology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Methodology"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Methodology"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageSprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-burndown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BurndownPoint"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "close-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Close-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sprint-itemsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "start-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Start-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "preview-task-import": {
         parameters: {
             query?: never;
@@ -4684,6 +5390,7 @@ export interface operations {
                 status?: string;
                 priority?: string;
                 overdue?: string;
+                sprint?: string;
                 limit?: string;
                 offset?: string;
             };

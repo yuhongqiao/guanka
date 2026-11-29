@@ -154,6 +154,7 @@ type Task struct {
 	SpentHours     *float64  `json:"spentHours,omitempty"`
 	RemainingHours *float64  `json:"remainingHours,omitempty"`
 	Overdue        bool      `json:"overdue"`
+	Sprint         string    `json:"sprint,omitempty"`
 	AllowedActions []string  `json:"allowedActions"`
 }
 

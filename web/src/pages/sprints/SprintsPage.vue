@@ -1,0 +1,152 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute } from 'vue-router'
+import { api, call } from '@/api/client'
+import { invalidateProject } from '@/api/query'
+import AsyncState from '@/components/AsyncState.vue'
+import ProjectHeader from '@/components/ProjectHeader.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import { errorText } from '@/lib/errors'
+
+const route = useRoute()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project))
+const error = ref<unknown>(null)
+const name = ref('')
+const goal = ref('')
+const version = ref('')
+const startsOn = ref('')
+const endsOn = ref('')
+
+const { data: info } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const {
+  data: sprints,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints', { params: { path: { project: project.value } } }),
+    ),
+})
+const { data: versions } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'versions']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
+    ),
+})
+const manager = computed(() => info.value?.myRole === 'manager')
+const groups = computed(() => {
+  const grouped = new Map<string, NonNullable<typeof sprints.value>['items']>()
+  for (const item of sprints.value?.items ?? []) {
+    grouped.set(item.version, [...(grouped.get(item.version) ?? []), item])
+  }
+  return [...grouped.entries()]
+})
+
+async function create() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/sprints', {
+        params: { path: { project: project.value } },
+        body: {
+          name: name.value,
+          goal: goal.value || undefined,
+          version: version.value || undefined,
+          startsOn: startsOn.value || undefined,
+          endsOn: endsOn.value || undefined,
+        },
+      }),
+    )
+    name.value = ''
+    goal.value = ''
+    startsOn.value = ''
+    endsOn.value = ''
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <ProjectHeader :code="project" />
+  <section class="mx-auto max-w-4xl space-y-4 p-6">
+    <h1 class="text-2xl font-semibold">{{ t('sprints.title') }}</h1>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <form
+      v-if="manager"
+      class="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-2"
+      @submit.prevent="create"
+    >
+      <div>
+        <Label for="sprint-version">{{ t('sprints.version') }}</Label>
+        <Select id="sprint-version" v-model="version" name="version" class="mt-1">
+          <option value="">{{ t('tasks.all') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </div>
+      <div>
+        <Label for="sprint-name">{{ t('sprints.name') }}</Label>
+        <Input id="sprint-name" v-model="name" name="name" class="mt-1" required />
+      </div>
+      <div class="md:col-span-2">
+        <Label for="sprint-goal">{{ t('sprints.goal') }}</Label>
+        <Input id="sprint-goal" v-model="goal" name="goal" class="mt-1" />
+      </div>
+      <div>
+        <Label for="sprint-start">{{ t('sprints.start') }}</Label>
+        <Input id="sprint-start" v-model="startsOn" name="starts" type="date" class="mt-1" />
+      </div>
+      <div>
+        <Label for="sprint-end">{{ t('sprints.end') }}</Label>
+        <Input id="sprint-end" v-model="endsOn" name="ends" type="date" class="mt-1" />
+      </div>
+      <Button class="md:col-span-2" type="button" @click="create">{{ t('sprints.create') }}</Button>
+    </form>
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <p v-if="(sprints?.items.length ?? 0) === 0">{{ t('sprints.empty') }}</p>
+      <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">
+        <h2 class="text-sm font-medium text-neutral-500">{{ versionCode }}</h2>
+        <RouterLink
+          v-for="item in items"
+          :key="item.id"
+          class="person-row"
+          :to="`/projects/${project}/sprints/${item.id}`"
+        >
+          <span>
+            <span class="font-medium">{{ item.code }} {{ item.name }}</span>
+            <span class="mt-1 block text-sm text-neutral-500">
+              {{ item.goal || item.startsOn + ' – ' + item.endsOn }}
+            </span>
+          </span>
+          <span class="text-sm text-neutral-500">{{ item.startsOn }} – {{ item.endsOn }}</span>
+          <span class="text-sm">{{ t(`sprints.${item.status}`) }}</span>
+          <span class="text-sm">{{
+            t('sprints.progress', { done: item.done, total: item.total })
+          }}</span>
+          <span class="text-sm text-neutral-500">{{
+            t('sprints.hours', { hours: item.estimateHours })
+          }}</span>
+        </RouterLink>
+      </div>
+    </AsyncState>
+  </section>
+</template>

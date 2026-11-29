@@ -46,6 +46,7 @@ type TaskFilter struct {
 	Status      string
 	Priority    string
 	Overdue     bool
+	Sprint      string
 	Limit       int
 	Offset      int
 }

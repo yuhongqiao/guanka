@@ -89,4 +89,52 @@ describe('agent connection guide', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Authorization: Bearer gk_secret'))
     wrapper.unmount()
   })
+
+  it('saves the way of working', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop/phases') return json([])
+      if (url.pathname === '/api/projects/shop/members') return json({ items: [], total: 0 })
+      if (url.pathname === '/api/projects/shop' && init?.method === 'GET') return json(project)
+      if (url.pathname.endsWith('/settings/methodology') && init?.method === 'PUT') {
+        return json({
+          skippedPhases: ['prototype'],
+          sprintDays: 7,
+          digestEnabled: false,
+          digestAt: '09:00',
+          reviewRemindDays: 2,
+        })
+      }
+      if (url.pathname.endsWith('/settings/methodology')) {
+        return json({
+          skippedPhases: [],
+          sprintDays: 14,
+          digestEnabled: false,
+          digestAt: '09:00',
+          reviewRemindDays: 2,
+        })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=methodology')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('只影响之后登记的需求'))
+    const box = wrapper.get('input[name="skip-prototype"]')
+    await box.setValue(true)
+    const save = wrapper.findAll('button').find((button) => button.text() === '保存')
+    await save?.trigger('click')
+    await flushPromises()
+    const fetchMock = vi.mocked(fetch)
+    const saved = fetchMock.mock.calls.find((call) => {
+      const input = call[0]
+      const url = input instanceof Request ? input.url : String(input)
+      const method = input instanceof Request ? input.method : call[1]?.method
+      return url.endsWith('/settings/methodology') && method === 'PUT'
+    })
+    expect(saved).toBeTruthy()
+    const request = saved?.[0]
+    const raw = request instanceof Request ? await request.clone().text() : String(saved?.[1]?.body)
+    expect(raw).toContain('prototype')
+    wrapper.unmount()
+  })
 })

@@ -5,6 +5,8 @@ package jobs
 import (
 	"context"
 	"log/slog"
+	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,18 +29,30 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 }
 
 // Start migrates, then runs workers until ctx is cancelled. The caller Stops the client.
-func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) (*Client, error) {
+// record writes the daily burndown. It runs once at startup and again at each local midnight.
+func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, record func(context.Context, time.Time) error) (*Client, error) {
 	if err := Migrate(ctx, pool); err != nil {
 		return nil, err
 	}
+	loc := clockLocation()
 	workers := river.NewWorkers()
 	river.AddWorker(workers, &pingWorker{})
+	river.AddWorker(workers, &burndownWorker{record: record, loc: loc})
+	var periodic []*river.PeriodicJob
+	if record != nil {
+		periodic = append(periodic, river.NewPeriodicJob(
+			localMidnight{loc: loc},
+			func() (river.JobArgs, *river.InsertOpts) { return BurndownArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: true},
+		))
+	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Logger: logger,
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: 4},
 		},
-		Workers: workers,
+		Workers:      workers,
+		PeriodicJobs: periodic,
 	})
 	if err != nil {
 		return nil, err
@@ -57,3 +71,49 @@ func (PingArgs) Kind() string { return "ping" }
 type pingWorker struct{ river.WorkerDefaults[PingArgs] }
 
 func (pingWorker) Work(context.Context, *river.Job[PingArgs]) error { return nil }
+
+// BurndownArgs asks for one day's remaining-work snapshot.
+type BurndownArgs struct{}
+
+func (BurndownArgs) Kind() string { return "burndown" }
+
+type burndownWorker struct {
+	river.WorkerDefaults[BurndownArgs]
+	record func(context.Context, time.Time) error
+	loc    *time.Location
+}
+
+func (w *burndownWorker) Work(ctx context.Context, _ *river.Job[BurndownArgs]) error {
+	if w.record == nil {
+		return nil
+	}
+	return w.record(ctx, time.Now().In(w.loc))
+}
+
+// localMidnight is the next 00:00 in the deployment timezone.
+type localMidnight struct{ loc *time.Location }
+
+func (s localMidnight) Next(current time.Time) time.Time {
+	loc := s.loc
+	if loc == nil {
+		loc = time.Local
+	}
+	local := current.In(loc)
+	next := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, loc)
+	if !next.After(current) {
+		next = next.AddDate(0, 0, 1)
+	}
+	return next
+}
+
+func clockLocation() *time.Location {
+	name := os.Getenv("TZ")
+	if name == "" {
+		return time.Local
+	}
+	loc, err := time.LoadLocation(name)
+	if err != nil {
+		return time.Local
+	}
+	return loc
+}

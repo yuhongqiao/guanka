@@ -146,9 +146,25 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 				status = string(domain.StatusInProgress)
 				ek, eu, ea = kind, userID, agentID
 			}
-			if _, err := q.InsertRequirementPhase(ctx, storedb.InsertRequirementPhaseParams{
+			inserted, err := q.InsertRequirementPhase(ctx, storedb.InsertRequirementPhaseParams{
 				RequirementID: row.ID, Phase: string(phase), Status: status,
 				EditorKind: ek, EditorUserID: eu, EditorAgentID: ea,
+			})
+			if err != nil {
+				return err
+			}
+			if !domain.PhaseSkippedByDefault(m.Project.SkippedPhases, phase) {
+				continue
+			}
+			if _, err := q.SkipRequirementPhase(ctx, storedb.SkipRequirementPhaseParams{
+				ID: inserted.ID, Version: inserted.Version, EditorKind: kind, EditorUserID: userID, EditorAgentID: agentID,
+				Note: "默认不做",
+			}); err != nil {
+				return err
+			}
+			if err := s.record(ctx, q, actor, ActivityInput{
+				ProjectID: &m.Project.ID, Action: "phase.skipped", ObjectType: "requirement", ObjectID: &row.ID, Label: code,
+				Detail: map[string]any{"phase": string(phase), "default": true},
 			}); err != nil {
 				return err
 			}

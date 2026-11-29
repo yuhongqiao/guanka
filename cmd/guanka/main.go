@@ -129,7 +129,8 @@ func serve() error {
 	if err := os.MkdirAll(cfg.DataDir, 0o750); err != nil {
 		return err
 	}
-	jobClient, err := jobs.Start(ctx, pool, logger)
+	svc := app.New(pool)
+	jobClient, err := jobs.Start(ctx, pool, logger, svc.RecordBurndown)
 	if err != nil {
 		return err
 	}
@@ -141,7 +142,6 @@ func serve() error {
 		}
 	}()
 
-	svc := app.New(pool)
 	svc.SetBox(box)
 	svc.SetFiles(cfg.DataDir, int64(cfg.MaxUploadMB)<<20)
 	issued, err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword)

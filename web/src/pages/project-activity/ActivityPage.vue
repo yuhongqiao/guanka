@@ -97,6 +97,7 @@ const canMore = computed(
           <option value="task">{{ t('nav.tasks') }}</option>
           <option value="blocker">{{ t('nav.blockers') }}</option>
           <option value="bug">{{ t('nav.bugs') }}</option>
+          <option value="sprint">{{ t('nav.sprints') }}</option>
         </select>
       </label>
     </div>

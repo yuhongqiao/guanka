@@ -508,6 +508,22 @@ components:
         - resolution
         - rowVersion
       type: object
+    BurndownPoint:
+      additionalProperties: false
+      properties:
+        day:
+          type: string
+        remainingHours:
+          format: double
+          type: number
+        remainingTasks:
+          format: int64
+          type: integer
+      required:
+        - day
+        - remainingTasks
+        - remainingHours
+      type: object
     Cancel-taskRequest:
       additionalProperties: false
       properties:
@@ -545,6 +561,17 @@ components:
     Close-bugRequest:
       additionalProperties: false
       properties:
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
+      type: object
+    Close-sprintRequest:
+      additionalProperties: false
+      properties:
+        move:
+          type: string
         rowVersion:
           format: int64
           type: integer
@@ -623,6 +650,22 @@ components:
           type: string
       required:
         - code
+        - name
+      type: object
+    Create-sprintRequest:
+      additionalProperties: false
+      properties:
+        endsOn:
+          type: string
+        goal:
+          type: string
+        name:
+          type: string
+        startsOn:
+          type: string
+        version:
+          type: string
+      required:
         - name
       type: object
     Create-userRequest:
@@ -1062,6 +1105,30 @@ components:
         - status
         - name
       type: object
+    Methodology:
+      additionalProperties: false
+      properties:
+        digestAt:
+          type: string
+        digestEnabled:
+          type: boolean
+        reviewRemindDays:
+          format: int64
+          type: integer
+        skippedPhases:
+          items:
+            type: string
+          type: array
+        sprintDays:
+          format: int64
+          type: integer
+      required:
+        - skippedPhases
+        - sprintDays
+        - digestEnabled
+        - digestAt
+        - reviewRemindDays
+      type: object
     MoveBody:
       additionalProperties: false
       properties:
@@ -1235,6 +1302,20 @@ components:
         items:
           items:
             $ref: "#/components/schemas/Review"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageSprint:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Sprint"
           type: array
         total:
           format: int64
@@ -1746,6 +1827,188 @@ components:
         - name
         - links
       type: object
+    Sprint:
+      additionalProperties: false
+      properties:
+        actions:
+          type: string
+        code:
+          type: string
+        done:
+          format: int64
+          type: integer
+        endsOn:
+          type: string
+        estimateHours:
+          format: double
+          type: number
+        goal:
+          type: string
+        id:
+          type: string
+        improve:
+          type: string
+        name:
+          type: string
+        reviewNotes:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        startsOn:
+          type: string
+        status:
+          type: string
+        total:
+          format: int64
+          type: integer
+        version:
+          type: string
+        wentWell:
+          type: string
+      required:
+        - id
+        - code
+        - name
+        - goal
+        - version
+        - startsOn
+        - endsOn
+        - status
+        - reviewNotes
+        - wentWell
+        - improve
+        - actions
+        - rowVersion
+        - done
+        - total
+        - estimateHours
+      type: object
+    Sprint-itemsRequest:
+      additionalProperties: false
+      properties:
+        addBugs:
+          items:
+            type: string
+          type: array
+        addTasks:
+          items:
+            type: string
+          type: array
+        removeBugs:
+          items:
+            type: string
+          type: array
+        removeTasks:
+          items:
+            type: string
+          type: array
+      type: object
+    SprintItem:
+      additionalProperties: false
+      properties:
+        assignee:
+          type: string
+        code:
+          type: string
+        estimateHours:
+          format: double
+          type: number
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        phase:
+          type: string
+        requirement:
+          type: string
+        status:
+          type: string
+      required:
+        - kind
+        - id
+        - code
+        - name
+        - status
+      type: object
+    SprintPhaseReady:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        phase:
+          type: string
+        ready:
+          type: boolean
+        requirement:
+          type: string
+        status:
+          type: string
+      required:
+        - requirement
+        - name
+        - phase
+        - status
+        - ready
+      type: object
+    SprintPlan:
+      additionalProperties: false
+      properties:
+        estimateHours:
+          format: double
+          type: number
+        people:
+          items:
+            type: string
+          type: array
+        scheduled:
+          items:
+            $ref: "#/components/schemas/SprintItem"
+          type: array
+        unscheduled:
+          items:
+            $ref: "#/components/schemas/SprintItem"
+          type: array
+      required:
+        - scheduled
+        - unscheduled
+        - estimateHours
+        - people
+      type: object
+    SprintReview:
+      additionalProperties: false
+      properties:
+        bugs:
+          items:
+            $ref: "#/components/schemas/SprintItem"
+          type: array
+        notes:
+          type: string
+        phases:
+          items:
+            $ref: "#/components/schemas/SprintPhaseReady"
+          type: array
+        tasks:
+          items:
+            $ref: "#/components/schemas/SprintItem"
+          type: array
+      required:
+        - notes
+        - tasks
+        - bugs
+        - phases
+      type: object
+    Start-sprintRequest:
+      additionalProperties: false
+      properties:
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
+      type: object
     Task:
       additionalProperties: false
       properties:
@@ -1794,6 +2057,8 @@ components:
         spentHours:
           format: double
           type: number
+        sprint:
+          type: string
         status:
           type: string
         version:
@@ -1981,6 +2246,31 @@ components:
           type: string
       required:
         - name
+      type: object
+    Update-sprintRequest:
+      additionalProperties: false
+      properties:
+        actions:
+          type: string
+        endsOn:
+          type: string
+        goal:
+          type: string
+        improve:
+          type: string
+        name:
+          type: string
+        reviewNotes:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        startsOn:
+          type: string
+        wentWell:
+          type: string
+      required:
+        - rowVersion
       type: object
     Update-userRequest:
       additionalProperties: false
@@ -4543,6 +4833,400 @@ paths:
           description: Error
       tags:
         - reviews
+  /api/projects/{project}/settings/methodology:
+    get:
+      operationId: get-methodology
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Methodology"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+    put:
+      operationId: update-methodology
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Methodology"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Methodology"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints:
+    get:
+      operationId: list-sprints
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageSprint"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+    post:
+      operationId: create-sprint
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Create-sprintRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sprint"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}:
+    get:
+      operationId: get-sprint
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sprint"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+    patch:
+      operationId: update-sprint
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-sprintRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sprint"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/actions:
+    post:
+      operationId: sprint-actions
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/Task"
+                type: array
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/burndown:
+    get:
+      operationId: sprint-burndown
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/BurndownPoint"
+                type: array
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/close:
+    post:
+      operationId: close-sprint
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Close-sprintRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sprint"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/items:
+    post:
+      operationId: sprint-items
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Sprint-itemsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SprintPlan"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/plan:
+    get:
+      operationId: sprint-plan
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SprintPlan"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/review:
+    get:
+      operationId: sprint-review
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SprintReview"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
+  /api/projects/{project}/sprints/{sprintId}/start:
+    post:
+      operationId: start-sprint
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: sprintId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Start-sprintRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Sprint"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - sprints
   /api/projects/{project}/task-imports:
     post:
       operationId: preview-task-import
@@ -4645,6 +5329,11 @@ paths:
         - explode: false
           in: query
           name: overdue
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sprint
           schema:
             type: string
         - explode: false

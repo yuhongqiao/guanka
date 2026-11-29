@@ -25,7 +25,7 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
 const hint = ref('')
-const view = ref<'list' | 'board'>('list')
+const view = ref<'list' | 'board'>(route.query.view === 'board' ? 'board' : 'list')
 const showCreate = ref(false)
 const showImport = ref(false)
 const importText = ref('')
@@ -41,6 +41,7 @@ const filters = reactive({
   status: '',
   priority: '',
   overdue: '',
+  sprint: typeof route.query.sprint === 'string' ? route.query.sprint : '',
 })
 const draft = reactive({
   version: '',
@@ -88,10 +89,18 @@ const {
             status: filters.status || undefined,
             priority: filters.priority || undefined,
             overdue: filters.overdue || undefined,
+            sprint: filters.sprint || undefined,
             limit: '200',
           },
         },
       }),
+    ),
+})
+const { data: sprints } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints', { params: { path: { project: project.value } } }),
     ),
 })
 const { data: versions } = useQuery({
@@ -379,6 +388,14 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       class="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-4"
       @submit.prevent="refetch()"
     >
+      <Select v-model="filters.sprint" name="sprint">
+        <option value="">{{ t('tasks.sprint') }}</option>
+        <option value="current">{{ t('tasks.currentSprint') }}</option>
+        <option value="none">{{ t('tasks.unscheduled') }}</option>
+        <option v-for="item in sprints?.items ?? []" :key="item.id" :value="item.id">
+          {{ item.version }} {{ item.code }} {{ item.name }}
+        </option>
+      </Select>
       <Select v-model="filters.version" name="version">
         <option value="">{{ t('tasks.all') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">

@@ -86,6 +86,7 @@ const projectLinks = computed(() => {
     { name: 'board', to: `/projects/${code}`, exact: true },
     { name: 'backlog', to: `/projects/${code}/backlog`, exact: false },
     { name: 'requirements', to: `/projects/${code}/requirements`, exact: false },
+    { name: 'sprints', to: `/projects/${code}/sprints`, exact: false },
     { name: 'tasks', to: `/projects/${code}/tasks`, exact: false },
     { name: 'bugs', to: `/projects/${code}/bugs`, exact: false },
     { name: 'tests', to: `/projects/${code}/cases`, exact: false },
@@ -105,6 +106,7 @@ const icons: Record<string, string> = {
   board: 'M4 4h4v16H4V4Zm6 0h4v10h-4V4Zm6 0h4v7h-4V4Z',
   backlog: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   requirements: 'M7 3h7l5 5v13a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm7 0v5h5',
+  sprints: 'M5 5h14v14H5V5Zm0 4h14M9 3v4M15 3v4',
   tasks:
     'M9 11.5 11.2 14 15.5 9M6 4h12a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z',
   bugs: 'M12 14a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-6-4H4m16 0h-2M7 7 5.5 5.5M17 7l1.5-1.5M7 17l-1.5 1.5M17 17l1.5 1.5',

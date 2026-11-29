@@ -14,7 +14,7 @@ import (
 func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers."}, getBoard)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, and the latest comments."}, getRequirement)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours."}, listTasks)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours. sprint=current lists the sprint in progress."}, listTasks)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. Returns its code and the default document path."}, createRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "update_requirement", Description: "Change a requirement's name, body, acceptance criteria, or document path."}, updateRequirement)
@@ -82,6 +82,7 @@ type taskFilterIn struct {
 	Phase       string `json:"phase,omitempty"`
 	Assignee    string `json:"assignee,omitempty" jsonschema:"me for tasks assigned to this agent"`
 	Status      string `json:"status,omitempty"`
+	Sprint      string `json:"sprint,omitempty" jsonschema:"current for the sprint in progress, none for unscheduled work, or a sprint code such as S1"`
 }
 
 func listTasks(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskFilterIn) (*sdkmcp.CallToolResult, any, error) {
@@ -90,7 +91,7 @@ func listTasks(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskFilterIn) 
 		return nil, app.Page[app.Task]{}, err
 	}
 	page, err := who.svc.ListTasks(ctx, who.actor, who.project, app.TaskFilter{
-		Requirement: in.Requirement, Version: in.Version, Phase: in.Phase, Assignee: in.Assignee, Status: in.Status, Limit: 200,
+		Requirement: in.Requirement, Version: in.Version, Phase: in.Phase, Assignee: in.Assignee, Status: in.Status, Sprint: in.Sprint, Limit: 200,
 	})
 	return nil, page, done(ctx, who, err)
 }

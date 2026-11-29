@@ -185,6 +185,40 @@ func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Acto
 	if err != nil {
 		return nil, err
 	}
+	sprints, err := q.ListProjectSprints(ctx, m.Project.ID)
+	if err != nil {
+		return nil, err
+	}
+	sprintCode := map[uuid.UUID]string{}
+	activeSprint := map[uuid.UUID]bool{}
+	sprintByCode := map[string][]uuid.UUID{}
+	for _, sprint := range sprints {
+		sprintCode[sprint.ID] = sprint.Code
+		sprintByCode[sprint.Code] = append(sprintByCode[sprint.Code], sprint.ID)
+		if sprint.Status == string(domain.SprintActive) {
+			activeSprint[sprint.ID] = true
+		}
+	}
+	var sprintID uuid.UUID
+	sprintIDs := map[uuid.UUID]bool{}
+	if filter.Sprint == "current" {
+		for id := range activeSprint {
+			sprintIDs[id] = true
+		}
+	} else if filter.Sprint != "" && filter.Sprint != "none" {
+		if parsed, err := uuid.Parse(filter.Sprint); err == nil {
+			if _, ok := sprintCode[parsed]; !ok {
+				return nil, invalid("query.sprint", "unknown sprint")
+			}
+			sprintID = parsed
+		} else if ids := sprintByCode[filter.Sprint]; len(ids) == 0 {
+			return nil, invalid("query.sprint", "unknown sprint")
+		} else {
+			for _, id := range ids {
+				sprintIDs[id] = true
+			}
+		}
+	}
 	versions, err := q.ListVersions(ctx, m.Project.ID)
 	if err != nil {
 		return nil, err
@@ -241,6 +275,23 @@ func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Acto
 		view := taskView(m, row, ref, req, versionCode[row.VersionID], name)
 		if filter.Overdue && !view.Overdue {
 			continue
+		}
+		if row.SprintID != nil {
+			view.Sprint = sprintCode[*row.SprintID]
+		}
+		switch {
+		case filter.Sprint == "none" && row.SprintID != nil:
+			continue
+		case filter.Sprint == "current" && (row.SprintID == nil || !sprintIDs[*row.SprintID]):
+			continue
+		case filter.Sprint != "" && filter.Sprint != "none" && filter.Sprint != "current":
+			if sprintID != uuid.Nil {
+				if row.SprintID == nil || *row.SprintID != sprintID {
+					continue
+				}
+			} else if row.SprintID == nil || !sprintIDs[*row.SprintID] {
+				continue
+			}
 		}
 		matched = append(matched, view)
 	}

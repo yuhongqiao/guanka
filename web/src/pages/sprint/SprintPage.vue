@@ -1,0 +1,499 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { api, call } from '@/api/client'
+import { invalidateProject } from '@/api/query'
+import AsyncState from '@/components/AsyncState.vue'
+import ProjectHeader from '@/components/ProjectHeader.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
+import Label from '@/components/ui/label.vue'
+import Tabs from '@/components/ui/tabs.vue'
+import { errorText } from '@/lib/errors'
+
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project))
+const sprintId = computed(() => String(route.params.sprintId))
+const tab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : 'plan'))
+const error = ref<unknown>(null)
+const picked = ref<string[]>([])
+const showClose = ref(false)
+const move = ref('next')
+const metric = ref<'tasks' | 'hours'>('tasks')
+const selfCheck = ref('迭代评审')
+const reviewNotes = ref('')
+const wentWell = ref('')
+const improve = ref('')
+const actions = ref('')
+
+const { data: info } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const {
+  data: sprint,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints', sprintId.value]),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints/{sprintId}', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+      }),
+    ),
+})
+const { data: plan } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints', sprintId.value, 'plan']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints/{sprintId}/plan', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+      }),
+    ),
+})
+const { data: burndown } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints', sprintId.value, 'burndown']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints/{sprintId}/burndown', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+      }),
+    ),
+  enabled: computed(() => tab.value === 'burndown'),
+})
+const { data: review } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints', sprintId.value, 'review']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints/{sprintId}/review', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+      }),
+    ),
+  enabled: computed(() => tab.value === 'review' || tab.value === 'retro'),
+})
+
+const manager = computed(() => info.value?.myRole === 'manager')
+const closed = computed(() => sprint.value?.status === 'closed')
+const tabs = computed(() => [
+  { id: 'plan', label: t('sprint.plan') },
+  { id: 'board', label: t('sprint.board') },
+  { id: 'burndown', label: t('sprint.burndown') },
+  { id: 'review', label: t('sprint.review') },
+  { id: 'retro', label: t('sprint.retro') },
+])
+const columns = [
+  { id: 'not_started', statuses: ['not_started', 'active'] },
+  { id: 'in_progress', statuses: ['in_progress'] },
+  { id: 'pending_review', statuses: ['pending_review', 'resolved'] },
+  { id: 'passed', statuses: ['passed', 'closed'] },
+]
+const openWork = computed(() =>
+  (plan.value?.scheduled ?? []).filter((item) =>
+    item.kind === 'bug'
+      ? item.status === 'active'
+      : item.status === 'not_started' || item.status === 'in_progress',
+  ),
+)
+
+watch(sprint, (value) => {
+  if (!value) return
+  reviewNotes.value = value.reviewNotes
+  wentWell.value = value.wentWell
+  improve.value = value.improve
+  actions.value = value.actions
+})
+
+function setTab(next: string) {
+  void router.replace({ query: { ...route.query, tab: next } })
+}
+
+function toggle(id: string, on: boolean) {
+  picked.value = on ? [...picked.value, id] : picked.value.filter((item) => item !== id)
+}
+
+function chosen(items: { id: string; kind: string }[], kind: string) {
+  return items
+    .filter((item) => item.kind === kind && picked.value.includes(item.id))
+    .map((item) => item.id)
+}
+
+async function changeItems(into: boolean) {
+  error.value = null
+  const source = into ? (plan.value?.unscheduled ?? []) : (plan.value?.scheduled ?? [])
+  try {
+    await call(
+      api.POST('/api/projects/{project}/sprints/{sprintId}/items', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+        body: {
+          addTasks: into ? chosen(source, 'task') : [],
+          addBugs: into ? chosen(source, 'bug') : [],
+          removeTasks: into ? [] : chosen(source, 'task'),
+          removeBugs: into ? [] : chosen(source, 'bug'),
+        },
+      }),
+    )
+    picked.value = []
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function start() {
+  if (!sprint.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/sprints/{sprintId}/start', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+        body: { rowVersion: sprint.value.rowVersion },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function close() {
+  if (!sprint.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/sprints/{sprintId}/close', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+        body: {
+          move: openWork.value.length ? move.value : '',
+          rowVersion: sprint.value.rowVersion,
+        },
+      }),
+    )
+    showClose.value = false
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function saveNotes() {
+  if (!sprint.value) return
+  error.value = null
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/sprints/{sprintId}', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+        body: {
+          rowVersion: sprint.value.rowVersion,
+          reviewNotes: reviewNotes.value,
+          wentWell: wentWell.value,
+          improve: improve.value,
+          actions: actions.value,
+        },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function toTasks() {
+  error.value = null
+  try {
+    await saveNotes()
+    if (error.value) return
+    await call(
+      api.POST('/api/projects/{project}/sprints/{sprintId}/actions', {
+        params: { path: { project: project.value, sprintId: sprintId.value } },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function requestReview(requirement: string, phase: string) {
+  if (!sprint.value) return
+  error.value = null
+  try {
+    const created = await call(
+      api.POST('/api/projects/{project}/reviews', {
+        params: { path: { project: project.value } },
+        body: {
+          version: sprint.value.version,
+          phase,
+          selfCheck: selfCheck.value,
+          items: [{ requirement, links: [] }],
+        },
+      }),
+    )
+    await router.push(`/projects/${project.value}/reviews/${created.id}`)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+function statusText(kind: string, status: string) {
+  if (kind === 'bug') return t(`sprint.bug.${status}`)
+  return t(`taskStatus.${status}`)
+}
+
+const line = computed(() => {
+  const points = burndown.value ?? []
+  if (points.length === 0) return { actual: '', ideal: '' }
+  const values = points.map((point) =>
+    metric.value === 'tasks' ? point.remainingTasks : point.remainingHours,
+  )
+  const max = Math.max(values[0] ?? 0, ...values, 1)
+  const width = 300
+  const height = 100
+  const actual = values
+    .map((value, index) => {
+      const x = points.length === 1 ? 0 : (index / (points.length - 1)) * width
+      const y = height - (value / max) * height
+      return `${x},${y}`
+    })
+    .join(' ')
+  const start = height - ((values[0] ?? 0) / max) * height
+  return { actual, ideal: `0,${start} ${width},${height}` }
+})
+</script>
+
+<template>
+  <ProjectHeader :code="project" />
+  <section class="mx-auto max-w-5xl space-y-4 p-6">
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <template v-if="sprint">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 class="text-2xl font-semibold">{{ sprint.code }} {{ sprint.name }}</h1>
+            <p class="text-sm text-neutral-500">
+              {{ sprint.version }} · {{ sprint.startsOn }} – {{ sprint.endsOn }} ·
+              {{ t(`sprints.${sprint.status}`) }}
+            </p>
+            <p v-if="sprint.goal" class="mt-1 text-sm">{{ sprint.goal }}</p>
+          </div>
+          <div v-if="manager" class="flex gap-2">
+            <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
+              t('sprint.start')
+            }}</Button>
+            <Button
+              v-if="sprint.status === 'active'"
+              variant="ghost"
+              type="button"
+              @click="showClose = true"
+              >{{ t('sprint.close') }}</Button
+            >
+          </div>
+        </div>
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
+
+        <div v-if="tab === 'plan'" class="space-y-3">
+          <p class="text-sm text-neutral-500">
+            {{ t('sprint.hours', { hours: plan?.estimateHours ?? 0 }) }}
+            · {{ t('sprint.people') }}：{{ plan?.people.join('、') || t('sprint.none') }}
+          </p>
+          <p v-if="closed" class="text-sm text-neutral-500">{{ t('sprint.readonly') }}</p>
+          <div class="grid gap-4 md:grid-cols-2">
+            <div>
+              <h2 class="mb-2 text-sm font-medium">{{ t('sprint.unscheduled') }}</h2>
+              <label
+                v-for="item in plan?.unscheduled ?? []"
+                :key="item.id"
+                class="mb-2 flex items-center gap-2 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  :name="`add-${item.id}`"
+                  :disabled="closed"
+                  :checked="picked.includes(item.id)"
+                  @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
+                />
+                {{ item.code }} {{ item.name }} · {{ statusText(item.kind, item.status) }}
+              </label>
+              <Button v-if="!closed" type="button" @click="changeItems(true)">{{
+                t('sprint.add')
+              }}</Button>
+            </div>
+            <div>
+              <h2 class="mb-2 text-sm font-medium">{{ t('sprint.scheduled') }}</h2>
+              <label
+                v-for="item in plan?.scheduled ?? []"
+                :key="item.id"
+                class="mb-2 flex items-center gap-2 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  :name="`remove-${item.id}`"
+                  :disabled="closed"
+                  :checked="picked.includes(item.id)"
+                  @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
+                />
+                {{ item.code }} {{ item.name }} · {{ statusText(item.kind, item.status) }}
+              </label>
+              <Button v-if="!closed" type="button" @click="changeItems(false)">{{
+                t('sprint.remove')
+              }}</Button>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="tab === 'board'" class="space-y-3">
+          <RouterLink
+            class="text-sm underline"
+            :to="`/projects/${project}/tasks?sprint=${sprintId}&view=board`"
+            >{{ t('sprint.openBoard') }}</RouterLink
+          >
+          <div class="grid gap-3 md:grid-cols-4">
+            <div v-for="column in columns" :key="column.id" class="rounded-lg border bg-white p-3">
+              <h2 class="mb-2 text-sm font-medium">{{ t(`taskStatus.${column.id}`) }}</h2>
+              <p
+                v-for="item in (plan?.scheduled ?? []).filter((row) =>
+                  column.statuses.includes(row.status),
+                )"
+                :key="item.id"
+                class="mb-2 text-sm"
+              >
+                {{ item.code }} {{ item.name }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div v-else-if="tab === 'burndown'" class="space-y-3">
+          <div class="flex gap-2">
+            <Button
+              type="button"
+              :variant="metric === 'tasks' ? 'primary' : 'ghost'"
+              @click="metric = 'tasks'"
+              >{{ t('sprint.tasks') }}</Button
+            >
+            <Button
+              type="button"
+              :variant="metric === 'hours' ? 'primary' : 'ghost'"
+              @click="metric = 'hours'"
+              >{{ t('sprint.effort') }}</Button
+            >
+          </div>
+          <p v-if="(burndown?.length ?? 0) === 0" class="text-sm text-neutral-500">
+            {{ t('sprint.emptyChart') }}
+          </p>
+          <svg v-else viewBox="0 0 300 100" class="h-40 w-full rounded-lg border bg-white">
+            <polyline :points="line.ideal" fill="none" stroke="#d6d3d1" stroke-width="2" />
+            <polyline :points="line.actual" fill="none" stroke="#c2410c" stroke-width="2" />
+          </svg>
+        </div>
+
+        <div v-else-if="tab === 'review'" class="space-y-4">
+          <div>
+            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedTasks') }}</h2>
+            <p v-for="item in review?.tasks ?? []" :key="item.id" class="text-sm">
+              {{ item.code }} {{ item.name }}
+            </p>
+            <p v-if="(review?.tasks.length ?? 0) === 0" class="text-sm text-neutral-500">
+              {{ t('sprint.none') }}
+            </p>
+          </div>
+          <div>
+            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedBugs') }}</h2>
+            <p v-for="item in review?.bugs ?? []" :key="item.id" class="text-sm">
+              {{ item.code }} {{ item.name }}
+            </p>
+            <p v-if="(review?.bugs.length ?? 0) === 0" class="text-sm text-neutral-500">
+              {{ t('sprint.none') }}
+            </p>
+          </div>
+          <Label for="self-check">{{ t('sprint.selfCheck') }}</Label>
+          <textarea
+            id="self-check"
+            v-model="selfCheck"
+            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            rows="3"
+          />
+          <div
+            v-for="phase in review?.phases ?? []"
+            :key="phase.requirement + phase.phase"
+            class="text-sm"
+          >
+            {{ phase.requirement }} {{ phase.name }} · {{ t(`phase.${phase.phase}`) }}
+            <Button
+              v-if="phase.ready"
+              class="ml-2"
+              type="button"
+              @click="requestReview(phase.requirement, phase.phase)"
+              >{{ t('sprint.request') }}</Button
+            >
+          </div>
+          <Label for="review-notes">{{ t('sprint.review') }}</Label>
+          <textarea
+            id="review-notes"
+            v-model="reviewNotes"
+            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            rows="4"
+          />
+          <Button type="button" @click="saveNotes">{{ t('sprint.save') }}</Button>
+        </div>
+
+        <form v-else class="space-y-3" @submit.prevent="saveNotes">
+          <Label for="went-well">{{ t('sprint.wentWell') }}</Label>
+          <textarea
+            id="went-well"
+            v-model="wentWell"
+            name="wentWell"
+            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            rows="3"
+          />
+          <Label for="improve">{{ t('sprint.improve') }}</Label>
+          <textarea
+            id="improve"
+            v-model="improve"
+            name="improve"
+            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            rows="3"
+          />
+          <Label for="actions">{{ t('sprint.actions') }}</Label>
+          <p class="text-sm text-neutral-500">{{ t('sprint.actionsHint') }}</p>
+          <textarea
+            id="actions"
+            v-model="actions"
+            name="actions"
+            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
+            rows="4"
+          />
+          <div class="flex gap-2">
+            <Button type="button" @click="saveNotes">{{ t('sprint.save') }}</Button>
+            <Button type="button" variant="ghost" @click="toTasks">{{
+              t('sprint.toTasks')
+            }}</Button>
+          </div>
+        </form>
+      </template>
+    </AsyncState>
+    <Dialog :open="showClose" :title="t('sprint.closeTitle')" @close="showClose = false">
+      <p class="text-sm text-neutral-500">{{ t('sprint.closeHint') }}</p>
+      <ul class="my-3 space-y-1 text-sm">
+        <li v-for="item in openWork" :key="item.id">{{ item.code }} {{ item.name }}</li>
+      </ul>
+      <label v-if="openWork.length" class="mb-2 flex items-center gap-2 text-sm">
+        <input v-model="move" type="radio" name="move" value="next" />
+        {{ t('sprint.toNext') }}
+      </label>
+      <label v-if="openWork.length" class="mb-3 flex items-center gap-2 text-sm">
+        <input v-model="move" type="radio" name="move" value="unscheduled" />
+        {{ t('sprint.toBacklog') }}
+      </label>
+      <Button type="button" @click="close">{{ t('sprint.confirmClose') }}</Button>
+    </Dialog>
+  </section>
+</template>

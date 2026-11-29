@@ -1,0 +1,95 @@
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const project = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店',
+  myRole: 'manager',
+}
+const sprint = {
+  id: '00000000-0000-0000-0000-0000000000s1',
+  code: 'S1',
+  name: '第一周',
+  goal: '退货',
+  version: 'v1.0',
+  status: 'active',
+  startsOn: '2026-11-29',
+  endsOn: '2026-12-05',
+  done: 1,
+  total: 2,
+  estimateHours: 5,
+  rowVersion: 2,
+  reviewNotes: '',
+  wentWell: '',
+  improve: '',
+  actions: '补退货说明',
+}
+const plan = {
+  estimateHours: 5,
+  people: ['开发'],
+  unscheduled: [
+    {
+      id: '00000000-0000-0000-0000-0000000000t2',
+      kind: 'task',
+      code: 'T2',
+      name: '还没做',
+      status: 'not_started',
+    },
+  ],
+  scheduled: [
+    {
+      id: '00000000-0000-0000-0000-0000000000t1',
+      kind: 'task',
+      code: 'T1',
+      name: '做完了',
+      status: 'pending_review',
+    },
+  ],
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('sprint page', () => {
+  it('adds a task from the plan and shows the burndown', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(plan)
+      if (url.pathname.endsWith('/burndown')) {
+        return json([{ day: '2026-11-29', remainingTasks: 2, remainingHours: 5 }])
+      }
+      if (url.pathname.endsWith('/review')) {
+        return json({ tasks: plan.scheduled, bugs: [], phases: [], notes: '' })
+      }
+      if (url.pathname.endsWith('/items') && init?.method === 'POST') return json(plan)
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还没做'))
+    expect(wrapper.text()).toContain('开发')
+    const box = wrapper.get('input[name="add-00000000-0000-0000-0000-0000000000t2"]')
+    await box.setValue(true)
+    const add = wrapper.findAll('button').find((button) => button.text() === '加入迭代')
+    await add?.trigger('click')
+    await flushPromises()
+    const fetchMock = vi.mocked(fetch)
+    expect(
+      fetchMock.mock.calls.some((call) => {
+        const input = call[0]
+        const url = input instanceof Request ? input.url : String(input)
+        return url.endsWith('/items')
+      }),
+    ).toBe(true)
+
+    const chart = wrapper.findAll('button').find((button) => button.text() === '燃尽')
+    await chart?.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true))
+  })
+})

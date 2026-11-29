@@ -22,6 +22,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerDocs(api, deps)
 	registerAttachments(api, deps)
 	registerBugs(api, deps)
+	registerSprints(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {
@@ -363,6 +364,7 @@ func registerTasks(api huma.API, deps Deps) {
 			Status      string `query:"status"`
 			Priority    string `query:"priority"`
 			Overdue     string `query:"overdue"`
+			Sprint      string `query:"sprint"`
 			Limit       string `query:"limit"`
 			Offset      string `query:"offset"`
 		}) (*body[app.Page[app.Task]], error) {
@@ -381,7 +383,7 @@ func registerTasks(api huma.API, deps Deps) {
 			value, err := svc.ListTasks(ctx, who, in.Project, app.TaskFilter{
 				Requirement: in.Requirement, Version: in.Version, Phase: in.Phase,
 				Assignee: in.Assignee, Status: in.Status, Priority: in.Priority, Overdue: truthy(in.Overdue),
-				Limit: limit, Offset: offset,
+				Sprint: in.Sprint, Limit: limit, Offset: offset,
 			})
 			return result(ctx, value, err)
 		})
