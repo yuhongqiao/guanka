@@ -29,7 +29,7 @@ func ToolNames() []string {
 	return []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
 		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
-		"complete_task", "release_task", "log_effort", "get_doc", "save_doc", "upload_attachment",
+		"complete_task", "release_task", "log_effort", "get_doc", "sync_repo", "save_doc", "upload_attachment",
 		"request_review", "add_comment", "report_blocker",
 		"create_dependency", "update_dependency",
 		"list_bugs", "report_bug", "resolve_bug",
@@ -129,6 +129,12 @@ func explain(err error) error {
 		return errors.New("CONFLICT: this was changed by someone else. Next: read it again and retry")
 	case errors.Is(err, app.ErrTooLarge):
 		return errors.New("PAYLOAD_TOO_LARGE: the file is larger than MAX_UPLOAD_MB. Next: send a smaller file")
+	case errors.Is(err, app.ErrRateLimited):
+		return errors.New("RATE_LIMITED: this repository was synced less than a minute ago. Next: wait and call sync_repo again")
+	case errors.Is(err, app.ErrSyncFailed):
+		return errors.New("SYNC_FAILED: the repository could not be fetched. Next: check the address, branch, and credential")
+	case errors.Is(err, app.ErrInvalidSignature):
+		return errors.New("INVALID_SIGNATURE: the webhook signature does not match. Next: check the secret configured on the git host")
 	default:
 		return errors.New("INTERNAL: the call failed. Next: tell the user and do not retry unchanged")
 	}
@@ -158,6 +164,8 @@ func nextStep(code domain.RuleCode) string {
 		return "Next: record a result for every case in the run, then complete it"
 	case domain.CodeAIReadNotAllowed:
 		return "Next: only a test credential with allow AI can be read; production stays for a person on the web"
+	case domain.CodeRepoNotBound:
+		return "Next: ask a person to bind the repository in project settings"
 	default:
 		return "Next: do not bypass the refusal. Tell the user"
 	}

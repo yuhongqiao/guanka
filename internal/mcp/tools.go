@@ -23,7 +23,8 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document by its path. Returns Markdown, not HTML."}, getDoc)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document or a repository document by its path. Returns Markdown or text, not HTML."}, getDoc)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "sync_repo", Description: "Fetch the bound repository and refresh the spec check. At most once a minute."}, syncRepo)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "save_doc", Description: "Create or update an online document. rowVersion 0 creates it. A stale rowVersion is a conflict."}, saveDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, bug, or dependency. One file cannot exceed the upload limit. This tool does not use the HTTP upload header. Callers of POST /api/projects/{project}/attachments must send X-Guanka-Upload: 1 and form fields objectType, objectId, and file."}, uploadAttachment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required: 测试命令和结果、提交号."}, completeTask)
@@ -368,13 +369,22 @@ func getDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in docPathIn) (*sdkm
 	if err != nil {
 		return nil, docOut{}, err
 	}
-	doc, err := who.svc.GetDocByPath(ctx, who.actor, who.project, in.Path)
+	doc, err := who.svc.GetReadableDoc(ctx, who.actor, who.project, in.Path)
 	if err != nil {
 		return nil, docOut{}, done(ctx, who, err)
 	}
 	return nil, docOut{
 		Path: doc.Path, Title: doc.Title, Body: doc.Body, RowVersion: doc.RowVersion, Requirements: doc.Requirements,
 	}, done(ctx, who, nil)
+}
+
+func syncRepo(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.RepoSync{}, err
+	}
+	out, err := who.svc.SyncRepo(ctx, who.actor, who.project, true)
+	return nil, out, done(ctx, who, err)
 }
 
 type saveDocIn struct {
