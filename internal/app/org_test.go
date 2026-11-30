@@ -133,7 +133,7 @@ func TestGlobalRoleInsideAProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	managerActor := Human(manager.ID, SourceWeb)
-	listed, err := svc.ListProjects(ctx, managerActor)
+	listed, err := svc.ListProjects(ctx, managerActor, "")
 	if err != nil || listed.Total != 1 || listed.Items[0].Code != "shop" {
 		t.Fatalf("manager list: %+v %v", listed, err)
 	}

@@ -25,6 +25,21 @@ type membership struct {
 }
 
 func (m membership) can(action domain.Action, approver bool) error {
+	if err := m.permit(action, approver); err != nil {
+		return err
+	}
+	// Reads stay available. Every other action is a write, and a paused or closed
+	// project refuses it. Setting the project back to active uses permit instead,
+	// then CanSetProjectStatus.
+	if action != domain.ActionView {
+		if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (m membership) permit(action domain.Action, approver bool) error {
 	if m.Member.ID != uuid.Nil {
 		if err := domain.Allow(m.Role, m.Agent, approver, action); err == nil {
 			return nil

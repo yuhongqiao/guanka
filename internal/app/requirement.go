@@ -865,31 +865,6 @@ func currentGate(gates []Gate) string {
 	return ""
 }
 
-// defaultVersionPhase is the current gate of the latest open version.
-// A project with no open version has no current phase.
-func (s *Service) defaultVersionPhase(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) (string, error) {
-	version, err := q.LatestOpenVersion(ctx, projectID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return "", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	view, err := s.loadVersion(ctx, q, version)
-	if err != nil {
-		return "", err
-	}
-	rows, err := q.ListRequirementPhasesForVersion(ctx, &version.ID)
-	if err != nil {
-		return "", err
-	}
-	configs, err := s.phaseConfigs(ctx, q, projectID)
-	if err != nil {
-		return "", err
-	}
-	return currentGate(s.gates(view, rows, configs)), nil
-}
-
 func emptyGates() []Gate {
 	gates := make([]Gate, 0, len(domain.AllPhases()))
 	for _, phase := range domain.AllPhases() {

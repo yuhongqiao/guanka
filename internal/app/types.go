@@ -31,17 +31,145 @@ type LoginResult struct {
 	User      User
 }
 
-// Project is one project the caller belongs to.
+// Project is one project the caller can see.
 // OwnerName is the person responsible for the project.
-// CurrentPhase is the current gate of the default open version, the same value as the board.
+// CurrentPhase is the current gate of the latest open version, the same value as the board.
 // It is empty when the project has no open version, or every gate has passed or been skipped.
+// Health is empty when the project is paused or closed. HealthReasons explains a red or yellow score.
 type Project struct {
-	ID           uuid.UUID `json:"id"`
-	Code         string    `json:"code"`
-	Name         string    `json:"name"`
-	MyRole       string    `json:"myRole,omitempty"`
-	OwnerName    string    `json:"ownerName"`
-	CurrentPhase string    `json:"currentPhase"`
+	ID             uuid.UUID  `json:"id"`
+	Code           string     `json:"code"`
+	Name           string     `json:"name"`
+	MyRole         string     `json:"myRole,omitempty"`
+	OwnerID        uuid.UUID  `json:"ownerId"`
+	OwnerName      string     `json:"ownerName"`
+	Status         string     `json:"status"`
+	DepartmentID   *uuid.UUID `json:"departmentId,omitempty"`
+	DepartmentName string     `json:"departmentName,omitempty"`
+	Summary        string     `json:"summary,omitempty"`
+	StartsOn       string     `json:"startsOn,omitempty"`
+	EndsOn         string     `json:"endsOn,omitempty"`
+	CurrentVersion string     `json:"currentVersion"`
+	CurrentPhase   string     `json:"currentPhase"`
+	Health         string     `json:"health"`
+	HealthReasons  []string   `json:"healthReasons"`
+	MyTodoCount    int        `json:"myTodoCount"`
+	AllowedActions []string   `json:"allowedActions"`
+}
+
+// ProjectPage is the project list. AllowedActions is what the caller may do on the list
+// itself: "create" and "overview". Each item carries its own "edit".
+type ProjectPage struct {
+	Items          []Project `json:"items"`
+	Total          int       `json:"total"`
+	AllowedActions []string  `json:"allowedActions"`
+}
+
+// ProjectInput is a new project. The caller becomes the owner. Dates are YYYY-MM-DD or empty.
+type ProjectInput struct {
+	Code         string
+	Name         string
+	Summary      string
+	DepartmentID string
+	StartsOn     string
+	EndsOn       string
+}
+
+// ProjectPatch changes the profile. A nil pointer leaves the field as it is.
+// An empty department or date clears it. An empty name is rejected.
+type ProjectPatch struct {
+	Name         *string
+	Summary      *string
+	DepartmentID *string
+	StartsOn     *string
+	EndsOn       *string
+	Status       *string
+}
+
+// WorkItem is one row on the workbench. DueOn is the due date, the run's end,
+// or the day a blocker started. Ref is a test-run code or an agent name.
+type WorkItem struct {
+	Kind        string `json:"kind"`
+	ID          string `json:"id"`
+	Code        string `json:"code"`
+	Title       string `json:"title"`
+	Project     string `json:"project"`
+	ProjectName string `json:"projectName"`
+	Status      string `json:"status"`
+	DueOn       string `json:"dueOn,omitempty"`
+	Overdue     bool   `json:"overdue"`
+	Ref         string `json:"ref,omitempty"`
+}
+
+// WorkGroup is one project's rows inside the selected workbench list.
+type WorkGroup struct {
+	Project     string     `json:"project"`
+	ProjectName string     `json:"projectName"`
+	Items       []WorkItem `json:"items"`
+}
+
+// DeskCounts is the six workbench cards. Tasks follow the sprint filter; the others do not.
+type DeskCounts struct {
+	Tasks      int `json:"tasks"`
+	Bugs       int `json:"bugs"`
+	Reviews    int `json:"reviews"`
+	Cases      int `json:"cases"`
+	Blockers   int `json:"blockers"`
+	AgentTasks int `json:"agentTasks"`
+}
+
+// Desk is the workbench: counts, the selected list grouped by project, my projects, and recent activity.
+type Desk struct {
+	Counts   DeskCounts  `json:"counts"`
+	Groups   []WorkGroup `json:"groups"`
+	Projects []Project   `json:"projects"`
+	Activity []Activity  `json:"activity"`
+}
+
+// PortfolioQuery selects and sorts the overview. Limit 0 means the first 20 rows.
+type PortfolioQuery struct {
+	Status       string
+	DepartmentID *uuid.UUID
+	OwnerID      *uuid.UUID
+	Health       string
+	Q            string
+	Sort         string
+	Order        string
+	Limit        int
+	Offset       int
+}
+
+// PortfolioRow is one project on the overview.
+type PortfolioRow struct {
+	Code              string     `json:"code"`
+	Name              string     `json:"name"`
+	OwnerID           uuid.UUID  `json:"ownerId"`
+	OwnerName         string     `json:"ownerName"`
+	DepartmentID      *uuid.UUID `json:"departmentId,omitempty"`
+	DepartmentName    string     `json:"departmentName,omitempty"`
+	Status            string     `json:"status"`
+	CurrentVersion    string     `json:"currentVersion"`
+	CurrentPhase      string     `json:"currentPhase"`
+	PhaseStatus       string     `json:"phaseStatus"`
+	RequirementPassed int        `json:"requirementPassed"`
+	RequirementTotal  int        `json:"requirementTotal"`
+	Blockers          int        `json:"blockers"`
+	PendingReviews    int        `json:"pendingReviews"`
+	SevereBugs        int        `json:"severeBugs"`
+	OverdueTasks      int        `json:"overdueTasks"`
+	Health            string     `json:"health"`
+	HealthReasons     []string   `json:"healthReasons"`
+	LastActivity      *time.Time `json:"lastActivity,omitempty"`
+}
+
+// Portfolio is the overview. The four totals follow the filter, before paging.
+type Portfolio struct {
+	ActiveProjects int            `json:"activeProjects"`
+	RedProjects    int            `json:"redProjects"`
+	PendingReviews int            `json:"pendingReviews"`
+	SevereBugs     int            `json:"severeBugs"`
+	Items          []PortfolioRow `json:"items"`
+	Total          int            `json:"total"`
 }
 
 // Member is a person or an AI on a project.
