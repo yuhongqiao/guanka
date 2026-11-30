@@ -684,11 +684,20 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 	if texts == nil {
 		texts = []string{}
 	}
-	return Review{
+	view := Review{
 		ID: row.ID, Version: versionCode, Phase: row.Phase, Status: row.Status, SelfCheck: row.SelfCheck,
 		Issues: row.Issues, Deadline: formatDate(row.Deadline), ApplicantName: applicant, ApplicantKind: row.ApplicantKind,
-		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts, AllowedActions: actions, CreatedAt: row.CreatedAt,
-	}, nil
+		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts, Testing: []TestingFact{},
+		AllowedActions: actions, CreatedAt: row.CreatedAt,
+	}
+	if row.Phase == string(domain.PhaseTesting) {
+		g, err := s.loadTestGraph(ctx, q, m.Project.ID)
+		if err != nil {
+			return Review{}, err
+		}
+		view.Testing = testingFacts(g, row.VersionID, viewItems)
+	}
+	return view, nil
 }
 
 func actorMayWithdraw(actor Actor, m membership, row storedb.Review, ownerID uuid.UUID) bool {

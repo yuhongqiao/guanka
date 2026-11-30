@@ -33,6 +33,7 @@ type Bug struct {
 	Version        string    `json:"version,omitempty"`
 	Requirement    string    `json:"requirement,omitempty"`
 	Task           string    `json:"task,omitempty"`
+	SourceCase     string    `json:"sourceCase,omitempty"`
 	AssigneeKind   string    `json:"assigneeKind,omitempty"`
 	AssigneeName   string    `json:"assigneeName,omitempty"`
 	AssigneeID     string    `json:"assigneeId,omitempty"`
@@ -114,6 +115,7 @@ type bugNames struct {
 	agents       map[uuid.UUID]string
 	requirements map[uuid.UUID]string
 	versions     map[uuid.UUID]string
+	cases        map[uuid.UUID]string
 	codes        map[uuid.UUID]string
 }
 
@@ -768,7 +770,15 @@ func (s *Service) loadBugNames(ctx context.Context, q *storedb.Queries, projectI
 	for _, row := range versions {
 		versionCodes[row.ID] = row.Code
 	}
-	return bugNames{users: users, agents: agents, requirements: requirements, versions: versionCodes, codes: map[uuid.UUID]string{}}, nil
+	caseRows, err := q.ListProjectCases(ctx, projectID)
+	if err != nil {
+		return bugNames{}, err
+	}
+	caseCodes := map[uuid.UUID]string{}
+	for _, row := range caseRows {
+		caseCodes[row.ID] = row.Code
+	}
+	return bugNames{users: users, agents: agents, requirements: requirements, versions: versionCodes, cases: caseCodes, codes: map[uuid.UUID]string{}}, nil
 }
 
 func (s *Service) presentBug(ctx context.Context, q *storedb.Queries, m membership, row storedb.Bug, full bool) (Bug, error) {
@@ -820,9 +830,12 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 			}
 		}
 	}
-	requirement, version := "", ""
+	requirement, version, source := "", "", ""
 	if row.RequirementID != nil {
 		requirement = names.requirements[*row.RequirementID]
+	}
+	if row.SourceCaseID != nil {
+		source = names.cases[*row.SourceCaseID]
 	}
 	if row.FoundVersionID != nil {
 		version = names.versions[*row.FoundVersionID]
@@ -844,7 +857,7 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 	return Bug{
 		ID: row.ID, Code: row.Code, Title: row.Title, Steps: steps, StepsHTML: html,
 		Severity: int(row.Severity), Priority: int(row.Priority), Kind: row.Kind, Status: row.Status,
-		Resolution: row.Resolution, DuplicateOf: dup, Version: version, Requirement: requirement, Task: task,
+		Resolution: row.Resolution, DuplicateOf: dup, Version: version, Requirement: requirement, Task: task, SourceCase: source,
 		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeID: assigneeID,
 		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),
