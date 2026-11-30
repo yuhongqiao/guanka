@@ -17,19 +17,21 @@ import (
 // projectFact is everything the health rule and the overview columns need for one project.
 // The health colour itself is computed in domain.
 type projectFact struct {
-	version     string
-	phase       string
-	phaseStatus string
-	planned     string
-	passed      int
-	total       int
-	blockers    int
-	pending     int
-	sev1        int
-	sev2        int
-	overdue     int
-	blockerDays []int
-	last        *time.Time
+	version      string
+	phase        string
+	phaseStatus  string
+	planned      string
+	passed       int
+	total        int
+	blockers     int
+	pending      int
+	sev1         int
+	sev2         int
+	overdue      int
+	openBlockers []domain.OpenBlocker
+	overdueDeps  int
+	dueSoonDeps  int
+	last         *time.Time
 }
 
 type listedProject struct {
@@ -46,6 +48,10 @@ func (s *Service) projectFacts(ctx context.Context, q *storedb.Queries, ids []uu
 	}
 	today := s.Today()
 	blockers, err := q.OpenBlockerStarts(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	dependencies, err := q.DependencyDates(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -112,10 +118,24 @@ func (s *Service) projectFacts(ctx context.Context, q *storedb.Queries, ids []uu
 			pending[row.ProjectID] = int(row.Total)
 		}
 	}
+	for _, row := range dependencies {
+		fact := out[row.ProjectID]
+		status := domain.DependencyStatus(row.Status)
+		if domain.DependencyOverdue(row.AgreedOn, status, today) > 0 {
+			fact.overdueDeps++
+		} else if domain.DependencyDueSoon(row.AgreedOn, status, today) {
+			fact.dueSoonDeps++
+		}
+		out[row.ProjectID] = fact
+	}
 	for _, row := range blockers {
 		fact := out[row.ProjectID]
 		fact.blockers++
-		fact.blockerDays = append(fact.blockerDays, wholeDays(today, row.StartedOn))
+		linked := row.DependencyID != nil
+		linkOverdue := linked && domain.DependencyOverdue(row.AgreedOn, domain.DependencyStatus(row.DependencyStatus), today) > 0
+		fact.openBlockers = append(fact.openBlockers, domain.OpenBlocker{
+			Days: wholeDays(today, row.StartedOn), Linked: linked, LinkOverdue: linkOverdue,
+		})
 		out[row.ProjectID] = fact
 	}
 	for _, row := range bugs {
@@ -227,15 +247,7 @@ func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.
 	for _, row := range rows {
 		profile := byID[row.ID]
 		fact := facts[row.ID]
-		health := domain.ProjectHealth(domain.HealthFacts{
-			Status:          profile.Status,
-			OpenBlockerDays: fact.blockerDays,
-			PhasePlanned:    fact.planned,
-			Today:           today,
-			OpenSeverity1:   fact.sev1,
-			OpenSeverity2:   fact.sev2,
-			OverdueTasks:    fact.overdue,
-		})
+		health := scoreHealth(profile.Status, fact, today)
 		out = append(out, Project{
 			ID: profile.ID, Code: profile.Code, Name: profile.Name, MyRole: row.Role,
 			OwnerID: profile.OwnerID, OwnerName: profile.OwnerName, Status: profile.Status,
@@ -250,6 +262,14 @@ func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.
 }
 
 func dayPtr(day time.Time) *time.Time { return &day }
+
+func scoreHealth(status string, fact projectFact, today string) domain.Health {
+	return domain.ProjectHealth(domain.HealthFacts{
+		Status: status, OpenBlockers: fact.openBlockers, PhasePlanned: fact.planned, Today: today,
+		OpenSeverity1: fact.sev1, OpenSeverity2: fact.sev2, OverdueTasks: fact.overdue,
+		OverdueDependencies: fact.overdueDeps, DueSoonDependencies: fact.dueSoonDeps,
+	})
+}
 
 func manageActions(role string, global domain.GlobalRole) []string {
 	if global == domain.GlobalAdmin || domain.Allow(domain.Role(role), false, false, domain.ActionManage) == nil {
@@ -384,10 +404,7 @@ func (s *Service) Portfolio(ctx context.Context, actor Actor, query PortfolioQue
 		items := make([]PortfolioRow, 0, len(profiles))
 		for _, profile := range profiles {
 			fact := facts[profile.ID]
-			health := domain.ProjectHealth(domain.HealthFacts{
-				Status: profile.Status, OpenBlockerDays: fact.blockerDays, PhasePlanned: fact.planned,
-				Today: today, OpenSeverity1: fact.sev1, OpenSeverity2: fact.sev2, OverdueTasks: fact.overdue,
-			})
+			health := scoreHealth(profile.Status, fact, today)
 			row := PortfolioRow{
 				Code: profile.Code, Name: profile.Name, OwnerID: profile.OwnerID, OwnerName: profile.OwnerName,
 				DepartmentID: profile.DepartmentID, DepartmentName: profile.DepartmentName, Status: profile.Status,

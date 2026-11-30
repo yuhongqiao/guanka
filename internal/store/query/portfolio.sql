@@ -1,9 +1,16 @@
 -- Facts for the workbench and the project overview. Health itself is computed in domain.
 
 -- name: OpenBlockerStarts :many
-SELECT project_id, started_on
-FROM blocker
-WHERE status = 'open' AND project_id = ANY(sqlc.arg('project_ids')::uuid[]);
+SELECT b.project_id, b.started_on, b.dependency_id,
+    d.agreed_on, coalesce(d.status, '')::text AS dependency_status
+FROM blocker b
+LEFT JOIN dependency d ON d.id = b.dependency_id
+WHERE b.status = 'open' AND b.project_id = ANY(sqlc.arg('project_ids')::uuid[]);
+
+-- name: DependencyDates :many
+SELECT project_id, agreed_on, status
+FROM dependency
+WHERE project_id = ANY(sqlc.arg('project_ids')::uuid[]);
 
 -- name: UnclosedBugCounts :many
 SELECT project_id, severity, count(*)::bigint AS total

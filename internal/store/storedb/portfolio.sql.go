@@ -12,6 +12,38 @@ import (
 	"github.com/google/uuid"
 )
 
+const dependencyDates = `-- name: DependencyDates :many
+SELECT project_id, agreed_on, status
+FROM dependency
+WHERE project_id = ANY($1::uuid[])
+`
+
+type DependencyDatesRow struct {
+	ProjectID uuid.UUID
+	AgreedOn  *time.Time
+	Status    string
+}
+
+func (q *Queries) DependencyDates(ctx context.Context, projectIds []uuid.UUID) ([]DependencyDatesRow, error) {
+	rows, err := q.db.Query(ctx, dependencyDates, projectIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DependencyDatesRow
+	for rows.Next() {
+		var i DependencyDatesRow
+		if err := rows.Scan(&i.ProjectID, &i.AgreedOn, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lastProjectActivity = `-- name: LastProjectActivity :many
 SELECT DISTINCT ON (project_id) project_id, created_at AS last_at
 FROM activity
@@ -477,14 +509,19 @@ func (q *Queries) MyTasks(ctx context.Context, arg MyTasksParams) ([]MyTasksRow,
 
 const openBlockerStarts = `-- name: OpenBlockerStarts :many
 
-SELECT project_id, started_on
-FROM blocker
-WHERE status = 'open' AND project_id = ANY($1::uuid[])
+SELECT b.project_id, b.started_on, b.dependency_id,
+    d.agreed_on, coalesce(d.status, '')::text AS dependency_status
+FROM blocker b
+LEFT JOIN dependency d ON d.id = b.dependency_id
+WHERE b.status = 'open' AND b.project_id = ANY($1::uuid[])
 `
 
 type OpenBlockerStartsRow struct {
-	ProjectID uuid.UUID
-	StartedOn time.Time
+	ProjectID        uuid.UUID
+	StartedOn        time.Time
+	DependencyID     *uuid.UUID
+	AgreedOn         *time.Time
+	DependencyStatus string
 }
 
 // Facts for the workbench and the project overview. Health itself is computed in domain.
@@ -497,7 +534,13 @@ func (q *Queries) OpenBlockerStarts(ctx context.Context, projectIds []uuid.UUID)
 	var items []OpenBlockerStartsRow
 	for rows.Next() {
 		var i OpenBlockerStartsRow
-		if err := rows.Scan(&i.ProjectID, &i.StartedOn); err != nil {
+		if err := rows.Scan(
+			&i.ProjectID,
+			&i.StartedOn,
+			&i.DependencyID,
+			&i.AgreedOn,
+			&i.DependencyStatus,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -53,6 +53,46 @@ func TestDependencyOverdueDays(t *testing.T) {
 	}
 }
 
+func TestDependencyDueSoon(t *testing.T) {
+	cases := []struct {
+		name   string
+		agreed string
+		status DependencyStatus
+		today  string
+		want   bool
+	}{
+		{"no date", "", DependencyWaiting, "2026-11-30", false},
+		{"the agreed day", "2026-11-30", DependencyWaiting, "2026-11-30", true},
+		{"in 3 days", "2026-12-03", DependencyIntegrating, "2026-11-30", true},
+		{"in 4 days", "2026-12-04", DependencyWaiting, "2026-11-30", false},
+		{"yesterday is overdue, not soon", "2026-11-29", DependencyWaiting, "2026-11-30", false},
+		{"done today", "2026-11-30", DependencyDone, "2026-11-30", false},
+		{"wont within 3 days", "2026-12-01", DependencyWont, "2026-11-30", false},
+		{"unknown status", "2026-12-01", DependencyStatus("later"), "2026-11-30", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var agreed *time.Time
+			if tc.agreed != "" {
+				parsed, err := time.Parse("2006-01-02", tc.agreed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				agreed = &parsed
+			}
+			parsedToday, err := time.Parse("2006-01-02", tc.today)
+			if err != nil {
+				t.Fatal(err)
+			}
+			year, month, day := parsedToday.Date()
+			today := time.Date(year, month, day, 15, 0, 0, 0, time.Local)
+			if got := DependencyDueSoon(agreed, tc.status, today); got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestDependencyRulesAllowAndDeny(t *testing.T) {
 	statuses := []DependencyStatus{
 		DependencyWaiting, DependencyReceived, DependencyDeveloping, DependencyIntegrating, DependencyDone, DependencyWont,

@@ -98,26 +98,47 @@ func CanMoveDependency(next DependencyStatus, verify, reason string) *Violation 
 	return nil
 }
 
-// DependencyOverdue is §20.2 rule 3. It returns how many calendar days past the
-// agreed date an unfinished dependency is. Zero means it is not overdue: there
-// is no date, the date is today or later, or the status is done or wont.
+// dependencyGap is how many calendar days the agreed date is after today.
+// A negative gap means the agreed date has passed. ok is false when there is no date.
 // agreed is a calendar date. today is the clock; the day is the server's local date.
-// The agreed date itself is not overdue. The next day is 1.
-func DependencyOverdue(agreed *time.Time, status DependencyStatus, today time.Time) int {
-	if agreed == nil || agreed.IsZero() || !status.Open() {
-		return 0
+func dependencyGap(agreed *time.Time, today time.Time) (int, bool) {
+	if agreed == nil || agreed.IsZero() {
+		return 0, false
 	}
 	agreedDay := agreed.UTC().Format("2006-01-02")
 	todayDay := today.In(time.Local).Format("2006-01-02")
-	if todayDay <= agreedDay {
-		return 0
-	}
-	start, err := time.Parse("2006-01-02", agreedDay)
-	end, err2 := time.Parse("2006-01-02", todayDay)
+	start, err := time.Parse("2006-01-02", todayDay)
+	end, err2 := time.Parse("2006-01-02", agreedDay)
 	if err != nil || err2 != nil {
+		return 0, false
+	}
+	return int(end.Sub(start).Hours() / 24), true
+}
+
+// DependencyOverdue is §20.2 rule 3. It returns how many calendar days past the
+// agreed date an unfinished dependency is. Zero means it is not overdue: there
+// is no date, the date is today or later, or the status is done or wont.
+// The agreed date itself is not overdue. The next day is 1.
+func DependencyOverdue(agreed *time.Time, status DependencyStatus, today time.Time) int {
+	if !status.Open() {
 		return 0
 	}
-	return int(end.Sub(start).Hours() / 24)
+	gap, ok := dependencyGap(agreed, today)
+	if !ok || gap >= 0 {
+		return 0
+	}
+	return -gap
+}
+
+// DependencyDueSoon reports whether an unfinished dependency's agreed date is
+// today or within the next 3 calendar days. 模块设计 §4. A missing date, a past
+// date, and a finished dependency are not due soon. The third day is included.
+func DependencyDueSoon(agreed *time.Time, status DependencyStatus, today time.Time) bool {
+	if !status.Open() {
+		return false
+	}
+	gap, ok := dependencyGap(agreed, today)
+	return ok && gap >= 0 && gap <= 3
 }
 
 // PhaseAfterDependency is §20.2 rule 2. An external dependency does not change

@@ -29,8 +29,8 @@ func (m membership) can(action domain.Action, approver bool) error {
 		return err
 	}
 	// Reads stay available. Every other action is a write, and a paused or closed
-	// project refuses it. Setting the project back to active uses permit instead,
-	// then CanSetProjectStatus.
+	// project refuses it. Changing status (back to active, or from paused to
+	// closed) uses permit instead, then CanSetProjectStatus.
 	if action != domain.ActionView {
 		if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
 			return err

@@ -52,10 +52,13 @@ const messages: LocaleMessages = {
     reason_blocker_stale: '阻塞超过 3 天',
     reason_phase_overdue: '当前阶段已过计划日期',
     reason_severity_1: '有未关闭的 1 级缺陷',
+    reason_dependency_overdue: '外部依赖逾期',
     reason_blocker_open: '有未解除的阻塞',
+    reason_waiting_dependency: '在等外部依赖（未逾期）',
     reason_phase_due_soon: '当前阶段 3 天内到期',
     reason_severity_2: '有未关闭的 2 级缺陷',
     reason_task_overdue: '有逾期任务',
+    reason_dependency_due_soon: '外部依赖快到期',
   },
   en: {
     title: 'Projects',
@@ -109,10 +112,13 @@ const messages: LocaleMessages = {
     reason_blocker_stale: 'Blocker open for more than 3 days',
     reason_phase_overdue: 'Current phase is past its plan date',
     reason_severity_1: 'Unclosed severity-1 bug',
+    reason_dependency_overdue: 'External dependency is overdue',
     reason_blocker_open: 'Open blocker',
+    reason_waiting_dependency: 'Waiting on an external dependency (not overdue)',
     reason_phase_due_soon: 'Current phase is due within 3 days',
     reason_severity_2: 'Unclosed severity-2 bug',
     reason_task_overdue: 'Overdue task',
+    reason_dependency_due_soon: 'External dependency is due within 3 days',
   },
 }
 

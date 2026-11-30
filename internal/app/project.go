@@ -280,7 +280,11 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 		}
 		changed := nextName != row.Name || nextSummary != row.Summary || !sameID(nextDepartment, row.DepartmentID) || !sameCalendarDay(nextStarts, row.StartsOn) || !sameCalendarDay(nextEnds, row.EndsOn)
 		statusChanged := nextStatus != row.Status
-		if v := domain.ProjectAcceptsWrite(row.Status); v != nil && nextStatus != domain.ProjectActive && (changed || statusChanged) {
+		// A paused or closed project rejects content writes. Reopening to active
+		// may change other fields in the same request. Closing a paused project may not.
+		reopening := nextStatus == domain.ProjectActive
+		closingFromPause := row.Status == domain.ProjectPaused && nextStatus == domain.ProjectClosed && !changed
+		if v := domain.ProjectAcceptsWrite(row.Status); v != nil && !reopening && !closingFromPause && (changed || statusChanged) {
 			return v
 		}
 		if changed || statusChanged {

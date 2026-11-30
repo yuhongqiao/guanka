@@ -12,9 +12,21 @@ func TestProjectHealth(t *testing.T) {
 		reasons []string
 	}{
 		{name: "green when nothing is wrong", in: green, level: HealthGreen},
-		{name: "red when a blocker is older than 3 days", in: with(green, func(f *HealthFacts) { f.OpenBlockerDays = []int{4} }), level: HealthRed, reasons: []string{ReasonBlockerStale}},
-		{name: "a blocker of exactly 3 days is yellow", in: with(green, func(f *HealthFacts) { f.OpenBlockerDays = []int{3} }), level: HealthYellow, reasons: []string{ReasonBlockerOpen}},
-		{name: "a blocker that started today is yellow", in: with(green, func(f *HealthFacts) { f.OpenBlockerDays = []int{0} }), level: HealthYellow, reasons: []string{ReasonBlockerOpen}},
+		{name: "red when a blocker is older than 3 days", in: with(green, func(f *HealthFacts) { f.OpenBlockers = []OpenBlocker{{Days: 4}} }), level: HealthRed, reasons: []string{ReasonBlockerStale}},
+		{name: "a blocker of exactly 3 days is yellow", in: with(green, func(f *HealthFacts) { f.OpenBlockers = []OpenBlocker{{Days: 3}} }), level: HealthYellow, reasons: []string{ReasonBlockerOpen}},
+		{name: "a blocker that started today is yellow", in: with(green, func(f *HealthFacts) { f.OpenBlockers = []OpenBlocker{{Days: 0}} }), level: HealthYellow, reasons: []string{ReasonBlockerOpen}},
+		{name: "red when a blocker older than 3 days links an overdue dependency", in: with(green, func(f *HealthFacts) {
+			f.OpenBlockers = []OpenBlocker{{Days: 5, Linked: true, LinkOverdue: true}}
+		}), level: HealthRed, reasons: []string{ReasonBlockerStale}},
+		{name: "a blocker older than 3 days that waits on a dependency that is not overdue is yellow", in: with(green, func(f *HealthFacts) {
+			f.OpenBlockers = []OpenBlocker{{Days: 5, Linked: true}}
+		}), level: HealthYellow, reasons: []string{ReasonWaitingDependency}},
+		{name: "a fresh blocker that waits on a dependency that is not overdue is yellow", in: with(green, func(f *HealthFacts) {
+			f.OpenBlockers = []OpenBlocker{{Days: 0, Linked: true}}
+		}), level: HealthYellow, reasons: []string{ReasonWaitingDependency}},
+		{name: "an ordinary blocker and one waiting on a dependency are both yellow reasons", in: with(green, func(f *HealthFacts) {
+			f.OpenBlockers = []OpenBlocker{{Days: 1}, {Days: 5, Linked: true}}
+		}), level: HealthYellow, reasons: []string{ReasonBlockerOpen, ReasonWaitingDependency}},
 		{name: "red when the current gate's plan date has passed", in: with(green, func(f *HealthFacts) { f.PhasePlanned = "2026-11-29" }), level: HealthRed, reasons: []string{ReasonPhaseOverdue}},
 		{name: "yellow when the current gate is due today", in: with(green, func(f *HealthFacts) { f.PhasePlanned = today }), level: HealthYellow, reasons: []string{ReasonPhaseDueSoon}},
 		{name: "yellow when the current gate is due in 3 days", in: with(green, func(f *HealthFacts) { f.PhasePlanned = "2026-12-03" }), level: HealthYellow, reasons: []string{ReasonPhaseDueSoon}},
@@ -23,19 +35,27 @@ func TestProjectHealth(t *testing.T) {
 		{name: "red when a severity-1 bug is unclosed", in: with(green, func(f *HealthFacts) { f.OpenSeverity1 = 1 }), level: HealthRed, reasons: []string{ReasonSeverity1}},
 		{name: "yellow when a severity-2 bug is unclosed", in: with(green, func(f *HealthFacts) { f.OpenSeverity2 = 2 }), level: HealthYellow, reasons: []string{ReasonSeverity2}},
 		{name: "yellow when a task is overdue", in: with(green, func(f *HealthFacts) { f.OverdueTasks = 1 }), level: HealthYellow, reasons: []string{ReasonTaskOverdue}},
+		{name: "red when an external dependency is overdue", in: with(green, func(f *HealthFacts) { f.OverdueDependencies = 1 }), level: HealthRed, reasons: []string{ReasonDependencyOverdue}},
+		{name: "yellow when an external dependency is due within 3 days", in: with(green, func(f *HealthFacts) { f.DueSoonDependencies = 1 }), level: HealthYellow, reasons: []string{ReasonDependencyDueSoon}},
 		{
 			name: "red wins and keeps every red reason",
 			in: with(green, func(f *HealthFacts) {
-				f.OpenBlockerDays = []int{1, 5}
+				f.OpenBlockers = []OpenBlocker{{Days: 1}, {Days: 5}, {Days: 8, Linked: true}}
 				f.PhasePlanned = "2026-11-01"
 				f.OpenSeverity1 = 1
 				f.OpenSeverity2 = 1
 				f.OverdueTasks = 4
+				f.OverdueDependencies = 2
+				f.DueSoonDependencies = 1
 			}),
 			level:   HealthRed,
-			reasons: []string{ReasonBlockerStale, ReasonPhaseOverdue, ReasonSeverity1},
+			reasons: []string{ReasonBlockerStale, ReasonPhaseOverdue, ReasonSeverity1, ReasonDependencyOverdue},
 		},
-		{name: "paused projects are not scored", in: with(green, func(f *HealthFacts) { f.Status = ProjectPaused; f.OpenSeverity1 = 1 }), level: ""},
+		{name: "paused projects are not scored", in: with(green, func(f *HealthFacts) {
+			f.Status = ProjectPaused
+			f.OpenSeverity1 = 1
+			f.OverdueDependencies = 3
+		}), level: ""},
 		{name: "closed projects are not scored", in: with(green, func(f *HealthFacts) { f.Status = ProjectClosed; f.OverdueTasks = 3 }), level: ""},
 	}
 	for _, tt := range tests {
@@ -67,8 +87,8 @@ func TestProjectStatusChanges(t *testing.T) {
 		{name: "active can pause", from: ProjectActive, to: ProjectPaused},
 		{name: "active can close", from: ProjectActive, to: ProjectClosed},
 		{name: "paused can return to active", from: ProjectPaused, to: ProjectActive},
+		{name: "paused can close", from: ProjectPaused, to: ProjectClosed},
 		{name: "closed can return to active", from: ProjectClosed, to: ProjectActive},
-		{name: "paused cannot close", from: ProjectPaused, to: ProjectClosed, want: CodeProjectNotActive},
 		{name: "closed cannot pause", from: ProjectClosed, to: ProjectPaused, want: CodeProjectNotActive},
 		{name: "unknown source", from: "later", to: ProjectActive, want: CodeStatusNotAllowed},
 		{name: "unknown target", from: ProjectActive, to: "later", want: CodeStatusNotAllowed},

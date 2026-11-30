@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const task = {
@@ -31,7 +32,7 @@ function desk(items: (typeof task)[]) {
         currentVersion: 'v1.0',
         currentPhase: 'development',
         health: 'red',
-        healthReasons: ['phase_overdue'],
+        healthReasons: ['phase_overdue', 'waiting_dependency'],
         myTodoCount: 2,
         allowedActions: ['edit'],
       },
@@ -86,6 +87,7 @@ describe('workbench', () => {
     expect(wrapper.text()).toContain('门店')
     expect(wrapper.text()).toContain('进行中')
     expect(wrapper.text()).toContain('把项目改成 已暂停')
+    expect(wrapper.html()).toContain('在等外部依赖（未逾期）')
     const link = wrapper.find('a[href="/projects/shop/tasks/00000000-0000-0000-0000-000000000101"]')
     expect(link.exists()).toBe(true)
     expect(link.classes()).not.toContain('text-danger')
@@ -97,5 +99,23 @@ describe('workbench', () => {
     await vi.waitFor(() => expect(wrapper.text()).not.toContain('对账'))
     expect(wrapper.text()).toContain('接好收银台')
     wrapper.unmount()
+  })
+
+  it('shows the dependency health reason in English', async () => {
+    localStorage.setItem('guanka.locale', 'en')
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') return json(desk([task]))
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    try {
+      await vi.waitFor(() => expect(wrapper.text()).toContain('接好收银台'))
+      expect(wrapper.html()).toContain('Waiting on an external dependency (not overdue)')
+    } finally {
+      wrapper.unmount()
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 })

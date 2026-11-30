@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"guanka/internal/app"
 	"guanka/internal/config"
@@ -87,7 +88,10 @@ func TestDeskRejectsBadInputAndClosedProjects(t *testing.T) {
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0"}`)
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"paused"}`)
 	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"暂停后","version":"v1.0"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
-	expectCode(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"closed"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
+	expectCode(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"name":"暂停中改名"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
+	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"closed"}`)
+	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"关闭后仍不能写","version":"v1.0"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
+	expectCode(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"paused"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"active","summary":"重新开工"}`)
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"恢复后","version":"v1.0"}`)
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"closed"}`)
@@ -192,4 +196,123 @@ func TestDeskJSONShape(t *testing.T) {
 	if desk.Groups == nil || desk.Projects == nil || desk.Activity == nil {
 		t.Fatalf("null lists: %s", raw)
 	}
+}
+
+// TestHealthFollowsLinkedDependency is the case a long wait on a bank or a vendor
+// should not paint the overview red until the agreed date has passed.
+func TestHealthFollowsLinkedDependency(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	now := time.Now()
+	svc.SetNow(func() time.Time { return now })
+	if _, err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
+	admin := loginCookie(t, handler, "ada@example.com", "correct-horse-1", "192.0.2.83")
+
+	svc.SetNow(func() time.Time { return now.AddDate(0, 0, -5) })
+	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店收银"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"银行卡收款","version":"v1.0"}`)
+	later := now.AddDate(0, 0, 30).Format("2006-01-02")
+	soon := now.AddDate(0, 0, 2).Format("2006-01-02")
+	created := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/dependencies", fmt.Sprintf(
+		`{"name":"收款接口","party":"北境银行","kind":"payment","agreedOn":%q}`, later)))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/dependencies", fmt.Sprintf(
+		`{"name":"读卡器","party":"北境设备","kind":"hardware","agreedOn":%q}`, soon))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/blockers", fmt.Sprintf(
+		`{"summary":"等银行测试账号","waitingOn":"北境银行","requirements":["REQ-001"],"dependencyId":%q}`, created))
+
+	svc.SetNow(func() time.Time { return now })
+	level, reasons := projectHealth(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop", ""))
+	if level != "yellow" || !hasReason(reasons, "waiting_dependency") || !hasReason(reasons, "dependency_due_soon") || hasReason(reasons, "blocker_stale") {
+		t.Fatalf("while the dependency is on time: %s %v", level, reasons)
+	}
+	if boardLevel, boardReasons := portfolioHealth(t, callOK(t, handler, admin, http.MethodGet, "/api/portfolio", "")); boardLevel != level || !sameReasons(boardReasons, reasons) {
+		t.Fatalf("portfolio %s %v, project %s %v", boardLevel, boardReasons, level, reasons)
+	}
+	if myLevel, myReasons := myHealth(t, callOK(t, handler, admin, http.MethodGet, "/api/my", "")); myLevel != level || !sameReasons(myReasons, reasons) {
+		t.Fatalf("workbench %s %v, project %s %v", myLevel, myReasons, level, reasons)
+	}
+
+	past := now.AddDate(0, 0, -10).Format("2006-01-02")
+	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop/dependencies/"+created, fmt.Sprintf(
+		`{"agreedOn":%q,"rowVersion":1}`, past))
+	level, reasons = projectHealth(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop", ""))
+	if level != "red" || !hasReason(reasons, "dependency_overdue") || !hasReason(reasons, "blocker_stale") || hasReason(reasons, "waiting_dependency") || hasReason(reasons, "dependency_due_soon") {
+		t.Fatalf("after the agreed date: %s %v", level, reasons)
+	}
+	if boardLevel, boardReasons := portfolioHealth(t, callOK(t, handler, admin, http.MethodGet, "/api/portfolio", "")); boardLevel != "red" || !hasReason(boardReasons, "dependency_overdue") || !hasReason(boardReasons, "blocker_stale") {
+		t.Fatalf("portfolio after the agreed date: %s %v", boardLevel, boardReasons)
+	}
+}
+
+func projectHealth(t *testing.T, raw []byte) (string, []string) {
+	t.Helper()
+	var body struct {
+		Health        string   `json:"health"`
+		HealthReasons []string `json:"healthReasons"`
+	}
+	mustJSON(t, raw, &body)
+	return body.Health, body.HealthReasons
+}
+
+func portfolioHealth(t *testing.T, raw []byte) (string, []string) {
+	t.Helper()
+	var body struct {
+		Items []struct {
+			Code          string   `json:"code"`
+			Health        string   `json:"health"`
+			HealthReasons []string `json:"healthReasons"`
+		} `json:"items"`
+	}
+	mustJSON(t, raw, &body)
+	for _, item := range body.Items {
+		if item.Code == "shop" {
+			return item.Health, item.HealthReasons
+		}
+	}
+	t.Fatalf("portfolio has no shop: %s", raw)
+	return "", nil
+}
+
+func myHealth(t *testing.T, raw []byte) (string, []string) {
+	t.Helper()
+	var body struct {
+		Projects []struct {
+			Code          string   `json:"code"`
+			Health        string   `json:"health"`
+			HealthReasons []string `json:"healthReasons"`
+		} `json:"projects"`
+	}
+	mustJSON(t, raw, &body)
+	for _, item := range body.Projects {
+		if item.Code == "shop" {
+			return item.Health, item.HealthReasons
+		}
+	}
+	t.Fatalf("workbench has no shop: %s", raw)
+	return "", nil
+}
+
+func hasReason(reasons []string, want string) bool {
+	for _, reason := range reasons {
+		if reason == want {
+			return true
+		}
+	}
+	return false
+}
+
+func sameReasons(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

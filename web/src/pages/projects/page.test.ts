@@ -1,5 +1,6 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const dept = '00000000-0000-0000-0000-0000000000d1'
@@ -18,7 +19,7 @@ const shop = {
   currentVersion: 'v1.0',
   currentPhase: 'prototype',
   health: 'red',
-  healthReasons: ['severity_1'],
+  healthReasons: ['severity_1', 'waiting_dependency', 'dependency_due_soon'],
   myTodoCount: 3,
   myRole: 'manager',
   allowedActions: ['edit'],
@@ -54,7 +55,7 @@ function portfolio(search: string) {
         severeBugs: 1,
         overdueTasks: 0,
         health: 'red',
-        healthReasons: ['severity_1'],
+        healthReasons: ['dependency_overdue'],
         lastActivity: '2026-11-30T01:00:00Z',
       },
     ],
@@ -136,6 +137,8 @@ describe('projects page', () => {
     const wrapper = await mountApp('/projects')
     await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
     expect(wrapper.html()).toContain('有未关闭的 1 级缺陷')
+    expect(wrapper.html()).toContain('在等外部依赖（未逾期）')
+    expect(wrapper.html()).toContain('外部依赖快到期')
     await clickText(wrapper, '编辑')
     await vi.waitFor(() => wrapper.get('#project-status'))
     await fill(wrapper, 'project-status', 'paused')
@@ -169,6 +172,7 @@ describe('projects page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('总览'))
     await clickText(wrapper, '总览')
     await vi.waitFor(() => expect(wrapper.text()).toContain('原型 · 进行中'))
+    expect(wrapper.html()).toContain('外部依赖逾期')
     expect(wrapper.text()).toContain('1/4')
     await clickText(wrapper, '红色项目')
     await vi.waitFor(() => expect(searches.some((item) => item.includes('health=red'))).toBe(true))
@@ -179,5 +183,27 @@ describe('projects page', () => {
       ).toBe(true),
     )
     wrapper.unmount()
+  })
+
+  it('shows the dependency health reasons in English', async () => {
+    localStorage.setItem('guanka.locale', 'en')
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json(list())
+      if (url.pathname === '/api/portfolio') return json(portfolio(url.search))
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects')
+    try {
+      await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
+      expect(wrapper.html()).toContain('Waiting on an external dependency (not overdue)')
+      expect(wrapper.html()).toContain('External dependency is due within 3 days')
+      await clickText(wrapper, 'Overview')
+      await vi.waitFor(() => expect(wrapper.html()).toContain('External dependency is overdue'))
+    } finally {
+      wrapper.unmount()
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 })
