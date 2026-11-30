@@ -95,10 +95,14 @@ WHERE d.project_id = sqlc.arg('project_id')
 ORDER BY d.updated_at DESC, d.id;
 
 -- name: ListDependencyCredentials :many
-SELECT id, name
-FROM credential
-WHERE project_id = sqlc.arg('project_id') AND dependency_id = sqlc.arg('dependency_id')
-ORDER BY name, id;
+SELECT c.id, c.name, c.kind, c.purpose, c.allow_ai,
+    EXISTS (
+        SELECT 1 FROM credential_grant g
+        WHERE g.credential_id = c.id AND g.user_id = sqlc.narg('user_id')
+    ) AS granted
+FROM credential c
+WHERE c.project_id = sqlc.arg('project_id') AND c.dependency_id = sqlc.arg('dependency_id')
+ORDER BY c.name, c.id;
 
 -- name: DependencyIDInProject :one
 SELECT id FROM dependency WHERE id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');

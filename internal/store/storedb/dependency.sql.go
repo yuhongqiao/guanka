@@ -326,24 +326,33 @@ func (q *Queries) ListDependencies(ctx context.Context, arg ListDependenciesPara
 }
 
 const listDependencyCredentials = `-- name: ListDependencyCredentials :many
-SELECT id, name
-FROM credential
-WHERE project_id = $1 AND dependency_id = $2
-ORDER BY name, id
+SELECT c.id, c.name, c.kind, c.purpose, c.allow_ai,
+    EXISTS (
+        SELECT 1 FROM credential_grant g
+        WHERE g.credential_id = c.id AND g.user_id = $1
+    ) AS granted
+FROM credential c
+WHERE c.project_id = $2 AND c.dependency_id = $3
+ORDER BY c.name, c.id
 `
 
 type ListDependencyCredentialsParams struct {
+	UserID       *uuid.UUID
 	ProjectID    uuid.UUID
 	DependencyID *uuid.UUID
 }
 
 type ListDependencyCredentialsRow struct {
-	ID   uuid.UUID
-	Name string
+	ID      uuid.UUID
+	Name    string
+	Kind    string
+	Purpose string
+	AllowAi bool
+	Granted bool
 }
 
 func (q *Queries) ListDependencyCredentials(ctx context.Context, arg ListDependencyCredentialsParams) ([]ListDependencyCredentialsRow, error) {
-	rows, err := q.db.Query(ctx, listDependencyCredentials, arg.ProjectID, arg.DependencyID)
+	rows, err := q.db.Query(ctx, listDependencyCredentials, arg.UserID, arg.ProjectID, arg.DependencyID)
 	if err != nil {
 		return nil, err
 	}
@@ -351,7 +360,14 @@ func (q *Queries) ListDependencyCredentials(ctx context.Context, arg ListDepende
 	var items []ListDependencyCredentialsRow
 	for rows.Next() {
 		var i ListDependencyCredentialsRow
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Kind,
+			&i.Purpose,
+			&i.AllowAi,
+			&i.Granted,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
