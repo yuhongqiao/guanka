@@ -690,6 +690,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 				out.Dependencies = []DependencyRef{}
 				out.Deployments = []Deployment{}
 				out.PendingMine = s.countMine(ctx, q, m)
+				if err := s.attachRepoLint(ctx, q, m.Project.ID, &out); err != nil {
+					return err
+				}
 				return nil
 			}
 			if err != nil {
@@ -792,6 +795,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		}
 		out.Deployments = deployed
 		out.PendingMine = s.countMine(ctx, q, m)
+		if err := s.attachRepoLint(ctx, q, m.Project.ID, &out); err != nil {
+			return err
+		}
 		return nil
 	})
 	if out.Requirements == nil {

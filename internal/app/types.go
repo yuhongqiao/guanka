@@ -518,6 +518,8 @@ type Board struct {
 	Dependencies []DependencyRef `json:"dependencies"`
 	Deployments  []Deployment    `json:"deployments"`
 	PendingMine  int             `json:"pendingMine"`
+	RepoBound    bool            `json:"repoBound"`
+	LintOpen     int             `json:"lintOpen"`
 }
 
 // Gate is one column of the version gate.

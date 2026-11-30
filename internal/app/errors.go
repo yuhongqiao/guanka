@@ -31,8 +31,16 @@ var ErrAccountLocked = errors.New("account locked")
 // ErrRateLimited is too many login attempts or MCP calls. HTTP maps it to 429.
 var ErrRateLimited = errors.New("rate limited")
 
-// ErrTooLarge is an upload over MAX_UPLOAD_MB. HTTP maps it to 413.
+// ErrTooLarge is an upload over MAX_UPLOAD_MB, or a repository over the sync cap.
+// HTTP maps it to 413.
 var ErrTooLarge = errors.New("payload too large")
+
+// ErrInvalidSignature is a webhook whose signature does not match. HTTP maps it to 401.
+var ErrInvalidSignature = errors.New("invalid signature")
+
+// ErrSyncFailed is a fetch that did not complete. The cause is logged, not returned.
+// HTTP maps it to 409.
+var ErrSyncFailed = errors.New("sync failed")
 
 // AlreadyExistsError is a unique-constraint violation. Location is the
 // request field the client should see, such as "body.email". An empty

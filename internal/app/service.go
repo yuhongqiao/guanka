@@ -2,11 +2,14 @@ package app
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"guanka/internal/files"
+	"guanka/internal/gitsync"
 	"guanka/internal/secret"
 	"guanka/internal/store"
 	"guanka/internal/store/storedb"
@@ -23,6 +26,12 @@ type Service struct {
 	passwordSlots chan struct{}
 	box           *secret.Box
 	files         files.Store
+	syncLimit     *windowLimit
+	syncMu        sync.Mutex
+	repoFetcher   func(context.Context, gitsync.Request) (gitsync.Result, error)
+	publicURL     string
+	prototypeURL  string
+	appSecret     string
 }
 
 // New returns a service that uses time.Now. pool stays open for the process.
@@ -30,7 +39,26 @@ func New(pool *pgxpool.Pool) *Service {
 	s := &Service{pool: pool, now: time.Now, passwordSlots: make(chan struct{}, 4)}
 	s.loginLimit = newWindow(func() time.Time { return s.now() }, 10, time.Minute)
 	s.mcpLimit = newWindow(func() time.Time { return s.now() }, 120, time.Minute)
+	s.syncLimit = newWindow(func() time.Time { return s.now() }, 1, time.Minute)
 	return s
+}
+
+// SetRepoFetcher replaces the git fetch. Tests point it at a local repository.
+// Nil uses the real fetch.
+func (s *Service) SetRepoFetcher(fetch func(context.Context, gitsync.Request) (gitsync.Result, error)) {
+	s.repoFetcher = fetch
+}
+
+// SetPublicURL is the address users open. Webhook addresses are built from it.
+func (s *Service) SetPublicURL(raw string) {
+	s.publicURL = strings.TrimRight(strings.TrimSpace(raw), "/")
+}
+
+// SetPrototype is the separate origin that serves HTML prototypes, plus the
+// secret that signs a short-lived preview address. An empty address disables preview.
+func (s *Service) SetPrototype(base, appSecret string) {
+	s.prototypeURL = strings.TrimRight(strings.TrimSpace(base), "/")
+	s.appSecret = appSecret
 }
 
 // withPassword runs fn while holding one of the few argon2 slots, so a burst of
