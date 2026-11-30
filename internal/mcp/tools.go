@@ -13,8 +13,8 @@ import (
 )
 
 func registerTools(server *sdkmcp.Server) {
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, and unfinished external dependencies."}, getBoard)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, related external dependencies, and the latest comments."}, getRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, unfinished external dependencies, and recent deployments."}, getBoard)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, related external dependencies, environments it is deployed to, and the latest comments."}, getRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours. sprint=current lists the sprint in progress."}, listTasks)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. Returns its code and the default document path."}, createRequirement)
@@ -34,6 +34,7 @@ func registerTools(server *sdkmcp.Server) {
 	registerDependencyTools(server)
 	registerBugTools(server)
 	registerCaseTools(server)
+	registerEnvTools(server)
 }
 
 type versionIn struct {

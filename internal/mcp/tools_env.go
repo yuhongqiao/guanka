@@ -1,0 +1,67 @@
+package mcp
+
+import (
+	"context"
+	"strings"
+
+	"github.com/google/uuid"
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"guanka/internal/app"
+)
+
+func registerEnvTools(server *sdkmcp.Server) {
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name:        "record_deployment",
+		Description: "Record a release. environment is the environment uuid. result is success, failed, or rolled_back. Omit requirements to include the version's development-passed requirements. An empty list includes none. version may be empty. A closed version is still accepted.",
+	}, recordDeployment)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{
+		Name:        "get_test_credential",
+		Description: "Read one test secret that is marked for an AI. Production secrets and unmarked test secrets are refused. Each read is audited and the secret is not written to the activity log.",
+	}, getTestCredential)
+}
+
+type recordDeploymentIn struct {
+	Environment  string   `json:"environment" jsonschema:"environment uuid"`
+	Version      string   `json:"version,omitempty" jsonschema:"version code; empty records no version"`
+	Commit       string   `json:"commit" jsonschema:"commit id or package name"`
+	Result       string   `json:"result" jsonschema:"success, failed, or rolled_back"`
+	Note         string   `json:"note,omitempty"`
+	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes; omit for the development-passed default"`
+}
+
+func recordDeployment(ctx context.Context, _ *sdkmcp.CallToolRequest, in recordDeploymentIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Deployment{}, err
+	}
+	id, err := uuid.Parse(strings.TrimSpace(in.Environment))
+	if err != nil {
+		return nil, app.Deployment{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{
+			Location: "body.environmentId", Message: "invalid id",
+		}}})
+	}
+	row, err := who.svc.RecordDeployment(ctx, who.actor, who.project, app.DeploymentInput{
+		EnvironmentID: id, Version: in.Version, Commit: in.Commit, Result: in.Result, Note: in.Note, Requirements: in.Requirements,
+	})
+	return nil, row, done(ctx, who, err)
+}
+
+type getTestCredentialIn struct {
+	ID string `json:"id" jsonschema:"credential uuid"`
+}
+
+func getTestCredential(ctx context.Context, _ *sdkmcp.CallToolRequest, in getTestCredentialIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.RevealedCredential{}, err
+	}
+	id, err := uuid.Parse(strings.TrimSpace(in.ID))
+	if err != nil {
+		return nil, app.RevealedCredential{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{
+			Location: "body.id", Message: "invalid id",
+		}}})
+	}
+	row, err := who.svc.ReadTestCredential(ctx, who.actor, who.project, id)
+	return nil, row, done(ctx, who, err)
+}

@@ -34,6 +34,7 @@ func ToolNames() []string {
 		"create_dependency", "update_dependency",
 		"list_bugs", "report_bug", "resolve_bug",
 		"list_test_cases", "record_test_results",
+		"record_deployment", "get_test_credential",
 	}
 }
 
@@ -155,6 +156,8 @@ func nextStep(code domain.RuleCode) string {
 		return "Next: ask a person to close the severity 1 and 2 bugs named in the message, then request_review again"
 	case domain.CodeResultsIncomplete:
 		return "Next: record a result for every case in the run, then complete it"
+	case domain.CodeAIReadNotAllowed:
+		return "Next: only a test credential with allow AI can be read; production stays for a person on the web"
 	default:
 		return "Next: do not bypass the refusal. Tell the user"
 	}
