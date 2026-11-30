@@ -209,6 +209,7 @@ describe('review and navigation', () => {
     expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     expect(wrapper.find('a[href^="javascript:"]').exists()).toBe(false)
     expect(wrapper.find('a[href="https://example.com/doc"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="review-release"]').exists()).toBe(false)
 
     const reviews = wrapper.get('[data-testid="pending-reviews"]')
     expect(reviews.attributes('href')).toContain('mine=1')
@@ -278,6 +279,43 @@ describe('review and navigation', () => {
     const block = wrapper.get('[data-testid="review-testing"]')
     expect(block.text()).toContain('50% · 跳过 1 · 未执行 0')
     expect(block.text()).toContain('— · 跳过 1 · 未执行 1')
+    expect(wrapper.find('[data-testid="review-release"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('lists production releases on a release review', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) {
+        return json({
+          ...review,
+          phase: 'release',
+          allowedActions: [],
+          productionDeployments: [
+            {
+              id: '00000000-0000-0000-0000-0000000000d2',
+              environmentId: '00000000-0000-0000-0000-0000000000e2',
+              environment: '生产环境',
+              purpose: 'production',
+              version: 'v1.0',
+              commit: 'def5678',
+              result: 'success',
+              deployedAt: '2026-11-26T00:00:00Z',
+              actorKind: 'human',
+              actorName: '林夏',
+              requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
+            },
+          ],
+        })
+      }
+      return reviewFetch(url)
+    })
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="review-release"]').text()).toContain('生产环境'),
+    )
+    const block = wrapper.get('[data-testid="review-release"]')
+    expect(block.text()).toContain('def5678')
+    expect(block.text()).toContain('REQ-001')
     wrapper.unmount()
   })
 

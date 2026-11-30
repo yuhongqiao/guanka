@@ -4,6 +4,8 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '需求',
     doc: '文档路径',
+    deployed: '已部署到的环境',
+    deployedItem: '{name}（{date}）',
     owner: '负责人',
     tasks: '任务',
     reviews: '评审历史',
@@ -58,6 +60,8 @@ const messages: LocaleMessages = {
   en: {
     title: 'Requirement',
     doc: 'Document path',
+    deployed: 'Deployed to',
+    deployedItem: '{name} ({date})',
     owner: 'Owner',
     tasks: 'Tasks',
     reviews: 'Reviews',

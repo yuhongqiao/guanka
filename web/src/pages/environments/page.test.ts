@@ -1,0 +1,240 @@
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const project = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店',
+  myRole: 'manager',
+}
+const person = {
+  id: '00000000-0000-0000-0000-0000000000a1',
+  kind: 'human',
+  status: 'active',
+  userId: '00000000-0000-0000-0000-0000000000a1',
+  name: '林夏',
+  role: 'manager',
+}
+const version = {
+  id: '00000000-0000-0000-0000-000000000020',
+  code: 'v1.0',
+  scope: '第一版',
+  status: 'open',
+  phases: [],
+}
+const requirements = [
+  {
+    id: '00000000-0000-0000-0000-0000000000r1',
+    code: 'REQ-001',
+    name: '银行卡收款',
+    version: 'v1.0',
+    phases: [{ phase: 'development', status: 'passed', rowVersion: 1, allowedActions: [] }],
+  },
+  {
+    id: '00000000-0000-0000-0000-0000000000r2',
+    code: 'REQ-002',
+    name: '还没开发完',
+    version: 'v1.0',
+    phases: [{ phase: 'development', status: 'in_progress', rowVersion: 1, allowedActions: [] }],
+  },
+]
+const environment = {
+  id: '00000000-0000-0000-0000-0000000000e1',
+  name: '测试环境',
+  purpose: 'test',
+  url: 'https://test.example.com',
+  note: '账号在机密信息里',
+  deployedVersion: 'v1.0',
+  deployedCommit: 'abc1234',
+  ownerName: '林夏',
+  lastDeployedAt: '2026-11-26T08:00:00Z',
+  lastResult: 'success',
+  rowVersion: 1,
+  allowedActions: ['edit', 'credential', 'deploy'],
+  credentials: [
+    {
+      id: '00000000-0000-0000-0000-0000000000c1',
+      name: '测试账号',
+      kind: 'password',
+      purpose: 'test',
+      allowAi: true,
+      storage: 'text',
+      updatedAt: '2026-11-26T00:00:00Z',
+      grants: [],
+      allowedActions: ['edit', 'grant', 'reveal'],
+      rowVersion: 1,
+    },
+  ],
+}
+const deployment = {
+  id: '00000000-0000-0000-0000-0000000000d1',
+  environmentId: environment.id,
+  environment: '测试环境',
+  purpose: 'test',
+  version: 'v1.0',
+  commit: 'abc1234',
+  result: 'success',
+  deployedAt: '2026-11-26T08:00:00Z',
+  actorKind: 'human',
+  actorName: '林夏',
+  requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
+}
+
+function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 'error' | 'hang') {
+  if (mode === 'hang' && url.pathname.endsWith('/environments'))
+    return new Promise<Response>(() => {})
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/versions')) return json({ items: [version], total: 1 })
+  if (url.pathname.endsWith('/requirements')) {
+    return json({ items: requirements, total: requirements.length })
+  }
+  if (url.pathname.endsWith('/members')) return json({ items: [person], total: 1 })
+  if (url.pathname.endsWith('/deployments')) {
+    if (init?.method === 'POST') return json(deployment)
+    return json({ items: mode === 'data' ? [deployment] : [], total: mode === 'data' ? 1 : 0 })
+  }
+  if (url.pathname.endsWith('/environments')) {
+    if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    if (init?.method === 'POST') return json(environment)
+    return json({ items: mode === 'data' ? [environment] : [], total: mode === 'data' ? 1 : 0 })
+  }
+  if (url.pathname.endsWith('/reveal')) {
+    return json({
+      name: '测试账号',
+      kind: 'password',
+      storage: 'text',
+      secret: 'north-test-password',
+    })
+  }
+  if (url.pathname.endsWith('/grants')) return json(environment.credentials[0])
+  return json({ items: [], total: 0 })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('environments page', () => {
+  it('shows loading, an error, an empty list, and creates an environment', async () => {
+    stubFetch((url, init) => page(url, init, 'hang'))
+    const loading = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    stubFetch((url, init) => page(url, init, 'error'))
+    const failed = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST' && typeof init.body === 'string') bodies.push(init.body)
+      return page(url, init, 'empty')
+    })
+    const empty = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有环境'))
+    expect(empty.text()).not.toContain('north-test-password')
+    await empty.get('[data-testid="env-create"]').trigger('click')
+    await empty.get('[data-testid="env-name"]').setValue('测试环境')
+    await empty.get('[data-testid="env-url-input"]').setValue('https://test.example.com')
+    await empty.get('[data-testid="env-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('测试环境'))).toBe(true))
+    const sent = JSON.parse(bodies.find((body) => body.includes('测试环境')) ?? '{}') as Record<
+      string,
+      unknown
+    >
+    expect(sent.purpose).toBe('test')
+    expect(sent.url).toBe('https://test.example.com')
+    expect(sent).not.toHaveProperty('secret')
+    empty.unmount()
+  })
+
+  it('masks a secret until confirm, then records the passed requirements', async () => {
+    const bodies: string[] = []
+    let allow = false
+    const confirm = vi.fn(() => allow)
+    vi.stubGlobal('confirm', confirm)
+    stubFetch((url, init) => {
+      if ((init?.method === 'POST' || init?.method === 'PUT') && typeof init.body === 'string') {
+        bodies.push(init.body)
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('测试环境'))
+    expect(wrapper.text()).toContain('已设置')
+    expect(wrapper.text()).toContain('允许 AI 读取')
+    expect(wrapper.text()).toContain('abc1234')
+    expect(wrapper.text()).toContain('REQ-001')
+    expect(wrapper.get('[data-testid="env-url"]').attributes('href')).toBe(
+      'https://test.example.com',
+    )
+    expect(wrapper.text()).not.toContain('north-test-password')
+
+    await wrapper.get('[data-testid="env-reveal"]').trigger('click')
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('会留下查看记录'))
+    expect(wrapper.text()).not.toContain('north-test-password')
+    allow = true
+    await wrapper.get('[data-testid="env-reveal"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="env-secret"]').text()).toContain('north-test-password'),
+    )
+    await wrapper.get('[data-testid="env-reveal-close"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('north-test-password')
+
+    await wrapper.get('[data-testid="env-deploy"]').trigger('click')
+    await vi.waitFor(() => wrapper.get('[data-testid="deploy-req-REQ-001"]'))
+    const passed = wrapper.get('[data-testid="deploy-req-REQ-001"]').element as HTMLInputElement
+    const open = wrapper.get('[data-testid="deploy-req-REQ-002"]').element as HTMLInputElement
+    expect(passed.checked).toBe(true)
+    expect(open.checked).toBe(false)
+    await wrapper.get('[data-testid="deploy-commit"]').setValue('def5678')
+    await wrapper.get('[data-testid="deploy-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('def5678'))).toBe(true))
+    const sent = JSON.parse(bodies.find((body) => body.includes('def5678')) ?? '{}') as {
+      requirements: string[]
+      result: string
+      environmentId: string
+    }
+    expect(sent.requirements).toEqual(['REQ-001'])
+    expect(sent.result).toBe('success')
+    expect(sent.environmentId).toBe(environment.id)
+
+    await wrapper.get('[data-testid="env-grant"]').trigger('click')
+    await wrapper.get(`[data-testid="grant-${person.userId}"]`).setValue(true)
+    await wrapper.get('[data-testid="grant-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes(person.userId))).toBe(true))
+    const grant = JSON.parse(bodies.find((body) => body.includes(person.userId)) ?? '{}') as {
+      userIds: string[]
+    }
+    expect(grant.userIds).toEqual([person.userId])
+
+    await wrapper.get('[data-testid="env-credential"]').trigger('click')
+    await wrapper.get('[data-testid="cred-ai"]').setValue(true)
+    await wrapper.get('[data-testid="cred-purpose"]').setValue('production')
+    expect((wrapper.get('[data-testid="cred-ai"]').element as HTMLInputElement).disabled).toBe(true)
+    await wrapper.get('[data-testid="cred-name"]').setValue('门店账号')
+    await wrapper.get('[data-testid="cred-secret"]').setValue('shop-test-password')
+    await wrapper.get('[data-testid="cred-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('门店账号'))).toBe(true))
+    const secret = JSON.parse(bodies.find((body) => body.includes('门店账号')) ?? '{}') as {
+      secret?: string
+      allowAi?: boolean
+      purpose?: string
+    }
+    expect(secret.purpose).toBe('production')
+    expect(secret.secret).toBe('shop-test-password')
+    expect(secret.allowAi).toBe(false)
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('shop-test-password'))
+    wrapper.unmount()
+  })
+})

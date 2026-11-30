@@ -19,6 +19,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { showDate } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { safeHref } from '@/lib/href'
 import { canWork } from '@/lib/phases'
@@ -888,6 +889,21 @@ async function addComment() {
           <span class="text-muted">{{ t('requirement.doc') }}</span>
           <a v-if="docHref" :href="docHref">{{ docPath }}</a>
           <span v-else>{{ docPath || t('states.none') }}</span>
+        </p>
+        <p class="prop" data-testid="req-deployed">
+          <span class="text-muted">{{ t('requirement.deployed') }}</span>
+          <span v-if="(detail.deployments ?? []).length === 0">{{ t('states.none') }}</span>
+          <span
+            v-for="place in detail.deployments ?? []"
+            :key="place.environment + place.deployedAt"
+          >
+            {{
+              t('requirement.deployedItem', {
+                name: place.environment,
+                date: showDate(place.deployedAt).slice(5, 10),
+              })
+            }}
+          </span>
         </p>
       </template>
     </DetailPage>

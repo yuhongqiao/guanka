@@ -37,6 +37,8 @@ const showBlocker = ref(false)
 const verifyNote = ref('')
 const skipReason = ref('')
 const comment = ref('')
+const revealOpen = ref(false)
+const revealed = ref('')
 const blockerSummary = ref('')
 const blockerWaiting = ref('')
 const picked = ref<string[]>([])
@@ -167,6 +169,27 @@ async function refresh() {
   saved.value = true
   await invalidateProject(project.value)
   await refetch()
+}
+
+function closeReveal() {
+  revealed.value = ''
+  revealOpen.value = false
+}
+
+async function revealSecret(id: string) {
+  if (!window.confirm(String(t('dependency.confirmReveal')))) return
+  error.value = null
+  try {
+    const shown = await call(
+      api.POST('/api/projects/{project}/credentials/{credentialId}/reveal', {
+        params: { path: { project: project.value, credentialId: id } },
+      }),
+    )
+    revealed.value = shown.secret ?? shown.fileName ?? ''
+    revealOpen.value = true
+  } catch (err) {
+    error.value = err
+  }
 }
 
 async function save() {
@@ -409,7 +432,21 @@ async function reportBlocker() {
               <p v-if="item.credentials.length === 0" class="text-muted">
                 {{ t('dependency.credentialsEmpty') }}
               </p>
-              <p v-for="secret in item.credentials" :key="secret.id">{{ secret.name }}</p>
+              <p
+                v-for="secret in item.credentials"
+                :key="secret.id"
+                class="flex items-center gap-2"
+              >
+                <span>{{ secret.name }}</span>
+                <Button
+                  v-if="secret.allowedActions?.includes('reveal')"
+                  variant="ghost"
+                  type="button"
+                  data-testid="dep-reveal"
+                  @click="revealSecret(secret.id)"
+                  >{{ t('dependency.reveal') }}</Button
+                >
+              </p>
             </dd>
           </div>
         </dl>
@@ -499,5 +536,12 @@ async function reportBlocker() {
         <Button type="submit">{{ t('actions.save') }}</Button>
       </template>
     </form>
+  </Dialog>
+
+  <Dialog :open="revealOpen" :title="t('dependency.reveal')" @close="closeReveal">
+    <p class="font-mono text-sm" data-testid="dep-secret">{{ revealed }}</p>
+    <Button class="mt-4" type="button" variant="ghost" @click="closeReveal">{{
+      t('actions.close')
+    }}</Button>
   </Dialog>
 </template>

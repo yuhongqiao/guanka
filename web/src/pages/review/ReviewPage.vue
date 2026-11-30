@@ -203,6 +203,35 @@ async function withdraw() {
             </tbody>
           </table>
         </section>
+        <section v-if="review.phase === 'release'" data-testid="review-release">
+          <h2 class="font-medium">{{ t('review.production') }}</h2>
+          <p
+            v-if="(review.productionDeployments ?? []).length === 0"
+            class="mt-2 text-sm text-muted"
+          >
+            {{ t('review.productionEmpty') }}
+          </p>
+          <table v-else class="mt-2 w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="p-2">{{ t('review.production') }}</th>
+                <th class="p-2">{{ t('requirements.version') }}</th>
+                <th class="p-2">{{ t('review.coverage') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in review.productionDeployments" :key="item.id" class="border-b">
+                <td class="p-2">{{ item.environment }}</td>
+                <td class="p-2">{{ item.version || '—' }} {{ item.commit }}</td>
+                <td class="p-2">
+                  <span v-for="req in item.requirements" :key="req.code" class="mr-2"
+                    >{{ req.code }} {{ req.name }}</span
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
         <section>
           <h2 class="font-medium">{{ t('review.approvers') }}</h2>
           <ul class="mt-2 space-y-3 text-sm">

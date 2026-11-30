@@ -33,6 +33,7 @@ const requirement = {
   updatedAt: '2026-11-28T00:00:00Z',
   children: [{ code: 'REQ-002', name: '退货补充', relation: 'supplement' }],
   revisions: [{ body: '旧正文', acceptance: '', at: '2026-11-27T00:00:00Z' }],
+  deployments: [{ environment: '测试环境', deployedAt: '2026-11-26T00:00:00Z', commit: 'abc1234' }],
 }
 
 describe('requirement page', () => {
@@ -60,6 +61,8 @@ describe('requirement page', () => {
     expect(page.text()).toContain('已锁定')
     expect(page.text()).toContain('REQ-002')
     expect(page.text()).toContain('旧正文')
+    expect(page.get('[data-testid="req-deployed"]').text()).toContain('测试环境')
+    expect(page.get('[data-testid="req-deployed"]').text()).toContain('11-26')
     const body = page.get('#req-body')
     expect(body.attributes('disabled')).toBeDefined()
   })

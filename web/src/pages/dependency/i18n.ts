@@ -22,6 +22,8 @@ const messages: LocaleMessages = {
     reason: '不做的理由',
     credentials: '账号和证书',
     credentialsEmpty: '账号和证书不放在附件里。登记之后，这里只显示名称。',
+    reveal: '显示',
+    confirmReveal: '会留下查看记录。确定查看？',
     noRequirements: '先关联一条需求，才能登记阻塞。',
     summary: '摘要',
     waiting: '等谁',
@@ -50,6 +52,8 @@ const messages: LocaleMessages = {
     credentials: 'Accounts and certificates',
     credentialsEmpty:
       'Accounts and certificates are not attachments. After they are recorded, only the name is shown here.',
+    reveal: 'Show',
+    confirmReveal: 'This leaves a view record. Show it?',
     noRequirements: 'Link a requirement before reporting a blocker.',
     summary: 'Summary',
     waiting: 'Waiting on',

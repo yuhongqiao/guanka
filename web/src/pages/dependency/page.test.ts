@@ -105,4 +105,40 @@ describe('dependency page', () => {
     )
     wrapper.unmount()
   })
+
+  it('shows a dependency secret only after confirm', async () => {
+    let allow = false
+    vi.stubGlobal('confirm', () => allow)
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/reveal')) {
+        return json({
+          name: '测试商户',
+          kind: 'password',
+          storage: 'text',
+          secret: 'north-test-password',
+        })
+      }
+      if (url.pathname.includes('/dependencies/')) {
+        return json({
+          ...item,
+          credentials: [{ ...item.credentials[0], allowedActions: ['reveal'] }],
+        })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="dep-reveal"]').text()).toBe('显示'))
+    expect(wrapper.text()).not.toContain('north-test-password')
+    await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
+    expect(wrapper.text()).not.toContain('north-test-password')
+    allow = true
+    await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="dep-secret"]').text()).toContain('north-test-password'),
+    )
+    wrapper.unmount()
+  })
 })
