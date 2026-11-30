@@ -1,0 +1,162 @@
+package gitsync
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/google/uuid"
+)
+
+func TestFetchReadsOnlyTheBranch(t *testing.T) {
+	src := gitRepo(t)
+	write(t, src, "docs/1_需求/REQ-001.md", "# 收银\n")
+	gitCommit(t, src, "first")
+	gitRun(t, src, "checkout", "-b", "other")
+	write(t, src, "docs/other.md", "other")
+	gitCommit(t, src, "other")
+	gitRun(t, src, "checkout", "main")
+
+	mirror := filepath.Join(t.TempDir(), uuid.NewString())
+	first, err := Fetch(context.Background(), Request{URL: src, Branch: "main", Dir: mirror, Credential: "shop-token-not-real"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Commit == "" || first.Changed != 1 || first.Author == "" || first.When.IsZero() {
+		t.Fatalf("first %+v", first)
+	}
+	if _, err := os.Stat(filepath.Join(mirror, "docs", "other.md")); !os.IsNotExist(err) {
+		t.Fatal("fetched the other branch")
+	}
+	if body, err := os.ReadFile(filepath.Join(mirror, "docs", "1_需求", "REQ-001.md")); err != nil || !strings.Contains(string(body), "收银") {
+		t.Fatal(err, string(body))
+	}
+	assertNoToken(t, mirror, "shop-token-not-real")
+
+	write(t, src, "docs/1_需求/REQ-002.md", "# 退货\n")
+	gitCommit(t, src, "second")
+	second, err := Fetch(context.Background(), Request{URL: src, Branch: "main", Dir: mirror, Previous: first.Commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Changed != 1 || second.Commit == first.Commit {
+		t.Fatalf("second %+v", second)
+	}
+}
+
+func TestFailedCloneScrubsTheCredential(t *testing.T) {
+	token := "shop-token-not-real"
+	dir := filepath.Join(t.TempDir(), uuid.NewString())
+	_, err := Fetch(context.Background(), Request{
+		URL: "https://example.invalid/no-such-shop.git", Branch: "main", Credential: token, Dir: dir,
+	})
+	if err == nil || strings.Contains(err.Error(), token) {
+		t.Fatal(err)
+	}
+	if _, statErr := os.Stat(dir); !os.IsNotExist(statErr) {
+		t.Fatal("failed clone left the mirror")
+	}
+}
+
+func TestCancelledFetch(t *testing.T) {
+	src := gitRepo(t)
+	write(t, src, "README.md", "hi")
+	gitCommit(t, src, "one")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	dir := filepath.Join(t.TempDir(), uuid.NewString())
+	_, err := Fetch(ctx, Request{URL: src, Branch: "main", Dir: dir})
+	if err == nil {
+		t.Fatal("cancelled fetch succeeded")
+	}
+}
+
+func TestReadRejectsEscapeSymlinkAndSecret(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "docs/1_需求/a.md", "hello")
+	write(t, root, "secret.txt", "no")
+	write(t, root, "docs/password.txt", "hidden")
+	if err := os.Symlink(filepath.Join(root, "secret.txt"), filepath.Join(root, "docs", "link.md")); err != nil {
+		t.Fatal(err)
+	}
+	body, err := Read(root, "docs", "1_需求/a.md", 100)
+	if err != nil || string(body) != "hello" {
+		t.Fatal(err, string(body))
+	}
+	if _, err := Read(root, "docs", "../secret.txt", 100); err != ErrEscape {
+		t.Fatal(err)
+	}
+	if _, err := Read(root, "docs", "link.md", 100); err != ErrEscape {
+		t.Fatal(err)
+	}
+	if _, err := Read(root, "docs", "password.txt", 100); err != ErrSecret {
+		t.Fatal(err)
+	}
+	write(t, root, "docs/big.txt", "0123456789")
+	if _, err := Read(root, "docs", "big.txt", 4); err != ErrTooLarge {
+		t.Fatal(err)
+	}
+}
+
+func gitRepo(t *testing.T) string {
+	t.Helper()
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	gitRun(t, dir, "init")
+	gitRun(t, dir, "checkout", "-b", "main")
+	gitRun(t, dir, "config", "user.email", "dev@example.com")
+	gitRun(t, dir, "config", "user.name", "Dev")
+	return dir
+}
+
+func gitCommit(t *testing.T, dir, message string) {
+	t.Helper()
+	gitRun(t, dir, "add", "-A")
+	gitRun(t, dir, "commit", "-m", message)
+}
+
+func gitRun(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %s: %v %s", strings.Join(args, " "), err, out)
+	}
+}
+
+func write(t *testing.T, root, rel, body string) {
+	t.Helper()
+	full := filepath.Join(root, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(body), 0o640); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertNoToken(t *testing.T, root, token string) {
+	t.Helper()
+	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		body, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		if strings.Contains(string(body), token) {
+			t.Fatalf("credential stored in %s", path)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
