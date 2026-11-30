@@ -215,6 +215,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/my": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workbench: my tasks, bugs, reviews, cases, blockers and agent tasks */
+        get: operations["my-desk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project overview with health and totals */
+        get: operations["project-portfolio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -1990,7 +2024,13 @@ export interface components {
         };
         "Create-projectRequest": {
             code: string;
+            departmentId?: string;
+            /** @description YYYY-MM-DD. Empty means none. */
+            endsOn?: string;
             name: string;
+            /** @description YYYY-MM-DD. Empty means none. */
+            startsOn?: string;
+            summary?: string;
         };
         "Create-sprintRequest": {
             endsOn?: string;
@@ -2255,6 +2295,26 @@ export interface components {
             code: string;
             name: string;
         };
+        Desk: {
+            activity: components["schemas"]["Activity"][];
+            counts: components["schemas"]["DeskCounts"];
+            groups: components["schemas"]["WorkGroup"][];
+            projects: components["schemas"]["Project"][];
+        };
+        DeskCounts: {
+            /** Format: int64 */
+            agentTasks: number;
+            /** Format: int64 */
+            blockers: number;
+            /** Format: int64 */
+            bugs: number;
+            /** Format: int64 */
+            cases: number;
+            /** Format: int64 */
+            reviews: number;
+            /** Format: int64 */
+            tasks: number;
+        };
         Doc: {
             body: string;
             html: string;
@@ -2517,11 +2577,6 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        PageProject: {
-            items: components["schemas"]["Project"][];
-            /** Format: int64 */
-            total: number;
-        };
         PageRequirement: {
             items: components["schemas"]["Requirement"][];
             /** Format: int64 */
@@ -2644,16 +2699,76 @@ export interface components {
             /** @description Every status a phase can have */
             statuses: ("not_started" | "in_progress" | "pending_review" | "passed" | "blocked" | "skipped")[];
         };
+        Portfolio: {
+            /** Format: int64 */
+            activeProjects: number;
+            items: components["schemas"]["PortfolioRow"][];
+            /** Format: int64 */
+            pendingReviews: number;
+            /** Format: int64 */
+            redProjects: number;
+            /** Format: int64 */
+            severeBugs: number;
+            /** Format: int64 */
+            total: number;
+        };
+        PortfolioRow: {
+            /** Format: int64 */
+            blockers: number;
+            code: string;
+            currentPhase: string;
+            currentVersion: string;
+            departmentId?: string;
+            departmentName?: string;
+            health: string;
+            healthReasons: string[];
+            /** Format: date-time */
+            lastActivity?: string;
+            name: string;
+            /** Format: int64 */
+            overdueTasks: number;
+            ownerId: string;
+            ownerName: string;
+            /** Format: int64 */
+            pendingReviews: number;
+            phaseStatus: string;
+            /** Format: int64 */
+            requirementPassed: number;
+            /** Format: int64 */
+            requirementTotal: number;
+            /** Format: int64 */
+            severeBugs: number;
+            status: string;
+        };
         "Preview-docRequest": {
             text: string;
         };
         Project: {
+            allowedActions: string[];
             code: string;
             currentPhase: string;
+            currentVersion: string;
+            departmentId?: string;
+            departmentName?: string;
+            endsOn?: string;
+            health: string;
+            healthReasons: string[];
             id: string;
             myRole?: string;
+            /** Format: int64 */
+            myTodoCount: number;
             name: string;
+            ownerId: string;
             ownerName: string;
+            startsOn?: string;
+            status: string;
+            summary?: string;
+        };
+        ProjectPage: {
+            allowedActions: string[];
+            items: components["schemas"]["Project"][];
+            /** Format: int64 */
+            total: number;
         };
         "Rank-requirementRequest": {
             /** Format: int64 */
@@ -3038,7 +3153,16 @@ export interface components {
             passRule: string;
         };
         "Update-projectRequest": {
-            name: string;
+            /** @description Empty clears the department. */
+            departmentId?: string;
+            /** @description YYYY-MM-DD. Empty clears the date. */
+            endsOn?: string;
+            name?: string;
+            /** @description YYYY-MM-DD. Empty clears the date. */
+            startsOn?: string;
+            /** @description active, paused, or closed. */
+            status?: string;
+            summary?: string;
         };
         "Update-sprintRequest": {
             actions?: string;
@@ -3097,6 +3221,23 @@ export interface components {
             deadline?: string;
             /** @description Required with deadline when the conclusion is conditional. */
             issues?: string;
+        };
+        WorkGroup: {
+            items: components["schemas"]["WorkItem"][];
+            project: string;
+            projectName: string;
+        };
+        WorkItem: {
+            code: string;
+            dueOn?: string;
+            id: string;
+            kind: string;
+            overdue: boolean;
+            project: string;
+            projectName: string;
+            ref?: string;
+            status: string;
+            title: string;
         };
     };
     responses: never;
@@ -3603,9 +3744,14 @@ export interface operations {
             };
         };
     };
-    "list-projects": {
+    "my-desk": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description tasks, bugs, reviews, cases, blockers, or agentTasks. Defaults to tasks. */
+                kind?: string;
+                /** @description current limits tasks to the active sprint. */
+                sprint?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -3618,7 +3764,83 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PageProject"];
+                    "application/json": components["schemas"]["Desk"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project-portfolio": {
+        parameters: {
+            query?: {
+                /** @description active, paused, or closed. */
+                status?: string;
+                departmentId?: string;
+                ownerId?: string;
+                /** @description red, yellow, green, or none. */
+                health?: string;
+                /** @description Matches the project name or code. */
+                q?: string;
+                /** @description health, name, owner, department, status, version, phase, progress, blockers, pending, severe, overdue, or activity. */
+                sort?: string;
+                /** @description asc or desc. */
+                order?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-projects": {
+        parameters: {
+            query?: {
+                /** @description active, paused, or closed. Empty lists every status. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPage"];
                 };
             };
             /** @description Error */

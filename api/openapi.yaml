@@ -789,7 +789,17 @@ components:
       properties:
         code:
           type: string
+        departmentId:
+          type: string
+        endsOn:
+          description: YYYY-MM-DD. Empty means none.
+          type: string
         name:
+          type: string
+        startsOn:
+          description: YYYY-MM-DD. Empty means none.
+          type: string
+        summary:
           type: string
       required:
         - code
@@ -1401,6 +1411,58 @@ components:
       required:
         - code
         - name
+      type: object
+    Desk:
+      additionalProperties: false
+      properties:
+        activity:
+          items:
+            $ref: "#/components/schemas/Activity"
+          type: array
+        counts:
+          $ref: "#/components/schemas/DeskCounts"
+        groups:
+          items:
+            $ref: "#/components/schemas/WorkGroup"
+          type: array
+        projects:
+          items:
+            $ref: "#/components/schemas/Project"
+          type: array
+      required:
+        - counts
+        - groups
+        - projects
+        - activity
+      type: object
+    DeskCounts:
+      additionalProperties: false
+      properties:
+        agentTasks:
+          format: int64
+          type: integer
+        blockers:
+          format: int64
+          type: integer
+        bugs:
+          format: int64
+          type: integer
+        cases:
+          format: int64
+          type: integer
+        reviews:
+          format: int64
+          type: integer
+        tasks:
+          format: int64
+          type: integer
+      required:
+        - tasks
+        - bugs
+        - reviews
+        - cases
+        - blockers
+        - agentTasks
       type: object
     Doc:
       additionalProperties: false
@@ -2060,20 +2122,6 @@ components:
         - items
         - total
       type: object
-    PageProject:
-      additionalProperties: false
-      properties:
-        items:
-          items:
-            $ref: "#/components/schemas/Project"
-          type: array
-        total:
-          format: int64
-          type: integer
-      required:
-        - items
-        - total
-      type: object
     PageRequirement:
       additionalProperties: false
       properties:
@@ -2367,6 +2415,104 @@ components:
         - phases
         - statuses
       type: object
+    Portfolio:
+      additionalProperties: false
+      properties:
+        activeProjects:
+          format: int64
+          type: integer
+        items:
+          items:
+            $ref: "#/components/schemas/PortfolioRow"
+          type: array
+        pendingReviews:
+          format: int64
+          type: integer
+        redProjects:
+          format: int64
+          type: integer
+        severeBugs:
+          format: int64
+          type: integer
+        total:
+          format: int64
+          type: integer
+      required:
+        - activeProjects
+        - redProjects
+        - pendingReviews
+        - severeBugs
+        - items
+        - total
+      type: object
+    PortfolioRow:
+      additionalProperties: false
+      properties:
+        blockers:
+          format: int64
+          type: integer
+        code:
+          type: string
+        currentPhase:
+          type: string
+        currentVersion:
+          type: string
+        departmentId:
+          type: string
+        departmentName:
+          type: string
+        health:
+          type: string
+        healthReasons:
+          items:
+            type: string
+          type: array
+        lastActivity:
+          format: date-time
+          type: string
+        name:
+          type: string
+        overdueTasks:
+          format: int64
+          type: integer
+        ownerId:
+          type: string
+        ownerName:
+          type: string
+        pendingReviews:
+          format: int64
+          type: integer
+        phaseStatus:
+          type: string
+        requirementPassed:
+          format: int64
+          type: integer
+        requirementTotal:
+          format: int64
+          type: integer
+        severeBugs:
+          format: int64
+          type: integer
+        status:
+          type: string
+      required:
+        - code
+        - name
+        - ownerId
+        - ownerName
+        - status
+        - currentVersion
+        - currentPhase
+        - phaseStatus
+        - requirementPassed
+        - requirementTotal
+        - blockers
+        - pendingReviews
+        - severeBugs
+        - overdueTasks
+        - health
+        - healthReasons
+      type: object
     Preview-docRequest:
       additionalProperties: false
       properties:
@@ -2378,24 +2524,79 @@ components:
     Project:
       additionalProperties: false
       properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
         code:
           type: string
         currentPhase:
           type: string
+        currentVersion:
+          type: string
+        departmentId:
+          type: string
+        departmentName:
+          type: string
+        endsOn:
+          type: string
+        health:
+          type: string
+        healthReasons:
+          items:
+            type: string
+          type: array
         id:
           type: string
         myRole:
           type: string
+        myTodoCount:
+          format: int64
+          type: integer
         name:
           type: string
+        ownerId:
+          type: string
         ownerName:
+          type: string
+        startsOn:
+          type: string
+        status:
+          type: string
+        summary:
           type: string
       required:
         - id
         - code
         - name
+        - ownerId
         - ownerName
+        - status
+        - currentVersion
         - currentPhase
+        - health
+        - healthReasons
+        - myTodoCount
+        - allowedActions
+      type: object
+    ProjectPage:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        items:
+          items:
+            $ref: "#/components/schemas/Project"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+        - allowedActions
       type: object
     Rank-requirementRequest:
       additionalProperties: false
@@ -3406,10 +3607,22 @@ components:
     Update-projectRequest:
       additionalProperties: false
       properties:
+        departmentId:
+          description: Empty clears the department.
+          type: string
+        endsOn:
+          description: YYYY-MM-DD. Empty clears the date.
+          type: string
         name:
           type: string
-      required:
-        - name
+        startsOn:
+          description: YYYY-MM-DD. Empty clears the date.
+          type: string
+        status:
+          description: active, paused, or closed.
+          type: string
+        summary:
+          type: string
       type: object
     Update-sprintRequest:
       additionalProperties: false
@@ -3543,6 +3756,55 @@ components:
           type: string
       required:
         - conclusion
+      type: object
+    WorkGroup:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/WorkItem"
+          type: array
+        project:
+          type: string
+        projectName:
+          type: string
+      required:
+        - project
+        - projectName
+        - items
+      type: object
+    WorkItem:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        dueOn:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        overdue:
+          type: boolean
+        project:
+          type: string
+        projectName:
+          type: string
+        ref:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+      required:
+        - kind
+        - id
+        - code
+        - title
+        - project
+        - projectName
+        - status
+        - overdue
       type: object
 info:
   title: Guanka API
@@ -3912,15 +4174,132 @@ paths:
       summary: Phase order and status vocabulary
       tags:
         - meta
-  /api/projects:
+  /api/my:
     get:
-      operationId: list-projects
+      operationId: my-desk
+      parameters:
+        - description: tasks, bugs, reviews, cases, blockers, or agentTasks. Defaults to tasks.
+          explode: false
+          in: query
+          name: kind
+          schema:
+            description: tasks, bugs, reviews, cases, blockers, or agentTasks. Defaults to tasks.
+            type: string
+        - description: current limits tasks to the active sprint.
+          explode: false
+          in: query
+          name: sprint
+          schema:
+            description: current limits tasks to the active sprint.
+            type: string
       responses:
         "200":
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/PageProject"
+                $ref: "#/components/schemas/Desk"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: "Workbench: my tasks, bugs, reviews, cases, blockers and agent tasks"
+      tags:
+        - desk
+  /api/portfolio:
+    get:
+      operationId: project-portfolio
+      parameters:
+        - description: active, paused, or closed.
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: active, paused, or closed.
+            type: string
+        - explode: false
+          in: query
+          name: departmentId
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: ownerId
+          schema:
+            type: string
+        - description: red, yellow, green, or none.
+          explode: false
+          in: query
+          name: health
+          schema:
+            description: red, yellow, green, or none.
+            type: string
+        - description: Matches the project name or code.
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Matches the project name or code.
+            type: string
+        - description: health, name, owner, department, status, version, phase, progress, blockers, pending, severe, overdue, or activity.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: health, name, owner, department, status, version, phase, progress, blockers, pending, severe, overdue, or activity.
+            type: string
+        - description: asc or desc.
+          explode: false
+          in: query
+          name: order
+          schema:
+            description: asc or desc.
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Portfolio"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Project overview with health and totals
+      tags:
+        - desk
+  /api/projects:
+    get:
+      operationId: list-projects
+      parameters:
+        - description: active, paused, or closed. Empty lists every status.
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: active, paused, or closed. Empty lists every status.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectPage"
           description: OK
         default:
           content:
