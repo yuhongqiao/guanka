@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useQueryClient } from '@tanstack/vue-query'
-import { ref } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
@@ -13,6 +13,16 @@ import { errorText, fieldMessage } from '@/lib/errors'
 const { t } = useI18n()
 const router = useRouter()
 const client = useQueryClient()
+const {
+  data: options,
+  isPending: optionsPending,
+  isError: optionsError,
+} = useQuery({
+  queryKey: ['auth-options'],
+  queryFn: () => call(api.GET('/api/auth/options')),
+  retry: false,
+})
+const allowSignup = computed(() => options.value?.allowSignup === true)
 const name = ref('')
 const email = ref('')
 const password = ref('')
@@ -63,7 +73,19 @@ async function submit() {
       </div>
       <p class="text-sm text-neutral-500">{{ t('register.title') }}</p>
     </section>
+    <div v-if="!allowSignup" class="flex w-full flex-col justify-center gap-5 px-8 py-16 sm:px-14">
+      <h1 class="text-2xl font-semibold tracking-tight">{{ t('register.title') }}</h1>
+      <p class="text-sm text-neutral-600">
+        {{ optionsPending && !optionsError ? t('states.loading') : t('register.closed') }}
+      </p>
+      <p class="text-sm text-neutral-500">
+        <RouterLink class="text-orange-800 underline" to="/login">{{
+          t('register.signIn')
+        }}</RouterLink>
+      </p>
+    </div>
     <form
+      v-else
       class="flex w-full flex-col justify-center gap-5 px-8 py-16 sm:px-14"
       @submit.prevent="submit"
     >

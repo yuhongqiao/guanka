@@ -50,4 +50,28 @@ describe('login page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('账号已锁定，请稍后再试或联系管理员'))
     wrapper.unmount()
   })
+
+  it('hides the register link unless the server allows sign-up', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: false })),
+    )
+    const closed = await mountApp('/login')
+    await flushPromises()
+    expect(closed.text()).not.toContain('注册账号')
+    closed.unmount()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(String(input), init)
+        if (new URL(request.url).pathname === '/api/auth/options')
+          return json({ allowSignup: true })
+        return json({ items: [], total: 0 })
+      }),
+    )
+    const open = await mountApp('/login')
+    await vi.waitFor(() => expect(open.text()).toContain('注册账号'))
+    open.unmount()
+  })
 })

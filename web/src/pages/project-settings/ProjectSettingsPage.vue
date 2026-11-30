@@ -348,7 +348,7 @@ async function createAgent() {
     const created = await call(
       api.POST('/api/projects/{project}/agents', {
         params: { path: { project: project.value } },
-        body: { name: agentName.value, kind: agentKind.value, role: agentRole.value, ownerId: '' },
+        body: { name: agentName.value, kind: agentKind.value, role: agentRole.value },
       }),
     )
     copiedWhat.value = ''

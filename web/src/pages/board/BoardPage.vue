@@ -132,12 +132,9 @@ async function register() {
         body: {
           name: name.value,
           priority: priority.value,
-          version: board.value?.version?.code ?? '',
-          pool: false,
-          docPath: '',
-          ownerId: '',
-          body: bodyText.value,
-          acceptance: acceptance.value,
+          ...(board.value?.version?.code ? { version: board.value.version.code } : {}),
+          ...(bodyText.value ? { body: bodyText.value } : {}),
+          ...(acceptance.value ? { acceptance: acceptance.value } : {}),
         },
       }),
     )
@@ -159,16 +156,18 @@ async function requestReview() {
       api.POST('/api/projects/{project}/reviews', {
         params: { path: { project: code.value } },
         body: {
-          version: board.value?.version?.code ?? '',
+          ...(board.value?.version?.code ? { version: board.value.version.code } : {}),
           phase: board.value?.currentPhase ?? '',
-          selfCheck: selfCheck.value,
-          items: reviewItems.value.map((row) => ({
-            requirement: row.code,
-            links: (links.value[row.code] ?? '')
+          ...(selfCheck.value ? { selfCheck: selfCheck.value } : {}),
+          items: reviewItems.value.map((row) => {
+            const lines = (links.value[row.code] ?? '')
               .split('\n')
               .map((line) => line.trim())
-              .filter(Boolean),
-          })),
+              .filter(Boolean)
+            return lines.length
+              ? { requirement: row.code, links: lines }
+              : { requirement: row.code }
+          }),
         },
       }),
     )

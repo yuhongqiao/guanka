@@ -61,7 +61,10 @@ async function create() {
     await call(
       api.POST('/api/projects/{project}/versions', {
         params: { path: { project: code.value } },
-        body: { code: draftCode.value, scope: draftScope.value, status: 'open', dates: {} },
+        body: {
+          code: draftCode.value,
+          ...(draftScope.value ? { scope: draftScope.value } : {}),
+        },
       }),
     )
     draftCode.value = ''
@@ -86,7 +89,7 @@ async function save(item: Version, status = item.status) {
     await call(
       api.PATCH('/api/projects/{project}/versions/{version}', {
         params: { path: { project: code.value, version: item.code } },
-        body: { code: item.code, scope: scope.value, status, dates: planned },
+        body: { scope: scope.value, status, dates: planned },
       }),
     )
     editing.value = ''

@@ -13,11 +13,33 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function allow(extra?: (url: URL, init?: RequestInit) => Response | Promise<Response>) {
+  return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = input instanceof Request ? input : new Request(String(input), init)
+    const url = requestURL(request)
+    if (url.pathname === '/api/auth/options') return json({ allowSignup: true })
+    return extra ? extra(url, init) : json(me)
+  })
+}
+
 describe('register page', () => {
+  it('hides the form when sign-up is closed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: false })),
+    )
+    const wrapper = await mountApp('/register')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('注册已关闭'))
+    expect(wrapper.find('#name').exists()).toBe(false)
+    expect(wrapper.find('a[href="/login"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it('does not call the server when the two passwords differ', async () => {
-    const fetch = vi.fn(async () => json(me))
+    const fetch = allow()
     vi.stubGlobal('fetch', fetch)
     const wrapper = await mountApp('/register')
+    await vi.waitFor(() => wrapper.get('#name'))
     await wrapper.get('#name').setValue('林夏')
     await wrapper.get('#email').setValue('lin@example.com')
     await wrapper.get('#password').setValue('correct-horse-9')
@@ -25,14 +47,19 @@ describe('register page', () => {
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     expect(wrapper.text()).toContain('两次输入的密码不一致')
-    expect(fetch).not.toHaveBeenCalled()
+    const posted = fetch.mock.calls.some((call) => {
+      const input = call[0]
+      const url = input instanceof Request ? input.url : String(input)
+      return url.includes('/api/auth/register')
+    })
+    expect(posted).toBe(false)
     wrapper.unmount()
   })
 
   it('says the email is already registered', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () =>
+      allow(() =>
         json(
           {
             error: {
@@ -46,6 +73,7 @@ describe('register page', () => {
       ),
     )
     const wrapper = await mountApp('/register')
+    await vi.waitFor(() => wrapper.get('#name'))
     await wrapper.get('#name').setValue('林夏')
     await wrapper.get('#email').setValue('lin@example.com')
     await wrapper.get('#password').setValue('correct-horse-9')
@@ -64,6 +92,7 @@ describe('register page', () => {
         const request = input instanceof Request ? input : new Request(String(input), init)
         const url = requestURL(request)
         calls.push(`${request.method} ${url.pathname}`)
+        if (url.pathname === '/api/auth/options') return json({ allowSignup: true })
         if (url.pathname === '/api/auth/register') {
           return json({ ...me, name: '林夏', email: 'lin@example.com', isAdmin: false })
         }
@@ -71,6 +100,7 @@ describe('register page', () => {
       }),
     )
     const wrapper = await mountApp('/register')
+    await vi.waitFor(() => wrapper.get('#name'))
     await wrapper.get('#name').setValue('林夏')
     await wrapper.get('#email').setValue('lin@example.com')
     await wrapper.get('#password').setValue('correct-horse-9')

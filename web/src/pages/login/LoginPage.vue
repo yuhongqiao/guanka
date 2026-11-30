@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useQueryClient } from '@tanstack/vue-query'
-import { ref } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -14,6 +14,12 @@ const { t } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const client = useQueryClient()
+const { data: options } = useQuery({
+  queryKey: ['auth-options'],
+  queryFn: () => call(api.GET('/api/auth/options')),
+  retry: false,
+})
+const allowSignup = computed(() => options.value?.allowSignup === true)
 const email = ref('')
 const password = ref('')
 const error = ref<unknown>(null)
@@ -97,7 +103,7 @@ async function submit() {
         </p>
       </div>
       <Button class="w-full" type="submit" :disabled="pending">{{ t('login.submit') }}</Button>
-      <p class="text-sm text-neutral-500">
+      <p v-if="allowSignup" class="text-sm text-neutral-500">
         {{ t('login.noAccount') }}
         <RouterLink class="text-orange-800 underline" to="/register">{{
           t('login.register')

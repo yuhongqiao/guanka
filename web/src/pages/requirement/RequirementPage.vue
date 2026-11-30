@@ -231,8 +231,6 @@ async function save() {
           priority: priority.value,
           docPath: docPath.value,
           ownerId: ownerId.value,
-          version: detail.value?.version ?? '',
-          pool: (detail.value?.version ?? '') === '',
           body: detail.value?.bodyLocked ? undefined : bodyText.value,
           acceptance: detail.value?.bodyLocked ? undefined : acceptance.value,
           source: source.value,
@@ -258,7 +256,7 @@ async function start(phase: string, rowVersion: number) {
     await call(
       api.POST('/api/projects/{project}/requirements/{req}/phases/{phase}/start', {
         params: { path: { project: project.value, req: req.value, phase } },
-        body: { rowVersion, force: false, reason: '' },
+        body: { rowVersion },
       }),
     )
     await refresh()
@@ -293,7 +291,7 @@ async function confirmReason() {
       await call(
         api.POST('/api/projects/{project}/requirements/{req}/phases/{phase}/skip', {
           params: { path: { project: project.value, req: req.value, phase: action.phase } },
-          body: { rowVersion: action.rowVersion ?? 0, force: false, reason: reason.value },
+          body: { rowVersion: action.rowVersion ?? 0, reason: reason.value },
         }),
       )
     } else if (action.phase) {
@@ -317,7 +315,11 @@ async function createTask(phase: string) {
     await call(
       api.POST('/api/projects/{project}/requirements/{req}/tasks', {
         params: { path: { project: project.value, req: req.value } },
-        body: { phase, name: taskName[phase] ?? '', doneWhen: doneWhen[phase] ?? '' },
+        body: {
+          phase,
+          name: taskName[phase] ?? '',
+          ...(doneWhen[phase] ? { doneWhen: doneWhen[phase] } : {}),
+        },
       }),
     )
     taskName[phase] = ''
@@ -347,7 +349,7 @@ async function taskAction(id: string, action: 'claim' | 'release' | 'complete') 
       await call(
         api.POST('/api/projects/{project}/tasks/{taskId}/complete', {
           params: { path: { project: project.value, taskId: id } },
-          body: { evidence: evidence[id] ?? '' },
+          body: evidence[id] ? { evidence: evidence[id] } : {},
         }),
       )
       evidence[id] = ''
@@ -364,7 +366,11 @@ async function reportBlocker() {
     await call(
       api.POST('/api/projects/{project}/blockers', {
         params: { path: { project: project.value } },
-        body: { summary: summary.value, waitingOn: waiting.value, requirements: [req.value] },
+        body: {
+          summary: summary.value,
+          ...(waiting.value ? { waitingOn: waiting.value } : {}),
+          requirements: [req.value],
+        },
       }),
     )
     summary.value = ''
@@ -395,7 +401,7 @@ async function moveRequirement() {
     await call(
       api.POST('/api/projects/{project}/requirements/{req}/move', {
         params: { path: { project: project.value, req: req.value } },
-        body: { version: moveTarget.value, codes: [req.value] },
+        body: moveTarget.value ? { version: moveTarget.value } : {},
       }),
     )
     moveOpen.value = false
@@ -414,10 +420,9 @@ async function addChild() {
         body: {
           name: childName.value,
           priority: 'medium',
-          version: detail.value?.version ?? '',
-          pool: (detail.value?.version ?? '') === '',
-          docPath: '',
-          ownerId: '',
+          ...((detail.value?.version ?? '') === ''
+            ? { pool: true }
+            : { version: detail.value?.version }),
         },
       }),
     )
@@ -425,12 +430,6 @@ async function addChild() {
       api.PATCH('/api/projects/{project}/requirements/{req}', {
         params: { path: { project: project.value, req: created.code } },
         body: {
-          version: created.version,
-          pool: created.version === '',
-          name: '',
-          priority: '',
-          docPath: '',
-          ownerId: '',
           related: req.value,
           relation: childRelation.value,
         },

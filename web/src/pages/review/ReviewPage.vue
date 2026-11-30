@@ -63,9 +63,9 @@ async function vote() {
         params: { path: { project: project.value, reviewId: reviewId.value } },
         body: {
           conclusion: conclusion.value,
-          comment: comment.value,
-          issues: issues.value,
-          deadline: deadline.value,
+          ...(comment.value ? { comment: comment.value } : {}),
+          ...(issues.value ? { issues: issues.value } : {}),
+          ...(deadline.value ? { deadline: deadline.value } : {}),
           checks: review.value.criteria.map((text) => ({
             text,
             result: checks[text] ?? '',

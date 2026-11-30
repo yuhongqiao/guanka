@@ -115,9 +115,9 @@ async function logEffort() {
         params: { path: { project: project.value, taskId: taskId.value } },
         body: {
           hours: Number(effort.hours),
-          spentOn: effort.spentOn,
-          note: effort.note,
-          remainingHours: effort.remaining === '' ? undefined : Number(effort.remaining),
+          ...(effort.spentOn ? { spentOn: effort.spentOn } : {}),
+          ...(effort.note ? { note: effort.note } : {}),
+          ...(effort.remaining === '' ? {} : { remainingHours: Number(effort.remaining) }),
         },
       }),
     )
@@ -138,7 +138,10 @@ async function assign() {
     await call(
       api.POST('/api/projects/{project}/tasks/{taskId}/assign', {
         params: { path: { project: project.value, taskId: taskId.value } },
-        body: { userId, agentId },
+        body: {
+          ...(userId ? { userId } : {}),
+          ...(agentId ? { agentId } : {}),
+        },
       }),
     )
     showAssign.value = false
@@ -167,7 +170,7 @@ async function act(action: 'claim' | 'release' | 'complete') {
       await call(
         api.POST('/api/projects/{project}/tasks/{taskId}/complete', {
           params: { path: { project: project.value, taskId: taskId.value } },
-          body: { evidence: evidence.value },
+          body: evidence.value ? { evidence: evidence.value } : {},
         }),
       )
       evidence.value = ''

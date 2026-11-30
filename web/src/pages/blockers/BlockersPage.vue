@@ -51,7 +51,7 @@ async function report() {
         params: { path: { project: project.value } },
         body: {
           summary: summary.value,
-          waitingOn: waiting.value,
+          ...(waiting.value ? { waitingOn: waiting.value } : {}),
           requirements: requirements.value
             .split('\n')
             .map((line) => line.trim())
@@ -92,7 +92,7 @@ async function addDecision() {
         body: {
           summary: decisionSummary.value,
           reason: decisionReason.value,
-          impact: decisionImpact.value,
+          ...(decisionImpact.value ? { impact: decisionImpact.value } : {}),
         },
       }),
     )

@@ -185,7 +185,7 @@ function taskBody() {
   const body: {
     phase: string
     name: string
-    doneWhen: string
+    doneWhen?: string
     priority?: number
     dueOn?: string
     estimateHours?: number
@@ -194,9 +194,9 @@ function taskBody() {
   } = {
     phase: draft.phase,
     name: draft.name,
-    doneWhen: draft.doneWhen,
     priority: Number(draft.priority || 3),
   }
+  if (draft.doneWhen) body.doneWhen = draft.doneWhen
   if (draft.due) body.dueOn = draft.due
   if (draft.estimate) body.estimateHours = Number(draft.estimate)
   if (draft.assignee.startsWith('user:')) body.assigneeUserId = draft.assignee.slice(5)
@@ -345,7 +345,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       await call(
         api.POST('/api/projects/{project}/tasks/{taskId}/complete', {
           params: { path: { project: project.value, taskId: id } },
-          body: { evidence: evidence.value },
+          body: evidence.value ? { evidence: evidence.value } : {},
         }),
       )
       completeID.value = ''

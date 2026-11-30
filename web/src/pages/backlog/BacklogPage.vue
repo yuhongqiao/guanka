@@ -109,15 +109,14 @@ async function register() {
         body: {
           name: name.value,
           priority: priority.value,
-          version: '',
           pool: true,
-          docPath: docPath.value,
-          ownerId: ownerId.value,
-          body: body.value,
-          acceptance: acceptance.value,
-          source: source.value,
-          raisedBy: raisedBy.value,
-          storyPoints: points.value === '' ? undefined : Number(points.value),
+          ...(docPath.value ? { docPath: docPath.value } : {}),
+          ...(ownerId.value ? { ownerId: ownerId.value } : {}),
+          ...(body.value ? { body: body.value } : {}),
+          ...(acceptance.value ? { acceptance: acceptance.value } : {}),
+          ...(source.value ? { source: source.value } : {}),
+          ...(raisedBy.value ? { raisedBy: raisedBy.value } : {}),
+          ...(points.value === '' ? {} : { storyPoints: Number(points.value) }),
         },
       }),
     )
@@ -177,16 +176,7 @@ async function savePoints(item: Requirement, raw: string) {
     await call(
       api.PATCH('/api/projects/{project}/requirements/{req}', {
         params: { path: { project: project.value, req: item.code } },
-        body: {
-          version: '',
-          pool: true,
-          name: '',
-          priority: '',
-          docPath: '',
-          ownerId: '',
-          storyPoints: raw === '' ? undefined : Number(raw),
-          clearPoints: raw === '',
-        },
+        body: raw === '' ? { clearPoints: true } : { storyPoints: Number(raw) },
       }),
     )
     await refresh()

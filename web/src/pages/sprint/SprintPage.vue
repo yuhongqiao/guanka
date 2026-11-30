@@ -18,6 +18,13 @@ const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+
+function itemLabel(item: { kind: string; code: string; name: string; requirement?: string }) {
+  if (item.requirement && (item.kind === 'task' || item.kind === 'bug')) {
+    return `${item.requirement}/${item.code} ${item.name}`
+  }
+  return `${item.code} ${item.name}`
+}
 const project = computed(() => String(route.params.project))
 const sprintId = computed(() => String(route.params.sprintId))
 const tab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : 'plan'))
@@ -320,7 +327,8 @@ const line = computed(() => {
                   :checked="picked.includes(item.id)"
                   @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
                 />
-                {{ item.code }} {{ item.name }} · {{ statusText(item.kind, item.status) }}
+                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+                · {{ statusText(item.kind, item.status) }}
               </label>
               <Button v-if="!closed" type="button" @click="changeItems(true)">{{
                 t('sprint.add')
@@ -340,7 +348,8 @@ const line = computed(() => {
                   :checked="picked.includes(item.id)"
                   @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
                 />
-                {{ item.code }} {{ item.name }} · {{ statusText(item.kind, item.status) }}
+                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+                · {{ statusText(item.kind, item.status) }}
               </label>
               <Button v-if="!closed" type="button" @click="changeItems(false)">{{
                 t('sprint.remove')
@@ -365,7 +374,7 @@ const line = computed(() => {
                 :key="item.id"
                 class="mb-2 text-sm"
               >
-                {{ item.code }} {{ item.name }}
+                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
               </p>
             </div>
           </div>
@@ -399,7 +408,7 @@ const line = computed(() => {
           <div>
             <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedTasks') }}</h2>
             <p v-for="item in review?.tasks ?? []" :key="item.id" class="text-sm">
-              {{ item.code }} {{ item.name }}
+              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
             </p>
             <p v-if="(review?.tasks.length ?? 0) === 0" class="text-sm text-neutral-500">
               {{ t('sprint.none') }}
@@ -408,7 +417,7 @@ const line = computed(() => {
           <div>
             <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedBugs') }}</h2>
             <p v-for="item in review?.bugs ?? []" :key="item.id" class="text-sm">
-              {{ item.code }} {{ item.name }}
+              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
             </p>
             <p v-if="(review?.bugs.length ?? 0) === 0" class="text-sm text-neutral-500">
               {{ t('sprint.none') }}
@@ -483,7 +492,9 @@ const line = computed(() => {
     <Dialog :open="showClose" :title="t('sprint.closeTitle')" @close="showClose = false">
       <p class="text-sm text-neutral-500">{{ t('sprint.closeHint') }}</p>
       <ul class="my-3 space-y-1 text-sm">
-        <li v-for="item in openWork" :key="item.id">{{ item.code }} {{ item.name }}</li>
+        <li v-for="item in openWork" :key="item.id">
+          <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+        </li>
       </ul>
       <label v-if="openWork.length" class="mb-2 flex items-center gap-2 text-sm">
         <input v-model="move" type="radio" name="move" value="next" />

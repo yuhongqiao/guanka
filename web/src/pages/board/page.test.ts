@@ -1,0 +1,179 @@
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const project = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店',
+  myRole: 'manager',
+}
+const phases = [
+  'in_progress',
+  'not_started',
+  'not_started',
+  'not_started',
+  'not_started',
+  'not_started',
+]
+const version = {
+  id: '00000000-0000-0000-0000-000000000020',
+  code: 'v1.0',
+  scope: '首版',
+  status: 'open',
+  phases: [],
+}
+const nextVersion = { ...version, id: '00000000-0000-0000-0000-000000000021', code: 'v1.1' }
+const gates = ['requirement', 'prototype', 'design', 'development', 'testing', 'release'].map(
+  (phase) => ({
+    phase,
+    status: phase === 'requirement' ? 'in_progress' : 'not_started',
+    approvers: ['Ada'],
+    plannedOn: '',
+    passedOn: '',
+  }),
+)
+const board = {
+  version,
+  versions: [version, nextVersion],
+  currentPhase: 'requirement',
+  gates,
+  requirements: [
+    {
+      code: 'REQ-001',
+      name: '退货',
+      phases,
+      taskDone: 0,
+      taskTotal: 1,
+      blocker: '',
+    },
+  ],
+  blockers: [],
+}
+
+function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 'error' | 'hang') {
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/reviews')) return json({ items: [], total: 2 })
+  if (url.pathname.endsWith('/board')) {
+    if (mode === 'hang') return new Promise<Response>(() => {})
+    if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    if (mode === 'empty') return json({ versions: [], gates: [], requirements: [], blockers: [] })
+    return json(board)
+  }
+  if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+    return json({ ...board.requirements[0], code: 'REQ-002', name: '换货' })
+  }
+  if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
+    return json({ id: '00000000-0000-0000-0000-000000000030' })
+  }
+  return json({ items: [], total: 0 })
+}
+
+function posted(init?: RequestInit) {
+  return typeof init?.body === 'string' ? init.body : ''
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('board page', () => {
+  it('shows loading, an empty version, an error, and a requirement', async () => {
+    stubFetch((url, init) => page(url, init, 'hang'))
+    const loading = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    stubFetch((url, init) => page(url, init, 'empty'))
+    const empty = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有未关闭的版本'))
+    empty.unmount()
+
+    stubFetch((url, init) => page(url, init, 'error'))
+    const failed = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+
+    stubFetch((url, init) => page(url, init, 'data'))
+    const data = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(data.text()).toContain('REQ-001'))
+    expect(data.text()).toContain('退货')
+    expect(data.get('[data-testid="gate-requirement"]').text()).toContain('需求')
+    expect(data.get('[data-testid="pending-reviews"]').attributes('href')).toContain('mine=1')
+    data.unmount()
+  })
+
+  it('registers a requirement without empty filler fields', async () => {
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST') bodies.push(posted(init))
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('登记需求'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')
+    await open?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#req-name'))
+    await wrapper.get('#req-name').setValue('换货')
+    await wrapper
+      .get('#req-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('换货'))).toBe(true))
+    const sent = JSON.parse(bodies.find((body) => body.includes('换货')) ?? '{}') as Record<
+      string,
+      unknown
+    >
+    expect(sent).not.toHaveProperty('docPath')
+    expect(sent).not.toHaveProperty('ownerId')
+    expect(sent).not.toHaveProperty('pool')
+    expect(sent.version).toBe('v1.0')
+    wrapper.unmount()
+  })
+
+  it('switches version, filters stuck rows, and requests review', async () => {
+    const calls: string[] = []
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      calls.push(`${init?.method ?? 'GET'} ${url.pathname}${url.search}`)
+      if (init?.method === 'POST') bodies.push(posted(init))
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+
+    const versionSelect = wrapper.findAll('select').find((item) => item.text().includes('v1.1'))
+    expect(versionSelect).toBeTruthy()
+    await versionSelect!.setValue('v1.1')
+    await vi.waitFor(() => expect(calls.some((call) => call.includes('version=v1.1'))).toBe(true))
+
+    const stuck = wrapper.get('input[type="checkbox"]')
+    ;(stuck.element as HTMLInputElement).checked = true
+    await stuck.trigger('change')
+    await vi.waitFor(() => expect(calls.some((call) => call.includes('stuck=1'))).toBe(true))
+
+    const request = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await request?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#self-check'))
+    await wrapper.get('#self-check').setValue('自查过了')
+    await wrapper.get('#links-REQ-001').setValue('https://example.com/req')
+    await wrapper
+      .get('#self-check')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const sent = JSON.parse(bodies.find((body) => body.includes('requirement')) ?? '{}') as {
+      version?: string
+      selfCheck?: string
+      items?: { requirement: string; links?: string[] }[]
+    }
+    expect(sent.version).toBe('v1.0')
+    expect(sent.selfCheck).toBe('自查过了')
+    expect(sent.items?.[0]?.requirement).toBe('REQ-001')
+    expect(sent.items?.[0]?.links).toEqual(['https://example.com/req'])
+    wrapper.unmount()
+  })
+})

@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -53,5 +54,209 @@ describe('requirement page', () => {
     expect(page.text()).toContain('旧正文')
     const body = page.get('#req-body')
     expect(body.attributes('disabled')).toBeDefined()
+  })
+})
+
+const member = {
+  id: '00000000-0000-0000-0000-0000000000d1',
+  kind: 'human',
+  userId: '00000000-0000-0000-0000-0000000000d1',
+  name: '开发',
+  role: 'developer',
+  status: 'active',
+  email: 'dev@example.com',
+}
+const openRequirement = {
+  ...requirement,
+  bodyLocked: false,
+  ownerId: '',
+  source: '',
+  raisedBy: '',
+  confirmedBy: '',
+  confirmVia: '',
+  confirmedAt: '',
+  children: [],
+  revisions: [],
+  phases: [
+    {
+      phase: 'requirement',
+      status: 'in_progress',
+      rowVersion: 4,
+      allowedActions: ['skip', 'create_task'],
+      blockerId: '00000000-0000-0000-0000-0000000000b1',
+      blockerSummary: '等接口',
+    },
+    {
+      phase: 'prototype',
+      status: 'not_started',
+      rowVersion: 1,
+      allowedActions: ['start', 'force_start', 'skip'],
+    },
+  ],
+}
+const task = {
+  id: '00000000-0000-0000-0000-0000000000t1',
+  code: 'T1',
+  name: '核对退货',
+  phase: 'requirement',
+  status: 'in_progress',
+  doneWhen: '清单对上',
+  priority: 3,
+  rowVersion: 2,
+  allowedActions: ['claim', 'release', 'complete', 'cancel'],
+}
+
+function workPage(url: URL, init?: RequestInit) {
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/members')) return json({ items: [member], total: 1 })
+  if (url.pathname.endsWith('/versions')) {
+    return json({
+      items: [{ id: 'v', code: 'v1.0', scope: '', status: 'open', phases: [] }],
+      total: 1,
+    })
+  }
+  if (url.pathname.endsWith('/tasks') && init?.method !== 'POST')
+    return json({ items: [task], total: 1 })
+  if (url.pathname.endsWith('/requirements/REQ-001')) return json(openRequirement)
+  if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+    return json({ ...openRequirement, code: 'REQ-002', name: '补充' })
+  }
+  return json({ items: [], total: 0 })
+}
+
+function posted(init?: RequestInit) {
+  return typeof init?.body === 'string' ? init.body : ''
+}
+
+async function click(wrapper: Awaited<ReturnType<typeof mountApp>>, text: string) {
+  const button = wrapper.findAll('button').find((item) => item.text() === text)
+  expect(button, text).toBeTruthy()
+  await button!.trigger('click')
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('requirement page operations', () => {
+  it('shows loading, an error, and the empty discussion', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/requirements/REQ-001')
+        ? new Promise<Response>(() => {})
+        : workPage(url),
+    )
+    const loading = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    stubFetch((url) =>
+      url.pathname.endsWith('/requirements/REQ-001')
+        ? json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+        : workPage(url),
+    )
+    const failed = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+
+    stubFetch((url) => workPage(url))
+    const data = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => data.get('#comment'))
+    expect(data.text()).toContain('讨论')
+    expect(data.text()).not.toContain('请补充退货时限')
+    data.unmount()
+  })
+
+  it('edits the requirement and runs every phase, task, blocker, and comment action', async () => {
+    const calls: { method: string; path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      return workPage(url, init)
+    })
+    const wrapper = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => wrapper.get('#req-name'))
+
+    await wrapper.get('#req-name').setValue('退货改名')
+    await wrapper.get('#req-priority').setValue('high')
+    await wrapper.get('#req-doc').setValue('docs/1_需求/REQ-001.md')
+    await wrapper.get('#req-owner').setValue(member.userId)
+    await wrapper
+      .get('#req-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+
+    await click(wrapper, '开始')
+    await flushPromises()
+    await click(wrapper, '跳过')
+    await vi.waitFor(() => wrapper.get('#reason'))
+    await wrapper.get('#reason').setValue('这阶段不做')
+    await click(wrapper, '确认')
+    await flushPromises()
+    await click(wrapper, '强制放行')
+    await vi.waitFor(() => wrapper.get('#reason'))
+    await wrapper.get('#reason').setValue('先做原型')
+    await click(wrapper, '确认')
+    await flushPromises()
+
+    await wrapper.get('#block-summary').setValue('等客户确认')
+    await wrapper.get('#block-wait').setValue('王店长')
+    await wrapper
+      .get('#block-summary')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await click(wrapper, '解除阻塞')
+    await flushPromises()
+
+    await wrapper.get('#task-requirement').setValue('核对清单')
+    await wrapper.get('#done-requirement').setValue('清单对上')
+    await wrapper
+      .get('#task-requirement')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await click(wrapper, '认领')
+    await flushPromises()
+    await click(wrapper, '释放')
+    await flushPromises()
+    await wrapper.get('#evidence-00000000-0000-0000-0000-0000000000t1').setValue('截图')
+    await click(wrapper, '完成')
+    await flushPromises()
+    await click(wrapper, '取消')
+    await vi.waitFor(() => wrapper.get('#reason'))
+    await wrapper.get('#reason').setValue('不做了')
+    await click(wrapper, '确认')
+    await flushPromises()
+
+    await wrapper.get('#comment').setValue('请补充退货时限')
+    await wrapper
+      .get('#comment')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+
+    const hit = (path: string, method = 'POST') =>
+      calls.find((call) => call.method === method && call.path.endsWith(path))
+    const saved = hit('/requirements/REQ-001', 'PATCH')
+    expect(saved?.body).toContain('退货改名')
+    expect(saved?.body).toContain(member.userId)
+    expect(saved?.body).not.toContain('"pool"')
+    expect(hit('/phases/prototype/start')?.body).toBe('{"rowVersion":1}')
+    expect(hit('/phases/requirement/skip')?.body).toContain('这阶段不做')
+    const forced = calls.filter((call) => call.path.endsWith('/phases/prototype/start'))
+    expect(
+      forced.some((call) => call.body.includes('"force":true') && call.body.includes('先做原型')),
+    ).toBe(true)
+    expect(hit('/blockers')?.body).toContain('等客户确认')
+    expect(hit('/blockers/00000000-0000-0000-0000-0000000000b1/clear')).toBeTruthy()
+    expect(hit('/requirements/REQ-001/tasks')?.body).toContain('核对清单')
+    expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/claim')).toBeTruthy()
+    expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/release')).toBeTruthy()
+    expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/complete')?.body).toContain('截图')
+    expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/cancel')?.body).toContain('不做了')
+    expect(hit('/comments')?.body).toContain('请补充退货时限')
+    wrapper.unmount()
   })
 })

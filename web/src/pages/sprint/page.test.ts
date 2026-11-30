@@ -45,6 +45,8 @@ const plan = {
       code: 'T1',
       name: '做完了',
       status: 'pending_review',
+      requirement: 'REQ-001',
+      requirementName: '退货',
     },
   ],
 }
@@ -72,6 +74,8 @@ describe('sprint page', () => {
     })
     const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
     await vi.waitFor(() => expect(wrapper.text()).toContain('还没做'))
+    expect(wrapper.text()).toContain('REQ-001/T1 做完了')
+    expect(wrapper.get('[title="退货"]').text()).toContain('REQ-001/T1 做完了')
     expect(wrapper.text()).toContain('开发')
     const box = wrapper.get('input[name="add-00000000-0000-0000-0000-0000000000t2"]')
     await box.setValue(true)
@@ -86,6 +90,13 @@ describe('sprint page', () => {
         return url.endsWith('/items')
       }),
     ).toBe(true)
+
+    const board = wrapper.findAll('button').find((button) => button.text() === '看板')
+    await board?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001/T1 做完了'))
+    const review = wrapper.findAll('button').find((button) => button.text() === '评审')
+    await review?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001/T1 做完了'))
 
     const chart = wrapper.findAll('button').find((button) => button.text() === '燃尽')
     await chart?.trigger('click')
