@@ -7,7 +7,8 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import PhaseMark from '@/components/templates/PhaseMark.vue'
+import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -17,17 +18,20 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { showDate } from '@/lib/date'
+import { activityPhrase } from '@/lib/activity'
+import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { PHASES, canWork } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const code = computed(() => String(route.params.project))
 const version = computed(() => (typeof route.query.version === 'string' ? route.query.version : ''))
 const stuck = computed(() => route.query.stuck === '1')
+const gate = computed(() => (typeof route.query.gate === 'string' ? route.query.gate : ''))
+const needle = ref('')
 const error = ref<unknown>(null)
 const showCreate = ref(false)
 const showReview = ref(false)
@@ -107,6 +111,87 @@ const openVersionTasks = computed(() =>
       task.status !== 'pending_review' && task.status !== 'passed' && task.status !== 'cancelled',
   ),
 )
+function bugCount(severity: string) {
+  return useQuery({
+    queryKey: computed(() => ['projects', code.value, 'bugs', { open: '1', severity }]),
+    queryFn: () =>
+      call(
+        api.GET('/api/projects/{project}/bugs', {
+          params: {
+            path: { project: code.value },
+            query: { open: '1', severity, limit: '1' },
+          },
+        }),
+      ),
+  })
+}
+const severeOne = bugCount('1')
+const severeTwo = bugCount('2')
+const severe = computed(
+  () => (severeOne.data.value?.total ?? 0) + (severeTwo.data.value?.total ?? 0),
+)
+const openTasks = computed(() =>
+  (board.value?.requirements ?? []).reduce(
+    (sum, row) => sum + Math.max(0, row.taskTotal - row.taskDone),
+    0,
+  ),
+)
+const passedRelease = computed(
+  () =>
+    (board.value?.requirements ?? []).filter(
+      (row) => row.phases[PHASES.indexOf('release')] === 'passed',
+    ).length,
+)
+const requirementTotal = computed(() => board.value?.requirements?.length ?? 0)
+const currentGate = computed(() =>
+  board.value?.gates.find((item) => item.phase === board.value?.currentPhase),
+)
+const missingApprover = computed(
+  () => Boolean(board.value?.version) && (currentGate.value?.approvers.length ?? 0) === 0,
+)
+const visibleRows = computed(() => {
+  const index = PHASES.indexOf(gate.value as (typeof PHASES)[number])
+  const text = needle.value.trim().toLowerCase()
+  return (board.value?.requirements ?? []).filter((row) => {
+    if (index >= 0 && (row.phases[index] === 'passed' || row.phases[index] === 'skipped'))
+      return false
+    if (!text) return true
+    return row.code.toLowerCase().includes(text) || row.name.toLowerCase().includes(text)
+  })
+})
+
+function passedOnGate(phase: string) {
+  const index = PHASES.indexOf(phase as (typeof PHASES)[number])
+  const rows = board.value?.requirements ?? []
+  return rows.filter((row) => row.phases[index] === 'passed').length
+}
+
+function daysOpen(date: string) {
+  const start = new Date(`${date}T00:00:00`)
+  if (Number.isNaN(start.getTime())) return 0
+  return Math.max(0, Math.floor((Date.now() - start.getTime()) / 86400000))
+}
+
+function versionOption(item: { code: string; status: string; phases: { plannedOn: string }[] }) {
+  const dates = item.phases
+    .map((phase) => phase.plannedOn)
+    .filter(Boolean)
+    .sort()
+  const range = dates.length > 0 ? `${dates[0]} – ${dates[dates.length - 1]}` : ''
+  const statusKey = `versions.${item.status}`
+  const status = te(statusKey) ? String(t(statusKey)) : item.status
+  return [item.code, status, range].filter(Boolean).join(' · ')
+}
+
+function overdue(date: string, status: string) {
+  if (!date || status === 'passed' || status === 'skipped') return false
+  return date < new Date().toISOString().slice(0, 10)
+}
+
+function phrase(action: string, label: string) {
+  return activityPhrase(action, label, translate, te)
+}
+
 const reviewItems = computed(() => {
   const phase = board.value?.currentPhase
   if (!phase) return []
@@ -121,6 +206,12 @@ function setVersion(next: string) {
 function toggleStuck(event: Event) {
   const on = (event.target as HTMLInputElement).checked
   void router.replace({ query: { ...route.query, stuck: on ? '1' : undefined } })
+}
+
+function setGate(phase: string) {
+  void router.replace({
+    query: { ...route.query, gate: route.query.gate === phase ? undefined : phase },
+  })
 }
 
 async function register() {
@@ -181,184 +272,232 @@ async function requestReview() {
 </script>
 
 <template>
-  <ProjectHeader :code="code">
-    <div class="flex flex-wrap items-center gap-3 text-sm text-neutral-600">
-      <label
-        class="flex items-center gap-2 rounded-lg bg-white px-3 py-1.5 ring-1 ring-neutral-200"
-      >
-        <span class="shrink-0">{{ t('board.switchVersion') }}</span>
-        <span class="w-28">
-          <Select :model-value="board?.version?.code ?? ''" @update:model-value="setVersion">
-            <option v-for="item in board?.versions ?? []" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-        </span>
-      </label>
-      <span class="text-sm">{{ t('board.blockers') }} {{ board?.blockers?.length ?? 0 }}</span>
+  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+    <div v-if="!board?.version" class="empty-next">
+      <p>{{ t('board.noVersion') }}</p>
+      <RouterLink class="go-person" :to="`/projects/${code}/versions`">{{
+        t('board.createVersion')
+      }}</RouterLink>
     </div>
-  </ProjectHeader>
-  <section class="mx-auto max-w-6xl space-y-6 p-6">
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <p v-if="!board?.version">{{ t('board.noVersion') }}</p>
-      <template v-else>
-        <div class="flex items-center justify-between">
-          <h1 class="text-xl font-semibold">{{ t('board.gates') }}</h1>
-          <Button v-if="canWork(projectInfo?.myRole)" @click="showCreate = true">{{
-            t('board.register')
-          }}</Button>
-        </div>
-        <ol class="flex flex-wrap gap-3">
-          <li
-            v-for="gate in board.gates"
-            :key="gate.phase"
-            class="gate"
-            :class="{ 'gate-current': gate.phase === board.currentPhase }"
-            :data-testid="`gate-${gate.phase}`"
-          >
-            <StatusMark :status="gate.status" :label="t(`phase.${gate.phase}`)" />
-            <p class="mt-1 text-xs text-neutral-500">
-              <span v-if="gate.passedOn">{{
-                t('board.passedOn', { date: showDate(gate.passedOn) })
-              }}</span>
-              <span v-else-if="gate.plannedOn">{{
-                t('board.plan', { date: gate.plannedOn })
-              }}</span>
-            </p>
-            <p class="text-xs">{{ gate.approvers.join('、') }}</p>
-            <Button
-              v-if="gate.phase === board.currentPhase && canWork(projectInfo?.myRole)"
-              class="mt-2"
-              variant="ghost"
-              @click="showReview = true"
-            >
-              {{ t('board.request') }}
-            </Button>
-          </li>
-        </ol>
-        <div class="flex items-center justify-between">
-          <h2 class="font-medium">{{ t('board.matrix') }}</h2>
-          <label class="flex items-center gap-2 text-sm">
-            <Checkbox :checked="stuck" @change="toggleStuck" />
-            {{ t('board.stuck') }}
-          </label>
-        </div>
-        <div class="overflow-x-auto rounded-lg border bg-white">
-          <table class="w-full text-sm">
-            <thead>
-              <tr class="border-b text-left">
-                <th class="p-2">{{ t('board.requirement') }}</th>
-                <th class="p-2">{{ t('board.name') }}</th>
-                <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
-                <th class="p-2">{{ t('board.tasks') }}</th>
-                <th class="p-2">{{ t('board.blocker') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-if="board.requirements.length === 0">
-                <td class="text-center text-neutral-500" :colspan="PHASES.length + 4">
-                  {{ t('states.empty') }}
-                </td>
-              </tr>
-              <tr v-for="row in board.requirements" :key="row.code" class="border-b">
-                <td class="p-2">
-                  <RouterLink :to="`/projects/${code}/requirements/${row.code}`">{{
-                    row.code
-                  }}</RouterLink>
-                </td>
-                <td class="p-2">{{ row.name }}</td>
-                <td
-                  v-for="(status, index) in row.phases"
-                  :key="PHASES[index]"
-                  class="p-2 text-center"
-                  :data-testid="`cell-${row.code}-${PHASES[index]}`"
-                >
-                  <StatusMark compact :status="status" />
-                </td>
-                <td class="p-2">{{ row.taskDone }}/{{ row.taskTotal }}</td>
-                <td class="p-2">{{ row.blocker || t('states.none') }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div
-          class="grid gap-4"
-          :class="board.blockers.length ? 'md:grid-cols-2' : 'md:grid-cols-1'"
-        >
-          <section v-if="board.blockers.length" class="rounded-2xl border bg-white p-4">
-            <h2 class="font-medium">{{ t('board.blockers') }}</h2>
-            <ul class="mt-3 space-y-2 text-sm">
-              <li
-                v-for="item in board.blockers"
-                :key="item.id"
-                class="rounded-lg bg-neutral-50 p-3"
-              >
-                {{ item.summary }} · {{ item.waitingOn }}
-              </li>
-            </ul>
-          </section>
-          <section class="rounded-2xl border bg-white p-4">
-            <h2 class="font-medium">{{ t('activity.title') }}</h2>
-            <ul class="mt-3 space-y-2 text-sm">
-              <li
-                v-for="item in activity?.items ?? []"
-                :key="item.id"
-                class="flex items-baseline gap-2"
-              >
-                <ActorName
-                  class="shrink-0 font-medium"
-                  :name="item.actorName"
-                  :kind="item.actorKind"
-                  :owner="item.ownerName"
-                />
-                <span class="min-w-0 flex-1 truncate text-neutral-600">{{
-                  item.label || item.action
-                }}</span>
-                <time class="shrink-0 text-xs text-neutral-400">{{
-                  showDate(item.createdAt)
-                }}</time>
-              </li>
-              <li v-if="!activity?.items.length" class="text-neutral-500">
-                {{ t('activity.empty') }}
-              </li>
-            </ul>
-          </section>
-        </div>
+    <WorkbenchPage v-else :title="projectInfo?.name || code">
+      <template #actions>
+        <label class="flex items-center gap-2 text-sm text-muted">
+          <span class="shrink-0">{{ t('board.switchVersion') }}</span>
+          <span class="w-28">
+            <Select :model-value="board?.version?.code ?? ''" @update:model-value="setVersion">
+              <option v-for="item in board?.versions ?? []" :key="item.id" :value="item.code">
+                {{ versionOption(item) }}
+              </option>
+            </Select>
+          </span>
+        </label>
+        <Button v-if="canWork(projectInfo?.myRole)" variant="ghost" @click="showReview = true">
+          {{ t('board.request') }}
+        </Button>
+        <Button v-if="canWork(projectInfo?.myRole)" @click="showCreate = true">{{
+          t('board.register')
+        }}</Button>
       </template>
-    </AsyncState>
-    <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
-      <form class="space-y-3" @submit.prevent="register">
-        <Label for="req-name">{{ t('board.name') }}</Label>
-        <Input id="req-name" v-model="name" required />
-        <Label for="req-priority">{{ t('priority.label') }}</Label>
-        <Select id="req-priority" v-model="priority">
-          <option value="low">{{ t('priority.low') }}</option>
-          <option value="medium">{{ t('priority.medium') }}</option>
-          <option value="high">{{ t('priority.high') }}</option>
-        </Select>
-        <Label for="board-body">{{ t('requirement.body') }}</Label>
-        <Textarea id="board-body" v-model="bodyText" rows="4" />
-        <Label for="board-acceptance">{{ t('requirement.acceptance') }}</Label>
-        <Textarea id="board-acceptance" v-model="acceptance" rows="3" />
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Button type="submit">{{ t('actions.create') }}</Button>
-      </form>
-    </Dialog>
-    <Dialog :open="showReview" :title="t('board.request')" @close="showReview = false">
-      <form class="space-y-3" @submit.prevent="requestReview">
-        <p v-if="openVersionTasks.length" class="text-sm">{{ t('board.versionTasks') }}</p>
-        <ul class="text-sm">
-          <li v-for="task in openVersionTasks" :key="task.id">{{ task.ref }} {{ task.name }}</li>
-        </ul>
-        <div v-for="row in reviewItems" :key="row.code">
-          <Label :for="`links-${row.code}`">{{ row.code }} {{ t('board.links') }}</Label>
-          <Textarea :id="`links-${row.code}`" v-model="links[row.code]" rows="2" />
-        </div>
-        <Label for="self-check">{{ t('board.selfCheck') }}</Label>
-        <Textarea id="self-check" v-model="selfCheck" rows="3" />
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Button type="submit">{{ t('board.request') }}</Button>
-      </form>
-    </Dialog>
-  </section>
+      <template #metrics>
+        <RouterLink class="metric" :to="`/projects/${code}/requirements`">
+          <span class="metric-label">{{ t('board.progress') }}</span>
+          <span class="metric-value">{{ passedRelease }}/{{ requirementTotal }}</span>
+        </RouterLink>
+        <button type="button" class="metric" @click="currentGate && setGate(currentGate.phase)">
+          <span class="metric-label">{{ t('board.phaseNow') }}</span>
+          <span class="metric-value text-base">
+            {{ currentGate ? t(`phase.${currentGate.phase}`) : t('states.none') }}
+          </span>
+        </button>
+        <RouterLink
+          class="metric"
+          :to="{ path: `/projects/${code}/reviews`, query: { mine: '1' } }"
+        >
+          <span class="metric-label">{{ t('board.pending') }}</span>
+          <span class="metric-value">{{ board.pendingMine ?? 0 }}</span>
+        </RouterLink>
+        <RouterLink class="metric" :to="`/projects/${code}/tasks`">
+          <span class="metric-label">{{ t('board.openTasks') }}</span>
+          <span class="metric-value">{{ openTasks }}</span>
+        </RouterLink>
+        <RouterLink class="metric" :to="{ path: `/projects/${code}/bugs`, query: { open: '1' } }">
+          <span class="metric-label">{{ t('board.severe') }}</span>
+          <span class="metric-value">{{ severe }}</span>
+        </RouterLink>
+        <RouterLink class="metric" :to="`/projects/${code}/blockers`">
+          <span class="metric-label">{{ t('board.blocks') }}</span>
+          <span class="metric-value">{{ board.blockers.length }}</span>
+        </RouterLink>
+      </template>
+      <p v-if="missingApprover" class="mb-3 text-sm text-warning">
+        {{ t('board.noApprover') }}
+        <RouterLink :to="`/projects/${code}/settings`">{{ t('board.configure') }}</RouterLink>
+      </p>
+      <ol class="steps mb-4">
+        <li v-for="item in board.gates" :key="item.phase">
+          <button
+            type="button"
+            class="step"
+            :class="{ 'step-on': item.phase === board.currentPhase || item.phase === gate }"
+            :data-testid="`gate-${item.phase}`"
+            @click="setGate(item.phase)"
+          >
+            <StatusMark :status="item.status" :label="t(`phase.${item.phase}`)" />
+            <p class="mt-1 text-xs text-muted">
+              <span v-if="item.passedOn">{{
+                t('board.passedOn', { date: showDate(item.passedOn) })
+              }}</span>
+              <span
+                v-else-if="item.plannedOn"
+                :class="{ 'text-danger': overdue(item.plannedOn, item.status) }"
+              >
+                {{ t('board.plan', { date: item.plannedOn }) }}
+              </span>
+            </p>
+            <p class="text-xs text-muted">
+              {{
+                t('board.passedCount', { done: passedOnGate(item.phase), total: requirementTotal })
+              }}
+            </p>
+          </button>
+        </li>
+      </ol>
+      <div class="mb-3 flex flex-wrap items-center gap-3">
+        <h2 class="text-base font-semibold">{{ t('board.matrix') }}</h2>
+        <Input
+          v-model="needle"
+          class="max-w-56"
+          :aria-label="t('board.search')"
+          :placeholder="t('board.search')"
+        />
+        <label class="flex items-center gap-2 text-sm">
+          <Checkbox :checked="stuck" @change="toggleStuck" />
+          {{ t('board.stuck') }}
+        </label>
+      </div>
+      <div v-if="board.requirements.length === 0" class="empty-next">
+        <p>{{ t('board.firstRequirement') }}</p>
+        <Button v-if="canWork(projectInfo?.myRole)" @click="showCreate = true">{{
+          t('board.register')
+        }}</Button>
+      </div>
+      <div v-else class="overflow-x-auto rounded-lg border border-line bg-white">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2">{{ t('board.requirement') }}</th>
+              <th class="p-2">{{ t('board.name') }}</th>
+              <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
+              <th class="p-2">{{ t('board.tasks') }}</th>
+              <th class="p-2">{{ t('board.blocker') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in visibleRows" :key="row.code" class="border-b">
+              <td class="p-2 whitespace-nowrap">
+                <RouterLink :to="`/projects/${code}/requirements/${row.code}`">{{
+                  row.code
+                }}</RouterLink>
+              </td>
+              <td class="p-2">{{ row.name }}</td>
+              <td
+                v-for="(status, index) in row.phases"
+                :key="PHASES[index]"
+                class="p-2 text-center"
+                :data-testid="`cell-${row.code}-${PHASES[index]}`"
+              >
+                <PhaseMark :status="status" :label="t(`phase.${PHASES[index]}`)" />
+              </td>
+              <td class="p-2">
+                <span
+                  class="inline-block h-1.5 w-16 overflow-hidden rounded bg-canvas align-middle"
+                >
+                  <span
+                    class="block h-full bg-primary"
+                    :style="{
+                      width: row.taskTotal ? `${(row.taskDone / row.taskTotal) * 100}%` : '0%',
+                    }"
+                  />
+                </span>
+                {{ row.taskDone }}/{{ row.taskTotal }}
+              </td>
+              <td class="p-2">{{ row.blocker || t('states.none') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <template #aside>
+        <section class="rounded-lg border border-line bg-white p-5">
+          <h2 class="text-base font-semibold">{{ t('board.blockers') }}</h2>
+          <p v-if="board.blockers.length === 0" class="mt-2 text-sm text-muted">
+            {{ t('states.empty') }}
+          </p>
+          <ul v-else class="mt-3 space-y-2 text-sm">
+            <li v-for="item in board.blockers" :key="item.id">
+              {{ item.summary }} · {{ item.waitingOn }} ·
+              {{ t('board.days', { count: daysOpen(item.startedOn) }) }}
+            </li>
+          </ul>
+        </section>
+        <section class="rounded-lg border border-line bg-white p-5">
+          <h2 class="text-base font-semibold">{{ t('activity.title') }}</h2>
+          <ul class="mt-3 space-y-2 text-sm">
+            <li
+              v-for="item in activity?.items ?? []"
+              :key="item.id"
+              class="flex items-baseline gap-2"
+            >
+              <ActorName
+                class="shrink-0 font-medium"
+                :name="item.actorName"
+                :kind="item.actorKind"
+                :owner="item.ownerName"
+              />
+              <span class="min-w-0 flex-1 truncate text-muted">{{
+                phrase(item.action, item.label)
+              }}</span>
+              <time class="shrink-0 text-xs text-faint">{{
+                showWhen(item.createdAt, new Date(), t('time.yesterday'))
+              }}</time>
+            </li>
+            <li v-if="!activity?.items.length" class="text-muted">{{ t('activity.empty') }}</li>
+          </ul>
+        </section>
+      </template>
+    </WorkbenchPage>
+  </AsyncState>
+  <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
+    <form class="space-y-3" @submit.prevent="register">
+      <Label for="req-name">{{ t('board.name') }}</Label>
+      <Input id="req-name" v-model="name" required />
+      <Label for="req-priority">{{ t('priority.label') }}</Label>
+      <Select id="req-priority" v-model="priority">
+        <option value="low">{{ t('priority.low') }}</option>
+        <option value="medium">{{ t('priority.medium') }}</option>
+        <option value="high">{{ t('priority.high') }}</option>
+      </Select>
+      <Label for="board-body">{{ t('requirement.body') }}</Label>
+      <Textarea id="board-body" v-model="bodyText" rows="4" />
+      <Label for="board-acceptance">{{ t('requirement.acceptance') }}</Label>
+      <Textarea id="board-acceptance" v-model="acceptance" rows="3" />
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Button type="submit">{{ t('actions.create') }}</Button>
+    </form>
+  </Dialog>
+  <Dialog :open="showReview" :title="t('board.request')" @close="showReview = false">
+    <form class="space-y-3" @submit.prevent="requestReview">
+      <p v-if="openVersionTasks.length" class="text-sm">{{ t('board.versionTasks') }}</p>
+      <ul class="text-sm">
+        <li v-for="task in openVersionTasks" :key="task.id">{{ task.ref }} {{ task.name }}</li>
+      </ul>
+      <div v-for="row in reviewItems" :key="row.code">
+        <Label :for="`links-${row.code}`">{{ row.code }} {{ t('board.links') }}</Label>
+        <Textarea :id="`links-${row.code}`" v-model="links[row.code]" rows="2" />
+      </div>
+      <Label for="self-check">{{ t('board.selfCheck') }}</Label>
+      <Textarea id="self-check" v-model="selfCheck" rows="3" />
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Button type="submit">{{ t('board.request') }}</Button>
+    </form>
+  </Dialog>
 </template>

@@ -112,8 +112,12 @@ describe('board page', () => {
       return page(url, init, 'data')
     })
     const wrapper = await mountApp('/projects/shop')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('登记需求'))
-    const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('button').some((button) => button.text().trim() === '登记需求')).toBe(
+        true,
+      ),
+    )
+    const open = wrapper.findAll('button').find((button) => button.text().trim() === '登记需求')
     await open?.trigger('click')
     await vi.waitFor(() => wrapper.get('#req-name'))
     await wrapper.get('#req-name').setValue('换货')
