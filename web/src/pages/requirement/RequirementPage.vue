@@ -7,12 +7,14 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
 import ReasonDialog from '@/components/ReasonDialog.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
+import DropdownMenu from '@/components/ui/dropdown-menu.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
@@ -40,6 +42,12 @@ const confirmedBy = ref('')
 const confirmVia = ref('')
 const confirmedAt = ref('')
 const moveOpen = ref(false)
+const editing = ref(false)
+const blockerOpen = ref(false)
+const reviewOpen = ref(false)
+const selfCheck = ref('')
+const copied = ref(false)
+const tab = ref('summary')
 const moveTarget = ref('')
 const childName = ref('')
 const childRelation = ref('supplement')
@@ -206,6 +214,52 @@ const links = computed(() =>
   ),
 )
 const worker = computed(() => canWork(projectInfo.value?.myRole))
+const { data: files } = useQuery({
+  queryKey: computed(() => ['attachments', project.value, 'requirement', detail.value?.id ?? '']),
+  enabled: computed(() => Boolean(detail.value?.id)),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/attachments', {
+        params: {
+          path: { project: project.value },
+          query: { objectType: 'requirement', objectId: detail.value?.id ?? '' },
+        },
+      }),
+    ),
+})
+const currentPhaseRow = computed(() => {
+  const rows = detail.value?.phases ?? []
+  return (
+    rows.find((row) => row.phase === detail.value?.currentPhase) ??
+    rows.find((row) => row.status !== 'passed' && row.status !== 'skipped') ??
+    rows[0]
+  )
+})
+const phaseTasks = computed(() =>
+  (tasks.value?.items ?? []).filter((item) => item.phase === currentPhaseRow.value?.phase),
+)
+const phaseReady = computed(() =>
+  phaseTasks.value.every(
+    (item) =>
+      item.status === 'pending_review' || item.status === 'passed' || item.status === 'cancelled',
+  ),
+)
+const primary = computed(() => {
+  const phase = currentPhaseRow.value
+  if (!phase || !worker.value) return ''
+  if (phase.status === 'not_started' && phase.allowedActions.includes('start')) return 'start'
+  if (phase.status === 'in_progress' && phaseReady.value) return 'review'
+  if (phase.allowedActions.includes('create_task')) return 'task'
+  return ''
+})
+const tabs = computed(() => [
+  { id: 'summary', label: t('requirement.overview') },
+  { id: 'tasks', label: `${t('requirement.tasks')} ${tasks.value?.total ?? 0}` },
+  { id: 'reviews', label: `${t('requirement.reviews')} ${reviews.value?.total ?? 0}` },
+  { id: 'files', label: `${t('requirement.files')} ${files.value?.total ?? 0}` },
+  { id: 'discussion', label: `${t('requirement.comments')} ${comments.value?.total ?? 0}` },
+  { id: 'history', label: `${t('requirement.history')} ${detail.value?.revisions.length ?? 0}` },
+])
 const openVersions = computed(() =>
   (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
 )
@@ -244,10 +298,39 @@ async function save() {
         },
       }),
     )
+    editing.value = false
     await refresh()
   } catch (err) {
     error.value = err
   }
+}
+
+async function requestReview() {
+  const phase = currentPhaseRow.value
+  if (!phase) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/reviews', {
+        params: { path: { project: project.value } },
+        body: {
+          ...(detail.value?.version ? { version: detail.value.version } : {}),
+          phase: phase.phase,
+          ...(selfCheck.value ? { selfCheck: selfCheck.value } : {}),
+          items: [{ requirement: req.value }],
+        },
+      }),
+    )
+    reviewOpen.value = false
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function copyLink() {
+  await navigator.clipboard?.writeText(window.location.href)
+  copied.value = true
 }
 
 async function start(phase: string, rowVersion: number) {
@@ -375,6 +458,7 @@ async function reportBlocker() {
     )
     summary.value = ''
     waiting.value = ''
+    blockerOpen.value = false
     await refresh()
   } catch (err) {
     error.value = err
@@ -460,16 +544,352 @@ async function addComment() {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
   <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-    <section v-if="detail" class="mx-auto max-w-4xl space-y-6 p-6">
-      <div class="flex items-center justify-between gap-3">
-        <h1 class="text-2xl font-semibold">{{ detail.code }} {{ detail.name }}</h1>
-        <Button v-if="worker" variant="ghost" @click="moveOpen = true">{{
-          t('requirement.move')
+    <DetailPage
+      v-if="detail"
+      :crumbs="[
+        { label: projectInfo?.name || project, to: `/projects/${project}` },
+        { label: t('nav.requirements'), to: `/projects/${project}/requirements` },
+        { label: detail.code },
+      ]"
+    >
+      <template #title>
+        <h1 class="text-xl font-semibold text-ink">{{ detail.code }} {{ detail.name }}</h1>
+        <div class="mt-2 flex flex-wrap items-center gap-2">
+          <span class="status">{{ t(`priority.${detail.priority}`) }}</span>
+          <StatusMark
+            v-if="currentPhaseRow"
+            :status="currentPhaseRow.status"
+            :label="t(`phase.${currentPhaseRow.phase}`)"
+          />
+        </div>
+      </template>
+      <template #actions>
+        <Button
+          v-if="primary === 'start' && currentPhaseRow"
+          @click="start(currentPhaseRow.phase, currentPhaseRow.rowVersion)"
+        >
+          {{ t('actions.start') }}
+        </Button>
+        <Button v-else-if="primary === 'review'" @click="reviewOpen = true">{{
+          t('requirement.request')
         }}</Button>
+        <Button v-else-if="primary === 'task'" @click="tab = 'tasks'">{{
+          t('requirement.createTask')
+        }}</Button>
+        <Button v-if="worker" variant="ghost" @click="editing = true">{{
+          t('requirement.edit')
+        }}</Button>
+        <DropdownMenu v-if="worker">
+          <template #trigger>
+            <Button variant="ghost" :aria-label="t('requirement.more')">⋯</Button>
+          </template>
+          <button type="button" class="menu-item w-full" @click="moveOpen = true">
+            {{ t('requirement.move') }}
+          </button>
+          <button type="button" class="menu-item w-full" @click="blockerOpen = true">
+            {{ t('requirement.blocker') }}
+          </button>
+          <button type="button" class="menu-item w-full" @click="copyLink">
+            {{ copied ? t('requirement.copied') : t('requirement.copy') }}
+          </button>
+        </DropdownMenu>
+      </template>
+      <template #steps>
+        <ol class="steps">
+          <li v-for="phase in detail.phases" :key="phase.phase">
+            <div class="step" :class="{ 'step-on': phase.phase === currentPhaseRow?.phase }">
+              <StatusMark :status="phase.status" :label="t(`phase.${phase.phase}`)" />
+              <p v-if="phase.blockerSummary" class="mt-1 text-xs text-danger">
+                {{ phase.blockerSummary }}
+              </p>
+              <RouterLink
+                v-if="phase.reviewId"
+                class="mt-1 block text-xs"
+                :to="`/projects/${project}/reviews/${phase.reviewId}`"
+              >
+                {{ t('reviewStatus.pending') }}
+              </RouterLink>
+            </div>
+          </li>
+        </ol>
+      </template>
+      <div class="mb-3 flex gap-4 border-b border-line" role="tablist">
+        <button
+          v-for="item in tabs"
+          :key="item.id"
+          type="button"
+          role="tab"
+          class="border-b-2 px-1 pb-2 text-sm"
+          :class="
+            tab === item.id
+              ? 'border-primary font-medium text-primary'
+              : 'border-transparent text-muted'
+          "
+          @click="tab = item.id"
+        >
+          {{ item.label }}
+        </button>
       </div>
-      <form v-if="worker" class="grid gap-3 rounded-lg border bg-white p-4" @submit.prevent="save">
+      <div v-show="tab === 'summary'" class="space-y-4">
+        <Alert v-if="detail.bodyLocked">{{ t('requirement.locked') }}</Alert>
+        <section class="rounded-lg border border-line bg-white p-5">
+          <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
+          <p class="mt-2 whitespace-pre-wrap text-sm">{{ detail.body || t('states.none') }}</p>
+          <h2 class="mt-4 text-base font-semibold">{{ t('requirement.acceptance') }}</h2>
+          <ul class="mt-2 list-disc pl-5 text-sm">
+            <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
+            <li v-if="acceptanceLines.length === 0">{{ t('states.none') }}</li>
+          </ul>
+        </section>
+        <section class="rounded-lg border border-line bg-white p-5">
+          <h2 class="text-base font-semibold">{{ t('requirement.children') }}</h2>
+          <p v-if="detail.related" class="mt-2 text-sm">
+            {{ t(`requirement.${detail.relation || 'supplement'}`) }}
+            <RouterLink :to="`/projects/${project}/requirements/${detail.related}`">{{
+              detail.related
+            }}</RouterLink>
+          </p>
+          <ul class="mt-2 text-sm">
+            <li v-for="child in detail.children" :key="child.code">
+              {{ t(`requirement.${child.relation}`) }}
+              <RouterLink :to="`/projects/${project}/requirements/${child.code}`"
+                >{{ child.code }} {{ child.name }}</RouterLink
+              >
+            </li>
+          </ul>
+          <form
+            v-if="worker && detail.bodyLocked"
+            class="mt-3 grid gap-2"
+            @submit.prevent="addChild"
+          >
+            <Input v-model="childName" name="child-name" :placeholder="t('board.name')" required />
+            <Select v-model="childRelation">
+              <option value="supplement">{{ t('requirement.supplement') }}</option>
+              <option value="change">{{ t('requirement.change') }}</option>
+            </Select>
+            <Button type="submit">{{ t('requirement.addChild') }}</Button>
+          </form>
+        </section>
+        <section>
+          <h2 class="text-base font-semibold">{{ t('requirement.links') }}</h2>
+          <ul class="mt-2 text-sm">
+            <li v-for="item in links" :key="`${item.review}-${item.link}`">
+              <a v-if="safeHref(item.link)" :href="safeHref(item.link)">{{ item.link }}</a>
+              <span v-else>{{ item.link }}</span>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <div v-show="tab === 'tasks'" class="space-y-4">
+        <article
+          v-for="phase in detail.phases"
+          :key="phase.phase"
+          class="rounded-lg border border-line bg-white p-4"
+        >
+          <StatusMark :status="phase.status" :label="t(`phase.${phase.phase}`)" />
+          <div class="mt-2 flex flex-wrap gap-2">
+            <Button
+              v-if="phase.allowedActions.includes('start')"
+              @click="start(phase.phase, phase.rowVersion)"
+            >
+              {{ t('actions.start') }}
+            </Button>
+            <Button
+              v-if="phase.allowedActions.includes('force_start')"
+              variant="ghost"
+              @click="ask('force', { phase: phase.phase, rowVersion: phase.rowVersion })"
+            >
+              {{ t('actions.forceStart') }}
+            </Button>
+            <Button
+              v-if="phase.allowedActions.includes('skip')"
+              variant="ghost"
+              @click="ask('skip', { phase: phase.phase, rowVersion: phase.rowVersion })"
+            >
+              {{ t('actions.skip') }}
+            </Button>
+          </div>
+          <form
+            v-if="phase.allowedActions.includes('create_task')"
+            class="mt-3 grid gap-2"
+            @submit.prevent="createTask(phase.phase)"
+          >
+            <Label :for="`task-${phase.phase}`">{{ t('requirement.taskName') }}</Label>
+            <Input
+              :id="`task-${phase.phase}`"
+              :model-value="taskName[phase.phase] ?? ''"
+              required
+              @update:model-value="taskName[phase.phase] = $event"
+            />
+            <Label :for="`done-${phase.phase}`">{{ t('requirement.doneWhen') }}</Label>
+            <Input
+              :id="`done-${phase.phase}`"
+              :model-value="doneWhen[phase.phase] ?? ''"
+              required
+              @update:model-value="doneWhen[phase.phase] = $event"
+            />
+            <Button type="submit">{{ t('actions.create') }}</Button>
+          </form>
+          <ul class="mt-3 space-y-2 text-sm">
+            <li
+              v-for="task in (tasks?.items ?? []).filter((item) => item.phase === phase.phase)"
+              :key="task.id"
+              class="rounded border border-line p-2"
+            >
+              <p>
+                <RouterLink :to="`/projects/${project}/tasks/${task.id}`"
+                  >{{ task.code }} {{ task.name }}</RouterLink
+                >
+                · {{ t(`taskStatus.${task.status}`) }}
+                <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
+              </p>
+              <p class="text-muted">
+                {{ task.assigneeName || t('tasks.unassigned') }} · {{ t('tasks.priority') }}
+                {{ task.priority }}
+                <template v-if="task.dueOn"> · {{ task.dueOn }}</template>
+              </p>
+              <p class="text-muted">{{ task.doneWhen }}</p>
+              <div class="mt-1 flex flex-wrap gap-2">
+                <Button
+                  v-if="task.allowedActions.includes('claim')"
+                  @click="taskAction(task.id, 'claim')"
+                >
+                  {{ t('actions.claim') }}
+                </Button>
+                <Button
+                  v-if="task.allowedActions.includes('release')"
+                  variant="ghost"
+                  @click="taskAction(task.id, 'release')"
+                >
+                  {{ t('actions.release') }}
+                </Button>
+                <template v-if="task.allowedActions.includes('complete')">
+                  <Label :for="`evidence-${task.id}`">{{ t('requirement.evidence') }}</Label>
+                  <Input
+                    :id="`evidence-${task.id}`"
+                    :model-value="evidence[task.id] ?? ''"
+                    @update:model-value="evidence[task.id] = $event"
+                  />
+                  <Button @click="taskAction(task.id, 'complete')">{{
+                    t('actions.complete')
+                  }}</Button>
+                </template>
+                <Button
+                  v-if="task.allowedActions.includes('cancel')"
+                  variant="ghost"
+                  @click="ask('cancel', { taskId: task.id, rowVersion: task.rowVersion })"
+                >
+                  {{ t('actions.cancel') }}
+                </Button>
+              </div>
+            </li>
+          </ul>
+          <Button
+            v-if="phase.blockerId && worker"
+            class="mt-2"
+            variant="ghost"
+            @click="clearBlocker(phase.blockerId)"
+          >
+            {{ t('requirement.clear') }}
+          </Button>
+        </article>
+      </div>
+      <div v-show="tab === 'reviews'">
+        <ul class="space-y-2 text-sm">
+          <li v-for="review in reviews?.items ?? []" :key="review.id">
+            <RouterLink :to="`/projects/${project}/reviews/${review.id}`">
+              {{ review.version }} · {{ t(`phase.${review.phase}`) }} ·
+              {{ t(`reviewStatus.${review.status}`) }}
+            </RouterLink>
+          </li>
+          <li v-if="(reviews?.items.length ?? 0) === 0" class="text-muted">
+            {{ t('states.empty') }}
+          </li>
+        </ul>
+      </div>
+      <div v-show="tab === 'files'">
+        <AttachmentList
+          v-if="detail.id"
+          :project="project"
+          object-type="requirement"
+          :object-id="detail.id"
+        />
+      </div>
+      <div v-show="tab === 'discussion'" class="space-y-2">
+        <ul class="space-y-2 text-sm">
+          <li
+            v-for="item in comments?.items ?? []"
+            :key="item.id"
+            class="rounded border border-line bg-white p-2"
+          >
+            <p class="text-muted">{{ item.authorName }}</p>
+            <p class="whitespace-pre-wrap">{{ item.body }}</p>
+          </li>
+        </ul>
+        <Button
+          v-if="(comments?.total ?? 0) > (comments?.items.length ?? 0)"
+          variant="ghost"
+          @click="commentLimit += 50"
+        >
+          {{ t('actions.more') }}
+        </Button>
+        <form v-if="projectInfo?.myRole !== 'guest'" class="space-y-2" @submit.prevent="addComment">
+          <Label for="comment">{{ t('requirement.comment') }}</Label>
+          <Textarea id="comment" v-model="comment" rows="3" />
+          <Button type="submit">{{ t('actions.add') }}</Button>
+        </form>
+      </div>
+      <div v-show="tab === 'history'" class="space-y-2">
+        <article
+          v-for="(revision, index) in detail.revisions"
+          :key="index"
+          class="rounded-lg border border-line p-3 text-sm"
+        >
+          <p class="text-muted">{{ revision.at }}</p>
+          <p class="whitespace-pre-wrap">{{ revision.body }}</p>
+        </article>
+        <p v-if="detail.revisions.length === 0" class="text-sm text-muted">
+          {{ t('states.empty') }}
+        </p>
+      </div>
+      <Alert v-if="error" class="mt-3">{{ errorText(translate, error) }}</Alert>
+      <template #aside>
+        <button type="button" class="prop" @click="moveOpen = true">
+          <span class="text-muted">{{ t('requirements.version') }}</span>
+          <span>{{ detail.version || t('states.none') }}</span>
+        </button>
+        <button type="button" class="prop" @click="editing = true">
+          <span class="text-muted">{{ t('requirement.owner') }}</span>
+          <span>{{
+            humans.find((member) => member.userId === ownerId)?.name || t('states.none')
+          }}</span>
+        </button>
+        <button type="button" class="prop" @click="editing = true">
+          <span class="text-muted">{{ t('priority.label') }}</span>
+          <span>{{ t(`priority.${priority}`) }}</span>
+        </button>
+        <button type="button" class="prop" @click="editing = true">
+          <span class="text-muted">{{ t('requirement.points') }}</span>
+          <span>{{ points || t('states.none') }}</span>
+        </button>
+        <button type="button" class="prop" @click="editing = true">
+          <span class="text-muted">{{ t('requirement.source') }}</span>
+          <span>{{
+            source
+              ? t(`requirement.source${source[0]?.toUpperCase()}${source.slice(1)}`)
+              : t('states.none')
+          }}</span>
+        </button>
+        <p class="prop">
+          <span class="text-muted">{{ t('requirement.doc') }}</span>
+          <a v-if="docHref" :href="docHref">{{ docPath }}</a>
+          <span v-else>{{ docPath || t('states.none') }}</span>
+        </p>
+      </template>
+    </DetailPage>
+    <Sheet :open="editing" :title="t('requirement.edit')" @close="editing = false">
+      <form v-if="detail" class="grid gap-3" @submit.prevent="save">
         <Label for="req-name">{{ t('board.name') }}</Label>
         <Input id="req-name" v-model="name" />
         <Label for="req-priority">{{ t('priority.label') }}</Label>
@@ -480,9 +900,6 @@ async function addComment() {
         </Select>
         <Label for="req-doc">{{ t('requirement.doc') }}</Label>
         <Input id="req-doc" v-model="docPath" />
-        <p v-if="docHref">
-          <a class="text-sm underline" :href="docHref">{{ docPath }}</a>
-        </p>
         <Label for="req-owner">{{ t('requirement.owner') }}</Label>
         <Select id="req-owner" v-model="ownerId">
           <option value="">{{ t('states.none') }}</option>
@@ -520,256 +937,46 @@ async function addComment() {
         <Input id="req-via" v-model="confirmVia" />
         <Label for="req-confirmed-at">{{ t('requirement.confirmedAt') }}</Label>
         <Input id="req-confirmed-at" v-model="confirmedAt" type="date" />
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
-      <article v-else class="space-y-3 rounded-lg border bg-white p-4">
-        <h2 class="font-medium">{{ t('requirement.body') }}</h2>
-        <p class="whitespace-pre-wrap text-sm">{{ detail.body || t('states.none') }}</p>
-        <h2 class="font-medium">{{ t('requirement.acceptance') }}</h2>
-        <ul class="list-disc pl-5 text-sm">
-          <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
-          <li v-if="acceptanceLines.length === 0">{{ t('states.none') }}</li>
-        </ul>
-      </article>
-      <Alert v-if="detail.bodyLocked">{{ t('requirement.locked') }}</Alert>
-      <ul v-if="acceptanceLines.length && worker" class="list-disc pl-5 text-sm">
-        <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
-      </ul>
-      <section class="space-y-2 rounded-lg border bg-white p-4">
-        <h2 class="font-medium">{{ t('requirement.children') }}</h2>
-        <p v-if="detail.related" class="text-sm">
-          {{ t(`requirement.${detail.relation || 'supplement'}`) }}
-          <RouterLink class="underline" :to="`/projects/${project}/requirements/${detail.related}`">
-            {{ detail.related }}
-          </RouterLink>
-        </p>
-        <ul class="text-sm">
-          <li v-for="child in detail.children" :key="child.code">
-            {{ t(`requirement.${child.relation}`) }}
-            <RouterLink class="underline" :to="`/projects/${project}/requirements/${child.code}`">
-              {{ child.code }} {{ child.name }}
-            </RouterLink>
-          </li>
-        </ul>
-        <form v-if="worker && detail.bodyLocked" class="grid gap-2" @submit.prevent="addChild">
-          <Input v-model="childName" name="child-name" :placeholder="t('board.name')" required />
-          <Select v-model="childRelation">
-            <option value="supplement">{{ t('requirement.supplement') }}</option>
-            <option value="change">{{ t('requirement.change') }}</option>
-          </Select>
-          <Button type="submit">{{ t('requirement.addChild') }}</Button>
-        </form>
-      </section>
-      <section v-if="detail.revisions.length" class="space-y-2">
-        <h2 class="font-medium">{{ t('requirement.history') }}</h2>
-        <article
-          v-for="(revision, index) in detail.revisions"
-          :key="index"
-          class="rounded-lg border p-3 text-sm"
-        >
-          <p class="text-neutral-500">{{ revision.at }}</p>
-          <p class="whitespace-pre-wrap">{{ revision.body }}</p>
-        </article>
-      </section>
-      <p v-else-if="docHref">
-        <a :href="docHref">{{ docPath }}</a>
-      </p>
-      <p v-else>{{ docPath }}</p>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <article
-        v-for="phase in detail.phases"
-        :key="phase.phase"
-        class="rounded-lg border bg-white p-4"
-      >
-        <StatusMark :status="phase.status" :label="t(`phase.${phase.phase}`)" />
-        <p v-if="phase.blockerSummary" class="text-sm">{{ phase.blockerSummary }}</p>
-        <RouterLink
-          v-if="phase.reviewId"
-          class="text-sm underline"
-          :to="`/projects/${project}/reviews/${phase.reviewId}`"
-        >
-          {{ t('requirement.reviews') }}
-        </RouterLink>
-        <div class="mt-2 flex flex-wrap gap-2">
-          <Button
-            v-if="phase.allowedActions.includes('start')"
-            @click="start(phase.phase, phase.rowVersion)"
-            >{{ t('actions.start') }}</Button
-          >
-          <Button
-            v-if="phase.allowedActions.includes('force_start')"
-            variant="ghost"
-            @click="ask('force', { phase: phase.phase, rowVersion: phase.rowVersion })"
-            >{{ t('actions.forceStart') }}</Button
-          >
-          <Button
-            v-if="phase.allowedActions.includes('skip')"
-            variant="ghost"
-            @click="ask('skip', { phase: phase.phase, rowVersion: phase.rowVersion })"
-            >{{ t('actions.skip') }}</Button
-          >
-        </div>
-        <form
-          v-if="phase.allowedActions.includes('create_task')"
-          class="mt-3 grid gap-2"
-          @submit.prevent="createTask(phase.phase)"
-        >
-          <Label :for="`task-${phase.phase}`">{{ t('requirement.taskName') }}</Label>
-          <Input
-            :id="`task-${phase.phase}`"
-            :model-value="taskName[phase.phase] ?? ''"
-            required
-            @update:model-value="taskName[phase.phase] = $event"
-          />
-          <Label :for="`done-${phase.phase}`">{{ t('requirement.doneWhen') }}</Label>
-          <Input
-            :id="`done-${phase.phase}`"
-            :model-value="doneWhen[phase.phase] ?? ''"
-            required
-            @update:model-value="doneWhen[phase.phase] = $event"
-          />
-          <Button type="submit">{{ t('actions.create') }}</Button>
-        </form>
-        <ul class="mt-3 space-y-2 text-sm">
-          <li
-            v-for="task in (tasks?.items ?? []).filter((item) => item.phase === phase.phase)"
-            :key="task.id"
-            class="rounded border p-2"
-          >
-            <p>
-              <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`"
-                >{{ task.code }} {{ task.name }}</RouterLink
-              >
-              · {{ t(`taskStatus.${task.status}`) }}
-              <span v-if="task.overdue" class="text-red-700"> · {{ t('tasks.overdue') }}</span>
-            </p>
-            <p class="text-neutral-500">
-              {{ task.assigneeName || t('tasks.unassigned') }} · {{ t('tasks.priority') }}
-              {{ task.priority }}
-              <template v-if="task.dueOn"> · {{ task.dueOn }}</template>
-            </p>
-            <p class="text-neutral-500">{{ task.doneWhen }}</p>
-            <div class="mt-1 flex flex-wrap gap-2">
-              <Button
-                v-if="task.allowedActions.includes('claim')"
-                @click="taskAction(task.id, 'claim')"
-                >{{ t('actions.claim') }}</Button
-              >
-              <Button
-                v-if="task.allowedActions.includes('release')"
-                variant="ghost"
-                @click="taskAction(task.id, 'release')"
-                >{{ t('actions.release') }}</Button
-              >
-              <template v-if="task.allowedActions.includes('complete')">
-                <Label :for="`evidence-${task.id}`">{{ t('requirement.evidence') }}</Label>
-                <Input
-                  :id="`evidence-${task.id}`"
-                  :model-value="evidence[task.id] ?? ''"
-                  @update:model-value="evidence[task.id] = $event"
-                />
-                <Button @click="taskAction(task.id, 'complete')">{{
-                  t('actions.complete')
-                }}</Button>
-              </template>
-              <Button
-                v-if="task.allowedActions.includes('cancel')"
-                variant="ghost"
-                @click="ask('cancel', { taskId: task.id, rowVersion: task.rowVersion })"
-                >{{ t('actions.cancel') }}</Button
-              >
-            </div>
-          </li>
-        </ul>
-        <Button
-          v-if="phase.blockerId && worker"
-          class="mt-2"
-          variant="ghost"
-          @click="clearBlocker(phase.blockerId)"
-          >{{ t('requirement.clear') }}</Button
-        >
-      </article>
-      <form
-        v-if="worker && detail.version"
-        class="space-y-2 rounded-lg border bg-white p-4"
-        @submit.prevent="reportBlocker"
-      >
-        <h2 class="font-medium">{{ t('requirement.blocker') }}</h2>
+    </Sheet>
+    <Dialog :open="blockerOpen" :title="t('requirement.blocker')" @close="blockerOpen = false">
+      <form class="space-y-3" @submit.prevent="reportBlocker">
         <Label for="block-summary">{{ t('requirement.summary') }}</Label>
         <Input id="block-summary" v-model="summary" />
         <Label for="block-wait">{{ t('requirement.waiting') }}</Label>
         <Input id="block-wait" v-model="waiting" />
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Button type="submit">{{ t('actions.add') }}</Button>
       </form>
-      <section>
-        <h2 class="font-medium">{{ t('requirement.reviews') }}</h2>
-        <ul class="mt-2 text-sm">
-          <li v-for="review in reviews?.items ?? []" :key="review.id">
-            <RouterLink :to="`/projects/${project}/reviews/${review.id}`"
-              >{{ review.version }} · {{ t(`phase.${review.phase}`) }} ·
-              {{ t(`reviewStatus.${review.status}`) }}</RouterLink
-            >
-          </li>
-        </ul>
-      </section>
-      <section>
-        <h2 class="font-medium">{{ t('requirement.links') }}</h2>
-        <ul class="mt-2 text-sm">
-          <li v-for="item in links" :key="`${item.review}-${item.link}`">
-            <a v-if="safeHref(item.link)" :href="safeHref(item.link)">{{ item.link }}</a>
-            <span v-else>{{ item.link }}</span>
-          </li>
-        </ul>
-      </section>
-      <section class="space-y-2">
-        <h2 class="font-medium">{{ t('requirement.comments') }}</h2>
-        <ul class="space-y-2 text-sm">
-          <li
-            v-for="item in comments?.items ?? []"
-            :key="item.id"
-            class="rounded border bg-white p-2"
-          >
-            <p class="text-neutral-500">{{ item.authorName }}</p>
-            <p class="whitespace-pre-wrap">{{ item.body }}</p>
-          </li>
-        </ul>
-        <Button
-          v-if="(comments?.total ?? 0) > (comments?.items.length ?? 0)"
-          variant="ghost"
-          @click="commentLimit += 50"
-          >{{ t('actions.more') }}</Button
-        >
-        <form v-if="projectInfo?.myRole !== 'guest'" class="space-y-2" @submit.prevent="addComment">
-          <Label for="comment">{{ t('requirement.comment') }}</Label>
-          <Textarea id="comment" v-model="comment" rows="3" />
-          <Button type="submit">{{ t('actions.add') }}</Button>
-        </form>
-      </section>
-      <AttachmentList
-        v-if="detail?.id"
-        :project="project"
-        object-type="requirement"
-        :object-id="detail.id"
-      />
-      <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
-        <form class="space-y-3" @submit.prevent="moveRequirement">
-          <Label for="move-version">{{ t('requirements.version') }}</Label>
-          <Select id="move-version" v-model="moveTarget">
-            <option value="">{{ t('requirement.backToPool') }}</option>
-            <option v-for="item in openVersions" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-          <Button type="submit">{{ t('requirement.move') }}</Button>
-        </form>
-      </Dialog>
-      <ReasonDialog
-        v-model:open="reasonOpen"
-        v-model:reason="reason"
-        :title="t('requirement.reason')"
-        :error="reasonError"
-        @confirm="confirmReason"
-      />
-    </section>
+    </Dialog>
+    <Dialog :open="reviewOpen" :title="t('requirement.request')" @close="reviewOpen = false">
+      <form class="space-y-3" @submit.prevent="requestReview">
+        <Label for="req-self-check">{{ t('board.selfCheck') }}</Label>
+        <Textarea id="req-self-check" v-model="selfCheck" rows="3" />
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Button type="submit">{{ t('requirement.request') }}</Button>
+      </form>
+    </Dialog>
+    <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
+      <form class="space-y-3" @submit.prevent="moveRequirement">
+        <Label for="move-version">{{ t('requirements.version') }}</Label>
+        <Select id="move-version" v-model="moveTarget">
+          <option value="">{{ t('requirement.backToPool') }}</option>
+          <option v-for="item in openVersions" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+        <Button type="submit">{{ t('requirement.move') }}</Button>
+      </form>
+    </Dialog>
+    <ReasonDialog
+      v-model:open="reasonOpen"
+      v-model:reason="reason"
+      :title="t('requirement.reason')"
+      :error="reasonError"
+      @confirm="confirmReason"
+    />
   </AsyncState>
 </template>

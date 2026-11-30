@@ -44,6 +44,9 @@ describe('requirement page', () => {
       return json({ items: [], total: 0 })
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('顾客可以退货'))
+    const edit = page.findAll('button').find((button) => button.text() === '编辑')
+    await edit?.trigger('click')
     await vi.waitFor(() =>
       expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('顾客可以退货'),
     )
@@ -175,6 +178,9 @@ describe('requirement page operations', () => {
       return workPage(url, init)
     })
     const wrapper = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('退货'))
+    const edit = wrapper.findAll('button').find((button) => button.text() === '编辑')
+    await edit?.trigger('click')
     await vi.waitFor(() => wrapper.get('#req-name'))
 
     await wrapper.get('#req-name').setValue('退货改名')
@@ -200,6 +206,8 @@ describe('requirement page operations', () => {
     await click(wrapper, '确认')
     await flushPromises()
 
+    await click(wrapper, '阻塞')
+    await vi.waitFor(() => wrapper.get('#block-summary'))
     await wrapper.get('#block-summary').setValue('等客户确认')
     await wrapper.get('#block-wait').setValue('王店长')
     await wrapper
