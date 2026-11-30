@@ -19,7 +19,7 @@ func TestLoginCookieAndCurrentUser(t *testing.T) {
 	if _, err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
-	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
+	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000", AllowSignup: true}})
 
 	noType := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewBufferString(`{"email":"ada@example.com","password":"correct-horse-1"}`))
 	rec := httptest.NewRecorder()
@@ -104,5 +104,36 @@ func TestLoginCookieAndCurrentUser(t *testing.T) {
 	handler.ServeHTTP(rec, logout)
 	if rec.Code != http.StatusNoContent {
 		t.Fatalf("logout status = %d body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestSignupStaysClosedUnlessEnabled(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	if _, err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	closed := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
+
+	options := httptest.NewRequest(http.MethodGet, "/api/auth/options", nil)
+	rec := httptest.NewRecorder()
+	closed.ServeHTTP(rec, options)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"allowSignup":false`)) {
+		t.Fatalf("options %d %s", rec.Code, rec.Body.String())
+	}
+
+	register := httptest.NewRequest(http.MethodPost, "/api/auth/register", bytes.NewBufferString(`{"name":"林夏","email":"lin@example.com","password":"correct-horse-9"}`))
+	register.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	closed.ServeHTTP(rec, register)
+	if rec.Code != http.StatusForbidden || decodeError(t, rec).Code != "FORBIDDEN" {
+		t.Fatalf("closed register %d %s", rec.Code, rec.Body.String())
+	}
+
+	open := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000", AllowSignup: true}})
+	rec = httptest.NewRecorder()
+	open.ServeHTTP(rec, options)
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"allowSignup":true`)) {
+		t.Fatalf("open options %d %s", rec.Code, rec.Body.String())
 	}
 }

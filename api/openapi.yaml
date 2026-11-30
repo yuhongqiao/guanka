@@ -105,7 +105,6 @@ components:
       required:
         - summary
         - reason
-        - impact
       type: object
     Add-memberRequest:
       additionalProperties: false
@@ -136,12 +135,11 @@ components:
       additionalProperties: false
       properties:
         agentId:
+          description: AI to assign. Omit to assign a person instead.
           type: string
         userId:
+          description: Person to assign. Omit to assign an AI instead.
           type: string
-      required:
-        - userId
-        - agentId
       type: object
     Attachment:
       additionalProperties: false
@@ -172,6 +170,15 @@ components:
         - sizeBytes
         - uploaderName
         - createdAt
+      type: object
+    AuthOptions:
+      additionalProperties: false
+      properties:
+        allowSignup:
+          description: True only when the server was started with ALLOW_SIGNUP=true.
+          type: boolean
+      required:
+        - allowSignup
       type: object
     Ballot:
       additionalProperties: false
@@ -605,26 +612,25 @@ components:
       additionalProperties: false
       properties:
         evidence:
+          description: What shows the task is done. Omit when there is nothing to attach.
           type: string
-      required:
-        - evidence
       type: object
     Create-agentRequest:
       additionalProperties: false
       properties:
         kind:
+          description: claude, codex or other. Defaults to claude.
           type: string
         name:
           type: string
         ownerId:
+          description: Person responsible for this AI. Omit to use the caller.
           type: string
         role:
+          description: Project role. Defaults to developer.
           type: string
       required:
         - name
-        - kind
-        - role
-        - ownerId
       type: object
     Create-departmentRequest:
       additionalProperties: false
@@ -691,6 +697,75 @@ components:
         - email
         - name
         - password
+      type: object
+    CreateRequirementBody:
+      additionalProperties: false
+      properties:
+        acceptance:
+          type: string
+        body:
+          type: string
+        clearConfirmed:
+          type: boolean
+        clearPoints:
+          type: boolean
+        confirmVia:
+          type: string
+        confirmedAt:
+          type: string
+        confirmedBy:
+          type: string
+        docPath:
+          description: http(s) URL or a relative path. Omit to use a suggested path.
+          type: string
+        name:
+          description: Short name
+          type: string
+        ownerId:
+          description: Owner user id. Omit for none.
+          type: string
+        pool:
+          description: Put the requirement in the backlog instead of a version.
+          type: boolean
+        priority:
+          description: low, medium or high. Defaults to medium.
+          type: string
+        raisedBy:
+          type: string
+        related:
+          type: string
+        relation:
+          type: string
+        source:
+          type: string
+        storyPoints:
+          format: double
+          type: number
+        version:
+          description: Version code. Omit to use the default open version. Ignored when pool is true.
+          type: string
+      required:
+        - name
+      type: object
+    CreateVersionBody:
+      additionalProperties: false
+      properties:
+        code:
+          description: Version code
+          type: string
+        dates:
+          additionalProperties:
+            type: string
+          description: Planned YYYY-MM-DD for each phase. Omit for none.
+          type: object
+        scope:
+          description: What this version covers
+          type: string
+        status:
+          description: Ignored on create. The version starts open.
+          type: string
+      required:
+        - code
       type: object
     CreatedAgent:
       additionalProperties: false
@@ -1020,6 +1095,7 @@ components:
       additionalProperties: false
       properties:
         links:
+          description: Artifact links for this requirement. Omit for none.
           items:
             type: string
           type: array
@@ -1027,7 +1103,6 @@ components:
           type: string
       required:
         - requirement
-        - links
       type: object
     Log-effortRequest:
       additionalProperties: false
@@ -1041,11 +1116,10 @@ components:
           format: double
           type: number
         spentOn:
+          description: YYYY-MM-DD. Omit to use today.
           type: string
       required:
         - hours
-        - spentOn
-        - note
       type: object
     LoginRequest:
       additionalProperties: false
@@ -1133,14 +1207,13 @@ components:
       additionalProperties: false
       properties:
         codes:
+          description: Requirement codes. Required for a batch move.
           items:
             type: string
           type: array
         version:
+          description: Target version. Omit or leave empty to move back to the backlog.
           type: string
-      required:
-        - version
-        - codes
       type: object
     PageAIAgent:
       additionalProperties: false
@@ -1366,19 +1439,84 @@ components:
         - items
         - total
       type: object
+    PatchRequirementBody:
+      additionalProperties: false
+      properties:
+        acceptance:
+          type: string
+        body:
+          type: string
+        clearConfirmed:
+          type: boolean
+        clearPoints:
+          type: boolean
+        confirmVia:
+          type: string
+        confirmedAt:
+          type: string
+        confirmedBy:
+          type: string
+        docPath:
+          description: New document path. Omit to leave it unchanged.
+          type: string
+        name:
+          description: New name. Omit to leave it unchanged.
+          type: string
+        ownerId:
+          description: New owner. Omit to leave it unchanged.
+          type: string
+        pool:
+          description: Ignored.
+          type: boolean
+        priority:
+          description: low, medium or high. Omit to leave it unchanged.
+          type: string
+        raisedBy:
+          type: string
+        related:
+          type: string
+        relation:
+          type: string
+        source:
+          type: string
+        storyPoints:
+          format: double
+          type: number
+        version:
+          description: Ignored. Move the requirement to change its version.
+          type: string
+      type: object
+    PatchVersionBody:
+      additionalProperties: false
+      properties:
+        code:
+          description: Ignored. The code is in the path.
+          type: string
+        dates:
+          additionalProperties:
+            type: string
+          description: Planned dates to set. Omit to leave them unchanged.
+          type: object
+        scope:
+          description: New scope. Omit to leave it unchanged.
+          type: string
+        status:
+          description: open or closed. Omit to leave it unchanged.
+          type: string
+      type: object
     PhaseChangeBody:
       additionalProperties: false
       properties:
         force:
+          description: Open the phase even if the previous one has not passed. Defaults to false.
           type: boolean
         reason:
+          description: Why the phase is being forced open or skipped.
           type: string
         rowVersion:
+          description: Required when skipping a phase. Optional when starting one.
           format: int64
           type: integer
-      required:
-        - force
-        - reason
       type: object
     PhaseConfig:
       additionalProperties: false
@@ -1551,10 +1689,10 @@ components:
         summary:
           type: string
         waitingOn:
+          description: Who or what the work is waiting on.
           type: string
       required:
         - summary
-        - waitingOn
         - requirements
       type: object
     Request-reviewRequest:
@@ -1567,13 +1705,13 @@ components:
         phase:
           type: string
         selfCheck:
+          description: What the applicant checked before asking for review.
           type: string
         version:
+          description: Version code. Omit to use the default open version.
           type: string
       required:
-        - version
         - phase
-        - selfCheck
         - items
       type: object
     Requirement:
@@ -1662,54 +1800,6 @@ components:
         - updatedAt
         - children
         - revisions
-      type: object
-    RequirementBody:
-      additionalProperties: false
-      properties:
-        acceptance:
-          type: string
-        body:
-          type: string
-        clearConfirmed:
-          type: boolean
-        clearPoints:
-          type: boolean
-        confirmVia:
-          type: string
-        confirmedAt:
-          type: string
-        confirmedBy:
-          type: string
-        docPath:
-          type: string
-        name:
-          type: string
-        ownerId:
-          type: string
-        pool:
-          type: boolean
-        priority:
-          type: string
-        raisedBy:
-          type: string
-        related:
-          type: string
-        relation:
-          type: string
-        source:
-          type: string
-        storyPoints:
-          format: double
-          type: number
-        version:
-          type: string
-      required:
-        - version
-        - pool
-        - name
-        - priority
-        - docPath
-        - ownerId
       type: object
     RequirementLink:
       additionalProperties: false
@@ -1924,6 +2014,8 @@ components:
           type: string
         requirement:
           type: string
+        requirementName:
+          type: string
         status:
           type: string
       required:
@@ -2085,6 +2177,7 @@ components:
         assigneeUserId:
           type: string
         doneWhen:
+          description: How to tell the task is done. Omit if it is not known yet.
           type: string
         dueOn:
           type: string
@@ -2101,7 +2194,6 @@ components:
       required:
         - phase
         - name
-        - doneWhen
       type: object
     TaskImport:
       additionalProperties: false
@@ -2358,46 +2450,27 @@ components:
         - status
         - phases
       type: object
-    VersionBody:
-      additionalProperties: false
-      properties:
-        code:
-          type: string
-        dates:
-          additionalProperties:
-            type: string
-          type: object
-        scope:
-          type: string
-        status:
-          type: string
-      required:
-        - code
-        - scope
-        - dates
-        - status
-      type: object
     Vote-reviewRequest:
       additionalProperties: false
       properties:
         checks:
+          description: One judgment for each gate criterion. Omit when there are none.
           items:
             $ref: "#/components/schemas/Check"
           type: array
         comment:
           type: string
         conclusion:
+          description: pass, conditional or reject
           type: string
         deadline:
+          description: YYYY-MM-DD. Required when the conclusion is conditional.
           type: string
         issues:
+          description: Required with deadline when the conclusion is conditional.
           type: string
       required:
         - conclusion
-        - comment
-        - issues
-        - deadline
-        - checks
       type: object
 info:
   title: Guanka API
@@ -2505,6 +2578,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
           description: Error
+      tags:
+        - auth
+  /api/auth/options:
+    get:
+      operationId: auth-options
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthOptions"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Whether self-service registration is open
       tags:
         - auth
   /api/auth/register:
@@ -3009,6 +3101,7 @@ paths:
       tags:
         - attachments
     post:
+      description: "Send header X-Guanka-Upload: 1 and a multipart form with objectType, objectId, and file. A request without that header is rejected with 403 before this schema is checked."
       operationId: upload-attachment
       parameters:
         - in: path
@@ -3016,21 +3109,44 @@ paths:
           required: true
           schema:
             type: string
+        - description: Must be 1. Missing or any other value is rejected with 403.
+          in: header
+          name: X-Guanka-Upload
+          required: true
+          schema:
+            description: Must be 1. Missing or any other value is rejected with 403.
+            enum:
+              - "1"
+            type: string
       requestBody:
         content:
           multipart/form-data:
+            encoding:
+              file:
+                contentType: application/octet-stream
+              objectId:
+                contentType: text/plain
+              objectType:
+                contentType: text/plain
             schema:
               properties:
-                filename:
+                file:
+                  contentEncoding: binary
                   contentMediaType: application/octet-stream
-                  description: filename of the file being uploaded
+                  description: The file. Any media type is accepted.
                   format: binary
                   type: string
-                name:
-                  description: general purpose name for multipart form value
+                objectId:
+                  description: Id of the object this file belongs to
                   type: string
+                objectType:
+                  description: requirement, task, bug, test_case, comment, or doc
+                  type: string
+              required:
+                - objectType
+                - objectId
+                - file
               type: object
-        required: true
       responses:
         "200":
           content:
@@ -4313,7 +4429,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RequirementBody"
+              $ref: "#/components/schemas/CreateRequirementBody"
         required: true
       responses:
         "200":
@@ -4460,7 +4576,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RequirementBody"
+              $ref: "#/components/schemas/PatchRequirementBody"
         required: true
       responses:
         "200":
@@ -5747,7 +5863,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/VersionBody"
+              $ref: "#/components/schemas/CreateVersionBody"
         required: true
       responses:
         "200":
@@ -5782,7 +5898,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/VersionBody"
+              $ref: "#/components/schemas/PatchVersionBody"
         required: true
       responses:
         "200":

@@ -167,6 +167,35 @@ func TestOpenAPIFileIsCurrent(t *testing.T) {
 	}
 }
 
+func TestUploadDocumentsHeaderAndFields(t *testing.T) {
+	spec := OpenAPI()
+	item := spec.Paths["/api/projects/{project}/attachments"]
+	if item == nil || item.Post == nil {
+		t.Fatal("missing upload operation")
+	}
+	var header *huma.Param
+	for _, param := range item.Post.Parameters {
+		if param != nil && param.In == "header" && param.Name == "X-Guanka-Upload" {
+			header = param
+		}
+	}
+	if header == nil || !header.Required || !strings.Contains(header.Description, "1") {
+		t.Fatalf("upload header = %+v", header)
+	}
+	media := item.Post.RequestBody.Content["multipart/form-data"]
+	if media == nil || media.Schema == nil {
+		t.Fatal("multipart schema missing")
+	}
+	for _, name := range []string{"objectType", "objectId", "file"} {
+		if media.Schema.Properties[name] == nil {
+			t.Errorf("upload form missing %s", name)
+		}
+	}
+	if item.Post.Description == "" || !strings.Contains(item.Post.Description, "X-Guanka-Upload: 1") {
+		t.Fatalf("description = %q", item.Post.Description)
+	}
+}
+
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	h, _ := newTestServer(t)
 	for _, path := range []string{"/api/health", "/", "/api/nope", "/assets/app.js"} {

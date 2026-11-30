@@ -24,8 +24,8 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document by its path. Returns Markdown, not HTML."}, getDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "save_doc", Description: "Create or update an online document. rowVersion 0 creates it. A stale rowVersion is a conflict."}, saveDoc)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, or bug. One file cannot exceed the upload limit."}, uploadAttachment)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required."}, completeTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, or bug. One file cannot exceed the upload limit. This tool does not use the HTTP upload header. Callers of POST /api/projects/{project}/attachments must send X-Guanka-Upload: 1 and form fields objectType, objectId, and file."}, uploadAttachment)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Omit evidence when there is nothing to attach."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12."}, addComment)
@@ -186,7 +186,7 @@ type createTaskItem struct {
 	Version     string `json:"version,omitempty" jsonschema:"required for a version-level task"`
 	Phase       string `json:"phase"`
 	Name        string `json:"name"`
-	DoneWhen    string `json:"doneWhen"`
+	DoneWhen    string `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
 }
 
 type createTaskIn struct {
@@ -194,7 +194,7 @@ type createTaskIn struct {
 	Version     string           `json:"version,omitempty" jsonschema:"required for a version-level task"`
 	Phase       string           `json:"phase"`
 	Name        string           `json:"name"`
-	DoneWhen    string           `json:"doneWhen"`
+	DoneWhen    string           `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
 	Tasks       []createTaskItem `json:"tasks,omitempty" jsonschema:"create all of these in one transaction; a failure creates none"`
 }
 
@@ -258,7 +258,7 @@ func claimTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (*s
 
 type completeIn struct {
 	Task     string `json:"task"`
-	Evidence string `json:"evidence"`
+	Evidence string `json:"evidence,omitempty" jsonschema:"what shows the task is done; omit when there is nothing to attach"`
 }
 
 func completeTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in completeIn) (*sdkmcp.CallToolResult, any, error) {
@@ -281,11 +281,11 @@ func releaseTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (
 
 type reviewItemIn struct {
 	Requirement string   `json:"requirement"`
-	Links       []string `json:"links"`
+	Links       []string `json:"links,omitempty" jsonschema:"artifact links; omit for none"`
 }
 
 type reviewIn struct {
-	Version   string         `json:"version"`
+	Version   string         `json:"version,omitempty" jsonschema:"omit to use the latest open version"`
 	Phase     string         `json:"phase"`
 	SelfCheck string         `json:"selfCheck,omitempty"`
 	Items     []reviewItemIn `json:"items"`
@@ -322,7 +322,7 @@ func addComment(ctx context.Context, _ *sdkmcp.CallToolRequest, in commentIn) (*
 
 type blockerIn struct {
 	Summary      string   `json:"summary"`
-	WaitingOn    string   `json:"waitingOn"`
+	WaitingOn    string   `json:"waitingOn,omitempty" jsonschema:"who or what the work is waiting on; omit if unknown"`
 	Requirements []string `json:"requirements"`
 }
 

@@ -107,6 +107,8 @@ func publicAPI(method, path string) bool {
 		return true
 	case method == http.MethodPost && path == "/api/auth/register":
 		return true
+	case method == http.MethodGet && path == "/api/auth/options":
+		return true
 	case strings.HasPrefix(path, "/api/meta/"):
 		return true
 	case strings.HasPrefix(path, "/api/openapi"), path == "/api/docs", strings.HasPrefix(path, "/api/schemas"):

@@ -48,6 +48,8 @@ type Config struct {
 	// WebDir serves the web app from a folder on disk instead of the copy embedded in
 	// the binary. Useful during development. When set, it must be an existing directory.
 	WebDir string
+	// AllowSignup opens self-service registration. It is off unless ALLOW_SIGNUP=true.
+	AllowSignup bool
 }
 
 // Load reads the configuration through getenv: os.Getenv in production, a map in tests.
@@ -62,6 +64,7 @@ func Load(getenv func(string) string) (Config, error) {
 		AdminEmail:     strings.TrimSpace(getenv("ADMIN_EMAIL")),
 		AdminPassword:  getenv("ADMIN_PASSWORD"),
 		TrustedProxies: getenv("TRUSTED_PROXIES"),
+		AllowSignup:    strings.EqualFold(strings.TrimSpace(getenv("ALLOW_SIGNUP")), "true"),
 	}
 
 	var problems []error

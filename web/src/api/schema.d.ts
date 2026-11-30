@@ -68,6 +68,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether self-service registration is open */
+        get: operations["auth-options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/register": {
         parameters: {
             query?: never;
@@ -287,6 +304,7 @@ export interface paths {
         };
         get: operations["list-attachments"];
         put?: never;
+        /** @description Send header X-Guanka-Upload: 1 and a multipart form with objectType, objectId, and file. A request without that header is rejected with 403 before this schema is checked. */
         post: operations["upload-attachment"];
         delete?: never;
         options?: never;
@@ -1406,7 +1424,7 @@ export interface components {
             target: string;
         };
         "Add-decisionRequest": {
-            impact: string;
+            impact?: string;
             reason: string;
             summary: string;
         };
@@ -1420,8 +1438,10 @@ export interface components {
             userId?: string;
         };
         "Assign-taskRequest": {
-            agentId: string;
-            userId: string;
+            /** @description AI to assign. Omit to assign a person instead. */
+            agentId?: string;
+            /** @description Person to assign. Omit to assign an AI instead. */
+            userId?: string;
         };
         Attachment: {
             contentType: string;
@@ -1433,6 +1453,10 @@ export interface components {
             /** Format: int64 */
             sizeBytes: number;
             uploaderName: string;
+        };
+        AuthOptions: {
+            /** @description True only when the server was started with ALLOW_SIGNUP=true. */
+            allowSignup: boolean;
         };
         Ballot: {
             checks: components["schemas"]["Check"][];
@@ -1603,13 +1627,17 @@ export interface components {
             ownerName?: string;
         };
         "Complete-taskRequest": {
-            evidence: string;
+            /** @description What shows the task is done. Omit when there is nothing to attach. */
+            evidence?: string;
         };
         "Create-agentRequest": {
-            kind: string;
+            /** @description claude, codex or other. Defaults to claude. */
+            kind?: string;
             name: string;
-            ownerId: string;
-            role: string;
+            /** @description Person responsible for this AI. Omit to use the caller. */
+            ownerId?: string;
+            /** @description Project role. Defaults to developer. */
+            role?: string;
         };
         "Create-departmentRequest": {
             leaderId?: string;
@@ -1638,6 +1666,45 @@ export interface components {
             name: string;
             password: string;
             phone?: string;
+        };
+        CreateRequirementBody: {
+            acceptance?: string;
+            body?: string;
+            clearConfirmed?: boolean;
+            clearPoints?: boolean;
+            confirmVia?: string;
+            confirmedAt?: string;
+            confirmedBy?: string;
+            /** @description http(s) URL or a relative path. Omit to use a suggested path. */
+            docPath?: string;
+            /** @description Short name */
+            name: string;
+            /** @description Owner user id. Omit for none. */
+            ownerId?: string;
+            /** @description Put the requirement in the backlog instead of a version. */
+            pool?: boolean;
+            /** @description low, medium or high. Defaults to medium. */
+            priority?: string;
+            raisedBy?: string;
+            related?: string;
+            relation?: string;
+            source?: string;
+            /** Format: double */
+            storyPoints?: number;
+            /** @description Version code. Omit to use the default open version. Ignored when pool is true. */
+            version?: string;
+        };
+        CreateVersionBody: {
+            /** @description Version code */
+            code: string;
+            /** @description Planned YYYY-MM-DD for each phase. Omit for none. */
+            dates?: {
+                [key: string]: string;
+            };
+            /** @description What this version covers */
+            scope?: string;
+            /** @description Ignored on create. The version starts open. */
+            status?: string;
         };
         CreatedAgent: {
             agent: components["schemas"]["AIAgent"];
@@ -1768,16 +1835,18 @@ export interface components {
             status: "ok";
         };
         Item: {
-            links: string[];
+            /** @description Artifact links for this requirement. Omit for none. */
+            links?: string[];
             requirement: string;
         };
         "Log-effortRequest": {
             /** Format: double */
             hours: number;
-            note: string;
+            note?: string;
             /** Format: double */
             remainingHours?: number;
-            spentOn: string;
+            /** @description YYYY-MM-DD. Omit to use today. */
+            spentOn?: string;
         };
         LoginRequest: {
             email: string;
@@ -1812,8 +1881,10 @@ export interface components {
             sprintDays: number;
         };
         MoveBody: {
-            codes: string[];
-            version: string;
+            /** @description Requirement codes. Required for a batch move. */
+            codes?: string[];
+            /** @description Target version. Omit or leave empty to move back to the backlog. */
+            version?: string;
         };
         PageAIAgent: {
             items: components["schemas"]["AIAgent"][];
@@ -1895,10 +1966,54 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PatchRequirementBody: {
+            acceptance?: string;
+            body?: string;
+            clearConfirmed?: boolean;
+            clearPoints?: boolean;
+            confirmVia?: string;
+            confirmedAt?: string;
+            confirmedBy?: string;
+            /** @description New document path. Omit to leave it unchanged. */
+            docPath?: string;
+            /** @description New name. Omit to leave it unchanged. */
+            name?: string;
+            /** @description New owner. Omit to leave it unchanged. */
+            ownerId?: string;
+            /** @description Ignored. */
+            pool?: boolean;
+            /** @description low, medium or high. Omit to leave it unchanged. */
+            priority?: string;
+            raisedBy?: string;
+            related?: string;
+            relation?: string;
+            source?: string;
+            /** Format: double */
+            storyPoints?: number;
+            /** @description Ignored. Move the requirement to change its version. */
+            version?: string;
+        };
+        PatchVersionBody: {
+            /** @description Ignored. The code is in the path. */
+            code?: string;
+            /** @description Planned dates to set. Omit to leave them unchanged. */
+            dates?: {
+                [key: string]: string;
+            };
+            /** @description New scope. Omit to leave it unchanged. */
+            scope?: string;
+            /** @description open or closed. Omit to leave it unchanged. */
+            status?: string;
+        };
         PhaseChangeBody: {
-            force: boolean;
-            reason: string;
-            /** Format: int64 */
+            /** @description Open the phase even if the previous one has not passed. Defaults to false. */
+            force?: boolean;
+            /** @description Why the phase is being forced open or skipped. */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Required when skipping a phase. Optional when starting one.
+             */
             rowVersion?: number;
         };
         PhaseConfig: {
@@ -1959,13 +2074,16 @@ export interface components {
         "Report-blockerRequest": {
             requirements: string[];
             summary: string;
-            waitingOn: string;
+            /** @description Who or what the work is waiting on. */
+            waitingOn?: string;
         };
         "Request-reviewRequest": {
             items: components["schemas"]["Item"][];
             phase: string;
-            selfCheck: string;
-            version: string;
+            /** @description What the applicant checked before asking for review. */
+            selfCheck?: string;
+            /** @description Version code. Omit to use the default open version. */
+            version?: string;
         };
         Requirement: {
             acceptance: string;
@@ -1996,27 +2114,6 @@ export interface components {
             /** Format: int64 */
             taskCount: number;
             updatedAt: string;
-            version: string;
-        };
-        RequirementBody: {
-            acceptance?: string;
-            body?: string;
-            clearConfirmed?: boolean;
-            clearPoints?: boolean;
-            confirmVia?: string;
-            confirmedAt?: string;
-            confirmedBy?: string;
-            docPath: string;
-            name: string;
-            ownerId: string;
-            pool: boolean;
-            priority: string;
-            raisedBy?: string;
-            related?: string;
-            relation?: string;
-            source?: string;
-            /** Format: double */
-            storyPoints?: number;
             version: string;
         };
         RequirementLink: {
@@ -2096,6 +2193,7 @@ export interface components {
             name: string;
             phase?: string;
             requirement?: string;
+            requirementName?: string;
             status: string;
         };
         SprintPhaseReady: {
@@ -2154,7 +2252,8 @@ export interface components {
         TaskBody: {
             assigneeAgentId?: string;
             assigneeUserId?: string;
-            doneWhen: string;
+            /** @description How to tell the task is done. Omit if it is not known yet. */
+            doneWhen?: string;
             dueOn?: string;
             /** Format: double */
             estimateHours?: number;
@@ -2265,20 +2364,16 @@ export interface components {
             scope: string;
             status: string;
         };
-        VersionBody: {
-            code: string;
-            dates: {
-                [key: string]: string;
-            };
-            scope: string;
-            status: string;
-        };
         "Vote-reviewRequest": {
-            checks: components["schemas"]["Check"][];
-            comment: string;
+            /** @description One judgment for each gate criterion. Omit when there are none. */
+            checks?: components["schemas"]["Check"][];
+            comment?: string;
+            /** @description pass, conditional or reject */
             conclusion: string;
-            deadline: string;
-            issues: string;
+            /** @description YYYY-MM-DD. Required when the conclusion is conditional. */
+            deadline?: string;
+            /** @description Required with deadline when the conclusion is conditional. */
+            issues?: string;
         };
     };
     responses: never;
@@ -2401,6 +2496,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "auth-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthOptions"];
                 };
             };
             /** @description Error */
@@ -3055,22 +3179,27 @@ export interface operations {
     "upload-attachment": {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description Must be 1. Missing or any other value is rejected with 403. */
+                "X-Guanka-Upload": "1";
+            };
             path: {
                 project: string;
             };
             cookie?: never;
         };
-        requestBody: {
+        requestBody?: {
             content: {
                 "multipart/form-data": {
                     /**
                      * Format: binary
-                     * @description filename of the file being uploaded
+                     * @description The file. Any media type is accepted.
                      */
-                    filename?: string;
-                    /** @description general purpose name for multipart form value */
-                    name?: string;
+                    file: string;
+                    /** @description Id of the object this file belongs to */
+                    objectId: string;
+                    /** @description requirement, task, bug, test_case, comment, or doc */
+                    objectType: string;
                 };
             };
         };
@@ -4355,7 +4484,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RequirementBody"];
+                "application/json": components["schemas"]["CreateRequirementBody"];
             };
         };
         responses: {
@@ -4496,7 +4625,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RequirementBody"];
+                "application/json": components["schemas"]["PatchRequirementBody"];
             };
         };
         responses: {
@@ -5811,7 +5940,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionBody"];
+                "application/json": components["schemas"]["CreateVersionBody"];
             };
         };
         responses: {
@@ -5847,7 +5976,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionBody"];
+                "application/json": components["schemas"]["PatchVersionBody"];
             };
         };
         responses: {

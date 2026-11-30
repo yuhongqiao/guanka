@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"mime/multipart"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -157,29 +156,26 @@ func registerAttachments(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "upload-attachment", Method: http.MethodPost, Path: "/api/projects/{project}/attachments",
 		MaxBodyBytes: (1024 << 20) + (1 << 20), Tags: []string{"attachments"},
+		Description: "Send header X-Guanka-Upload: 1 and a multipart form with objectType, objectId, and file. A request without that header is rejected with 403 before this schema is checked.",
 	}, func(ctx context.Context, in *struct {
 		Project string `path:"project"`
-		RawBody multipart.Form
+		Upload  string `header:"X-Guanka-Upload" required:"true" doc:"Must be 1. Missing or any other value is rejected with 403." enum:"1"`
+		RawBody huma.MultipartFormFiles[uploadForm]
 	}) (*body[app.Attachment], error) {
 		who, svc, err := actorService(ctx, deps)
 		if err != nil {
 			return nil, err
 		}
-		objectType := formValue(in.RawBody, "objectType")
-		objectID, err := parseID(formValue(in.RawBody, "objectId"), "body.objectId")
+		form := in.RawBody.Data()
+		if form == nil || !form.File.IsSet {
+			return nil, fail(ctx, &app.ValidationError{Fields: []app.FieldError{{Location: "body.file", Message: "choose one file"}}})
+		}
+		defer form.File.Close()
+		objectID, err := parseID(form.ObjectID, "body.objectId")
 		if err != nil {
 			return nil, fail(ctx, err)
 		}
-		header, err := oneFile(in.RawBody)
-		if err != nil {
-			return nil, fail(ctx, err)
-		}
-		file, err := header.Open()
-		if err != nil {
-			return nil, fail(ctx, err)
-		}
-		defer file.Close()
-		value, err := svc.UploadAttachment(ctx, who, in.Project, objectType, objectID, header.Filename, header.Header.Get("Content-Type"), file)
+		value, err := svc.UploadAttachment(ctx, who, in.Project, form.ObjectType, objectID, form.File.Filename, form.File.ContentType, form.File)
 		return result(ctx, value, err)
 	})
 	huma.Register(api, huma.Operation{OperationID: "download-attachment", Method: http.MethodGet, Path: "/api/projects/{project}/attachments/{attachmentId}", Tags: []string{"attachments"}},
@@ -234,18 +230,8 @@ func registerAttachments(api huma.API, deps Deps) {
 		})
 }
 
-func formValue(form multipart.Form, key string) string {
-	values := form.Value[key]
-	if len(values) == 0 {
-		return ""
-	}
-	return values[0]
-}
-
-func oneFile(form multipart.Form) (*multipart.FileHeader, error) {
-	headers := form.File["file"]
-	if len(headers) != 1 {
-		return nil, &app.ValidationError{Fields: []app.FieldError{{Location: "body.file", Message: "choose one file"}}}
-	}
-	return headers[0], nil
+type uploadForm struct {
+	ObjectType string        `form:"objectType" doc:"requirement, task, bug, test_case, comment, or doc"`
+	ObjectID   string        `form:"objectId" doc:"Id of the object this file belongs to"`
+	File       huma.FormFile `form:"file" contentType:"application/octet-stream" required:"true" doc:"The file. Any media type is accepted."`
 }

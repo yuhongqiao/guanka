@@ -40,7 +40,7 @@ func registerVersions(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "create-version", Method: http.MethodPost, Path: "/api/projects/{project}/versions", Tags: []string{"versions"}},
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
-			Body    versionBody
+			Body    createVersionBody
 		}) (*body[app.Version], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -53,7 +53,7 @@ func registerVersions(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
 			Version string `path:"version"`
-			Body    versionBody
+			Body    patchVersionBody
 		}) (*body[app.Version], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -64,16 +64,34 @@ func registerVersions(api huma.API, deps Deps) {
 		})
 }
 
-type versionBody struct {
-	Code   string            `json:"code"`
-	Scope  string            `json:"scope"`
-	Dates  map[string]string `json:"dates"`
-	Status string            `json:"status"`
+type versionFields struct {
+	Code   string
+	Scope  string
+	Dates  map[string]string
+	Status string
 }
 
-func (b versionBody) input() app.VersionInput {
+func (b versionFields) input() app.VersionInput {
 	return app.VersionInput{Code: b.Code, Scope: b.Scope, Dates: b.Dates, Status: b.Status}
 }
+
+type createVersionBody struct {
+	Code   string            `json:"code" doc:"Version code"`
+	Scope  string            `json:"scope,omitempty" doc:"What this version covers"`
+	Dates  map[string]string `json:"dates,omitempty" doc:"Planned YYYY-MM-DD for each phase. Omit for none."`
+	Status string            `json:"status,omitempty" doc:"Ignored on create. The version starts open."`
+}
+
+func (b createVersionBody) input() app.VersionInput { return versionFields(b).input() }
+
+type patchVersionBody struct {
+	Code   string            `json:"code,omitempty" doc:"Ignored. The code is in the path."`
+	Scope  string            `json:"scope,omitempty" doc:"New scope. Omit to leave it unchanged."`
+	Dates  map[string]string `json:"dates,omitempty" doc:"Planned dates to set. Omit to leave them unchanged."`
+	Status string            `json:"status,omitempty" doc:"open or closed. Omit to leave it unchanged."`
+}
+
+func (b patchVersionBody) input() app.VersionInput { return versionFields(b).input() }
 
 func registerRequirements(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "list-requirements", Method: http.MethodGet, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
@@ -135,7 +153,7 @@ func registerRequirements(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "create-requirement", Method: http.MethodPost, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
-			Body    requirementBody
+			Body    createRequirementBody
 		}) (*body[app.Requirement], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -164,7 +182,7 @@ func registerRequirements(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
 			Req     string `path:"req"`
-			Body    requirementBody
+			Body    patchRequirementBody
 		}) (*body[app.Requirement], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -253,13 +271,34 @@ func registerRequirements(api huma.API, deps Deps) {
 		})
 }
 
-type requirementBody struct {
-	Version        string   `json:"version"`
-	Pool           bool     `json:"pool"`
-	Name           string   `json:"name"`
-	Priority       string   `json:"priority"`
-	DocPath        string   `json:"docPath"`
-	OwnerID        string   `json:"ownerId"`
+type requirementFields struct {
+	Version        string
+	Pool           bool
+	Name           string
+	Priority       string
+	DocPath        string
+	OwnerID        string
+	Body           *string
+	Acceptance     *string
+	StoryPoints    *float64
+	ClearPoints    bool
+	Source         *string
+	RaisedBy       *string
+	ConfirmedBy    *string
+	ConfirmVia     *string
+	ConfirmedAt    *string
+	ClearConfirmed bool
+	Related        *string
+	Relation       *string
+}
+
+type createRequirementBody struct {
+	Version        string   `json:"version,omitempty" doc:"Version code. Omit to use the default open version. Ignored when pool is true."`
+	Pool           bool     `json:"pool,omitempty" doc:"Put the requirement in the backlog instead of a version."`
+	Name           string   `json:"name" doc:"Short name"`
+	Priority       string   `json:"priority,omitempty" doc:"low, medium or high. Defaults to medium."`
+	DocPath        string   `json:"docPath,omitempty" doc:"http(s) URL or a relative path. Omit to use a suggested path."`
+	OwnerID        string   `json:"ownerId,omitempty" doc:"Owner user id. Omit for none."`
 	Body           *string  `json:"body,omitempty"`
 	Acceptance     *string  `json:"acceptance,omitempty"`
 	StoryPoints    *float64 `json:"storyPoints,omitempty"`
@@ -274,7 +313,36 @@ type requirementBody struct {
 	Relation       *string  `json:"relation,omitempty"`
 }
 
-func (b requirementBody) input() (app.RequirementInput, error) {
+func (b createRequirementBody) input() (app.RequirementInput, error) {
+	return requirementFields(b).input()
+}
+
+type patchRequirementBody struct {
+	Version        string   `json:"version,omitempty" doc:"Ignored. Move the requirement to change its version."`
+	Pool           bool     `json:"pool,omitempty" doc:"Ignored."`
+	Name           string   `json:"name,omitempty" doc:"New name. Omit to leave it unchanged."`
+	Priority       string   `json:"priority,omitempty" doc:"low, medium or high. Omit to leave it unchanged."`
+	DocPath        string   `json:"docPath,omitempty" doc:"New document path. Omit to leave it unchanged."`
+	OwnerID        string   `json:"ownerId,omitempty" doc:"New owner. Omit to leave it unchanged."`
+	Body           *string  `json:"body,omitempty"`
+	Acceptance     *string  `json:"acceptance,omitempty"`
+	StoryPoints    *float64 `json:"storyPoints,omitempty"`
+	ClearPoints    bool     `json:"clearPoints,omitempty"`
+	Source         *string  `json:"source,omitempty"`
+	RaisedBy       *string  `json:"raisedBy,omitempty"`
+	ConfirmedBy    *string  `json:"confirmedBy,omitempty"`
+	ConfirmVia     *string  `json:"confirmVia,omitempty"`
+	ConfirmedAt    *string  `json:"confirmedAt,omitempty"`
+	ClearConfirmed bool     `json:"clearConfirmed,omitempty"`
+	Related        *string  `json:"related,omitempty"`
+	Relation       *string  `json:"relation,omitempty"`
+}
+
+func (b patchRequirementBody) input() (app.RequirementInput, error) {
+	return requirementFields(b).input()
+}
+
+func (b requirementFields) input() (app.RequirementInput, error) {
 	owner, err := parseOptionalID(b.OwnerID, "body.ownerId")
 	if err != nil {
 		return app.RequirementInput{}, err
@@ -296,8 +364,8 @@ func (b requirementBody) input() (app.RequirementInput, error) {
 }
 
 type moveBody struct {
-	Version string   `json:"version"`
-	Codes   []string `json:"codes"`
+	Version string   `json:"version,omitempty" doc:"Target version. Omit or leave empty to move back to the backlog."`
+	Codes   []string `json:"codes,omitempty" doc:"Requirement codes. Required for a batch move."`
 }
 
 type csvFile struct {
@@ -334,9 +402,9 @@ func parseOptionalTime(value *string, location string) (*time.Time, bool, error)
 }
 
 type phaseChangeBody struct {
-	RowVersion *int   `json:"rowVersion,omitempty"`
-	Force      bool   `json:"force"`
-	Reason     string `json:"reason"`
+	RowVersion *int   `json:"rowVersion,omitempty" doc:"Required when skipping a phase. Optional when starting one."`
+	Force      bool   `json:"force,omitempty" doc:"Open the phase even if the previous one has not passed. Defaults to false."`
+	Reason     string `json:"reason,omitempty" doc:"Why the phase is being forced open or skipped."`
 }
 
 func changePhase(ctx context.Context, deps Deps, project, req, phase string, body phaseChangeBody, start bool) (*body[app.Requirement], error) {
@@ -450,7 +518,7 @@ func registerTasks(api huma.API, deps Deps) {
 			Project string `path:"project"`
 			TaskID  string `path:"taskId"`
 			Body    struct {
-				Evidence string `json:"evidence"`
+				Evidence string `json:"evidence,omitempty" doc:"What shows the task is done. Omit when there is nothing to attach."`
 			}
 		}) (*body[app.Task], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -510,8 +578,8 @@ func registerTasks(api huma.API, deps Deps) {
 			Project string `path:"project"`
 			TaskID  string `path:"taskId"`
 			Body    struct {
-				UserID  string `json:"userId"`
-				AgentID string `json:"agentId"`
+				UserID  string `json:"userId,omitempty" doc:"Person to assign. Omit to assign an AI instead."`
+				AgentID string `json:"agentId,omitempty" doc:"AI to assign. Omit to assign a person instead."`
 			}
 		}) (*body[app.Task], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -547,9 +615,9 @@ func registerTasks(api huma.API, deps Deps) {
 			TaskID  string `path:"taskId"`
 			Body    struct {
 				Hours          float64  `json:"hours"`
-				SpentOn        string   `json:"spentOn"`
+				SpentOn        string   `json:"spentOn,omitempty" doc:"YYYY-MM-DD. Omit to use today."`
 				RemainingHours *float64 `json:"remainingHours,omitempty"`
-				Note           string   `json:"note"`
+				Note           string   `json:"note,omitempty"`
 			}
 		}) (*body[app.Task], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -614,7 +682,7 @@ func registerTasks(api huma.API, deps Deps) {
 type taskBody struct {
 	Phase           string   `json:"phase"`
 	Name            string   `json:"name"`
-	DoneWhen        string   `json:"doneWhen"`
+	DoneWhen        string   `json:"doneWhen,omitempty" doc:"How to tell the task is done. Omit if it is not known yet."`
 	Priority        *int     `json:"priority,omitempty"`
 	DueOn           *string  `json:"dueOn,omitempty"`
 	EstimateHours   *float64 `json:"estimateHours,omitempty"`
@@ -708,12 +776,12 @@ func registerReviews(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
 			Body    struct {
-				Version   string `json:"version"`
+				Version   string `json:"version,omitempty" doc:"Version code. Omit to use the default open version."`
 				Phase     string `json:"phase"`
-				SelfCheck string `json:"selfCheck"`
+				SelfCheck string `json:"selfCheck,omitempty" doc:"What the applicant checked before asking for review."`
 				Items     []struct {
 					Requirement string   `json:"requirement"`
-					Links       []string `json:"links"`
+					Links       []string `json:"links,omitempty" doc:"Artifact links for this requirement. Omit for none."`
 				} `json:"items"`
 			}
 		}) (*body[app.Review], error) {
@@ -751,11 +819,11 @@ func registerReviews(api huma.API, deps Deps) {
 			Project  string `path:"project"`
 			ReviewID string `path:"reviewId"`
 			Body     struct {
-				Conclusion string      `json:"conclusion"`
-				Comment    string      `json:"comment"`
-				Issues     string      `json:"issues"`
-				Deadline   string      `json:"deadline"`
-				Checks     []app.Check `json:"checks"`
+				Conclusion string      `json:"conclusion" doc:"pass, conditional or reject"`
+				Comment    string      `json:"comment,omitempty"`
+				Issues     string      `json:"issues,omitempty" doc:"Required with deadline when the conclusion is conditional."`
+				Deadline   string      `json:"deadline,omitempty" doc:"YYYY-MM-DD. Required when the conclusion is conditional."`
+				Checks     []app.Check `json:"checks,omitempty" doc:"One judgment for each gate criterion. Omit when there are none."`
 			}
 		}) (*body[app.Review], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -809,7 +877,7 @@ func registerCollab(api huma.API, deps Deps) {
 			Project string `path:"project"`
 			Body    struct {
 				Summary      string   `json:"summary"`
-				WaitingOn    string   `json:"waitingOn"`
+				WaitingOn    string   `json:"waitingOn,omitempty" doc:"Who or what the work is waiting on."`
 				Requirements []string `json:"requirements"`
 			}
 		}) (*body[app.Blocker], error) {
@@ -865,7 +933,7 @@ func registerCollab(api huma.API, deps Deps) {
 			Body    struct {
 				Summary string `json:"summary"`
 				Reason  string `json:"reason"`
-				Impact  string `json:"impact"`
+				Impact  string `json:"impact,omitempty"`
 			}
 		}) (*body[app.Decision], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -976,9 +1044,9 @@ func registerAgents(api huma.API, deps Deps) {
 			Project string `path:"project"`
 			Body    struct {
 				Name    string `json:"name"`
-				Kind    string `json:"kind"`
-				Role    string `json:"role"`
-				OwnerID string `json:"ownerId"`
+				Kind    string `json:"kind,omitempty" doc:"claude, codex or other. Defaults to claude."`
+				Role    string `json:"role,omitempty" doc:"Project role. Defaults to developer."`
+				OwnerID string `json:"ownerId,omitempty" doc:"Person responsible for this AI. Omit to use the caller."`
 			}
 		}) (*body[app.CreatedAgent], error) {
 			who, svc, err := actorService(ctx, deps)

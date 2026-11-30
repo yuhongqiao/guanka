@@ -39,6 +39,38 @@ func TestDefaults(t *testing.T) {
 	if cfg.DatabaseURL != testDatabaseURL {
 		t.Fatalf("DatabaseURL = %q", cfg.DatabaseURL)
 	}
+	if cfg.AllowSignup {
+		t.Fatal("signup is open by default")
+	}
+}
+
+func TestSignupOpensOnlyForTrue(t *testing.T) {
+	for _, raw := range []string{"", "false", "1", "yes", "on"} {
+		cfg, err := Load(env(map[string]string{
+			"DATABASE_URL": testDatabaseURL,
+			"PUBLIC_URL":   "http://localhost:3000",
+			"ALLOW_SIGNUP": raw,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.AllowSignup {
+			t.Fatalf("ALLOW_SIGNUP %q opened signup", raw)
+		}
+	}
+	for _, raw := range []string{"true", "True", " true ", "TRUE "} {
+		cfg, err := Load(env(map[string]string{
+			"DATABASE_URL": testDatabaseURL,
+			"PUBLIC_URL":   "http://localhost:3000",
+			"ALLOW_SIGNUP": raw,
+		}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !cfg.AllowSignup {
+			t.Fatalf("ALLOW_SIGNUP %q left signup closed", raw)
+		}
+	}
 }
 
 func TestDatabaseURLIsRequired(t *testing.T) {
