@@ -117,6 +117,16 @@ components:
         - email
         - role
       type: object
+    Add-run-casesRequest:
+      additionalProperties: false
+      properties:
+        cases:
+          items:
+            type: string
+          type: array
+        requirement:
+          type: string
+      type: object
     Assign-bugsRequest:
       additionalProperties: false
       properties:
@@ -414,6 +424,8 @@ components:
         severity:
           format: int64
           type: integer
+        sourceCase:
+          type: string
         status:
           type: string
         steps:
@@ -543,6 +555,82 @@ components:
         - rowVersion
         - reason
       type: object
+    CaseBody:
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+        precondition:
+          type: string
+        priority:
+          format: int64
+          type: integer
+        requirement:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        status:
+          type: string
+        steps:
+          items:
+            $ref: "#/components/schemas/CaseStepBody"
+          type: array
+        title:
+          type: string
+      required:
+        - title
+        - requirement
+        - steps
+      type: object
+    CaseExecution:
+      additionalProperties: false
+      properties:
+        actual:
+          type: string
+        bug:
+          type: string
+        executedAt:
+          type: string
+        executorKind:
+          type: string
+        executorName:
+          type: string
+        result:
+          type: string
+        run:
+          type: string
+        steps:
+          items:
+            $ref: "#/components/schemas/CaseStep"
+          type: array
+      required:
+        - run
+        - result
+        - steps
+      type: object
+    CaseStep:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        expected:
+          type: string
+      required:
+        - action
+        - expected
+      type: object
+    CaseStepBody:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        expected:
+          type: string
+      required:
+        - action
+        - expected
+      type: object
     Change-passwordRequest:
       additionalProperties: false
       properties:
@@ -616,6 +704,41 @@ components:
           type: string
       required:
         - evidence
+      type: object
+    CoverageRow:
+      additionalProperties: false
+      properties:
+        blocked:
+          format: int64
+          type: integer
+        caseCount:
+          format: int64
+          type: integer
+        failed:
+          format: int64
+          type: integer
+        name:
+          type: string
+        notRun:
+          format: int64
+          type: integer
+        passed:
+          format: int64
+          type: integer
+        requirement:
+          type: string
+        skipped:
+          format: int64
+          type: integer
+      required:
+        - requirement
+        - name
+        - caseCount
+        - passed
+        - failed
+        - blocked
+        - skipped
+        - notRun
       type: object
     Create-agentRequest:
       additionalProperties: false
@@ -1301,6 +1424,20 @@ components:
         - items
         - total
       type: object
+    PageCoverageRow:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/CoverageRow"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     PageDecision:
       additionalProperties: false
       properties:
@@ -1405,6 +1542,34 @@ components:
         items:
           items:
             $ref: "#/components/schemas/Task"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageTestCase:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TestCase"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageTestRun:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TestRun"
           type: array
         total:
           format: int64
@@ -1673,6 +1838,16 @@ components:
         - reason
         - rowVersion
       type: object
+    Record-run-resultsRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ResultBody"
+          type: array
+      required:
+        - items
+      type: object
     RegisterRequest:
       additionalProperties: false
       properties:
@@ -1856,6 +2031,21 @@ components:
         - items
         - resolution
       type: object
+    ResultBody:
+      additionalProperties: false
+      properties:
+        actual:
+          type: string
+        case:
+          type: string
+        fileBug:
+          type: boolean
+        result:
+          type: string
+      required:
+        - case
+        - result
+      type: object
     Review:
       additionalProperties: false
       properties:
@@ -1896,6 +2086,10 @@ components:
           type: string
         status:
           type: string
+        testing:
+          items:
+            $ref: "#/components/schemas/TestingFact"
+          type: array
         version:
           type: string
       required:
@@ -1909,6 +2103,7 @@ components:
         - items
         - approvers
         - criteria
+        - testing
         - allowedActions
         - createdAt
       type: object
@@ -1927,6 +2122,55 @@ components:
         - requirement
         - name
         - links
+      type: object
+    RunBody:
+      additionalProperties: false
+      properties:
+        endsOn:
+          type: string
+        name:
+          type: string
+        ownerId:
+          type: string
+        startsOn:
+          type: string
+        version:
+          type: string
+      required:
+        - name
+      type: object
+    RunCase:
+      additionalProperties: false
+      properties:
+        actual:
+          type: string
+        allowedActions:
+          items:
+            type: string
+          type: array
+        bug:
+          type: string
+        case:
+          type: string
+        precondition:
+          type: string
+        requirement:
+          type: string
+        result:
+          type: string
+        steps:
+          items:
+            $ref: "#/components/schemas/CaseStep"
+          type: array
+        title:
+          type: string
+      required:
+        - case
+        - title
+        - requirement
+        - result
+        - steps
+        - allowedActions
       type: object
     Sprint:
       additionalProperties: false
@@ -2282,6 +2526,191 @@ components:
         priority:
           format: int64
           type: integer
+      type: object
+    TestCase:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        bugs:
+          items:
+            type: string
+          type: array
+        code:
+          type: string
+        executions:
+          items:
+            $ref: "#/components/schemas/CaseExecution"
+          type: array
+        id:
+          type: string
+        kind:
+          type: string
+        latestResult:
+          type: string
+        precondition:
+          type: string
+        priority:
+          format: int64
+          type: integer
+        requirement:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        runResult:
+          type: string
+        status:
+          type: string
+        steps:
+          items:
+            $ref: "#/components/schemas/CaseStep"
+          type: array
+        title:
+          type: string
+        updatedAt:
+          type: string
+      required:
+        - id
+        - code
+        - title
+        - requirement
+        - kind
+        - priority
+        - steps
+        - status
+        - latestResult
+        - rowVersion
+        - allowedActions
+        - updatedAt
+        - executions
+        - bugs
+      type: object
+    TestRun:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        blocked:
+          format: int64
+          type: integer
+        cases:
+          items:
+            $ref: "#/components/schemas/RunCase"
+          type: array
+        code:
+          type: string
+        endsOn:
+          type: string
+        executed:
+          format: int64
+          type: integer
+        failed:
+          format: int64
+          type: integer
+        id:
+          type: string
+        name:
+          type: string
+        ownerId:
+          type: string
+        ownerName:
+          type: string
+        passRate:
+          format: int64
+          type: integer
+        passed:
+          format: int64
+          type: integer
+        pending:
+          format: int64
+          type: integer
+        skipped:
+          format: int64
+          type: integer
+        startsOn:
+          type: string
+        status:
+          type: string
+        total:
+          format: int64
+          type: integer
+        updatedAt:
+          type: string
+        version:
+          type: string
+      required:
+        - id
+        - code
+        - name
+        - version
+        - ownerId
+        - ownerName
+        - status
+        - total
+        - executed
+        - passed
+        - failed
+        - blocked
+        - skipped
+        - pending
+        - passRate
+        - allowedActions
+        - cases
+        - updatedAt
+      type: object
+    TestingFact:
+      additionalProperties: false
+      properties:
+        blocked:
+          format: int64
+          type: integer
+        caseCount:
+          format: int64
+          type: integer
+        executed:
+          format: int64
+          type: integer
+        failed:
+          format: int64
+          type: integer
+        name:
+          type: string
+        openBugs:
+          format: int64
+          type: integer
+        passRate:
+          format: int64
+          type: integer
+        passed:
+          format: int64
+          type: integer
+        pending:
+          format: int64
+          type: integer
+        requirement:
+          type: string
+        run:
+          type: string
+        skipped:
+          format: int64
+          type: integer
+      required:
+        - requirement
+        - name
+        - caseCount
+        - passed
+        - failed
+        - blocked
+        - skipped
+        - pending
+        - executed
+        - passRate
+        - openBugs
       type: object
     Update-departmentRequest:
       additionalProperties: false
@@ -3847,6 +4276,206 @@ paths:
           description: Error
       tags:
         - bugs
+  /api/projects/{project}/case-coverage:
+    get:
+      operationId: case-coverage
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageCoverageRow"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/cases:
+    get:
+      operationId: list-cases
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: search
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: requirement
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: kind
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: priority
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: run
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: pending
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTestCase"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+    post:
+      operationId: create-case
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCase"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/cases/{case}:
+    get:
+      operationId: get-case
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: case
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCase"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+    patch:
+      operationId: update-case
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: case
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CaseBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestCase"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
   /api/projects/{project}/comments:
     get:
       operationId: list-comments
@@ -5838,6 +6467,280 @@ paths:
           description: Error
       tags:
         - tasks
+  /api/projects/{project}/test-runs:
+    get:
+      operationId: list-test-runs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: search
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: version
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+    post:
+      operationId: create-test-run
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/test-runs/{run}:
+    get:
+      operationId: get-test-run
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+    patch:
+      operationId: update-test-run
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/test-runs/{run}/cases:
+    post:
+      operationId: add-run-cases
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Add-run-casesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/test-runs/{run}/cases/{case}/bug:
+    post:
+      operationId: file-run-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: case
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/test-runs/{run}/complete:
+    post:
+      operationId: complete-test-run
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
+  /api/projects/{project}/test-runs/{run}/results:
+    post:
+      operationId: record-run-results
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: run
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Record-run-resultsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestRun"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - cases
   /api/projects/{project}/versions:
     get:
       operationId: list-versions

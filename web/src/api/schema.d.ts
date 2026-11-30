@@ -536,6 +536,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/case-coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["case-coverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-cases"];
+        put?: never;
+        post: operations["create-case"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/cases/{case}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-case"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-case"];
+        trace?: never;
+    };
     "/api/projects/{project}/comments": {
         parameters: {
             query?: never;
@@ -1272,6 +1320,102 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/test-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-test-runs"];
+        put?: never;
+        post: operations["create-test-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-test-run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-test-run"];
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add-run-cases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/cases/{case}/bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["file-run-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["complete-test-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["record-run-results"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/versions": {
         parameters: {
             query?: never;
@@ -1432,6 +1576,10 @@ export interface components {
             email: string;
             role: string;
         };
+        "Add-run-casesRequest": {
+            cases?: string[];
+            requirement?: string;
+        };
         "Assign-bugsRequest": {
             agentId?: string;
             items: components["schemas"]["BugChangeBody"][];
@@ -1546,6 +1694,7 @@ export interface components {
             rowVersion: number;
             /** Format: int64 */
             severity: number;
+            sourceCase?: string;
             status: string;
             steps?: string;
             stepsHtml?: string;
@@ -1600,6 +1749,36 @@ export interface components {
             /** Format: int64 */
             rowVersion: number;
         };
+        CaseBody: {
+            kind?: string;
+            precondition?: string;
+            /** Format: int64 */
+            priority?: number;
+            requirement: string;
+            /** Format: int64 */
+            rowVersion?: number;
+            status?: string;
+            steps: components["schemas"]["CaseStepBody"][];
+            title: string;
+        };
+        CaseExecution: {
+            actual?: string;
+            bug?: string;
+            executedAt?: string;
+            executorKind?: string;
+            executorName?: string;
+            result: string;
+            run: string;
+            steps: components["schemas"]["CaseStep"][];
+        };
+        CaseStep: {
+            action: string;
+            expected: string;
+        };
+        CaseStepBody: {
+            action: string;
+            expected: string;
+        };
         "Change-passwordRequest": {
             oldPassword: string;
             password: string;
@@ -1629,6 +1808,22 @@ export interface components {
         "Complete-taskRequest": {
             /** @description 测试命令和结果、提交号 */
             evidence: string;
+        };
+        CoverageRow: {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            caseCount: number;
+            /** Format: int64 */
+            failed: number;
+            name: string;
+            /** Format: int64 */
+            notRun: number;
+            /** Format: int64 */
+            passed: number;
+            requirement: string;
+            /** Format: int64 */
+            skipped: number;
         };
         "Create-agentRequest": {
             /** @description claude, codex or other. Defaults to claude. */
@@ -1916,6 +2111,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageCoverageRow: {
+            items: components["schemas"]["CoverageRow"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageDecision: {
             items: components["schemas"]["Decision"][];
             /** Format: int64 */
@@ -1953,6 +2153,16 @@ export interface components {
         };
         PageTask: {
             items: components["schemas"]["Task"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageTestCase: {
+            items: components["schemas"]["TestCase"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageTestRun: {
+            items: components["schemas"]["TestRun"][];
             /** Format: int64 */
             total: number;
         };
@@ -2068,6 +2278,9 @@ export interface components {
             /** Format: int64 */
             rowVersion: number;
         };
+        "Record-run-resultsRequest": {
+            items: components["schemas"]["ResultBody"][];
+        };
         RegisterRequest: {
             email: string;
             name: string;
@@ -2135,6 +2348,12 @@ export interface components {
             items: components["schemas"]["BugChangeBody"][];
             resolution: string;
         };
+        ResultBody: {
+            actual?: string;
+            case: string;
+            fileBug?: boolean;
+            result: string;
+        };
         Review: {
             allowedActions: string[];
             applicantKind: string;
@@ -2151,12 +2370,31 @@ export interface components {
             phase: string;
             selfCheck: string;
             status: string;
+            testing: components["schemas"]["TestingFact"][];
             version: string;
         };
         ReviewItem: {
             links: string[];
             name: string;
             requirement: string;
+        };
+        RunBody: {
+            endsOn?: string;
+            name: string;
+            ownerId?: string;
+            startsOn?: string;
+            version?: string;
+        };
+        RunCase: {
+            actual?: string;
+            allowedActions: string[];
+            bug?: string;
+            case: string;
+            precondition?: string;
+            requirement: string;
+            result: string;
+            steps: components["schemas"]["CaseStep"][];
+            title: string;
         };
         Sprint: {
             actions: string;
@@ -2294,6 +2532,79 @@ export interface components {
             estimateHours?: number;
             /** Format: int64 */
             priority?: number;
+        };
+        TestCase: {
+            allowedActions: string[];
+            bugs: string[];
+            code: string;
+            executions: components["schemas"]["CaseExecution"][];
+            id: string;
+            kind: string;
+            latestResult: string;
+            precondition?: string;
+            /** Format: int64 */
+            priority: number;
+            requirement: string;
+            /** Format: int64 */
+            rowVersion: number;
+            runResult?: string;
+            status: string;
+            steps: components["schemas"]["CaseStep"][];
+            title: string;
+            updatedAt: string;
+        };
+        TestRun: {
+            allowedActions: string[];
+            /** Format: int64 */
+            blocked: number;
+            cases: components["schemas"]["RunCase"][];
+            code: string;
+            endsOn?: string;
+            /** Format: int64 */
+            executed: number;
+            /** Format: int64 */
+            failed: number;
+            id: string;
+            name: string;
+            ownerId: string;
+            ownerName: string;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            skipped: number;
+            startsOn?: string;
+            status: string;
+            /** Format: int64 */
+            total: number;
+            updatedAt: string;
+            version: string;
+        };
+        TestingFact: {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            caseCount: number;
+            /** Format: int64 */
+            executed: number;
+            /** Format: int64 */
+            failed: number;
+            name: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            /** Format: int64 */
+            pending: number;
+            requirement: string;
+            run?: string;
+            /** Format: int64 */
+            skipped: number;
         };
         "Update-departmentRequest": {
             leaderId?: string;
@@ -3848,6 +4159,185 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "case-coverage": {
+        parameters: {
+            query?: {
+                version?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCoverageRow"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-cases": {
+        parameters: {
+            query?: {
+                search?: string;
+                requirement?: string;
+                kind?: string;
+                priority?: string;
+                status?: string;
+                sort?: string;
+                order?: string;
+                run?: string;
+                pending?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                case: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                case: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCase"];
                 };
             };
             /** @description Error */
@@ -5888,6 +6378,283 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-test-runs": {
+        parameters: {
+            query?: {
+                search?: string;
+                version?: string;
+                status?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "add-run-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Add-run-casesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "file-run-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+                case: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "complete-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "record-run-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Record-run-resultsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
                 };
             };
             /** @description Error */
