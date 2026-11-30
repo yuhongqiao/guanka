@@ -59,48 +59,36 @@ async function submit() {
 </script>
 
 <template>
-  <div class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_28rem]">
-    <section class="hidden flex-col justify-between bg-neutral-950 px-12 py-12 text-white lg:flex">
-      <p class="flex items-center gap-3 text-lg font-semibold">
-        <span class="grid size-8 place-items-center rounded-md bg-orange-700 text-sm">关</span>
-        {{ t('app.name') }}
-      </p>
-      <div>
-        <p class="max-w-md text-4xl leading-tight font-semibold tracking-tight">
-          {{ t('register.lead') }}
-        </p>
-        <p class="mt-4 text-neutral-400">{{ t('register.aside') }}</p>
-      </div>
-      <p class="text-sm text-neutral-500">{{ t('register.title') }}</p>
-    </section>
-    <div v-if="!allowSignup" class="flex w-full flex-col justify-center gap-5 px-8 py-16 sm:px-14">
-      <h1 class="text-2xl font-semibold tracking-tight">{{ t('register.title') }}</h1>
-      <p class="text-sm text-neutral-600">
+  <div class="flex min-h-screen items-center justify-center px-4 py-16">
+    <div
+      v-if="!allowSignup"
+      class="flex w-full max-w-md flex-col gap-5 rounded-lg border border-line bg-white p-8"
+    >
+      <h1 class="text-xl font-semibold text-ink">{{ t('register.title') }}</h1>
+      <p class="text-sm text-muted">
         {{ optionsPending && !optionsError ? t('states.loading') : t('register.closed') }}
       </p>
-      <p class="text-sm text-neutral-500">
-        <RouterLink class="text-orange-800 underline" to="/login">{{
-          t('register.signIn')
-        }}</RouterLink>
+      <p class="text-sm text-muted">
+        <RouterLink to="/login">{{ t('register.signIn') }}</RouterLink>
       </p>
     </div>
     <form
       v-else
-      class="flex w-full flex-col justify-center gap-5 px-8 py-16 sm:px-14"
+      class="flex w-full max-w-md flex-col gap-5 rounded-lg border border-line bg-white p-8"
       @submit.prevent="submit"
     >
-      <div class="lg:hidden">
-        <p class="text-sm text-neutral-500">{{ t('app.name') }}</p>
-      </div>
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">{{ t('register.title') }}</h1>
-      </div>
+      <p class="flex items-center gap-2 text-base font-semibold text-ink">
+        <span class="brand-mark" aria-hidden="true">关</span>
+        {{ t('app.name') }}
+      </p>
+      <h1 class="text-xl font-semibold text-ink">{{ t('register.title') }}</h1>
+      <p class="text-sm text-muted">{{ t('register.lead') }}</p>
       <Alert v-if="showAlert(error)">{{ errorText(translate, error) }}</Alert>
-      <p v-if="mismatch" class="text-sm text-red-600">{{ t('register.mismatch') }}</p>
+      <p v-if="mismatch" class="text-sm text-danger">{{ t('register.mismatch') }}</p>
       <div>
         <Label for="name">{{ t('register.name') }}</Label>
         <Input id="name" v-model="name" name="name" autocomplete="name" class="mt-1" required />
-        <p class="mt-1 text-sm text-red-600">{{ fieldMessage(translate, error, 'body.name') }}</p>
+        <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
       </div>
       <div>
         <Label for="email">{{ t('register.email') }}</Label>
@@ -113,7 +101,7 @@ async function submit() {
           class="mt-1"
           required
         />
-        <p class="mt-1 text-sm text-red-600">{{ fieldMessage(translate, error, 'body.email') }}</p>
+        <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.email') }}</p>
       </div>
       <div>
         <Label for="password">{{ t('register.password') }}</Label>
@@ -126,8 +114,8 @@ async function submit() {
           class="mt-1"
           required
         />
-        <p class="mt-1 text-sm text-neutral-500">{{ t('register.passwordHint') }}</p>
-        <p class="mt-1 text-sm text-red-600">
+        <p class="mt-1 text-sm text-muted">{{ t('register.passwordHint') }}</p>
+        <p class="mt-1 text-sm text-danger">
           {{ fieldMessage(translate, error, 'body.password') }}
         </p>
       </div>
@@ -144,11 +132,9 @@ async function submit() {
         />
       </div>
       <Button class="w-full" type="submit" :disabled="pending">{{ t('register.submit') }}</Button>
-      <p class="text-sm text-neutral-500">
+      <p class="text-sm text-muted">
         {{ t('register.hasAccount') }}
-        <RouterLink class="text-orange-800 underline" to="/login">{{
-          t('register.signIn')
-        }}</RouterLink>
+        <RouterLink to="/login">{{ t('register.signIn') }}</RouterLink>
       </p>
     </form>
   </div>

@@ -46,14 +46,14 @@ async function logout() {
 </script>
 
 <template>
-  <div :class="showShell ? 'app-grid' : 'public-shell'">
+  <AppShell v-if="showShell" :me="me" @logout="logout">
+    <RouterView />
+  </AppShell>
+  <div v-else class="public-shell">
     <button type="button" class="lang-switch" @click="toggleLocale">
       {{ t('app.switchLanguage') }}
     </button>
-    <AppShell v-if="showShell" :me="me" @logout="logout">
-      <RouterView />
-    </AppShell>
-    <div v-else class="public-main">
+    <div class="public-main">
       <RouterView />
     </div>
   </div>

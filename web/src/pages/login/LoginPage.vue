@@ -38,7 +38,7 @@ async function submit() {
       await router.push({ name: 'profile', hash: '#password' })
       return
     }
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/projects'
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/my'
     await router.push(redirect)
   } catch (err) {
     error.value = err
@@ -49,30 +49,17 @@ async function submit() {
 </script>
 
 <template>
-  <div class="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_28rem]">
-    <section class="hidden flex-col justify-between bg-neutral-950 px-12 py-12 text-white lg:flex">
-      <p class="flex items-center gap-3 text-lg font-semibold">
-        <span class="grid size-8 place-items-center rounded-md bg-orange-700 text-sm">关</span>
-        {{ t('app.name') }}
-      </p>
-      <div>
-        <p class="max-w-md text-4xl leading-tight font-semibold tracking-tight">
-          {{ t('login.lead') }}
-        </p>
-        <p class="mt-4 text-neutral-400">{{ t('login.aside') }}</p>
-      </div>
-      <p class="text-sm text-neutral-500">{{ t('login.title') }}</p>
-    </section>
+  <div class="flex min-h-screen items-center justify-center px-4 py-16">
     <form
-      class="flex w-full flex-col justify-center gap-5 px-8 py-16 sm:px-14"
+      class="flex w-full max-w-md flex-col gap-5 rounded-lg border border-line bg-white p-8"
       @submit.prevent="submit"
     >
-      <div class="lg:hidden">
-        <p class="text-sm text-neutral-500">{{ t('app.name') }}</p>
-      </div>
-      <div>
-        <h1 class="text-2xl font-semibold tracking-tight">{{ t('login.title') }}</h1>
-      </div>
+      <p class="flex items-center gap-2 text-base font-semibold text-ink">
+        <span class="brand-mark" aria-hidden="true">关</span>
+        {{ t('app.name') }}
+      </p>
+      <h1 class="text-xl font-semibold text-ink">{{ t('login.title') }}</h1>
+      <p class="text-sm text-muted">{{ t('login.lead') }}</p>
       <Alert v-if="error && !fieldMessage(translate, error, 'body.email')">{{
         errorText(translate, error)
       }}</Alert>
@@ -86,7 +73,7 @@ async function submit() {
           class="mt-1"
           required
         />
-        <p class="mt-1 text-sm text-red-600">{{ fieldMessage(translate, error, 'body.email') }}</p>
+        <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.email') }}</p>
       </div>
       <div>
         <Label for="password">{{ t('login.password') }}</Label>
@@ -98,16 +85,14 @@ async function submit() {
           class="mt-1"
           required
         />
-        <p class="mt-1 text-sm text-red-600">
+        <p class="mt-1 text-sm text-danger">
           {{ fieldMessage(translate, error, 'body.password') }}
         </p>
       </div>
       <Button class="w-full" type="submit" :disabled="pending">{{ t('login.submit') }}</Button>
-      <p v-if="allowSignup" class="text-sm text-neutral-500">
+      <p v-if="allowSignup" class="text-sm text-muted">
         {{ t('login.noAccount') }}
-        <RouterLink class="text-orange-800 underline" to="/register">{{
-          t('login.register')
-        }}</RouterLink>
+        <RouterLink to="/register">{{ t('login.register') }}</RouterLink>
       </p>
     </form>
   </div>

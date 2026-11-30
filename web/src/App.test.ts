@@ -45,7 +45,8 @@ describe('App', () => {
     const home = wrapper.findAll('a').find((link) => link.text().includes('回首页'))
     expect(home?.attributes('href')).toBe('/')
 
-    await wrapper.get('button').trigger('click')
+    const language = wrapper.findAll('button').find((button) => button.text() === 'English')
+    await language?.trigger('click')
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem(localeKey)).toBe('en')
     expect(wrapper.text()).toContain('Page not found')

@@ -7,8 +7,11 @@ function soon(path: string, name: string, title: string): RouteRecordRaw {
 
 // Placeholder pages for the shell. The task that owns each screen replaces that route.
 const route: RouteRecordRaw[] = [
-  soon('/my', 'my', 'nav.my'),
-  soon('/portfolio', 'portfolio', 'nav.portfolio'),
+  {
+    path: '/portfolio',
+    name: 'portfolio',
+    redirect: { path: '/projects', query: { view: 'overview' } },
+  },
   soon('/projects/:project/cases', 'tests', 'nav.tests'),
   soon('/projects/:project/reports', 'reports', 'nav.reports'),
   soon('/notifications', 'notifications', 'nav.bell'),

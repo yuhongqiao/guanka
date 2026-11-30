@@ -26,7 +26,7 @@ describe('page routes', () => {
   it('keeps the home page and shows an unknown path as not found', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes })
     await router.push('/')
-    expect(router.currentRoute.value.name).toBe('projects')
+    expect(router.currentRoute.value.name).toBe('my')
     await router.push('/no/such/page')
     expect(router.currentRoute.value.name).toBe('not-found')
   })
