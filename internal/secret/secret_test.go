@@ -36,4 +36,19 @@ func TestRoundTripAndWrongKey(t *testing.T) {
 	if !errors.Is(err, secret.ErrCannotDecrypt) {
 		t.Fatalf("plain text: %v", err)
 	}
+
+	sealed, err := box.Seal([]byte("shop-test-password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(sealed), "shop-test-password") {
+		t.Fatal("sealed bytes contain the password")
+	}
+	opened, err := box.Open(sealed)
+	if err != nil || string(opened) != "shop-test-password" {
+		t.Fatalf("open = %q %v", opened, err)
+	}
+	if _, err = other.Open(sealed); !errors.Is(err, secret.ErrCannotDecrypt) {
+		t.Fatalf("wrong key bytes: %v", err)
+	}
 }

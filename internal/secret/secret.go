@@ -48,6 +48,29 @@ func (b *Box) Encrypt(plain string) (string, error) {
 	return prefix + base64.RawStdEncoding.EncodeToString(sealed), nil
 }
 
+// Seal encrypts raw bytes. The result is nonce plus ciphertext, with no prefix.
+// Credentials use this so the database stores bytes, not a string token.
+func (b *Box) Seal(plain []byte) ([]byte, error) {
+	nonce := make([]byte, b.aead.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return nil, err
+	}
+	return b.aead.Seal(nonce, nonce, plain, nil), nil
+}
+
+// Open reverses Seal. A short value or another key returns ErrCannotDecrypt.
+func (b *Box) Open(sealed []byte) ([]byte, error) {
+	if b == nil || len(sealed) < b.aead.NonceSize() {
+		return nil, ErrCannotDecrypt
+	}
+	nonce, body := sealed[:b.aead.NonceSize()], sealed[b.aead.NonceSize():]
+	plain, err := b.aead.Open(nil, nonce, body, nil)
+	if err != nil {
+		return nil, fmt.Errorf("%w", ErrCannotDecrypt)
+	}
+	return plain, nil
+}
+
 // Decrypt reverses Encrypt. A value without the prefix is rejected, as is a
 // value sealed with another key.
 func (b *Box) Decrypt(token string) (string, error) {
