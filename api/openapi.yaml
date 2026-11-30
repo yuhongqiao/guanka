@@ -903,8 +903,11 @@ components:
         dates:
           additionalProperties:
             type: string
-          description: Planned YYYY-MM-DD for each phase. Omit for none.
+          description: Planned YYYY-MM-DD for each phase. The first date on a phase is its baseline.
           type: object
+        reason:
+          description: Ignored on create. The first dates do not need a reason.
+          type: string
         scope:
           description: What this version covers
           type: string
@@ -1093,6 +1096,153 @@ components:
         - impact
         - decidedBy
         - decidedOn
+      type: object
+    Delivery:
+      additionalProperties: false
+      properties:
+        inProgress:
+          format: int64
+          type: integer
+        items:
+          items:
+            $ref: "#/components/schemas/DeliveryItem"
+          type: array
+        phases:
+          items:
+            $ref: "#/components/schemas/PhasePlan"
+          type: array
+        project:
+          type: string
+        projectName:
+          type: string
+        released:
+          format: int64
+          type: integer
+        scope:
+          type: string
+        skipped:
+          format: int64
+          type: integer
+        status:
+          type: string
+        version:
+          type: string
+      required:
+        - project
+        - projectName
+        - version
+        - scope
+        - status
+        - phases
+        - released
+        - inProgress
+        - skipped
+        - items
+      type: object
+    DeliveryBoundary:
+      additionalProperties: false
+      properties:
+        deadline:
+          type: string
+        kind:
+          type: string
+        needed:
+          type: string
+        status:
+          type: string
+        text:
+          type: string
+      required:
+        - kind
+        - text
+      type: object
+    DeliveryDeploy:
+      additionalProperties: false
+      properties:
+        at:
+          type: string
+        environment:
+          type: string
+        purpose:
+          type: string
+      required:
+        - environment
+        - purpose
+        - at
+      type: object
+    DeliveryItem:
+      additionalProperties: false
+      properties:
+        boundaries:
+          items:
+            $ref: "#/components/schemas/DeliveryBoundary"
+          type: array
+        caseCount:
+          format: int64
+          type: integer
+        class:
+          type: string
+        code:
+          type: string
+        deployments:
+          items:
+            $ref: "#/components/schemas/DeliveryDeploy"
+          type: array
+        doneTasks:
+          format: int64
+          type: integer
+        evidence:
+          items:
+            type: string
+          type: array
+        failed:
+          format: int64
+          type: integer
+        links:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        openBugs:
+          format: int64
+          type: integer
+        passRate:
+          format: int64
+          type: integer
+        passed:
+          format: int64
+          type: integer
+        phases:
+          items:
+            $ref: "#/components/schemas/DeliveryPhase"
+          type: array
+      required:
+        - code
+        - name
+        - class
+        - phases
+        - doneTasks
+        - evidence
+        - links
+        - caseCount
+        - passed
+        - failed
+        - passRate
+        - openBugs
+        - deployments
+        - boundaries
+      type: object
+    DeliveryPhase:
+      additionalProperties: false
+      properties:
+        phase:
+          type: string
+        status:
+          type: string
+      required:
+        - phase
+        - status
       type: object
     Department:
       additionalProperties: false
@@ -2122,6 +2272,20 @@ components:
         - items
         - total
       type: object
+    PagePlanChange:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PlanChange"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     PageRequirement:
       additionalProperties: false
       properties:
@@ -2290,8 +2454,11 @@ components:
         dates:
           additionalProperties:
             type: string
-          description: Planned dates to set. Omit to leave them unchanged.
+          description: Planned dates to set. An empty string clears that phase. Omit the map to leave dates unchanged. The first date on a phase is the baseline and needs no reason. A later change, including a clear, needs reason.
           type: object
+        reason:
+          description: Why a planned date changed. Required after the baseline exists. At most 500 characters.
+          type: string
         scope:
           description: New scope. Omit to leave it unchanged.
           type: string
@@ -2357,6 +2524,10 @@ components:
     PhasePlan:
       additionalProperties: false
       properties:
+        adjusted:
+          type: boolean
+        baselineOn:
+          type: string
         phase:
           type: string
         plannedOn:
@@ -2364,6 +2535,8 @@ components:
       required:
         - phase
         - plannedOn
+        - baselineOn
+        - adjusted
       type: object
     PhaseState:
       additionalProperties: false
@@ -2414,6 +2587,32 @@ components:
       required:
         - phases
         - statuses
+      type: object
+    PlanChange:
+      additionalProperties: false
+      properties:
+        changedBy:
+          type: string
+        createdAt:
+          type: string
+        id:
+          type: string
+        newPlanned:
+          type: string
+        oldPlanned:
+          type: string
+        phase:
+          type: string
+        reason:
+          type: string
+      required:
+        - id
+        - phase
+        - oldPlanned
+        - newPlanned
+        - reason
+        - changedBy
+        - createdAt
       type: object
     Portfolio:
       additionalProperties: false
@@ -3716,6 +3915,10 @@ components:
     Version:
       additionalProperties: false
       properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
         code:
           type: string
         id:
@@ -3724,6 +3927,15 @@ components:
           items:
             $ref: "#/components/schemas/PhasePlan"
           type: array
+        planChanges:
+          format: int64
+          type: integer
+        releasedCount:
+          format: int64
+          type: integer
+        requirementCount:
+          format: int64
+          type: integer
         scope:
           type: string
         status:
@@ -3734,6 +3946,10 @@ components:
         - scope
         - status
         - phases
+        - planChanges
+        - requirementCount
+        - releasedCount
+        - allowedActions
       type: object
     Vote-reviewRequest:
       additionalProperties: false
@@ -4591,7 +4807,7 @@ paths:
                   description: Id of the object this file belongs to
                   type: string
                 objectType:
-                  description: requirement, task, bug, test_case, comment, doc, or dependency
+                  description: requirement, task, bug, test_case, comment, doc, dependency, or review
                   type: string
               required:
                 - objectType
@@ -7041,6 +7257,44 @@ paths:
           description: Error
       tags:
         - reviews
+  /api/projects/{project}/reviews/{reviewId}/report:
+    get:
+      description: Printable HTML acceptance form, with signature and date lines.
+      operationId: get-review-report
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: reviewId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                contentEncoding: base64
+                type: string
+          description: OK
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - delivery
   /api/projects/{project}/reviews/{reviewId}/votes:
     post:
       operationId: vote-review
@@ -8351,6 +8605,73 @@ paths:
           description: Error
       tags:
         - versions
+  /api/projects/{project}/versions/{version}/delivery:
+    get:
+      description: JSON delivery list. format=html and format=csv are files served beside this operation; any other format is 422.
+      operationId: get-delivery
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: version
+          required: true
+          schema:
+            type: string
+        - description: json, html, or csv. html is a printable page and csv is a spreadsheet. This response is the JSON list.
+          explode: false
+          in: query
+          name: format
+          schema:
+            description: json, html, or csv. html is a printable page and csv is a spreadsheet. This response is the JSON list.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Delivery"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - delivery
+  /api/projects/{project}/versions/{version}/plan-changes:
+    get:
+      description: Plan adjustments for one version, newest first. The first date on a phase is the baseline and is not listed.
+      operationId: list-plan-changes
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: version
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PagePlanChange"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - delivery
   /api/projects/{project}/versions/{version}/tasks:
     post:
       operationId: create-version-task

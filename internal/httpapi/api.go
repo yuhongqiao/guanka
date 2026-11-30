@@ -30,7 +30,7 @@ func New(deps Deps) http.Handler {
 		deps.Logger = slog.Default()
 	}
 	mux, _ := newMux(webui.Files(deps.Config.WebDir), deps)
-	return wrap(deps.Logger, mux)
+	return wrap(deps.Logger, exportGate(deps, mux))
 }
 
 // OpenAPI returns the API description. `guanka openapi` prints it, and the web app's

@@ -27,6 +27,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerSprints(api, deps)
 	registerDependencies(api, deps)
 	registerEnvironments(api, deps)
+	registerDelivery(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {
@@ -73,17 +74,19 @@ type versionFields struct {
 	Scope  string
 	Dates  map[string]string
 	Status string
+	Reason string
 }
 
 func (b versionFields) input() app.VersionInput {
-	return app.VersionInput{Code: b.Code, Scope: b.Scope, Dates: b.Dates, Status: b.Status}
+	return app.VersionInput{Code: b.Code, Scope: b.Scope, Dates: b.Dates, Status: b.Status, Reason: b.Reason}
 }
 
 type createVersionBody struct {
 	Code   string            `json:"code" doc:"Version code"`
 	Scope  string            `json:"scope,omitempty" doc:"What this version covers"`
-	Dates  map[string]string `json:"dates,omitempty" doc:"Planned YYYY-MM-DD for each phase. Omit for none."`
+	Dates  map[string]string `json:"dates,omitempty" doc:"Planned YYYY-MM-DD for each phase. The first date on a phase is its baseline."`
 	Status string            `json:"status,omitempty" doc:"Ignored on create. The version starts open."`
+	Reason string            `json:"reason,omitempty" doc:"Ignored on create. The first dates do not need a reason."`
 }
 
 func (b createVersionBody) input() app.VersionInput { return versionFields(b).input() }
@@ -91,8 +94,9 @@ func (b createVersionBody) input() app.VersionInput { return versionFields(b).in
 type patchVersionBody struct {
 	Code   string            `json:"code,omitempty" doc:"Ignored. The code is in the path."`
 	Scope  string            `json:"scope,omitempty" doc:"New scope. Omit to leave it unchanged."`
-	Dates  map[string]string `json:"dates,omitempty" doc:"Planned dates to set. Omit to leave them unchanged."`
+	Dates  map[string]string `json:"dates,omitempty" doc:"Planned dates to set. An empty string clears that phase. Omit the map to leave dates unchanged. The first date on a phase is the baseline and needs no reason. A later change, including a clear, needs reason."`
 	Status string            `json:"status,omitempty" doc:"open or closed. Omit to leave it unchanged."`
+	Reason string            `json:"reason,omitempty" doc:"Why a planned date changed. Required after the baseline exists. At most 500 characters."`
 }
 
 func (b patchVersionBody) input() app.VersionInput { return versionFields(b).input() }

@@ -1130,6 +1130,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/reviews/{reviewId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Printable HTML acceptance form, with signature and date lines. */
+        get: operations["get-review-report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/reviews/{reviewId}/votes": {
         parameters: {
             query?: never;
@@ -1626,6 +1643,40 @@ export interface paths {
         patch: operations["update-version"];
         trace?: never;
     };
+    "/api/projects/{project}/versions/{version}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description JSON delivery list. format=html and format=csv are files served beside this operation; any other format is 422. */
+        get: operations["get-delivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/versions/{version}/plan-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Plan adjustments for one version, newest first. The first date on a phase is the baseline and is not listed. */
+        get: operations["list-plan-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/versions/{version}/tasks": {
         parameters: {
             query?: never;
@@ -2079,10 +2130,12 @@ export interface components {
         CreateVersionBody: {
             /** @description Version code */
             code: string;
-            /** @description Planned YYYY-MM-DD for each phase. Omit for none. */
+            /** @description Planned YYYY-MM-DD for each phase. The first date on a phase is its baseline. */
             dates?: {
                 [key: string]: string;
             };
+            /** @description Ignored on create. The first dates do not need a reason. */
+            reason?: string;
             /** @description What this version covers */
             scope?: string;
             /** @description Ignored on create. The version starts open. */
@@ -2159,6 +2212,59 @@ export interface components {
             impact: string;
             reason: string;
             summary: string;
+        };
+        Delivery: {
+            /** Format: int64 */
+            inProgress: number;
+            items: components["schemas"]["DeliveryItem"][];
+            phases: components["schemas"]["PhasePlan"][];
+            project: string;
+            projectName: string;
+            /** Format: int64 */
+            released: number;
+            scope: string;
+            /** Format: int64 */
+            skipped: number;
+            status: string;
+            version: string;
+        };
+        DeliveryBoundary: {
+            deadline?: string;
+            kind: string;
+            needed?: string;
+            status?: string;
+            text: string;
+        };
+        DeliveryDeploy: {
+            at: string;
+            environment: string;
+            purpose: string;
+        };
+        DeliveryItem: {
+            boundaries: components["schemas"]["DeliveryBoundary"][];
+            /** Format: int64 */
+            caseCount: number;
+            class: string;
+            code: string;
+            deployments: components["schemas"]["DeliveryDeploy"][];
+            /** Format: int64 */
+            doneTasks: number;
+            evidence: string[];
+            /** Format: int64 */
+            failed: number;
+            links: string[];
+            name: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            phases: components["schemas"]["DeliveryPhase"][];
+        };
+        DeliveryPhase: {
+            phase: string;
+            status: string;
         };
         Department: {
             id: string;
@@ -2577,6 +2683,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PagePlanChange: {
+            items: components["schemas"]["PlanChange"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageRequirement: {
             items: components["schemas"]["Requirement"][];
             /** Format: int64 */
@@ -2647,10 +2758,12 @@ export interface components {
         PatchVersionBody: {
             /** @description Ignored. The code is in the path. */
             code?: string;
-            /** @description Planned dates to set. Omit to leave them unchanged. */
+            /** @description Planned dates to set. An empty string clears that phase. Omit the map to leave dates unchanged. The first date on a phase is the baseline and needs no reason. A later change, including a clear, needs reason. */
             dates?: {
                 [key: string]: string;
             };
+            /** @description Why a planned date changed. Required after the baseline exists. At most 500 characters. */
+            reason?: string;
             /** @description New scope. Omit to leave it unchanged. */
             scope?: string;
             /** @description open or closed. Omit to leave it unchanged. */
@@ -2680,6 +2793,8 @@ export interface components {
             order: number;
         };
         PhasePlan: {
+            adjusted: boolean;
+            baselineOn: string;
             phase: string;
             plannedOn: string;
         };
@@ -2698,6 +2813,15 @@ export interface components {
             phases: components["schemas"]["PhaseItem"][];
             /** @description Every status a phase can have */
             statuses: ("not_started" | "in_progress" | "pending_review" | "passed" | "blocked" | "skipped")[];
+        };
+        PlanChange: {
+            changedBy: string;
+            createdAt: string;
+            id: string;
+            newPlanned: string;
+            oldPlanned: string;
+            phase: string;
+            reason: string;
         };
         Portfolio: {
             /** Format: int64 */
@@ -3205,9 +3329,16 @@ export interface components {
             status: string;
         };
         Version: {
+            allowedActions: string[];
             code: string;
             id: string;
             phases: components["schemas"]["PhasePlan"][];
+            /** Format: int64 */
+            planChanges: number;
+            /** Format: int64 */
+            releasedCount: number;
+            /** Format: int64 */
+            requirementCount: number;
             scope: string;
             status: string;
         };
@@ -4143,7 +4274,7 @@ export interface operations {
                     file: string;
                     /** @description Id of the object this file belongs to */
                     objectId: string;
-                    /** @description requirement, task, bug, test_case, comment, doc, or dependency */
+                    /** @description requirement, task, bug, test_case, comment, doc, dependency, or review */
                     objectType: string;
                 };
             };
@@ -6555,6 +6686,40 @@ export interface operations {
             };
         };
     };
+    "get-review-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "vote-review": {
         parameters: {
             query?: never;
@@ -7888,6 +8053,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-delivery": {
+        parameters: {
+            query?: {
+                /** @description json, html, or csv. html is a printable page and csv is a spreadsheet. This response is the JSON list. */
+                format?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Delivery"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-plan-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagePlanChange"];
                 };
             };
             /** @description Error */
