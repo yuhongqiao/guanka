@@ -116,7 +116,7 @@ func TestListeningIsLoggedOnlyAfterListen(t *testing.T) {
 	var buf bytes.Buffer
 	logger := slog.New(slog.NewTextHandler(&buf, nil))
 	srv := newHTTPServer(taken.Addr().String(), http.NewServeMux())
-	if err := serveHTTP(context.Background(), srv, logger); err == nil {
+	if err := serveHTTP(context.Background(), srv, nil, logger); err == nil {
 		t.Fatal("listen succeeded on a taken port")
 	}
 	if strings.Contains(buf.String(), "listening") {
@@ -132,7 +132,7 @@ func TestListeningThenShutdown(t *testing.T) {
 	}))
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- serveHTTP(ctx, srv, logger) }()
+	go func() { done <- serveHTTP(ctx, srv, nil, logger) }()
 
 	deadline := time.Now().Add(2 * time.Second)
 	for !strings.Contains(buf.String(), "listening") {

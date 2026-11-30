@@ -15,6 +15,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -130,7 +131,7 @@ func serve() error {
 		return err
 	}
 	svc := app.New(pool)
-	jobClient, err := jobs.Start(ctx, pool, logger, svc.RecordBurndown)
+	jobClient, err := jobs.Start(ctx, pool, logger, svc.RecordBurndown, svc.SyncAllRepos)
 	if err != nil {
 		return err
 	}
@@ -144,6 +145,8 @@ func serve() error {
 
 	svc.SetBox(box)
 	svc.SetFiles(cfg.DataDir, int64(cfg.MaxUploadMB)<<20)
+	svc.SetPublicURL(cfg.PublicURL)
+	svc.SetPrototype(cfg.PrototypeURL, cfg.AppSecret)
 	issued, err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword)
 	if err != nil {
 		return err
@@ -156,7 +159,15 @@ func serve() error {
 	srv := newHTTPServer(net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), httpapi.New(httpapi.Deps{
 		Service: svc, Config: cfg, Logger: logger,
 	}))
-	return serveHTTP(ctx, srv, logger)
+	var prototype *http.Server
+	if cfg.PrototypeURL != "" {
+		parsed, err := url.Parse(cfg.PrototypeURL)
+		if err != nil {
+			return err
+		}
+		prototype = newHTTPServer(parsed.Host, httpapi.PrototypeHandler(svc, cfg.PublicURL, cfg.AppSecret))
+	}
+	return serveHTTP(ctx, srv, prototype, logger)
 }
 
 // newHTTPServer leaves WriteTimeout unset. MCP keeps a response stream open
@@ -172,34 +183,48 @@ func newHTTPServer(addr string, handler http.Handler) *http.Server {
 }
 
 // serveHTTP logs "listening" only after Listen succeeds, so a taken port does
-// not look like a running server.
-func serveHTTP(ctx context.Context, srv *http.Server, logger *slog.Logger) error {
-	ln, err := net.Listen("tcp", srv.Addr)
-	if err != nil {
-		return err
+// not look like a running server. prototype is the optional sandbox listener.
+func serveHTTP(ctx context.Context, srv, prototype *http.Server, logger *slog.Logger) error {
+	servers := []*http.Server{srv}
+	if prototype != nil {
+		servers = append([]*http.Server{prototype}, servers...)
 	}
-	logger.Info("listening", "addr", ln.Addr().String())
-
-	failed := make(chan error, 1)
-	go func() {
-		failed <- srv.Serve(ln)
-	}()
+	failed := make(chan error, len(servers))
+	for _, server := range servers {
+		ln, err := net.Listen("tcp", server.Addr)
+		if err != nil {
+			shutdownServers(servers)
+			return err
+		}
+		logger.Info("listening", "addr", ln.Addr().String())
+		go func(server *http.Server, ln net.Listener) {
+			failed <- server.Serve(ln)
+		}(server, ln)
+	}
 
 	select {
 	case err := <-failed:
+		shutdownServers(servers)
 		if errors.Is(err, http.ErrServerClosed) {
 			return nil
 		}
 		return err
 	case <-ctx.Done():
 		logger.Info("shutting down")
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			return err
-		}
-		return nil
+		return shutdownServers(servers)
 	}
+}
+
+func shutdownServers(servers []*http.Server) error {
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var failed error
+	for _, server := range servers {
+		if err := server.Shutdown(shutdownCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			failed = err
+		}
+	}
+	return failed
 }
 
 // watchSignals calls stop on the first signal (graceful shutdown) and exit on
