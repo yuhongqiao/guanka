@@ -3,9 +3,10 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { api, call } from '@/api/client'
+import { ApiError, api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
+import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -79,6 +80,30 @@ async function vote() {
   }
 }
 
+async function exportReport() {
+  if (!review.value) return
+  error.value = null
+  try {
+    const response = await fetch(
+      `/api/projects/${project.value}/reviews/${review.value.id}/report`,
+      { credentials: 'same-origin' },
+    )
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as {
+        error?: { code?: string; message?: string }
+      } | null
+      throw new ApiError(
+        response.status,
+        payload?.error?.code ?? 'UNKNOWN',
+        payload?.error?.message ?? response.statusText,
+      )
+    }
+    window.open(URL.createObjectURL(await response.blob()), '_blank', 'noopener')
+  } catch (err) {
+    error.value = err
+  }
+}
+
 async function withdraw() {
   if (!window.confirm(translate('review.confirmWithdraw'))) return
   error.value = null
@@ -119,6 +144,9 @@ async function withdraw() {
         </p>
       </template>
       <template #actions>
+        <Button type="button" data-testid="review-export" @click="exportReport">{{
+          t('review.export')
+        }}</Button>
         <Button v-if="review.allowedActions.includes('withdraw')" variant="ghost" @click="withdraw">
           {{ t('actions.withdraw') }}
         </Button>
@@ -287,6 +315,7 @@ async function withdraw() {
           <Button type="submit" :disabled="!canVote">{{ t('actions.vote') }}</Button>
         </form>
         <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
+        <AttachmentList :project="project" object-type="review" :object-id="review.id" />
       </div>
     </DetailPage>
   </AsyncState>

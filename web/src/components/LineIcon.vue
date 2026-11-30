@@ -24,6 +24,7 @@ const icons: Record<string, string[]> = {
   cases: ['M6 3h9l3 3v15H6z', 'M15 3v3h3', 'M9 11h6', 'M9 15h6'],
   runs: ['M8 4h8v4H8z', 'M6 8h12v12H6z', 'M9 12h6', 'M9 16h4'],
   reviews: ['M5 4h14v12H8l-3 3z'],
+  delivery: ['M8 3h8v3H8z', 'M7 5h10v16H7z', 'M10 11h4', 'M10 15h4'],
   docs: ['M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 0-3 3z', 'M6 20a3 3 0 0 1 3-3h9'],
   dependencies: ['M4 7h8v8H4z', 'M12 11h8v8h-8z', 'M12 9V7', 'M14 11h-2'],
   environments: ['M4 5h16v6H4z', 'M4 13h16v6H4z', 'M7 8h.01', 'M7 16h.01'],

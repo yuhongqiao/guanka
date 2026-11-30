@@ -134,7 +134,10 @@ const projectGroups = computed<Group[]>(() => {
     {
       id: 'accept',
       label: t('nav.groupAccept'),
-      items: [link('reviews', `/projects/${code}/reviews`, 'reviews', false, 'reviews')],
+      items: [
+        link('reviews', `/projects/${code}/reviews`, 'reviews', false, 'reviews'),
+        link('delivery', `/projects/${code}/delivery`, 'delivery'),
+      ],
     },
     {
       id: 'library',

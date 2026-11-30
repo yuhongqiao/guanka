@@ -1,0 +1,260 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute } from 'vue-router'
+import { ApiError, api, call } from '@/api/client'
+import AsyncState from '@/components/AsyncState.vue'
+import ListPage from '@/components/templates/ListPage.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import { errorText } from '@/lib/errors'
+import { safeHref } from '@/lib/href'
+import { PHASES, statusMark } from '@/lib/phases'
+import type { components } from '@/api/schema'
+
+type Delivery = components['schemas']['Delivery']
+type DeliveryItem = components['schemas']['DeliveryItem']
+
+const route = useRoute()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project ?? ''))
+const explicit = computed(() => {
+  const value = route.params.version
+  return typeof value === 'string' && value !== ''
+})
+const error = ref<unknown>(null)
+
+const versions = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'versions', 'delivery-pick']),
+  enabled: computed(() => !explicit.value),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
+    ),
+})
+
+const chosen = computed(() => {
+  if (explicit.value) return String(route.params.version)
+  const items = versions.data.value?.items ?? []
+  return items.find((item) => item.status === 'open')?.code ?? items[0]?.code ?? ''
+})
+
+const delivery = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'delivery', chosen.value]),
+  enabled: computed(() => chosen.value !== ''),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions/{version}/delivery', {
+        params: { path: { project: project.value, version: chosen.value } },
+      }),
+    ),
+})
+
+const pending = computed(() => {
+  if (explicit.value) return delivery.isLoading.value
+  if (versions.isLoading.value) return true
+  if (chosen.value === '') return false
+  return delivery.isLoading.value
+})
+const loadError = computed(() =>
+  explicit.value ? delivery.error.value : (versions.error.value ?? delivery.error.value),
+)
+const noVersion = computed(
+  () =>
+    !explicit.value && !versions.isLoading.value && !versions.error.value && chosen.value === '',
+)
+const list = computed(() => delivery.data.value)
+
+function phasePlan(row: Delivery, phase: string) {
+  return row.phases.find((item) => item.phase === phase)
+}
+
+function phaseStatus(item: DeliveryItem, phase: string) {
+  return item.phases.find((row) => row.phase === phase)?.status ?? 'not_started'
+}
+
+function rate(item: DeliveryItem) {
+  return item.passed + item.failed > 0 ? `${item.passRate}%` : translate('delivery.noRate')
+}
+
+function classLabel(value: string) {
+  if (value === 'released') return translate('delivery.released')
+  if (value === 'skipped') return translate('delivery.skipped')
+  return translate('delivery.doing')
+}
+
+async function readFile(path: string) {
+  const response = await fetch(path, { credentials: 'same-origin' })
+  if (!response.ok) {
+    const payload = (await response.json().catch(() => null)) as {
+      error?: { code?: string; message?: string }
+    } | null
+    throw new ApiError(
+      response.status,
+      payload?.error?.code ?? 'UNKNOWN',
+      payload?.error?.message ?? response.statusText,
+    )
+  }
+  return response.blob()
+}
+
+async function printList() {
+  if (!list.value) return
+  error.value = null
+  try {
+    const blob = await readFile(
+      `/api/projects/${project.value}/versions/${list.value.version}/delivery?format=html`,
+    )
+    window.open(URL.createObjectURL(blob), '_blank', 'noopener')
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function downloadCsv() {
+  if (!list.value) return
+  error.value = null
+  try {
+    const blob = await readFile(
+      `/api/projects/${project.value}/versions/${list.value.version}/delivery?format=csv`,
+    )
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = `${list.value.version}-delivery.csv`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+function retry() {
+  if (!explicit.value) void versions.refetch()
+  if (chosen.value !== '') void delivery.refetch()
+}
+</script>
+
+<template>
+  <ListPage :title="list ? `${t('delivery.title')} · ${list.version}` : t('delivery.title')">
+    <template v-if="list" #actions>
+      <Button data-testid="delivery-print" @click="printList">{{ t('delivery.print') }}</Button>
+      <Button variant="ghost" data-testid="delivery-csv" @click="downloadCsv">{{
+        t('delivery.csv')
+      }}</Button>
+    </template>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <AsyncState :pending="pending" :error="loadError" :empty="false" @retry="retry">
+      <p v-if="noVersion" data-testid="delivery-empty" class="text-sm text-muted">
+        {{ t('delivery.needVersion') }}
+      </p>
+      <div v-else-if="list" class="space-y-4">
+        <p v-if="list.scope" class="text-sm">
+          <span class="text-muted">{{ t('delivery.scope') }}</span> {{ list.scope }}
+        </p>
+        <div class="flex flex-wrap gap-6">
+          <p>
+            <span class="block text-2xl font-semibold">{{ list.released }}</span>
+            <span class="text-xs text-muted">{{ t('delivery.released') }}</span>
+          </p>
+          <p>
+            <span class="block text-2xl font-semibold">{{ list.inProgress }}</span>
+            <span class="text-xs text-muted">{{ t('delivery.doing') }}</span>
+          </p>
+          <p>
+            <span class="block text-2xl font-semibold">{{ list.skipped }}</span>
+            <span class="text-xs text-muted">{{ t('delivery.skipped') }}</span>
+          </p>
+        </div>
+        <section>
+          <h2 class="text-base font-semibold">{{ t('delivery.plan') }}</h2>
+          <ul class="mt-2 text-sm text-muted">
+            <li v-for="phase in PHASES" :key="phase">
+              {{ t(`phase.${phase}`) }}
+              {{
+                t('delivery.current', {
+                  date: phasePlan(list, phase)?.plannedOn || t('states.none'),
+                })
+              }}
+              <template v-if="phasePlan(list, phase)?.adjusted">
+                {{ t('delivery.baseline', { date: phasePlan(list, phase)?.baselineOn }) }}
+              </template>
+            </li>
+          </ul>
+        </section>
+        <div class="overflow-x-auto rounded-lg border border-line bg-white">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b border-line text-left text-muted">
+                <th class="p-3 font-medium">{{ t('delivery.requirement') }}</th>
+                <th class="p-3 font-medium">{{ t('delivery.phases') }}</th>
+                <th class="p-3 font-medium">{{ t('delivery.build') }}</th>
+                <th class="p-3 font-medium">{{ t('delivery.verify') }}</th>
+                <th class="p-3 font-medium">{{ t('delivery.deploy') }}</th>
+                <th class="p-3 font-medium">{{ t('delivery.boundary') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="item in list.items"
+                :key="item.code"
+                class="border-b border-line align-top"
+              >
+                <td class="p-3">
+                  <RouterLink
+                    class="text-primary"
+                    :to="`/projects/${project}/requirements/${item.code}`"
+                    >{{ item.code }} {{ item.name }}</RouterLink
+                  >
+                  <p class="text-xs text-muted">{{ classLabel(item.class) }}</p>
+                </td>
+                <td class="p-3">
+                  <p v-for="phase in PHASES" :key="phase">
+                    {{ statusMark(phaseStatus(item, phase)) }} {{ t(`phase.${phase}`) }}
+                    {{ t(`status.${phaseStatus(item, phase)}`) }}
+                  </p>
+                </td>
+                <td class="p-3">
+                  <p>{{ t('delivery.doneTasks', { count: item.doneTasks }) }}</p>
+                  <p
+                    v-for="(line, index) in item.evidence"
+                    :key="index"
+                    class="whitespace-pre-wrap"
+                  >
+                    {{ line }}
+                  </p>
+                  <p v-for="link in item.links" :key="link">
+                    <a v-if="safeHref(link)" class="text-primary" :href="safeHref(link)">{{
+                      link
+                    }}</a>
+                    <span v-else>{{ link }}</span>
+                  </p>
+                </td>
+                <td class="p-3">
+                  <p>{{ t('delivery.cases', { count: item.caseCount }) }}</p>
+                  <p>{{ rate(item) }}</p>
+                  <p>{{ t('delivery.bugs', { count: item.openBugs }) }}</p>
+                </td>
+                <td class="p-3">
+                  <p v-if="item.deployments.length === 0">{{ t('states.none') }}</p>
+                  <p v-for="deploy in item.deployments" :key="`${deploy.environment}-${deploy.at}`">
+                    {{ deploy.environment }} {{ deploy.at }}
+                  </p>
+                </td>
+                <td class="p-3">
+                  <p v-if="item.boundaries.length === 0">{{ t('states.none') }}</p>
+                  <p v-for="(bound, index) in item.boundaries" :key="index">
+                    {{ bound.text }}
+                    <template v-if="bound.deadline"> {{ bound.deadline }}</template>
+                  </p>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </AsyncState>
+  </ListPage>
+</template>

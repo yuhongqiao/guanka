@@ -2,7 +2,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
@@ -28,7 +28,9 @@ const draftCode = ref('')
 const draftScope = ref('')
 const editing = ref('')
 const creating = ref(false)
+const historyCode = ref('')
 const scope = ref('')
+const reason = ref('')
 const dates = reactive<Record<string, string>>({})
 
 const { data: projectInfo } = useQuery({
@@ -52,10 +54,30 @@ const manager = computed(() => projectInfo.value?.myRole === 'manager')
 const editingItem = computed(() =>
   (versions.value?.items ?? []).find((item) => item.code === editing.value),
 )
+const {
+  data: changes,
+  isLoading: historyPending,
+  error: historyError,
+  refetch: refetchHistory,
+} = useQuery({
+  queryKey: computed(() => ['projects', code.value, 'plan-changes', historyCode.value]),
+  enabled: computed(() => historyCode.value !== ''),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/versions/{version}/plan-changes', {
+        params: { path: { project: code.value, version: historyCode.value } },
+      }),
+    ),
+})
+
+function canEdit(item: Version) {
+  return item.allowedActions?.includes('edit') === true || manager.value
+}
 
 function edit(item: Version) {
   editing.value = item.code
   scope.value = item.scope
+  reason.value = ''
   for (const phase of PHASES)
     dates[phase] = item.phases.find((row) => row.phase === phase)?.plannedOn ?? ''
 }
@@ -95,7 +117,12 @@ async function save(item: Version, status = item.status) {
     await call(
       api.PATCH('/api/projects/{project}/versions/{version}', {
         params: { path: { project: code.value, version: item.code } },
-        body: { scope: scope.value, status, dates: planned },
+        body: {
+          scope: scope.value,
+          status,
+          dates: planned,
+          ...(reason.value.trim() ? { reason: reason.value.trim() } : {}),
+        },
       }),
     )
     editing.value = ''
@@ -136,6 +163,9 @@ async function save(item: Version, status = item.status) {
             <Input v-model="dates[phase]" type="date" class="mt-1" />
           </label>
         </div>
+        <Label for="version-reason">{{ t('versions.reason') }}</Label>
+        <Textarea id="version-reason" v-model="reason" rows="2" />
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <div class="flex gap-2">
           <Button @click="save(editingItem)">{{ t('actions.save') }}</Button>
           <Button
@@ -149,6 +179,29 @@ async function save(item: Version, status = item.status) {
           }}</Button>
         </div>
       </div>
+    </Sheet>
+    <Sheet :open="historyCode !== ''" :title="t('versions.history')" @close="historyCode = ''">
+      <AsyncState
+        :pending="historyPending"
+        :error="historyError"
+        :empty="false"
+        @retry="refetchHistory()"
+      >
+        <p v-if="(changes?.items.length ?? 0) === 0" class="text-sm text-muted">
+          {{ t('versions.historyEmpty') }}
+        </p>
+        <ul v-else class="space-y-3 text-sm">
+          <li v-for="change in changes?.items ?? []" :key="change.id">
+            <p>
+              {{ t(`phase.${change.phase}`) }}
+              {{ change.oldPlanned || t('states.none') }} →
+              {{ change.newPlanned || t('states.none') }}
+            </p>
+            <p class="whitespace-pre-wrap">{{ change.reason }}</p>
+            <p class="text-muted">{{ change.changedBy }}</p>
+          </li>
+        </ul>
+      </AsyncState>
     </Sheet>
     <AsyncState
       :pending="isPending"
@@ -168,12 +221,32 @@ async function save(item: Version, status = item.status) {
           }}</span>
         </div>
         <p class="whitespace-pre-wrap text-sm">{{ item.scope }}</p>
+        <p class="text-sm text-muted">
+          {{ t('versions.requirements', { count: item.requirementCount ?? 0 }) }}
+          {{ t('versions.released', { count: item.releasedCount ?? 0 }) }}
+          {{ t('versions.planChanges', { count: item.planChanges ?? 0 }) }}
+        </p>
         <ul class="text-sm text-muted">
           <li v-for="phase in item.phases" :key="phase.phase">
             {{ t(`phase.${phase.phase}`) }} {{ phase.plannedOn || t('states.none') }}
+            <template v-if="phase.adjusted">
+              {{ t('versions.baseline', { date: phase.baselineOn }) }}
+            </template>
           </li>
         </ul>
-        <Button v-if="manager" variant="ghost" @click="edit(item)">{{ t('versions.edit') }}</Button>
+        <div class="flex flex-wrap gap-2">
+          <RouterLink
+            class="inline-flex h-8 items-center text-sm text-primary"
+            :to="`/projects/${code}/versions/${item.code}/delivery`"
+            >{{ t('versions.delivery') }}</RouterLink
+          >
+          <Button variant="ghost" data-testid="plan-history" @click="historyCode = item.code">{{
+            t('versions.history')
+          }}</Button>
+          <Button v-if="canEdit(item)" variant="ghost" @click="edit(item)">{{
+            t('versions.edit')
+          }}</Button>
+        </div>
       </article>
     </AsyncState>
   </ListPage>

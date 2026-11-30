@@ -25,6 +25,7 @@ const messages: LocaleMessages = {
     verdict: '结论',
     confirmVote: '提交后不能修改，确定提交这张票？',
     confirmWithdraw: '确定撤回这次验收？',
+    export: '导出验收单',
   },
   en: {
     title: 'Phase review',
@@ -50,6 +51,7 @@ const messages: LocaleMessages = {
     verdict: 'Conclusion',
     confirmVote: 'You cannot change this vote later. Submit it?',
     confirmWithdraw: 'Withdraw this review?',
+    export: 'Export acceptance form',
   },
 }
 
