@@ -697,6 +697,13 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		}
 		view.Testing = testingFacts(g, row.VersionID, viewItems)
 	}
+	if row.Phase == string(domain.PhaseRelease) {
+		deployed, err := s.ProductionDeployments(ctx, q, m.Project.ID, row.VersionID)
+		if err != nil {
+			return Review{}, err
+		}
+		view.ProductionDeployments = deployed
+	}
 	return view, nil
 }
 

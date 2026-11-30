@@ -1,0 +1,390 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"guanka/internal/domain"
+	"guanka/internal/store/storedb"
+)
+
+// Deployment is one recorded release.
+type Deployment struct {
+	ID            uuid.UUID               `json:"id"`
+	EnvironmentID uuid.UUID               `json:"environmentId"`
+	Environment   string                  `json:"environment"`
+	Purpose       string                  `json:"purpose"`
+	Version       string                  `json:"version,omitempty"`
+	Commit        string                  `json:"commit"`
+	Result        string                  `json:"result"`
+	Note          string                  `json:"note,omitempty"`
+	DeployedAt    string                  `json:"deployedAt"`
+	ActorKind     string                  `json:"actorKind"`
+	ActorName     string                  `json:"actorName,omitempty"`
+	Requirements  []DeploymentRequirement `json:"requirements"`
+}
+
+// DeploymentRequirement is a requirement included in a release.
+type DeploymentRequirement struct {
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+// RequirementDeployment is where a requirement is currently deployed.
+type RequirementDeployment struct {
+	Environment string `json:"environment"`
+	DeployedAt  string `json:"deployedAt"`
+	Commit      string `json:"commit,omitempty"`
+}
+
+// DeploymentInput records a release. A nil Requirements list uses the version's development-passed requirements.
+// An empty list records none. Version may be empty; a closed version is still accepted.
+type DeploymentInput struct {
+	EnvironmentID uuid.UUID
+	Version       string
+	Commit        string
+	Result        string
+	Note          string
+	Requirements  []string
+}
+
+// DeploymentFilter selects releases. Version is a version code.
+type DeploymentFilter struct {
+	EnvironmentID *uuid.UUID
+	Version       string
+	Purpose       string
+	Limit         int
+	Offset        int
+}
+
+// ListDeployments returns releases, newest first.
+func (s *Service) ListDeployments(ctx context.Context, actor Actor, project string, filter DeploymentFilter) (Page[Deployment], error) {
+	limit, offset, err := page(filter.Limit, filter.Offset)
+	if err != nil {
+		return Page[Deployment]{}, err
+	}
+	var purpose *string
+	if trim(filter.Purpose) != "" {
+		if !domain.EnvironmentPurpose(trim(filter.Purpose)).Valid() {
+			return Page[Deployment]{}, invalid("query.purpose", "choose a purpose")
+		}
+		value := trim(filter.Purpose)
+		purpose = &value
+	}
+	var out Page[Deployment]
+	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionView, false); err != nil {
+			return err
+		}
+		versionID, err := s.versionID(ctx, q, m.Project.ID, filter.Version, "query.version")
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListDeployments(ctx, storedb.ListDeploymentsParams{
+			ProjectID: m.Project.ID, EnvironmentID: filter.EnvironmentID, VersionID: versionID, Purpose: purpose,
+		})
+		if err != nil {
+			return err
+		}
+		items := deploymentsFrom(rows)
+		if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
+			return err
+		}
+		out.Total = len(items)
+		start := int(offset)
+		if start > len(items) {
+			start = len(items)
+		}
+		end := start + int(limit)
+		if end > len(items) {
+			end = len(items)
+		}
+		out.Items = items[start:end]
+		if out.Items == nil {
+			out.Items = []Deployment{}
+		}
+		return nil
+	})
+	if out.Items == nil {
+		out.Items = []Deployment{}
+	}
+	return out, err
+}
+
+// RecordDeployment writes a release and, when it succeeds, points the environment at it.
+func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project string, in DeploymentInput) (Deployment, error) {
+	commit := trim(in.Commit)
+	note := trim(in.Note)
+	result := trim(in.Result)
+	if err := boundText(commit, "body.commit", 200, true); err != nil {
+		return Deployment{}, err
+	}
+	if err := boundText(note, "body.note", 2000, false); err != nil {
+		return Deployment{}, err
+	}
+	if !domain.DeploymentResult(result).Valid() {
+		return Deployment{}, invalid("body.result", "choose a result")
+	}
+	if in.EnvironmentID == uuid.Nil {
+		return Deployment{}, invalid("body.environmentId", "choose an environment")
+	}
+	var out Deployment
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionWorkTask, false); err != nil {
+			return err
+		}
+		if v := domain.CanRecordDeployment(m.Role, m.Agent); v != nil {
+			return v
+		}
+		env, err := q.LockEnvironment(ctx, storedb.LockEnvironmentParams{ID: in.EnvironmentID, ProjectID: m.Project.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return invalid("body.environmentId", "unknown environment")
+		}
+		if err != nil {
+			return err
+		}
+		versionID, err := s.versionID(ctx, q, m.Project.ID, in.Version, "body.version")
+		if err != nil {
+			return err
+		}
+		reqs, err := s.deploymentRequirements(ctx, q, m.Project.ID, versionID, in.Requirements)
+		if err != nil {
+			return err
+		}
+		userID, agentID, err := actorIDs(actor)
+		if err != nil {
+			return err
+		}
+		when := s.Now()
+		row, err := q.InsertDeployment(ctx, storedb.InsertDeploymentParams{
+			ProjectID: m.Project.ID, EnvironmentID: env.ID, VersionID: versionID, CommitRef: commit, DeployedAt: when,
+			ActorKind: string(actor.Kind), ActorUserID: userID, ActorAgentID: agentID, Result: result, Note: note,
+		})
+		if err != nil {
+			return err
+		}
+		for _, req := range reqs {
+			if err := q.InsertDeploymentRequirement(ctx, storedb.InsertDeploymentRequirementParams{
+				DeploymentID: row.ID, RequirementID: req.ID, ProjectID: m.Project.ID,
+			}); err != nil {
+				return err
+			}
+		}
+		switch domain.LiveAfterDeployment(env.DeployedCommit, commit, domain.DeploymentResult(result)) {
+		case domain.LiveReplace:
+			err = q.SetEnvironmentDeployment(ctx, storedb.SetEnvironmentDeploymentParams{
+				DeployedVersionID: versionID, DeployedCommit: commit, ID: env.ID, ProjectID: m.Project.ID,
+			})
+		case domain.LiveClear:
+			err = q.SetEnvironmentDeployment(ctx, storedb.SetEnvironmentDeploymentParams{
+				DeployedCommit: "", ID: env.ID, ProjectID: m.Project.ID,
+			})
+		}
+		if err != nil {
+			return err
+		}
+		versionCode := ""
+		if versionID != nil {
+			versionCode = trim(in.Version)
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: "deployment.recorded", ObjectType: "deployment", ObjectID: &row.ID, Label: env.Name,
+			Detail: map[string]any{"result": result, "version": versionCode},
+		}); err != nil {
+			return err
+		}
+		name, err := s.deploymentActorName(ctx, q, m.Project.ID, actor)
+		if err != nil {
+			return err
+		}
+		out = Deployment{
+			ID: row.ID, EnvironmentID: env.ID, Environment: env.Name, Purpose: env.Purpose,
+			Version: versionCode, Commit: commit, Result: result, Note: note,
+			DeployedAt: when.UTC().Format(time.RFC3339), ActorKind: string(actor.Kind), ActorName: name,
+			Requirements: requirementBriefs(reqs),
+		}
+		return nil
+	})
+	return out, err
+}
+
+// RequirementDeployments returns environments whose current successful release includes this requirement.
+func (s *Service) RequirementDeployments(ctx context.Context, q *storedb.Queries, requirementID uuid.UUID) ([]RequirementDeployment, error) {
+	rows, err := q.ListLiveRequirementDeployments(ctx, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]RequirementDeployment, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, RequirementDeployment{
+			Environment: row.EnvironmentName, DeployedAt: row.DeployedAt.UTC().Format(time.RFC3339), Commit: row.CommitRef,
+		})
+	}
+	return out, nil
+}
+
+// BoardDeployments returns the newest releases of one version, at most ten.
+func (s *Service) BoardDeployments(ctx context.Context, q *storedb.Queries, projectID, versionID uuid.UUID) ([]Deployment, error) {
+	rows, err := q.ListDeployments(ctx, storedb.ListDeploymentsParams{ProjectID: projectID, VersionID: &versionID})
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) > 10 {
+		rows = rows[:10]
+	}
+	items := deploymentsFrom(rows)
+	if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+// ProductionDeployments returns production releases of one version, newest first.
+func (s *Service) ProductionDeployments(ctx context.Context, q *storedb.Queries, projectID, versionID uuid.UUID) ([]Deployment, error) {
+	purpose := string(domain.PurposeProduction)
+	rows, err := q.ListDeployments(ctx, storedb.ListDeploymentsParams{ProjectID: projectID, VersionID: &versionID, Purpose: &purpose})
+	if err != nil {
+		return nil, err
+	}
+	items := deploymentsFrom(rows)
+	if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (s *Service) versionID(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, code, location string) (*uuid.UUID, error) {
+	code = trim(code)
+	if code == "" {
+		return nil, nil
+	}
+	row, err := q.GetVersionByCode(ctx, storedb.GetVersionByCodeParams{ProjectID: projectID, Code: code})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, invalid(location, "unknown version")
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &row.ID, nil
+}
+
+func (s *Service) deploymentRequirements(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, versionID *uuid.UUID, explicit []string) ([]storedb.Requirement, error) {
+	var codes []string
+	if explicit == nil {
+		if versionID != nil {
+			rows, err := q.ListDevelopmentPhases(ctx, storedb.ListDevelopmentPhasesParams{ProjectID: projectID, VersionID: versionID})
+			if err != nil {
+				return nil, err
+			}
+			phases := make([]domain.DevelopmentRequirement, 0, len(rows))
+			for _, row := range rows {
+				phases = append(phases, domain.DevelopmentRequirement{Code: row.Code, Status: domain.Status(row.Status)})
+			}
+			codes = domain.DefaultDeploymentRequirements(phases, nil)
+		}
+	} else {
+		codes = domain.DefaultDeploymentRequirements(nil, explicit)
+	}
+	codes = cleanCodes(codes)
+	if len(codes) > 100 {
+		return nil, invalid("body.requirements", "choose at most 100 requirements")
+	}
+	allowed := map[string]bool{}
+	found := make([]storedb.Requirement, 0, len(codes))
+	for _, code := range codes {
+		req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: projectID, Code: code})
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if versionID != nil && (req.VersionID == nil || *req.VersionID != *versionID) {
+			continue
+		}
+		allowed[code] = true
+		found = append(found, req)
+	}
+	if v := domain.DeploymentRequirements(codes, allowed, versionID != nil); v != nil {
+		return nil, v
+	}
+	return found, nil
+}
+
+func (s *Service) attachDeploymentRequirements(ctx context.Context, q *storedb.Queries, items []Deployment) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.ID)
+	}
+	rows, err := q.ListDeploymentRequirements(ctx, ids)
+	if err != nil {
+		return err
+	}
+	by := map[uuid.UUID][]DeploymentRequirement{}
+	for _, row := range rows {
+		by[row.DeploymentID] = append(by[row.DeploymentID], DeploymentRequirement{Code: row.Code, Name: row.Name})
+	}
+	for i := range items {
+		reqs := by[items[i].ID]
+		if reqs == nil {
+			reqs = []DeploymentRequirement{}
+		}
+		items[i].Requirements = reqs
+	}
+	return nil
+}
+
+func deploymentsFrom(rows []storedb.ListDeploymentsRow) []Deployment {
+	items := make([]Deployment, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, Deployment{
+			ID: row.ID, EnvironmentID: row.EnvironmentID, Environment: row.EnvironmentName, Purpose: row.EnvironmentPurpose,
+			Version: row.VersionCode, Commit: row.CommitRef, Result: row.Result, Note: row.Note,
+			DeployedAt: row.DeployedAt.UTC().Format(time.RFC3339), ActorKind: row.ActorKind, ActorName: row.ActorName,
+			Requirements: []DeploymentRequirement{},
+		})
+	}
+	return items
+}
+
+func requirementBriefs(reqs []storedb.Requirement) []DeploymentRequirement {
+	out := make([]DeploymentRequirement, 0, len(reqs))
+	for _, req := range reqs {
+		out = append(out, DeploymentRequirement{Code: req.Code, Name: req.Name})
+	}
+	return out
+}
+
+func (s *Service) deploymentActorName(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, actor Actor) (string, error) {
+	switch actor.Kind {
+	case KindHuman:
+		user, err := q.GetUser(ctx, actor.UserID)
+		if err != nil {
+			return "", err
+		}
+		return user.Name, nil
+	case KindAgent:
+		agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: actor.AgentID, ProjectID: projectID})
+		if err != nil {
+			return "", err
+		}
+		return agent.Name, nil
+	default:
+		return "", nil
+	}
+}

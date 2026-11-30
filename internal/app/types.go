@@ -84,34 +84,35 @@ type PhasePlan struct {
 
 // Requirement is the detail the requirement page reads.
 type Requirement struct {
-	ID           uuid.UUID             `json:"id"`
-	Code         string                `json:"code"`
-	Name         string                `json:"name"`
-	Priority     string                `json:"priority"`
-	DocPath      string                `json:"docPath"`
-	OwnerID      *uuid.UUID            `json:"ownerId,omitempty"`
-	Version      string                `json:"version"`
-	Phases       []PhaseState          `json:"phases"`
-	Body         string                `json:"body"`
-	BodyHTML     string                `json:"bodyHtml"`
-	Acceptance   string                `json:"acceptance"`
-	SortOrder    int                   `json:"sortOrder"`
-	StoryPoints  *float64              `json:"storyPoints,omitempty"`
-	Source       string                `json:"source"`
-	RaisedBy     string                `json:"raisedBy"`
-	ConfirmedBy  string                `json:"confirmedBy"`
-	ConfirmVia   string                `json:"confirmVia"`
-	ConfirmedAt  string                `json:"confirmedAt,omitempty"`
-	Related      string                `json:"related,omitempty"`
-	Relation     string                `json:"relation,omitempty"`
-	CurrentPhase string                `json:"currentPhase"`
-	BodyLocked   bool                  `json:"bodyLocked"`
-	TaskCount    int                   `json:"taskCount"`
-	CreatedAt    string                `json:"createdAt"`
-	UpdatedAt    string                `json:"updatedAt"`
-	Children     []RequirementLink     `json:"children"`
-	Revisions    []RequirementRevision `json:"revisions"`
-	Dependencies []DependencyRef       `json:"dependencies,omitempty"`
+	ID           uuid.UUID               `json:"id"`
+	Code         string                  `json:"code"`
+	Name         string                  `json:"name"`
+	Priority     string                  `json:"priority"`
+	DocPath      string                  `json:"docPath"`
+	OwnerID      *uuid.UUID              `json:"ownerId,omitempty"`
+	Version      string                  `json:"version"`
+	Phases       []PhaseState            `json:"phases"`
+	Body         string                  `json:"body"`
+	BodyHTML     string                  `json:"bodyHtml"`
+	Acceptance   string                  `json:"acceptance"`
+	SortOrder    int                     `json:"sortOrder"`
+	StoryPoints  *float64                `json:"storyPoints,omitempty"`
+	Source       string                  `json:"source"`
+	RaisedBy     string                  `json:"raisedBy"`
+	ConfirmedBy  string                  `json:"confirmedBy"`
+	ConfirmVia   string                  `json:"confirmVia"`
+	ConfirmedAt  string                  `json:"confirmedAt,omitempty"`
+	Related      string                  `json:"related,omitempty"`
+	Relation     string                  `json:"relation,omitempty"`
+	CurrentPhase string                  `json:"currentPhase"`
+	BodyLocked   bool                    `json:"bodyLocked"`
+	TaskCount    int                     `json:"taskCount"`
+	CreatedAt    string                  `json:"createdAt"`
+	UpdatedAt    string                  `json:"updatedAt"`
+	Children     []RequirementLink       `json:"children"`
+	Revisions    []RequirementRevision   `json:"revisions"`
+	Dependencies []DependencyRef         `json:"dependencies,omitempty"`
+	Deployments  []RequirementDeployment `json:"deployments,omitempty"`
 }
 
 // RequirementLink is a supplement or a change of this requirement.
@@ -198,22 +199,23 @@ type TaskImport struct {
 
 // Review is a phase review and its ballots.
 type Review struct {
-	ID             uuid.UUID     `json:"id"`
-	Version        string        `json:"version"`
-	Phase          string        `json:"phase"`
-	Status         string        `json:"status"`
-	SelfCheck      string        `json:"selfCheck"`
-	Issues         string        `json:"issues,omitempty"`
-	Deadline       string        `json:"deadline,omitempty"`
-	ApplicantName  string        `json:"applicantName"`
-	ApplicantKind  string        `json:"applicantKind"`
-	OwnerName      string        `json:"ownerName,omitempty"`
-	Items          []ReviewItem  `json:"items"`
-	Approvers      []Ballot      `json:"approvers"`
-	Criteria       []string      `json:"criteria"`
-	Testing        []TestingFact `json:"testing"`
-	AllowedActions []string      `json:"allowedActions"`
-	CreatedAt      time.Time     `json:"createdAt"`
+	ID                    uuid.UUID     `json:"id"`
+	Version               string        `json:"version"`
+	Phase                 string        `json:"phase"`
+	Status                string        `json:"status"`
+	SelfCheck             string        `json:"selfCheck"`
+	Issues                string        `json:"issues,omitempty"`
+	Deadline              string        `json:"deadline,omitempty"`
+	ApplicantName         string        `json:"applicantName"`
+	ApplicantKind         string        `json:"applicantKind"`
+	OwnerName             string        `json:"ownerName,omitempty"`
+	Items                 []ReviewItem  `json:"items"`
+	Approvers             []Ballot      `json:"approvers"`
+	Criteria              []string      `json:"criteria"`
+	Testing               []TestingFact `json:"testing"`
+	ProductionDeployments []Deployment  `json:"productionDeployments,omitempty"`
+	AllowedActions        []string      `json:"allowedActions"`
+	CreatedAt             time.Time     `json:"createdAt"`
 }
 
 // ReviewItem is one requirement covered by a review, with the links typed at request time.
@@ -313,6 +315,7 @@ type Board struct {
 	Requirements []BoardRow      `json:"requirements"`
 	Blockers     []Blocker       `json:"blockers"`
 	Dependencies []DependencyRef `json:"dependencies"`
+	Deployments  []Deployment    `json:"deployments"`
 	PendingMine  int             `json:"pendingMine"`
 }
 

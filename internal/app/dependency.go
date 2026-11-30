@@ -46,10 +46,14 @@ type DependencyRequirement struct {
 	Name string `json:"name"`
 }
 
-// CredentialName is the name of a secret hung on a dependency. The secret itself stays in REQ-026.
+// CredentialName is a secret hung on a dependency. The plaintext stays off this struct.
 type CredentialName struct {
-	ID   uuid.UUID `json:"id"`
-	Name string    `json:"name"`
+	ID             uuid.UUID `json:"id"`
+	Name           string    `json:"name"`
+	Kind           string    `json:"kind,omitempty"`
+	Purpose        string    `json:"purpose,omitempty"`
+	AllowAI        bool      `json:"allowAi,omitempty"`
+	AllowedActions []string  `json:"allowedActions,omitempty"`
 }
 
 // DependencyRef is the short form shown on the board and on a requirement.
@@ -475,13 +479,21 @@ func (s *Service) loadDependency(ctx context.Context, q *storedb.Queries, m memb
 	if !withSecrets {
 		return item, nil
 	}
-	names, err := q.ListDependencyCredentials(ctx, storedb.ListDependencyCredentialsParams{ProjectID: m.Project.ID, DependencyID: &row.ID})
+	names, err := q.ListDependencyCredentials(ctx, storedb.ListDependencyCredentialsParams{
+		UserID: m.Member.UserID, ProjectID: m.Project.ID, DependencyID: &row.ID,
+	})
 	if err != nil {
 		return Dependency{}, err
 	}
 	item.Credentials = make([]CredentialName, 0, len(names))
 	for _, name := range names {
-		item.Credentials = append(item.Credentials, CredentialName{ID: name.ID, Name: name.Name})
+		var actions []string
+		if domain.CanRevealCredential(m.Role, m.Agent, name.Granted) == nil {
+			actions = []string{"reveal"}
+		}
+		item.Credentials = append(item.Credentials, CredentialName{
+			ID: name.ID, Name: name.Name, Kind: name.Kind, Purpose: name.Purpose, AllowAI: name.AllowAi, AllowedActions: actions,
+		})
 	}
 	return item, nil
 }

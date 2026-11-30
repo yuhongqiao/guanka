@@ -605,6 +605,11 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		return Requirement{}, err
 	}
 	item.Dependencies = deps
+	deployed, err := s.RequirementDeployments(ctx, q, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.Deployments = deployed
 	return item, nil
 }
 
@@ -683,6 +688,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 				out.Requirements = []BoardRow{}
 				out.Blockers = []Blocker{}
 				out.Dependencies = []DependencyRef{}
+				out.Deployments = []Deployment{}
 				out.PendingMine = s.countMine(ctx, q, m)
 				return nil
 			}
@@ -780,6 +786,11 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			return err
 		}
 		out.Dependencies = deps
+		deployed, err := s.BoardDeployments(ctx, q, m.Project.ID, version.ID)
+		if err != nil {
+			return err
+		}
+		out.Deployments = deployed
 		out.PendingMine = s.countMine(ctx, q, m)
 		return nil
 	})
@@ -791,6 +802,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 	}
 	if out.Dependencies == nil {
 		out.Dependencies = []DependencyRef{}
+	}
+	if out.Deployments == nil {
+		out.Deployments = []Deployment{}
 	}
 	if out.Versions == nil {
 		out.Versions = []Version{}
