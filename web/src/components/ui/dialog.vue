@@ -11,10 +11,10 @@ function onOpen(value: boolean) {
 
 <template>
   <DialogRoot :open="open" @update:open="onOpen">
-    <DialogOverlay v-if="open" class="fixed inset-0 z-30 bg-neutral-950/45" />
+    <DialogOverlay v-if="open" class="fixed inset-0 z-30 bg-ink/30" />
     <DialogContent
       v-if="open"
-      class="fixed top-1/2 left-1/2 z-40 w-full max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-2xl bg-white p-6 shadow-2xl"
+      class="fixed top-1/2 left-1/2 z-40 w-[480px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-white p-6"
       role="dialog"
       aria-modal="true"
       :aria-label="title"

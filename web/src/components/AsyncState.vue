@@ -17,12 +17,12 @@ const message = computed(() =>
 <template>
   <div v-if="pending" class="space-y-2" aria-busy="true">
     <Skeleton />
-    <p class="text-sm text-neutral-500">{{ t('states.loading') }}</p>
+    <p class="text-sm text-muted">{{ t('states.loading') }}</p>
   </div>
   <div v-else-if="error" class="space-y-2">
     <Alert>{{ message }}</Alert>
     <Button variant="ghost" @click="emit('retry')">{{ t('actions.retry') }}</Button>
   </div>
-  <p v-else-if="empty" class="text-sm text-neutral-500">{{ t('states.empty') }}</p>
+  <p v-else-if="empty" class="text-sm text-muted">{{ t('states.empty') }}</p>
   <slot v-else />
 </template>

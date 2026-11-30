@@ -5,7 +5,7 @@ const model = defineModel<string>({ default: '' })
 <template>
   <select
     v-model="model"
-    class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-orange-800 focus:ring-2 focus:ring-orange-800/15"
+    class="h-8 w-full rounded-md border border-line bg-white px-3 text-sm text-ink outline-none focus:border-primary"
   >
     <slot />
   </select>

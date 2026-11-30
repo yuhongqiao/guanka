@@ -7,11 +7,26 @@ function pad(value: number) {
   return String(value).padStart(2, '0')
 }
 
-/** A timestamp shown in the viewer's local time. A date-only value stays as written. */
-export function showWhen(value: string | undefined): string {
+function sameDay(left: Date, right: Date) {
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  )
+}
+
+/**
+ * Today shows the clock time, yesterday shows the given word, and earlier days show YYYY-MM-DD.
+ * A value without a time stays as the date that was written.
+ */
+export function showWhen(value: string | undefined, now = new Date(), yesterday = '昨天'): string {
   if (!value) return ''
-  if (!value.includes('T')) return value.slice(0, 16)
+  if (!value.includes('T')) return value.slice(0, 10)
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value.slice(0, 16).replace('T', ' ')
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+  if (sameDay(date, now)) return `${pad(date.getHours())}:${pad(date.getMinutes())}`
+  const previous = new Date(now)
+  previous.setDate(previous.getDate() - 1)
+  if (sameDay(date, previous)) return yesterday
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }

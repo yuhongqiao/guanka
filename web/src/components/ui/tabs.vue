@@ -16,7 +16,7 @@ function onChange(value: string | number) {
         v-for="tab in tabs"
         :key="tab.id"
         :value="tab.id"
-        class="border-b-2 px-3 py-2 text-sm data-[state=active]:border-neutral-900 data-[state=active]:font-medium data-[state=inactive]:border-transparent data-[state=inactive]:text-neutral-500"
+        class="border-b-2 px-3 py-2 text-sm data-[state=active]:border-primary data-[state=active]:font-medium data-[state=active]:text-primary data-[state=inactive]:border-transparent data-[state=inactive]:text-muted"
         @click="emit('update:modelValue', tab.id)"
       >
         {{ tab.label }}
