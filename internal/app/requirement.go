@@ -600,6 +600,11 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 			Body: revision.Body, Acceptance: revision.Acceptance, At: revision.CreatedAt,
 		})
 	}
+	deps, err := s.RequirementDependencies(ctx, q, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.Dependencies = deps
 	return item, nil
 }
 
@@ -677,6 +682,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 				out.Gates = emptyGates()
 				out.Requirements = []BoardRow{}
 				out.Blockers = []Blocker{}
+				out.Dependencies = []DependencyRef{}
 				out.PendingMine = s.countMine(ctx, q, m)
 				return nil
 			}
@@ -717,6 +723,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			out.Blockers = append(out.Blockers, Blocker{
 				ID: blocker.ID, Summary: blocker.Summary, WaitingOn: blocker.WaitingOn,
 				StartedOn: blocker.StartedOn.Format("2006-01-02"), Status: "open", Requirements: []string{},
+				DependencyID: blocker.DependencyID,
 			})
 		}
 		links, err := q.ListBlockerRequirements(ctx, ids)
@@ -768,6 +775,11 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			}
 			out.Requirements = append(out.Requirements, row)
 		}
+		deps, err := s.BoardDependencies(ctx, q, m.Project.ID, version.ID)
+		if err != nil {
+			return err
+		}
+		out.Dependencies = deps
 		out.PendingMine = s.countMine(ctx, q, m)
 		return nil
 	})
@@ -776,6 +788,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 	}
 	if out.Blockers == nil {
 		out.Blockers = []Blocker{}
+	}
+	if out.Dependencies == nil {
+		out.Dependencies = []DependencyRef{}
 	}
 	if out.Versions == nil {
 		out.Versions = []Version{}

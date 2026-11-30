@@ -111,6 +111,7 @@ type Requirement struct {
 	UpdatedAt    string                `json:"updatedAt"`
 	Children     []RequirementLink     `json:"children"`
 	Revisions    []RequirementRevision `json:"revisions"`
+	Dependencies []DependencyRef       `json:"dependencies,omitempty"`
 }
 
 // RequirementLink is a supplement or a change of this requirement.
@@ -241,12 +242,13 @@ type Check struct {
 
 // Blocker is something a requirement is waiting on.
 type Blocker struct {
-	ID           uuid.UUID `json:"id"`
-	Summary      string    `json:"summary"`
-	WaitingOn    string    `json:"waitingOn"`
-	StartedOn    string    `json:"startedOn"`
-	Status       string    `json:"status"`
-	Requirements []string  `json:"requirements"`
+	ID           uuid.UUID  `json:"id"`
+	Summary      string     `json:"summary"`
+	WaitingOn    string     `json:"waitingOn"`
+	StartedOn    string     `json:"startedOn"`
+	Status       string     `json:"status"`
+	Requirements []string   `json:"requirements"`
+	DependencyID *uuid.UUID `json:"dependencyId,omitempty"`
 }
 
 // Decision is an appended project decision.
@@ -304,13 +306,14 @@ type CreatedAgent struct {
 
 // Board is the project board for one version.
 type Board struct {
-	Version      *Version   `json:"version"`
-	Versions     []Version  `json:"versions"`
-	Gates        []Gate     `json:"gates"`
-	CurrentPhase string     `json:"currentPhase"`
-	Requirements []BoardRow `json:"requirements"`
-	Blockers     []Blocker  `json:"blockers"`
-	PendingMine  int        `json:"pendingMine"`
+	Version      *Version        `json:"version"`
+	Versions     []Version       `json:"versions"`
+	Gates        []Gate          `json:"gates"`
+	CurrentPhase string          `json:"currentPhase"`
+	Requirements []BoardRow      `json:"requirements"`
+	Blockers     []Blocker       `json:"blockers"`
+	Dependencies []DependencyRef `json:"dependencies"`
+	PendingMine  int             `json:"pendingMine"`
 }
 
 // Gate is one column of the version gate.
