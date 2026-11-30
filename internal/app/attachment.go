@@ -219,6 +219,8 @@ func ensureObject(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, 
 		_, err = q.GetDoc(ctx, storedb.GetDocParams{ID: id, ProjectID: projectID})
 	case "dependency":
 		_, err = q.DependencyIDInProject(ctx, storedb.DependencyIDInProjectParams{ID: id, ProjectID: projectID})
+	case "review":
+		_, err = q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: id, ProjectID: projectID})
 	default:
 		return invalid("body.objectType", "unknown object type")
 	}
@@ -266,7 +268,7 @@ func uploaderID(actor Actor) (uuid.UUID, error) {
 
 func cleanObjectType(value string) (string, error) {
 	switch strings.TrimSpace(value) {
-	case "requirement", "task", "bug", "test_case", "comment", "doc", "dependency":
+	case "requirement", "task", "bug", "test_case", "comment", "doc", "dependency", "review":
 		return strings.TrimSpace(value), nil
 	default:
 		return "", invalid("body.objectType", "unknown object type")

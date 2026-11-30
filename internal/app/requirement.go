@@ -674,7 +674,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		}
 		out.Versions = make([]Version, 0, len(versions))
 		for _, row := range versions {
-			item, err := s.loadVersion(ctx, q, row)
+			item, err := s.loadVersion(ctx, q, row, versionActions(m))
 			if err != nil {
 				return err
 			}
@@ -701,7 +701,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 				return err
 			}
 		}
-		view, err := s.loadVersion(ctx, q, version)
+		view, err := s.loadVersion(ctx, q, version, versionActions(m))
 		if err != nil {
 			return err
 		}

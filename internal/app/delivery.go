@@ -1,0 +1,534 @@
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+
+	"guanka/internal/domain"
+	"guanka/internal/render"
+	"guanka/internal/store/storedb"
+)
+
+// ExportFile is a printable or downloaded document.
+type ExportFile struct {
+	Body        []byte
+	ContentType string
+	Disposition string
+}
+
+// Delivery returns one version's delivery list.
+func (s *Service) Delivery(ctx context.Context, actor Actor, project, code string) (Delivery, error) {
+	var out Delivery
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, view, row, err := s.versionForRead(ctx, q, actor, project, code)
+		if err != nil {
+			return err
+		}
+		out, err = s.assembleDelivery(ctx, q, m, row, view)
+		return err
+	})
+	return out, err
+}
+
+// ExportDelivery renders the delivery list as HTML or CSV.
+func (s *Service) ExportDelivery(ctx context.Context, actor Actor, project, code, format string) (ExportFile, error) {
+	view, err := s.Delivery(ctx, actor, project, code)
+	if err != nil {
+		return ExportFile{}, err
+	}
+	doc := deliveryDocument(view)
+	switch format {
+	case "html":
+		body, err := render.DeliveryHTML(doc)
+		if err != nil {
+			return ExportFile{}, err
+		}
+		return ExportFile{
+			Body: body, ContentType: "text/html; charset=utf-8",
+			Disposition: "inline; filename=\"" + view.Version + "-delivery.html\"",
+		}, nil
+	case "csv":
+		body, err := render.DeliveryCSV(doc)
+		if err != nil {
+			return ExportFile{}, err
+		}
+		return ExportFile{
+			Body: body, ContentType: "text/csv; charset=utf-8",
+			Disposition: "attachment; filename=\"" + view.Version + "-delivery.csv\"",
+		}, nil
+	default:
+		return ExportFile{}, invalid("query.format", "format must be html or csv")
+	}
+}
+
+// ListPlanChanges returns plan adjustments, newest first.
+func (s *Service) ListPlanChanges(ctx context.Context, actor Actor, project, code string) (Page[PlanChange], error) {
+	var out Page[PlanChange]
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, _, row, err := s.versionForRead(ctx, q, actor, project, code)
+		if err != nil {
+			return err
+		}
+		rows, err := q.ListPlanChanges(ctx, storedb.ListPlanChangesParams{VersionID: row.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		items := make([]PlanChange, 0, len(rows))
+		for _, row := range rows {
+			items = append(items, PlanChange{
+				ID: row.ID, Phase: row.Phase, OldPlanned: formatDate(row.OldPlanned), NewPlanned: formatDate(row.NewPlanned),
+				Reason: row.Reason, ChangedBy: row.ChangedByName, CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
+			})
+		}
+		out = Page[PlanChange]{Items: items, Total: len(items)}
+		return nil
+	})
+	return out, err
+}
+
+// ReviewReport renders a printable acceptance form for one review.
+func (s *Service) ReviewReport(ctx context.Context, actor Actor, project string, reviewID uuid.UUID) (ExportFile, error) {
+	var file ExportFile
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionView, false); err != nil {
+			return err
+		}
+		row, err := q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: reviewID, ProjectID: m.Project.ID})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		view, err := s.reviewView(ctx, q, actor, m, row)
+		if err != nil {
+			return err
+		}
+		body, err := render.ReviewHTML(reviewDocument(m.Project, view))
+		if err != nil {
+			return err
+		}
+		file = ExportFile{
+			Body: body, ContentType: "text/html; charset=utf-8",
+			Disposition: "inline; filename=\"" + view.Version + "-" + view.Phase + "-acceptance.html\"",
+		}
+		return nil
+	})
+	return file, err
+}
+
+func (s *Service) versionForRead(ctx context.Context, q *storedb.Queries, actor Actor, project, code string) (membership, Version, storedb.Version, error) {
+	m, err := s.enter(ctx, q, actor, project)
+	if err != nil {
+		return membership{}, Version{}, storedb.Version{}, err
+	}
+	if err := m.can(domain.ActionView, false); err != nil {
+		return membership{}, Version{}, storedb.Version{}, err
+	}
+	row, err := q.GetVersionByCode(ctx, storedb.GetVersionByCodeParams{ProjectID: m.Project.ID, Code: code})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return membership{}, Version{}, storedb.Version{}, ErrNotFound
+	}
+	if err != nil {
+		return membership{}, Version{}, storedb.Version{}, err
+	}
+	view, err := s.loadVersion(ctx, q, row, versionActions(m))
+	if err != nil {
+		return membership{}, Version{}, storedb.Version{}, err
+	}
+	return m, view, row, nil
+}
+
+type deliveryReq struct {
+	id       uuid.UUID
+	code     string
+	name     string
+	number   int32
+	statuses map[domain.Phase]domain.Status
+	notes    map[domain.Phase]string
+}
+
+func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m membership, row storedb.Version, view Version) (Delivery, error) {
+	versionID := row.ID
+	phases, err := q.ListRequirementPhasesForVersion(ctx, &versionID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	byID := map[uuid.UUID]*deliveryReq{}
+	order := make([]uuid.UUID, 0)
+	for _, phase := range phases {
+		item := byID[phase.RequirementID]
+		if item == nil {
+			item = &deliveryReq{
+				id: phase.RequirementID, code: phase.RequirementCode, name: phase.RequirementName, number: phase.RequirementNumber,
+				statuses: map[domain.Phase]domain.Status{}, notes: map[domain.Phase]string{},
+			}
+			byID[phase.RequirementID] = item
+			order = append(order, phase.RequirementID)
+		}
+		item.statuses[domain.Phase(phase.Phase)] = domain.Status(phase.Status)
+		item.notes[domain.Phase(phase.Phase)] = phase.Note
+	}
+	for i := 1; i < len(order); i++ {
+		id := order[i]
+		j := i
+		for j > 0 && (byID[order[j-1]].number > byID[id].number || (byID[order[j-1]].number == byID[id].number && byID[order[j-1]].code > byID[id].code)) {
+			order[j] = order[j-1]
+			j--
+		}
+		order[j] = id
+	}
+	tasks, err := q.ListTaskEvidenceForVersion(ctx, row.ID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	evidence := map[uuid.UUID][]string{}
+	done := map[uuid.UUID]int{}
+	links := map[uuid.UUID][]string{}
+	for _, task := range tasks {
+		if task.RequirementID == nil || !domain.TaskCountsAsDone(domain.TaskStatus(task.Status)) {
+			continue
+		}
+		id := *task.RequirementID
+		done[id]++
+		links[id] = mergeLinks(links[id], findLinks(task.Evidence))
+		if text := clipText(task.Evidence, 500); text != "" {
+			evidence[id] = append(evidence[id], text)
+		}
+	}
+	artifacts, err := q.ListVersionArtifactLinks(ctx, &versionID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	for _, artifact := range artifacts {
+		var raw []string
+		if len(artifact.ArtifactLinks) > 0 {
+			if err := json.Unmarshal(artifact.ArtifactLinks, &raw); err != nil {
+				return Delivery{}, err
+			}
+		}
+		links[artifact.RequirementID] = mergeLinks(links[artifact.RequirementID], raw)
+	}
+	graph, err := s.loadTestGraph(ctx, q, m.Project.ID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	blockers, err := q.ListOpenBlockersByRequirement(ctx, &versionID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	deps, err := q.ListVersionDependencies(ctx, &versionID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	leftovers, err := q.ListVersionConditionalReviews(ctx, &versionID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	deploys, err := q.ListVersionLiveDeployments(ctx, &versionID)
+	if err != nil {
+		return Delivery{}, err
+	}
+	boundaries := map[uuid.UUID][]DeliveryBoundary{}
+	for _, left := range leftovers {
+		boundaries[left.RequirementID] = append(boundaries[left.RequirementID], DeliveryBoundary{
+			Kind: "leftover", Text: left.Issues, Status: "conditional", Deadline: formatDate(left.Deadline),
+		})
+	}
+	for _, blocker := range blockers {
+		text := blocker.Summary
+		if waiting := trim(blocker.WaitingOn); waiting != "" {
+			text += "（等：" + waiting + "）"
+		}
+		boundaries[blocker.RequirementID] = append(boundaries[blocker.RequirementID], DeliveryBoundary{
+			Kind: "blocker", Text: text, Status: "open",
+		})
+	}
+	for _, dep := range deps {
+		text := dep.Name + "（" + dep.Party + "，" + dependencyStatusName(dep.Status) + "）"
+		if needed := trim(dep.Needed); needed != "" {
+			text += "。需要对方提供：" + needed
+		}
+		boundaries[dep.RequirementID] = append(boundaries[dep.RequirementID], DeliveryBoundary{
+			Kind: "dependency", Text: text, Status: dep.Status, Needed: trim(dep.Needed),
+		})
+	}
+	deployed := map[uuid.UUID][]DeliveryDeploy{}
+	for _, deploy := range deploys {
+		deployed[deploy.RequirementID] = append(deployed[deploy.RequirementID], DeliveryDeploy{
+			Environment: deploy.EnvironmentName, Purpose: deploy.Purpose,
+			At: deploy.DeployedAt.UTC().Format("2006-01-02 15:04"),
+		})
+	}
+	items := make([]DeliveryItem, 0, len(order))
+	released, doing, skipped := 0, 0, 0
+	for _, id := range order {
+		req := byID[id]
+		class := domain.DeliveryClass(req.statuses)
+		switch class {
+		case "released":
+			released++
+		case "skipped":
+			skipped++
+		default:
+			doing++
+		}
+		phaseRows := make([]DeliveryPhase, 0, len(domain.AllPhases()))
+		bounds := append([]DeliveryBoundary{}, boundaries[id]...)
+		for _, phase := range domain.AllPhases() {
+			status := req.statuses[phase]
+			if status == "" {
+				status = domain.StatusNotStarted
+			}
+			phaseRows = append(phaseRows, DeliveryPhase{Phase: string(phase), Status: string(status)})
+			if status == domain.StatusSkipped {
+				text := phaseLabel(phase)
+				if note := trim(req.notes[phase]); note != "" {
+					text += "：" + note
+				}
+				bounds = append(bounds, DeliveryBoundary{Kind: "skipped", Text: text, Status: string(status)})
+			}
+		}
+		passed, failed, cases := requirementResults(graph, row.ID, id)
+		items = append(items, DeliveryItem{
+			Code: req.code, Name: req.name, Class: class, Phases: phaseRows,
+			DoneTasks: done[id], Evidence: listOf(evidence[id]), Links: listOf(links[id]),
+			CaseCount: cases, Passed: passed, Failed: failed, PassRate: domain.PassRate(passed, failed),
+			OpenBugs:    openBugCount(graph, id),
+			Deployments: listOf(deployed[id]),
+			Boundaries:  listOf(bounds),
+		})
+	}
+	return Delivery{
+		Project: m.Project.Code, ProjectName: m.Project.Name, Version: view.Code, Scope: view.Scope, Status: view.Status,
+		Phases: view.Phases, Released: released, InProgress: doing, Skipped: skipped, Items: listOf(items),
+	}, nil
+}
+
+func requirementResults(g testGraph, versionID, requirementID uuid.UUID) (passed, failed, cases int) {
+	ids := map[uuid.UUID]bool{}
+	for _, row := range g.cases {
+		if row.Status != string(domain.CaseActive) || row.RequirementID == nil || *row.RequirementID != requirementID {
+			continue
+		}
+		cases++
+		ids[row.ID] = true
+	}
+	run, ok := latestRequirementRun(g, versionID, ids)
+	if !ok {
+		return 0, 0, cases
+	}
+	for _, link := range g.linksByRun[run.ID] {
+		if !ids[link.CaseID] {
+			continue
+		}
+		switch domain.RunResult(link.Result) {
+		case domain.ResultPass:
+			passed++
+		case domain.ResultFail:
+			failed++
+		}
+	}
+	return passed, failed, cases
+}
+
+func deliveryDocument(view Delivery) render.DeliveryDoc {
+	plan := make([]string, 0, len(view.Phases))
+	for _, phase := range view.Phases {
+		label := phaseLabel(domain.Phase(phase.Phase))
+		switch {
+		case phase.Adjusted:
+			plan = append(plan, label+"：基线 "+emptyPlan(phase.BaselineOn)+"，当前 "+emptyPlan(phase.PlannedOn))
+		case phase.PlannedOn == "":
+			plan = append(plan, label+"：（未定）")
+		default:
+			plan = append(plan, label+"："+phase.PlannedOn)
+		}
+	}
+	rows := make([]render.DeliveryRow, 0, len(view.Items))
+	for _, item := range view.Items {
+		phases := make([]string, 0, len(item.Phases))
+		for _, phase := range item.Phases {
+			phases = append(phases, statusLabel(phase.Status))
+		}
+		deploys := make([]string, 0, len(item.Deployments))
+		for _, deploy := range item.Deployments {
+			deploys = append(deploys, deploy.Environment+" "+deploy.At)
+		}
+		bounds := make([]string, 0, len(item.Boundaries))
+		for _, bound := range item.Boundaries {
+			text := bound.Text
+			if bound.Deadline != "" {
+				text += "（期限 " + bound.Deadline + "）"
+			}
+			bounds = append(bounds, text)
+		}
+		rate := "—"
+		if item.Passed+item.Failed > 0 {
+			rate = strconv.Itoa(item.PassRate) + "%"
+		}
+		rows = append(rows, render.DeliveryRow{
+			Code: item.Code, Name: item.Name, Class: classLabel(item.Class), Phases: phases,
+			DoneTasks: item.DoneTasks, Evidence: strings.Join(item.Evidence, "；"), Links: item.Links,
+			CaseCount: item.CaseCount, Rate: rate, OpenBugs: item.OpenBugs,
+			Deployments: strings.Join(deploys, "；"), Boundaries: strings.Join(bounds, "；"),
+		})
+	}
+	return render.DeliveryDoc{
+		Project: view.Project, ProjectName: view.ProjectName, Version: view.Version, Scope: view.Scope,
+		Plan: plan, Released: view.Released, InProgress: view.InProgress, Skipped: view.Skipped, Rows: rows,
+	}
+}
+
+func reviewDocument(project storedb.Project, view Review) render.ReviewDoc {
+	items := make([]render.ReviewItemDoc, 0, len(view.Items))
+	for _, item := range view.Items {
+		items = append(items, render.ReviewItemDoc{Code: item.Requirement, Name: item.Name, Links: item.Links})
+	}
+	votes := make([]render.ReviewVoteDoc, 0, len(view.Approvers))
+	for _, vote := range view.Approvers {
+		checks := make([]render.ReviewCheckDoc, 0, len(vote.Checks))
+		for _, check := range vote.Checks {
+			checks = append(checks, render.ReviewCheckDoc{Text: check.Text, Result: checkLabel(check.Result)})
+		}
+		votes = append(votes, render.ReviewVoteDoc{
+			Name: vote.Name, Conclusion: conclusionLabel(vote.Conclusion), Comment: vote.Comment,
+			Issues: vote.Issues, Deadline: vote.Deadline, Checks: checks,
+		})
+	}
+	return render.ReviewDoc{
+		Project: project.Code, ProjectName: project.Name, Version: view.Version, Phase: phaseLabel(domain.Phase(view.Phase)),
+		SelfCheck: view.SelfCheck, Issues: view.Issues, Deadline: view.Deadline,
+		Items: items, Criteria: view.Criteria, Votes: votes,
+	}
+}
+
+func emptyPlan(value string) string {
+	if value == "" {
+		return "（未定）"
+	}
+	return value
+}
+
+func classLabel(class string) string {
+	switch class {
+	case "released":
+		return "已上线"
+	case "skipped":
+		return "不做"
+	default:
+		return "进行中"
+	}
+}
+
+func statusLabel(status string) string {
+	switch domain.Status(status) {
+	case domain.StatusNotStarted:
+		return "未开始"
+	case domain.StatusInProgress:
+		return "进行中"
+	case domain.StatusPendingReview:
+		return "待验收"
+	case domain.StatusPassed:
+		return "已通过"
+	case domain.StatusBlocked:
+		return "阻塞"
+	case domain.StatusSkipped:
+		return "不做"
+	default:
+		return status
+	}
+}
+
+func dependencyStatusName(status string) string {
+	switch domain.DependencyStatus(status) {
+	case domain.DependencyWaiting:
+		return "等资料"
+	case domain.DependencyReceived:
+		return "资料已到"
+	case domain.DependencyDeveloping:
+		return "开发中"
+	case domain.DependencyIntegrating:
+		return "联调中"
+	case domain.DependencyDone:
+		return "已完成"
+	case domain.DependencyWont:
+		return "不做"
+	default:
+		return status
+	}
+}
+
+func conclusionLabel(value string) string {
+	switch value {
+	case "pass":
+		return "通过"
+	case "conditional":
+		return "有条件通过"
+	case "reject":
+		return "不通过"
+	case "pending":
+		return "待投票"
+	default:
+		return value
+	}
+}
+
+func checkLabel(value string) string {
+	switch value {
+	case "pass":
+		return "通过"
+	case "fail":
+		return "不通过"
+	case "na":
+		return "不适用"
+	default:
+		return value
+	}
+}
+
+func clipText(value string, limit int) string {
+	value = trim(value)
+	if utf8.RuneCountInString(value) <= limit {
+		return value
+	}
+	return string([]rune(value)[:limit]) + "…"
+}
+
+var linkPattern = regexp.MustCompile(`https?://[^\s<>"']+`)
+
+func findLinks(text string) []string {
+	found := linkPattern.FindAllString(text, -1)
+	out := make([]string, 0, len(found))
+	for _, raw := range found {
+		out = append(out, strings.TrimRight(raw, ".,);]"))
+	}
+	return out
+}
+
+func mergeLinks(base, extra []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(base)+len(extra))
+	for _, link := range append(append([]string{}, base...), extra...) {
+		link = trim(link)
+		if !domain.AcceptArtifactLink(link) || seen[link] {
+			continue
+		}
+		seen[link] = true
+		out = append(out, link)
+	}
+	return out
+}

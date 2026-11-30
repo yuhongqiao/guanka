@@ -197,17 +197,90 @@ type PhaseConfig struct {
 
 // Version is a release slice of a project.
 type Version struct {
-	ID     uuid.UUID   `json:"id"`
-	Code   string      `json:"code"`
-	Scope  string      `json:"scope"`
-	Status string      `json:"status"`
-	Phases []PhasePlan `json:"phases"`
+	ID               uuid.UUID   `json:"id"`
+	Code             string      `json:"code"`
+	Scope            string      `json:"scope"`
+	Status           string      `json:"status"`
+	Phases           []PhasePlan `json:"phases"`
+	PlanChanges      int         `json:"planChanges"`
+	RequirementCount int         `json:"requirementCount"`
+	ReleasedCount    int         `json:"releasedCount"`
+	AllowedActions   []string    `json:"allowedActions"`
 }
 
-// PhasePlan is one phase's planned date on a version. Date is YYYY-MM-DD or empty.
+// PhasePlan is one phase's planned date on a version. Dates are YYYY-MM-DD or empty.
+// BaselineOn is the first planned date. Adjusted is true when the current plan differs.
 type PhasePlan struct {
-	Phase     string `json:"phase"`
-	PlannedOn string `json:"plannedOn"`
+	Phase      string `json:"phase"`
+	PlannedOn  string `json:"plannedOn"`
+	BaselineOn string `json:"baselineOn"`
+	Adjusted   bool   `json:"adjusted"`
+}
+
+// Delivery is one version's delivery list.
+type Delivery struct {
+	Project     string         `json:"project"`
+	ProjectName string         `json:"projectName"`
+	Version     string         `json:"version"`
+	Scope       string         `json:"scope"`
+	Status      string         `json:"status"`
+	Phases      []PhasePlan    `json:"phases"`
+	Released    int            `json:"released"`
+	InProgress  int            `json:"inProgress"`
+	Skipped     int            `json:"skipped"`
+	Items       []DeliveryItem `json:"items"`
+}
+
+// DeliveryItem is one requirement on the delivery list.
+type DeliveryItem struct {
+	Code        string             `json:"code"`
+	Name        string             `json:"name"`
+	Class       string             `json:"class"`
+	Phases      []DeliveryPhase    `json:"phases"`
+	DoneTasks   int                `json:"doneTasks"`
+	Evidence    []string           `json:"evidence"`
+	Links       []string           `json:"links"`
+	CaseCount   int                `json:"caseCount"`
+	Passed      int                `json:"passed"`
+	Failed      int                `json:"failed"`
+	PassRate    int                `json:"passRate"`
+	OpenBugs    int                `json:"openBugs"`
+	Deployments []DeliveryDeploy   `json:"deployments"`
+	Boundaries  []DeliveryBoundary `json:"boundaries"`
+}
+
+// DeliveryPhase is one phase status on a delivery row.
+type DeliveryPhase struct {
+	Phase  string `json:"phase"`
+	Status string `json:"status"`
+}
+
+// DeliveryDeploy is the latest live deployment of a requirement to one environment.
+type DeliveryDeploy struct {
+	Environment string `json:"environment"`
+	Purpose     string `json:"purpose"`
+	At          string `json:"at"`
+}
+
+// DeliveryBoundary is something that still cannot be accepted as done.
+// Kind is leftover, blocker, dependency, or skipped.
+type DeliveryBoundary struct {
+	Kind     string `json:"kind"`
+	Text     string `json:"text"`
+	Status   string `json:"status,omitempty"`
+	Deadline string `json:"deadline,omitempty"`
+	Needed   string `json:"needed,omitempty"`
+}
+
+// PlanChange is one later change to a phase's planned date.
+type PlanChange struct {
+	ID         uuid.UUID `json:"id"`
+	Phase      string    `json:"phase"`
+	OldPlanned string    `json:"oldPlanned"`
+	NewPlanned string    `json:"newPlanned"`
+	Reason     string    `json:"reason"`
+	ChangedBy  string    `json:"changedBy"`
+	CreatedAt  string    `json:"createdAt"`
 }
 
 // Requirement is the detail the requirement page reads.
