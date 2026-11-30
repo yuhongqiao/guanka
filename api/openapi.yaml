@@ -1375,6 +1375,18 @@ components:
         - code
         - message
       type: object
+    FileBugBody:
+      additionalProperties: false
+      properties:
+        severity:
+          description: Required. 1 fatal, 2 severe, 3 normal, 4 minor. Levels 1 and 2 block the testing gate.
+          format: int64
+          maximum: 4
+          minimum: 1
+          type: integer
+      required:
+        - severity
+      type: object
     Gate:
       additionalProperties: false
       properties:
@@ -2255,6 +2267,10 @@ components:
           type: boolean
         result:
           type: string
+        severity:
+          description: Required when fileBug is true. 1 to 4. Levels 1 and 2 block the testing gate.
+          format: int64
+          type: integer
       required:
         - case
         - result
@@ -7042,6 +7058,12 @@ paths:
           required: true
           schema:
             type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FileBugBody"
+        required: true
       responses:
         "200":
           content:

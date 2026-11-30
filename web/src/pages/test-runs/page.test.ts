@@ -19,14 +19,14 @@ const run = {
   ownerId: person.userId,
   ownerName: 'Ada',
   status: 'not_started',
-  total: 0,
-  executed: 0,
-  passed: 0,
-  failed: 0,
+  total: 4,
+  executed: 3,
+  passed: 1,
+  failed: 1,
   blocked: 0,
-  skipped: 0,
-  pending: 0,
-  passRate: 0,
+  skipped: 1,
+  pending: 1,
+  passRate: 50,
   allowedActions: ['edit', 'add', 'record'],
   cases: [],
   updatedAt: '2026-11-30T00:00:00Z',
@@ -98,8 +98,8 @@ describe('test runs page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/test-runs')
     await vi.waitFor(() => expect(wrapper.text()).toContain('第一轮'))
-    expect(wrapper.text()).toContain('—')
-    expect(wrapper.text()).toContain('0/0')
+    expect(wrapper.text()).toContain('50% · 跳过 1 · 未执行 1')
+    expect(wrapper.text()).toContain('3/4')
 
     await wrapper.get('[data-testid="filter-status"]').setValue('not_started')
     await flushPromises()

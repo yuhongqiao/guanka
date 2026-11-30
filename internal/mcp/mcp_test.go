@@ -313,6 +313,19 @@ func TestAgentListsCasesAndRecordsResults(t *testing.T) {
 	if listed.Total != 1 || len(listed.Items) != 1 || listed.Items[0].Code != "C-1" {
 		t.Fatalf("listed %+v", listed)
 	}
+	tools, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var described string
+	for _, tool := range tools.Tools {
+		if tool.Name == "record_test_results" {
+			described = tool.Description
+		}
+	}
+	if !strings.Contains(described, "1、2 级会挡测试关") {
+		t.Fatalf("record_test_results description %q", described)
+	}
 	refused, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
 		Name: "record_test_results", Arguments: map[string]any{
 			"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail"}},
@@ -321,11 +334,23 @@ func TestAgentListsCasesAndRecordsResults(t *testing.T) {
 	if err != nil || !refused.IsError || !strings.Contains(toolText(refused), "REASON_REQUIRED") {
 		t.Fatalf("fail without actual: %v %s", err, toolText(refused))
 	}
-	run := toolValue[app.TestRun](t, ctx, session, "record_test_results", map[string]any{
-		"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail", "actual": "按钮没反应", "fileBug": true}},
+	missingSeverity, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "record_test_results", Arguments: map[string]any{
+			"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail", "actual": "按钮没反应", "fileBug": true}},
+		},
 	})
-	if run.Code != "TR-1" || run.Failed != 1 || len(run.Cases) != 1 || run.Cases[0].Bug != "BUG-1" {
+	if err != nil || !missingSeverity.IsError || !strings.Contains(toolText(missingSeverity), "VALIDATION_FAILED") || !strings.Contains(toolText(missingSeverity), "body.severity") {
+		t.Fatalf("fileBug without severity: %v %s", err, toolText(missingSeverity))
+	}
+	run := toolValue[app.TestRun](t, ctx, session, "record_test_results", map[string]any{
+		"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail", "actual": "按钮没反应", "fileBug": true, "severity": 1}},
+	})
+	if run.Code != "TR-1" || run.Failed != 1 || run.PassRate != 0 || len(run.Cases) != 1 || run.Cases[0].Bug != "BUG-1" {
 		t.Fatalf("recorded %+v", run)
+	}
+	bugs := toolValue[app.Page[app.Bug]](t, ctx, session, "list_bugs", map[string]any{})
+	if bugs.Total != 1 || len(bugs.Items) != 1 || bugs.Items[0].Code != "BUG-1" || bugs.Items[0].Severity != 1 {
+		t.Fatalf("filed bug %+v", bugs)
 	}
 	pending := toolValue[app.Page[app.TestCase]](t, ctx, session, "list_test_cases", map[string]any{"run": "TR-1", "pending": true})
 	if pending.Total != 0 {

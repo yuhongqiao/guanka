@@ -2127,6 +2127,13 @@ export interface components {
             /** @description Human-readable explanation */
             message: string;
         };
+        FileBugBody: {
+            /**
+             * Format: int64
+             * @description Required. 1 fatal, 2 severe, 3 normal, 4 minor. Levels 1 and 2 block the testing gate.
+             */
+            severity: number;
+        };
         Gate: {
             approvers: string[];
             passedOn: string;
@@ -2473,6 +2480,11 @@ export interface components {
             case: string;
             fileBug?: boolean;
             result: string;
+            /**
+             * Format: int64
+             * @description Required when fileBug is true. 1 to 4. Levels 1 and 2 block the testing gate.
+             */
+            severity?: number;
         };
         Review: {
             allowedActions: string[];
@@ -6845,7 +6857,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileBugBody"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

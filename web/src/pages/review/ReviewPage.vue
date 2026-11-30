@@ -189,7 +189,14 @@ async function withdraw() {
                   <span v-else>{{ t('review.noRun') }}</span>
                 </td>
                 <td class="p-2">
-                  {{ fact.executed === 0 ? t('review.noRate') : `${fact.passRate}%` }}
+                  {{
+                    t('review.rateDetail', {
+                      rate:
+                        fact.passed + fact.failed === 0 ? t('review.noRate') : `${fact.passRate}%`,
+                      skipped: fact.skipped,
+                      pending: fact.pending,
+                    })
+                  }}
                 </td>
                 <td class="p-2">{{ fact.openBugs }}</td>
               </tr>

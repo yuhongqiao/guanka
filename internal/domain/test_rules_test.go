@@ -60,6 +60,28 @@ func TestTestRulesAllowAndDeny(t *testing.T) {
 	}
 }
 
+func TestPassRateLeavesOutSkipsBlocksAndPending(t *testing.T) {
+	cases := []struct {
+		name           string
+		passed, failed int
+		want           int
+	}{
+		{name: "nothing decided", want: 0},
+		{name: "only failures", failed: 4, want: 0},
+		{name: "only passes", passed: 3, want: 100},
+		{name: "one pass and one failure", passed: 1, failed: 1, want: 50},
+		{name: "one pass and two failures", passed: 1, failed: 2, want: 33},
+		{name: "two passes and one failure", passed: 2, failed: 1, want: 66},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := PassRate(tt.passed, tt.failed); got != tt.want {
+				t.Fatalf("PassRate(%d, %d) = %d, want %d", tt.passed, tt.failed, got, tt.want)
+			}
+		})
+	}
+}
+
 func TestFailureTextKeepsTheStepsAndTheActualOutcome(t *testing.T) {
 	text := FailureText("已登录", []Step{{Action: "打开退货页", Expected: "看到金额"}}, "页面报错")
 	for _, part := range []string{"已登录", "打开退货页", "expected: 看到金额", "actual: 页面报错"} {

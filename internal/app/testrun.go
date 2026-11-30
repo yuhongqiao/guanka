@@ -77,12 +77,14 @@ type AddCasesInput struct {
 	Requirement string
 }
 
-// ResultInput records one execution. FileBug opens a bug from a failure.
+// ResultInput records one execution. FileBug opens a bug from a failure and
+// then Severity is required, from 1 to 4.
 type ResultInput struct {
-	Case    string
-	Result  string
-	Actual  string
-	FileBug bool
+	Case     string
+	Result   string
+	Actual   string
+	FileBug  bool
+	Severity int
 }
 
 // TestingFact is what a testing-phase review shows for one requirement.
@@ -342,6 +344,14 @@ func (s *Service) RecordResults(ctx context.Context, actor Actor, project, code 
 	if len(items) == 0 {
 		return TestRun{}, invalid("body.items", "record at least one result")
 	}
+	for _, item := range items {
+		if !item.FileBug {
+			continue
+		}
+		if _, err := requireSeverity(item.Severity); err != nil {
+			return TestRun{}, err
+		}
+	}
 	var out TestRun
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, row, err := s.lockWritableRun(ctx, q, actor, project, code)
@@ -401,7 +411,7 @@ func (s *Service) RecordResults(ctx context.Context, actor Actor, project, code 
 				return err
 			}
 			if item.FileBug {
-				bug, err := s.insertFailureBug(ctx, q, actor, m, row, caseRow, steps, trim(item.Actual))
+				bug, err := s.insertFailureBug(ctx, q, actor, m, row, caseRow, steps, trim(item.Actual), int32(item.Severity))
 				if err != nil {
 					return err
 				}
@@ -441,9 +451,14 @@ func (s *Service) RecordResults(ctx context.Context, actor Actor, project, code 
 }
 
 // FileRunBug opens a bug from a failure that was saved earlier.
-func (s *Service) FileRunBug(ctx context.Context, actor Actor, project, runCode, caseCode string) (TestRun, error) {
+// severity is required and must be 1 to 4. Levels 1 and 2 block the testing gate.
+func (s *Service) FileRunBug(ctx context.Context, actor Actor, project, runCode, caseCode string, severity int) (TestRun, error) {
+	rank, err := requireSeverity(severity)
+	if err != nil {
+		return TestRun{}, err
+	}
 	var out TestRun
-	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err
@@ -497,7 +512,7 @@ func (s *Service) FileRunBug(ctx context.Context, actor Actor, project, runCode,
 				return err
 			}
 		}
-		bug, err := s.insertFailureBug(ctx, q, actor, m, row, caseRow, steps, link.Actual)
+		bug, err := s.insertFailureBug(ctx, q, actor, m, row, caseRow, steps, link.Actual, rank)
 		if err != nil {
 			return err
 		}
@@ -564,7 +579,7 @@ func (s *Service) CompleteRun(ctx context.Context, actor Actor, project, code st
 	return out, err
 }
 
-func (s *Service) insertFailureBug(ctx context.Context, q *storedb.Queries, actor Actor, m membership, run storedb.TestRun, item storedb.TestCase, steps []CaseStep, actual string) (storedb.Bug, error) {
+func (s *Service) insertFailureBug(ctx context.Context, q *storedb.Queries, actor Actor, m membership, run storedb.TestRun, item storedb.TestCase, steps []CaseStep, actual string, severity int32) (storedb.Bug, error) {
 	if err := m.can(domain.ActionReportBug, false); err != nil {
 		return storedb.Bug{}, err
 	}
@@ -587,7 +602,7 @@ func (s *Service) insertFailureBug(ctx context.Context, q *storedb.Queries, acto
 	versionID := run.VersionID
 	row, err := q.InsertBug(ctx, storedb.InsertBugParams{
 		ProjectID: m.Project.ID, Number: number, Code: bugCode(number),
-		Title: item.Title, Steps: text, Severity: 3, Priority: priority, Kind: "code",
+		Title: item.Title, Steps: text, Severity: severity, Priority: priority, Kind: "code",
 		FoundVersionID: &versionID, RequirementID: item.RequirementID,
 		ReporterKind: *kind, ReporterUserID: userID, ReporterAgentID: agentID,
 	})
@@ -766,7 +781,7 @@ func presentRunView(m membership, row storedb.TestRun, g testGraph, full bool) (
 		StartsOn: formatDate(row.StartsOn), EndsOn: formatDate(row.EndsOn), Status: row.Status,
 		Total: counts.total, Executed: counts.executed, Passed: counts.passed, Failed: counts.failed,
 		Blocked: counts.blocked, Skipped: counts.skipped, Pending: counts.pending,
-		PassRate:       passRate(counts.passed, counts.executed),
+		PassRate:       domain.PassRate(counts.passed, counts.failed),
 		AllowedActions: runActions(m, domain.RunStatus(row.Status), counts.total, counts.pending),
 		Cases:          []RunCase{}, UpdatedAt: row.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 	}
@@ -849,7 +864,7 @@ func testingFacts(g testGraph, versionID uuid.UUID, items []ReviewItem) []Testin
 				}
 			}
 			fact.Executed = fact.Passed + fact.Failed + fact.Blocked + fact.Skipped
-			fact.PassRate = passRate(fact.Passed, fact.Executed)
+			fact.PassRate = domain.PassRate(fact.Passed, fact.Failed)
 		}
 		facts = append(facts, fact)
 	}
@@ -901,11 +916,11 @@ func countLinks(links []storedb.TestRunCase) runCounts {
 	return counts
 }
 
-func passRate(passed, executed int) int {
-	if executed <= 0 {
-		return 0
+func requireSeverity(n int) (int32, error) {
+	if n < 1 || n > 4 {
+		return 0, invalid("body.severity", "must be from 1 to 4")
 	}
-	return passed * 100 / executed
+	return int32(n), nil
 }
 
 func runActions(m membership, status domain.RunStatus, total, pending int) []string {

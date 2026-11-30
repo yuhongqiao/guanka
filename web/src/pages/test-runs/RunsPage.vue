@@ -100,8 +100,15 @@ function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
   void router.replace({ query: next })
 }
 
-function rate(executed: number, passRate: number) {
-  return executed === 0 ? t('test-runs.noRate') : `${passRate}%`
+function rateText(row: {
+  passed: number
+  failed: number
+  passRate: number
+  skipped: number
+  pending: number
+}) {
+  const rate = row.passed + row.failed === 0 ? t('test-runs.noRate') : `${row.passRate}%`
+  return String(t('test-runs.rateDetail', { rate, skipped: row.skipped, pending: row.pending }))
 }
 
 function openCreate() {
@@ -218,7 +225,7 @@ async function createRun() {
               </td>
               <td class="p-2">{{ t(`test-runs.statusValue.${item.status}`) }}</td>
               <td class="p-2">{{ item.executed }}/{{ item.total }}</td>
-              <td class="p-2">{{ rate(item.executed, item.passRate) }}</td>
+              <td class="p-2">{{ rateText(item) }}</td>
             </tr>
           </tbody>
         </table>

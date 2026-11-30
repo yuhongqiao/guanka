@@ -9,6 +9,7 @@ import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
@@ -17,6 +18,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 
 const results = ['pass', 'fail', 'blocked', 'skipped'] as const
+const severities = ['1', '2', '3', '4'] as const
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -30,6 +32,9 @@ const showEdit = ref(false)
 const draft = ref('')
 const actual = ref('')
 const fileBug = ref(false)
+const showBug = ref(false)
+const bugSeverity = ref('')
+const bugTarget = ref<'result' | 'saved'>('saved')
 const addForm = reactive({ requirement: '', cases: '' })
 const editForm = reactive({ name: '', ownerId: '', startsOn: '', endsOn: '' })
 
@@ -90,6 +95,8 @@ watch(
     draft.value = ''
     actual.value = ''
     fileBug.value = false
+    bugSeverity.value = ''
+    showBug.value = false
   },
 )
 
@@ -106,8 +113,37 @@ function resultLabel(value: string) {
   return value
 }
 
-function rate(executed: number, passRate: number) {
-  return executed === 0 ? t('test-run.noRate') : `${passRate}%`
+function rateText(row: {
+  passed: number
+  failed: number
+  passRate: number
+  skipped: number
+  pending: number
+}) {
+  const rate = row.passed + row.failed === 0 ? t('test-run.noRate') : `${row.passRate}%`
+  return String(t('test-run.rateDetail', { rate, skipped: row.skipped, pending: row.pending }))
+}
+
+function openBug(target: 'result' | 'saved') {
+  bugTarget.value = target
+  bugSeverity.value = ''
+  showBug.value = true
+}
+
+function toggleFileBug(event: Event) {
+  const input = event.target
+  if (!(input instanceof HTMLInputElement)) return
+  if (!input.checked) {
+    fileBug.value = false
+    bugSeverity.value = ''
+    return
+  }
+  input.checked = false
+  openBug('result')
+}
+
+function closeBug() {
+  showBug.value = false
 }
 
 function pick(caseCode: string) {
@@ -123,6 +159,8 @@ function setResult(value: string) {
 
 async function saveResult() {
   if (!current.value || !draft.value) return
+  const filing = draft.value === 'fail' && fileBug.value
+  if (filing && bugSeverity.value === '') return
   error.value = null
   saved.value = false
   const caseCode = current.value.case
@@ -136,7 +174,8 @@ async function saveResult() {
               case: caseCode,
               result: draft.value,
               actual: actual.value || undefined,
-              fileBug: draft.value === 'fail' && fileBug.value,
+              fileBug: filing,
+              severity: filing ? Number(bugSeverity.value) : undefined,
             },
           ],
         },
@@ -152,15 +191,27 @@ async function saveResult() {
   }
 }
 
+async function confirmBug() {
+  if (bugSeverity.value === '') return
+  if (bugTarget.value === 'result') {
+    fileBug.value = true
+    showBug.value = false
+    return
+  }
+  await fileSavedBug()
+}
+
 async function fileSavedBug() {
-  if (!current.value) return
+  if (!current.value || bugSeverity.value === '') return
   error.value = null
   try {
     await call(
       api.POST('/api/projects/{project}/test-runs/{run}/cases/{case}/bug', {
         params: { path: { project: project.value, run: code.value, case: current.value.case } },
+        body: { severity: Number(bugSeverity.value) },
       }),
     )
+    showBug.value = false
     saved.value = true
     await invalidateProject(project.value)
   } catch (err) {
@@ -255,7 +306,7 @@ async function saveRun() {
         <p class="mt-1 text-sm text-muted">
           {{ run.version }} · {{ t(`test-run.statusValue.${run.status}`) }} ·
           {{ t('test-run.progress') }} {{ run.executed }}/{{ run.total }} ·
-          {{ t('test-run.passRate') }} {{ rate(run.executed, run.passRate) }}
+          {{ t('test-run.passRate') }} {{ rateText(run) }}
         </p>
       </template>
       <template #actions>
@@ -351,7 +402,12 @@ async function saveRun() {
             <Label>{{ t('test-run.actual') }}</Label>
             <Textarea v-model="actual" data-testid="actual" />
             <label v-if="draft === 'fail'" class="text-sm">
-              <input v-model="fileBug" type="checkbox" data-testid="file-bug" />
+              <input
+                type="checkbox"
+                data-testid="file-bug"
+                :checked="fileBug"
+                @change="toggleFileBug"
+              />
               {{ t('test-run.fileBug') }}
             </label>
             <div>
@@ -363,7 +419,7 @@ async function saveRun() {
           <Button
             v-if="current.allowedActions.includes('file_bug')"
             data-testid="file-saved"
-            @click="fileSavedBug"
+            @click="openBug('saved')"
           >
             {{ t('test-run.fileBug') }}
           </Button>
@@ -371,6 +427,24 @@ async function saveRun() {
       </div>
     </DetailPage>
   </AsyncState>
+
+  <Dialog :open="showBug" :title="t('test-run.fileBug')" @close="closeBug">
+    <form class="grid gap-4" @submit.prevent="confirmBug">
+      <fieldset data-testid="bug-severity">
+        <legend class="text-sm font-medium">{{ t('test-run.severity') }}</legend>
+        <div class="mt-2 grid gap-2">
+          <label v-for="level in severities" :key="level" class="text-sm">
+            <input v-model="bugSeverity" type="radio" name="severity" :value="level" />
+            {{ level }} {{ t(`test-run.severityLevel.${level}`) }}
+            <span v-if="level === '1' || level === '2'">{{ t('test-run.blocksGate') }}</span>
+          </label>
+        </div>
+      </fieldset>
+      <Button type="submit" data-testid="confirm-bug" :disabled="bugSeverity === ''">{{
+        t('test-run.fileBug')
+      }}</Button>
+    </form>
+  </Dialog>
 
   <Sheet :open="showAdd" :title="t('test-run.add')" @close="showAdd = false">
     <form class="grid gap-4" @submit.prevent="addCases">

@@ -80,6 +80,17 @@ func CanCompleteRun(run RunStatus, total, pending int) *Violation {
 	return nil
 }
 
+// PassRate is passed ÷ (passed + failed), as an integer percent.
+// Skipped, blocked, and not-run results are not part of the rate.
+// It is 0 when there is no pass and no failure.
+func PassRate(passed, failed int) int {
+	decided := passed + failed
+	if decided <= 0 {
+		return 0
+	}
+	return passed * 100 / decided
+}
+
 // CanFileBug is rule 3. Only a failed result files a bug, and only once.
 func CanFileBug(result string, filed bool) *Violation {
 	if RunResult(result) != ResultFail {

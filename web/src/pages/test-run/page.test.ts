@@ -116,14 +116,31 @@ describe('test run page', () => {
     expect(wrapper.text()).toContain('已登录')
     expect(wrapper.find('input[name="result"]:checked').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('标为已完成')
+    expect(wrapper.text()).toContain('0% · 跳过 0 · 未执行 1')
 
     await wrapper.get('[data-testid="file-saved"]').trigger('click')
     await flushPromises()
+    expect(wrapper.text()).toContain('1、2 级会挡测试关')
+    expect(wrapper.get('[data-testid="confirm-bug"]').attributes('disabled')).toBeDefined()
+    await submit(wrapper, 'confirm-bug')
+    const early = vi.mocked(fetch)
+    expect(
+      early.mock.calls.some((call) =>
+        String(call[0] instanceof Request ? call[0].url : call[0]).includes('/cases/C-1/bug'),
+      ),
+    ).toBe(false)
+
+    await wrapper.get('input[name="severity"][value="1"]').setValue(true)
+    await submit(wrapper, 'confirm-bug')
 
     await wrapper.get('input[name="result"][value="fail"]').setValue(true)
     await wrapper.get('[data-testid="actual"]').setValue('按钮没反应')
     expect(wrapper.find('[data-testid="file-bug"]').exists()).toBe(true)
     await wrapper.get('[data-testid="file-bug"]').setValue(true)
+    await flushPromises()
+    expect(wrapper.get('[data-testid="confirm-bug"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('input[name="severity"][value="2"]').setValue(true)
+    await submit(wrapper, 'confirm-bug')
     await submit(wrapper, 'save-result')
 
     const fetchMock = vi.mocked(fetch)
@@ -132,8 +149,14 @@ describe('test run page', () => {
     )
     expect(urls.some((url) => url.includes('/cases/C-1/bug'))).toBe(true)
     const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
+    expect(bodies.some((body) => body.includes('"severity":1'))).toBe(true)
     expect(
-      bodies.some((body) => body.includes('"result":"fail"') && body.includes('"fileBug":true')),
+      bodies.some(
+        (body) =>
+          body.includes('"result":"fail"') &&
+          body.includes('"fileBug":true') &&
+          body.includes('"severity":2'),
+      ),
     ).toBe(true)
     wrapper.unmount()
   })

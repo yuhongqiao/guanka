@@ -152,7 +152,9 @@ func registerCases(api huma.API, deps Deps) {
 			}
 			items := make([]app.ResultInput, 0, len(in.Body.Items))
 			for _, item := range in.Body.Items {
-				items = append(items, app.ResultInput{Case: item.Case, Result: item.Result, Actual: item.Actual, FileBug: item.FileBug})
+				items = append(items, app.ResultInput{
+					Case: item.Case, Result: item.Result, Actual: item.Actual, FileBug: item.FileBug, Severity: item.Severity,
+				})
 			}
 			value, err := svc.RecordResults(ctx, who, in.Project, in.Run, items)
 			return result(ctx, value, err)
@@ -162,12 +164,13 @@ func registerCases(api huma.API, deps Deps) {
 			Project string `path:"project"`
 			Run     string `path:"run"`
 			Case    string `path:"case"`
+			Body    fileBugBody
 		}) (*body[app.TestRun], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.FileRunBug(ctx, who, in.Project, in.Run, in.Case)
+			value, err := svc.FileRunBug(ctx, who, in.Project, in.Run, in.Case, in.Body.Severity)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "complete-test-run", Method: http.MethodPost, Path: "/api/projects/{project}/test-runs/{run}/complete", Tags: []string{"cases"}},
@@ -233,10 +236,15 @@ type runBody struct {
 }
 
 type resultBody struct {
-	Case    string `json:"case"`
-	Result  string `json:"result"`
-	Actual  string `json:"actual,omitempty"`
-	FileBug bool   `json:"fileBug,omitempty"`
+	Case     string `json:"case"`
+	Result   string `json:"result"`
+	Actual   string `json:"actual,omitempty"`
+	FileBug  bool   `json:"fileBug,omitempty"`
+	Severity int    `json:"severity,omitempty" doc:"Required when fileBug is true. 1 to 4. Levels 1 and 2 block the testing gate."`
+}
+
+type fileBugBody struct {
+	Severity int `json:"severity" minimum:"1" maximum:"4" doc:"Required. 1 fatal, 2 severe, 3 normal, 4 minor. Levels 1 and 2 block the testing gate."`
 }
 
 func caseFilter(in *caseListQuery) (app.CaseFilter, error) {

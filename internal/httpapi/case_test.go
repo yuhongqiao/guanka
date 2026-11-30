@@ -134,20 +134,36 @@ func TestCaseAndRunHTTP(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "name each case once") {
 		t.Fatalf("duplicate %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/results", `{"items":[{"case":"C-1","result":"fail","actual":"按钮没反应","fileBug":true}]}`, cookie))
+	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" || !strings.Contains(rec.Body.String(), "body.severity") {
+		t.Fatalf("fileBug without severity %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/results", `{"items":[{"case":"C-1","result":"fail","actual":"按钮没反应","fileBug":true,"severity":5}]}`, cookie))
+	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" || !strings.Contains(rec.Body.String(), "body.severity") {
+		t.Fatalf("fileBug severity 5 %d %s", rec.Code, rec.Body.String())
+	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/results", `{"items":[{"case":"C-1","result":"fail","actual":"按钮没反应"}]}`, cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"in_progress"`) || !strings.Contains(rec.Body.String(), `"failed":1`) {
 		t.Fatalf("record fail %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/cases/C-1/bug", `{}`, cookie))
+	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" || !strings.Contains(rec.Body.String(), "severity") {
+		t.Fatalf("bug without severity %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/cases/C-1/bug", `{"severity":0}`, cookie))
+	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" || !strings.Contains(rec.Body.String(), "severity") {
+		t.Fatalf("bug severity 0 %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/cases/C-1/bug", `{"severity":1}`, cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"bug":"BUG-1"`) {
 		t.Fatalf("file bug %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/bugs/BUG-1", "", cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sourceCase":"C-1"`) || !strings.Contains(rec.Body.String(), `"requirement":"REQ-001"`) ||
-		!strings.Contains(rec.Body.String(), "expected: 出现表单") || !strings.Contains(rec.Body.String(), "actual: 按钮没反应") || !strings.Contains(rec.Body.String(), `"severity":3`) {
+		!strings.Contains(rec.Body.String(), "expected: 出现表单") || !strings.Contains(rec.Body.String(), "actual: 按钮没反应") || !strings.Contains(rec.Body.String(), `"severity":1`) {
 		t.Fatalf("bug from case %d %s", rec.Code, rec.Body.String())
 	}
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/cases/C-1/bug", `{}`, cookie))
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/cases/C-1/bug", `{"severity":2}`, cookie))
 	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "STATUS_NOT_ALLOWED" {
 		t.Fatalf("second bug %d %s", rec.Code, rec.Body.String())
 	}
@@ -282,16 +298,20 @@ func TestTestingGateFlow(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"total":3`) {
 		t.Fatalf("add both ways %d %s", rec.Code, rec.Body.String())
 	}
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/results", `{"items":[{"case":"C-1","result":"fail","actual":"按钮没反应","fileBug":true},{"case":"C-2","result":"pass"}]}`, cookie))
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/results", `{"items":[{"case":"C-1","result":"fail","actual":"按钮没反应","fileBug":true,"severity":1},{"case":"C-2","result":"pass"}]}`, cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"bug":"BUG-1"`) || !strings.Contains(rec.Body.String(), `"pending":1`) {
 		t.Fatalf("execute %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/bugs/BUG-1", "", cookie))
 	bug := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(bug, `"sourceCase":"C-1"`) || !strings.Contains(bug, `"requirement":"REQ-001"`) ||
-		!strings.Contains(bug, "expected: 出现表单") || !strings.Contains(bug, "actual: 按钮没反应") || !strings.Contains(bug, "已登录") {
+		!strings.Contains(bug, "expected: 出现表单") || !strings.Contains(bug, "actual: 按钮没反应") || !strings.Contains(bug, "已登录") || !strings.Contains(bug, `"severity":1`) {
 		t.Fatalf("linked bug %d %s", rec.Code, bug)
 	}
+	var filed struct {
+		RowVersion int `json:"rowVersion"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &filed)
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/complete", `{}`, cookie))
 	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "RESULTS_INCOMPLETE" {
 		t.Fatalf("incomplete %d %s", rec.Code, rec.Body.String())
@@ -301,7 +321,7 @@ func TestTestingGateFlow(t *testing.T) {
 		t.Fatalf("skip %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/complete", `{}`, cookie))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"completed"`) || !strings.Contains(rec.Body.String(), `"passRate":33`) {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"completed"`) || !strings.Contains(rec.Body.String(), `"passRate":50`) || !strings.Contains(rec.Body.String(), `"skipped":1`) {
 		t.Fatalf("complete %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodPatch, "/api/projects/shop/cases/C-1", `{"title":"能退货","requirement":"REQ-001","precondition":"已登录","steps":[{"action":"点退货","expected":"改过的预期"}],"status":"active","rowVersion":1}`, cookie))
@@ -322,19 +342,11 @@ func TestTestingGateFlow(t *testing.T) {
 		t.Fatalf("coverage %d %s", rec.Code, rec.Body.String())
 	}
 
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/bugs", `{"title":"算错钱","steps":"金额不对","severity":1,"priority":1,"kind":"code","requirement":"REQ-001"}`, cookie))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":"BUG-2"`) {
-		t.Fatalf("severe %d %s", rec.Code, rec.Body.String())
-	}
-	var severe struct {
-		RowVersion int `json:"rowVersion"`
-	}
-	mustJSON(t, rec.Body.Bytes(), &severe)
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/reviews", `{"version":"v1.0","phase":"testing","selfCheck":"已自查","items":[{"requirement":"REQ-001"}]}`, cookie))
-	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "OPEN_SEVERE_BUGS" {
+	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "OPEN_SEVERE_BUGS" || !strings.Contains(rec.Body.String(), "BUG-1") {
 		t.Fatalf("gate %d %s", rec.Code, rec.Body.String())
 	}
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/bugs/BUG-2/resolve", fmt.Sprintf(`{"resolution":"fixed","rowVersion":%d}`, severe.RowVersion), cookie))
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/bugs/BUG-1/resolve", fmt.Sprintf(`{"resolution":"fixed","rowVersion":%d}`, filed.RowVersion), cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("resolve %d %s", rec.Code, rec.Body.String())
 	}
@@ -342,7 +354,7 @@ func TestTestingGateFlow(t *testing.T) {
 		RowVersion int `json:"rowVersion"`
 	}
 	mustJSON(t, rec.Body.Bytes(), &resolved)
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/bugs/BUG-2/close", fmt.Sprintf(`{"rowVersion":%d}`, resolved.RowVersion), cookie))
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/bugs/BUG-1/close", fmt.Sprintf(`{"rowVersion":%d}`, resolved.RowVersion), cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("close bug %d %s", rec.Code, rec.Body.String())
 	}
@@ -369,7 +381,7 @@ func TestTestingGateFlow(t *testing.T) {
 	}
 	mustJSON(t, rec.Body.Bytes(), &detail)
 	if len(detail.Testing) != 1 || detail.Testing[0].Requirement != "REQ-001" || detail.Testing[0].CaseCount != 3 ||
-		detail.Testing[0].Run != "TR-1" || detail.Testing[0].PassRate != 33 || detail.Testing[0].OpenBugs != 1 ||
+		detail.Testing[0].Run != "TR-1" || detail.Testing[0].PassRate != 50 || detail.Testing[0].OpenBugs != 0 ||
 		detail.Testing[0].Passed != 1 || detail.Testing[0].Failed != 1 || detail.Testing[0].Skipped != 1 {
 		t.Fatalf("testing facts %+v", detail.Testing)
 	}

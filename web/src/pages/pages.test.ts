@@ -249,8 +249,22 @@ describe('review and navigation', () => {
               skipped: 1,
               pending: 0,
               executed: 3,
-              passRate: 33,
+              passRate: 50,
               openBugs: 1,
+            },
+            {
+              requirement: 'REQ-002',
+              name: '导出',
+              caseCount: 2,
+              run: 'TR-2',
+              passed: 0,
+              failed: 0,
+              blocked: 1,
+              skipped: 1,
+              pending: 1,
+              executed: 2,
+              passRate: 0,
+              openBugs: 0,
             },
           ],
         })
@@ -262,9 +276,8 @@ describe('review and navigation', () => {
       expect(wrapper.get('[data-testid="review-testing"]').text()).toContain('TR-1'),
     )
     const block = wrapper.get('[data-testid="review-testing"]')
-    expect(block.text()).toContain('3')
-    expect(block.text()).toContain('33%')
-    expect(block.text()).toContain('1')
+    expect(block.text()).toContain('50% · 跳过 1 · 未执行 0')
+    expect(block.text()).toContain('— · 跳过 1 · 未执行 1')
     wrapper.unmount()
   })
 
