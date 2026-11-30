@@ -23,6 +23,9 @@ const item = {
   rowVersion: 1,
   allowedActions: ['edit', 'complete', 'skip'],
   ownerName: '林夏',
+  agreedOn: '2000-01-01',
+  overdue: true,
+  overdueDays: 12,
   updatedAt: '2026-11-30T00:00:00Z',
   createdAt: '2026-11-30T00:00:00Z',
 }
@@ -61,9 +64,12 @@ describe('dependencies page', () => {
     expect(wrapper.text()).toContain('北境银行')
     expect(wrapper.text()).toContain('测试商户号')
     expect(wrapper.text()).toContain('REQ-001')
+    expect(wrapper.text()).toContain('逾期 12 天')
+    expect(wrapper.get('[data-testid="dep-overdue"]').classes()).toContain('text-danger')
     await wrapper.get('[data-testid="dep-create"]').trigger('click')
     await wrapper.get('[data-testid="dep-name"]').setValue('发票接口')
     await wrapper.get('[data-testid="dep-party"]').setValue('北境银行')
+    await wrapper.get('[data-testid="dep-agreed"]').setValue('2026-12-31')
     await wrapper.get('[data-testid="dep-form"]').trigger('submit')
     await flushPromises()
     await vi.waitFor(() => expect(bodies.some((body) => body.includes('发票接口'))).toBe(true))
@@ -73,6 +79,7 @@ describe('dependencies page', () => {
     >
     expect(sent.party).toBe('北境银行')
     expect(sent.kind).toBe('payment')
+    expect(sent.agreedOn).toBe('2026-12-31')
     expect(sent).not.toHaveProperty('status')
     wrapper.unmount()
   })

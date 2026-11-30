@@ -39,7 +39,7 @@ func (q *Queries) DependencyIDInProject(ctx context.Context, arg DependencyIDInP
 
 const getDependency = `-- name: GetDependency :one
 SELECT d.id, d.project_id, d.name, d.party, d.contact, d.kind, d.status,
-    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason,
+    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason, d.agreed_on,
     d.version, d.created_at, d.updated_at,
     coalesce(u.name, '')::text AS owner_name
 FROM dependency d
@@ -65,6 +65,7 @@ type GetDependencyRow struct {
 	Progress   string
 	VerifyNote string
 	SkipReason string
+	AgreedOn   *time.Time
 	Version    int32
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -87,6 +88,7 @@ func (q *Queries) GetDependency(ctx context.Context, arg GetDependencyParams) (G
 		&i.Progress,
 		&i.VerifyNote,
 		&i.SkipReason,
+		&i.AgreedOn,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
@@ -97,13 +99,13 @@ func (q *Queries) GetDependency(ctx context.Context, arg GetDependencyParams) (G
 
 const insertDependency = `-- name: InsertDependency :one
 INSERT INTO dependency (
-    project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason
+    project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, agreed_on
 ) VALUES (
     $1, $2, $3, $4, $5,
     $6, $7, $8, $9,
-    $10, $11
+    $10, $11, $12
 )
-RETURNING id, project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, version, created_at, updated_at
+RETURNING id, project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, version, created_at, updated_at, agreed_on
 `
 
 type InsertDependencyParams struct {
@@ -118,6 +120,7 @@ type InsertDependencyParams struct {
 	Progress   string
 	VerifyNote string
 	SkipReason string
+	AgreedOn   *time.Time
 }
 
 func (q *Queries) InsertDependency(ctx context.Context, arg InsertDependencyParams) (Dependency, error) {
@@ -133,6 +136,7 @@ func (q *Queries) InsertDependency(ctx context.Context, arg InsertDependencyPara
 		arg.Progress,
 		arg.VerifyNote,
 		arg.SkipReason,
+		arg.AgreedOn,
 	)
 	var i Dependency
 	err := row.Scan(
@@ -151,6 +155,7 @@ func (q *Queries) InsertDependency(ctx context.Context, arg InsertDependencyPara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgreedOn,
 	)
 	return i, err
 }
@@ -172,7 +177,7 @@ func (q *Queries) InsertDependencyRequirement(ctx context.Context, arg InsertDep
 }
 
 const listBoardDependencies = `-- name: ListBoardDependencies :many
-SELECT d.id, d.name, d.party, d.kind, d.status, d.needed
+SELECT d.id, d.name, d.party, d.kind, d.status, d.needed, d.agreed_on
 FROM dependency d
 WHERE d.project_id = $1
   AND d.status NOT IN ('done', 'wont')
@@ -196,12 +201,13 @@ type ListBoardDependenciesParams struct {
 }
 
 type ListBoardDependenciesRow struct {
-	ID     uuid.UUID
-	Name   string
-	Party  string
-	Kind   string
-	Status string
-	Needed string
+	ID       uuid.UUID
+	Name     string
+	Party    string
+	Kind     string
+	Status   string
+	Needed   string
+	AgreedOn *time.Time
 }
 
 func (q *Queries) ListBoardDependencies(ctx context.Context, arg ListBoardDependenciesParams) ([]ListBoardDependenciesRow, error) {
@@ -220,6 +226,7 @@ func (q *Queries) ListBoardDependencies(ctx context.Context, arg ListBoardDepend
 			&i.Kind,
 			&i.Status,
 			&i.Needed,
+			&i.AgreedOn,
 		); err != nil {
 			return nil, err
 		}
@@ -233,7 +240,7 @@ func (q *Queries) ListBoardDependencies(ctx context.Context, arg ListBoardDepend
 
 const listDependencies = `-- name: ListDependencies :many
 SELECT d.id, d.project_id, d.name, d.party, d.contact, d.kind, d.status,
-    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason,
+    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason, d.agreed_on,
     d.version, d.created_at, d.updated_at,
     coalesce(u.name, '')::text AS owner_name
 FROM dependency d
@@ -267,6 +274,7 @@ type ListDependenciesRow struct {
 	Progress   string
 	VerifyNote string
 	SkipReason string
+	AgreedOn   *time.Time
 	Version    int32
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
@@ -301,6 +309,7 @@ func (q *Queries) ListDependencies(ctx context.Context, arg ListDependenciesPara
 			&i.Progress,
 			&i.VerifyNote,
 			&i.SkipReason,
+			&i.AgreedOn,
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
@@ -388,7 +397,7 @@ func (q *Queries) ListDependencyRequirements(ctx context.Context, ids []uuid.UUI
 }
 
 const listRequirementDependencies = `-- name: ListRequirementDependencies :many
-SELECT d.id, d.name, d.party, d.kind, d.status, d.needed
+SELECT d.id, d.name, d.party, d.kind, d.status, d.needed, d.agreed_on
 FROM dependency d
 JOIN dependency_requirement dr ON dr.dependency_id = d.id
 WHERE dr.requirement_id = $1
@@ -396,12 +405,13 @@ ORDER BY d.name, d.id
 `
 
 type ListRequirementDependenciesRow struct {
-	ID     uuid.UUID
-	Name   string
-	Party  string
-	Kind   string
-	Status string
-	Needed string
+	ID       uuid.UUID
+	Name     string
+	Party    string
+	Kind     string
+	Status   string
+	Needed   string
+	AgreedOn *time.Time
 }
 
 func (q *Queries) ListRequirementDependencies(ctx context.Context, requirementID uuid.UUID) ([]ListRequirementDependenciesRow, error) {
@@ -420,6 +430,7 @@ func (q *Queries) ListRequirementDependencies(ctx context.Context, requirementID
 			&i.Kind,
 			&i.Status,
 			&i.Needed,
+			&i.AgreedOn,
 		); err != nil {
 			return nil, err
 		}
@@ -432,7 +443,7 @@ func (q *Queries) ListRequirementDependencies(ctx context.Context, requirementID
 }
 
 const lockDependency = `-- name: LockDependency :one
-SELECT id, project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, version, created_at, updated_at FROM dependency
+SELECT id, project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, version, created_at, updated_at, agreed_on FROM dependency
 WHERE id = $1 AND project_id = $2
 FOR UPDATE
 `
@@ -461,6 +472,7 @@ func (q *Queries) LockDependency(ctx context.Context, arg LockDependencyParams) 
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgreedOn,
 	)
 	return i, err
 }
@@ -477,11 +489,12 @@ UPDATE dependency SET
     progress = $8,
     verify_note = $9,
     skip_reason = $10,
+    agreed_on = $11,
     version = version + 1
-WHERE id = $11
-  AND project_id = $12
-  AND version = $13
-RETURNING id, project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, version, created_at, updated_at
+WHERE id = $12
+  AND project_id = $13
+  AND version = $14
+RETURNING id, project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, version, created_at, updated_at, agreed_on
 `
 
 type UpdateDependencyParams struct {
@@ -495,6 +508,7 @@ type UpdateDependencyParams struct {
 	Progress   string
 	VerifyNote string
 	SkipReason string
+	AgreedOn   *time.Time
 	ID         uuid.UUID
 	ProjectID  uuid.UUID
 	Version    int32
@@ -512,6 +526,7 @@ func (q *Queries) UpdateDependency(ctx context.Context, arg UpdateDependencyPara
 		arg.Progress,
 		arg.VerifyNote,
 		arg.SkipReason,
+		arg.AgreedOn,
 		arg.ID,
 		arg.ProjectID,
 		arg.Version,
@@ -533,6 +548,7 @@ func (q *Queries) UpdateDependency(ctx context.Context, arg UpdateDependencyPara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AgreedOn,
 	)
 	return i, err
 }

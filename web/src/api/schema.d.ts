@@ -1976,6 +1976,7 @@ export interface components {
             status: string;
         };
         Dependency: {
+            agreedOn?: string;
             allowedActions: string[];
             contact: string;
             createdAt: string;
@@ -1984,6 +1985,9 @@ export interface components {
             kind: string;
             name: string;
             needed: string;
+            overdue?: boolean;
+            /** Format: int64 */
+            overdueDays?: number;
             ownerId?: string;
             ownerName?: string;
             party: string;
@@ -1997,6 +2001,8 @@ export interface components {
             verifyNote?: string;
         };
         DependencyBody: {
+            /** @description YYYY-MM-DD. The day the other party promised to provide or finish this. Empty is allowed. */
+            agreedOn?: string;
             /** @description A person and how to reach them. Do not put passwords here. */
             contact?: string;
             /** @description payment, invoice, hardware, system, data, or other. */
@@ -2019,6 +2025,8 @@ export interface components {
             verifyNote?: string;
         };
         DependencyPatchBody: {
+            /** @description YYYY-MM-DD. Empty clears the agreed date. */
+            agreedOn?: string;
             contact?: string;
             /** @description payment, invoice, hardware, system, data, or other. */
             kind?: string;
@@ -2038,10 +2046,14 @@ export interface components {
             verifyNote?: string;
         };
         DependencyRef: {
+            agreedOn?: string;
             id: string;
             kind: string;
             name: string;
             needed: string;
+            overdue?: boolean;
+            /** Format: int64 */
+            overdueDays?: number;
             party: string;
             status: string;
         };

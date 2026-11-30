@@ -29,6 +29,9 @@ type Dependency struct {
 	Progress       string                  `json:"progress"`
 	VerifyNote     string                  `json:"verifyNote,omitempty"`
 	SkipReason     string                  `json:"skipReason,omitempty"`
+	AgreedOn       string                  `json:"agreedOn,omitempty"`
+	Overdue        bool                    `json:"overdue,omitempty"`
+	OverdueDays    int                     `json:"overdueDays,omitempty"`
 	Requirements   []DependencyRequirement `json:"requirements"`
 	Credentials    []CredentialName        `json:"credentials"`
 	RowVersion     int                     `json:"rowVersion"`
@@ -51,12 +54,15 @@ type CredentialName struct {
 
 // DependencyRef is the short form shown on the board and on a requirement.
 type DependencyRef struct {
-	ID     string `json:"id"`
-	Name   string `json:"name"`
-	Party  string `json:"party"`
-	Kind   string `json:"kind"`
-	Status string `json:"status"`
-	Needed string `json:"needed"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Party       string `json:"party"`
+	Kind        string `json:"kind"`
+	Status      string `json:"status"`
+	Needed      string `json:"needed"`
+	AgreedOn    string `json:"agreedOn,omitempty"`
+	Overdue     bool   `json:"overdue,omitempty"`
+	OverdueDays int    `json:"overdueDays,omitempty"`
 }
 
 // DependencyInput creates an external dependency.
@@ -71,6 +77,7 @@ type DependencyInput struct {
 	Progress     string
 	VerifyNote   string
 	SkipReason   string
+	AgreedOn     string
 	Requirements []string
 }
 
@@ -87,8 +94,12 @@ type DependencyPatch struct {
 	Progress     *string
 	VerifyNote   *string
 	SkipReason   *string
+	AgreedOn     *string
 	Requirements *[]string
 	RowVersion   int
+	// UseCurrent is set by MCP. 总体方案 §20: MCP does not send rowVersion.
+	// The update uses the row locked in this transaction.
+	UseCurrent bool
 }
 
 // DependencyFilter selects dependencies. Open keeps only unfinished ones.
@@ -110,6 +121,11 @@ func (s *Service) CreateDependency(ctx context.Context, actor Actor, project str
 	if err != nil {
 		return Dependency{}, err
 	}
+	agreed, err := cleanAgreed(in.AgreedOn)
+	if err != nil {
+		return Dependency{}, err
+	}
+	draft.agreed = agreed
 	var out Dependency
 	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
@@ -138,7 +154,7 @@ func (s *Service) CreateDependency(ctx context.Context, actor Actor, project str
 		row, err := q.InsertDependency(ctx, storedb.InsertDependencyParams{
 			ProjectID: m.Project.ID, Name: draft.name, Party: draft.party, Contact: draft.contact,
 			Kind: draft.kind, Status: draft.status, OwnerID: owner, Needed: draft.needed,
-			Progress: draft.progress, VerifyNote: draft.verify, SkipReason: draft.reason,
+			Progress: draft.progress, VerifyNote: draft.verify, SkipReason: draft.reason, AgreedOn: draft.agreed,
 		})
 		if err != nil {
 			return err
@@ -166,8 +182,18 @@ func (s *Service) CreateDependency(ctx context.Context, actor Actor, project str
 // UpdateDependency changes one dependency. Moving to done or wont follows §20.2.
 // The requirement phases linked to it stay as they are.
 func (s *Service) UpdateDependency(ctx context.Context, actor Actor, project string, id uuid.UUID, in DependencyPatch) (Dependency, error) {
-	if err := cleanRowVersion(in.RowVersion); err != nil {
-		return Dependency{}, err
+	if !in.UseCurrent {
+		if err := cleanRowVersion(in.RowVersion); err != nil {
+			return Dependency{}, err
+		}
+	}
+	var agreed *time.Time
+	if in.AgreedOn != nil {
+		parsed, err := cleanAgreed(*in.AgreedOn)
+		if err != nil {
+			return Dependency{}, err
+		}
+		agreed = parsed
 	}
 	var out Dependency
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -188,12 +214,13 @@ func (s *Service) UpdateDependency(ctx context.Context, actor Actor, project str
 		if err != nil {
 			return err
 		}
-		if int(row.Version) != in.RowVersion {
+		if !in.UseCurrent && int(row.Version) != in.RowVersion {
 			return ErrConflict
 		}
 		next := dependencyDraft{
 			name: row.Name, party: row.Party, contact: row.Contact, kind: row.Kind, status: row.Status,
 			needed: row.Needed, progress: row.Progress, verify: row.VerifyNote, reason: row.SkipReason,
+			agreed: row.AgreedOn,
 		}
 		owner := row.OwnerID
 		if in.Name != nil {
@@ -223,10 +250,14 @@ func (s *Service) UpdateDependency(ctx context.Context, actor Actor, project str
 		if in.SkipReason != nil {
 			next.reason = *in.SkipReason
 		}
+		if in.AgreedOn != nil {
+			next.agreed = agreed
+		}
 		cleaned, err := cleanDependency(next.name, next.party, next.contact, next.kind, next.status, next.needed, next.progress, next.verify, next.reason, false)
 		if err != nil {
 			return err
 		}
+		cleaned.agreed = next.agreed
 		if in.ClearOwner || (in.OwnerID != nil && *in.OwnerID == uuid.Nil) {
 			owner = nil
 		} else if in.OwnerID != nil {
@@ -256,6 +287,7 @@ func (s *Service) UpdateDependency(ctx context.Context, actor Actor, project str
 		unchanged := cleaned.name == row.Name && cleaned.party == row.Party && cleaned.contact == row.Contact &&
 			cleaned.kind == row.Kind && cleaned.status == row.Status && cleaned.needed == row.Needed &&
 			cleaned.progress == row.Progress && cleaned.verify == row.VerifyNote && cleaned.reason == row.SkipReason &&
+			sameDay(cleaned.agreed, row.AgreedOn) &&
 			sameUUID(owner, row.OwnerID) && sameStrings(nextCodes, currentCodes)
 		if unchanged {
 			out, err = s.loadDependency(ctx, q, m, row.ID, true)
@@ -264,7 +296,7 @@ func (s *Service) UpdateDependency(ctx context.Context, actor Actor, project str
 		updated, err := q.UpdateDependency(ctx, storedb.UpdateDependencyParams{
 			Name: cleaned.name, Party: cleaned.party, Contact: cleaned.contact, Kind: cleaned.kind, Status: cleaned.status,
 			OwnerID: owner, Needed: cleaned.needed, Progress: cleaned.progress, VerifyNote: cleaned.verify, SkipReason: cleaned.reason,
-			ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
+			AgreedOn: cleaned.agreed, ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrConflict
@@ -365,8 +397,9 @@ func (s *Service) ListDependencies(ctx context.Context, actor Actor, project str
 		}
 		items := make([]Dependency, 0, len(rows))
 		needle := strings.ToLower(trim(filter.Search))
+		today := s.Now()
 		for _, row := range rows {
-			item := dependencyFromList(row, links[row.ID], m)
+			item := dependencyFromList(row, links[row.ID], m, today)
 			if needle != "" && !strings.Contains(strings.ToLower(item.Name), needle) &&
 				!strings.Contains(strings.ToLower(item.Party), needle) &&
 				!strings.Contains(strings.ToLower(item.Needed), needle) {
@@ -399,9 +432,10 @@ func (s *Service) RequirementDependencies(ctx context.Context, q *storedb.Querie
 	if err != nil {
 		return nil, err
 	}
+	today := s.Now()
 	out := make([]DependencyRef, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, refFromRequirement(row))
+		out = append(out, refFromRequirement(row, today))
 	}
 	return out, nil
 }
@@ -412,12 +446,16 @@ func (s *Service) BoardDependencies(ctx context.Context, q *storedb.Queries, pro
 	if err != nil {
 		return nil, err
 	}
+	today := s.Now()
 	out := make([]DependencyRef, 0, len(rows))
 	for _, row := range rows {
+		agreedOn, overdue, days := dependencyTiming(row.AgreedOn, row.Status, today)
 		out = append(out, DependencyRef{
 			ID: row.ID.String(), Name: row.Name, Party: row.Party, Kind: row.Kind, Status: row.Status, Needed: row.Needed,
+			AgreedOn: agreedOn, Overdue: overdue, OverdueDays: days,
 		})
 	}
+	sortBoardDependencies(out)
 	return out, nil
 }
 
@@ -433,7 +471,7 @@ func (s *Service) loadDependency(ctx context.Context, q *storedb.Queries, m memb
 	if err != nil {
 		return Dependency{}, err
 	}
-	item := dependencyFromGet(row, links[row.ID], m)
+	item := dependencyFromGet(row, links[row.ID], m, s.Now())
 	if !withSecrets {
 		return item, nil
 	}
@@ -486,6 +524,7 @@ func (s *Service) ownerInProject(ctx context.Context, q *storedb.Queries, projec
 
 type dependencyDraft struct {
 	name, party, contact, kind, status, needed, progress, verify, reason string
+	agreed                                                               *time.Time
 }
 
 func cleanDependency(name, party, contact, kind, status, needed, progress, verify, reason string, creating bool) (dependencyDraft, error) {
@@ -524,6 +563,20 @@ func cleanDependency(name, party, contact, kind, status, needed, progress, verif
 		return dependencyDraft{}, invalid("body.status", "choose a status")
 	}
 	return draft, nil
+}
+
+func cleanAgreed(value string) (*time.Time, error) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return nil, nil
+	}
+	parsed, err := time.Parse("2006-01-02", value)
+	if err != nil {
+		return nil, invalid("body.agreedOn", "use YYYY-MM-DD")
+	}
+	year, month, day := parsed.Date()
+	agreed := time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
+	return &agreed, nil
 }
 
 func boundText(value, location string, max int, required bool) error {
@@ -574,23 +627,25 @@ func dependencyCodes(ctx context.Context, q *storedb.Queries, ids []uuid.UUID) (
 	return out, nil
 }
 
-func dependencyFromList(row storedb.ListDependenciesRow, links []DependencyRequirement, m membership) Dependency {
+func dependencyFromList(row storedb.ListDependenciesRow, links []DependencyRequirement, m membership, today time.Time) Dependency {
 	return fillDependency(row.ID, row.Name, row.Party, row.Contact, row.Kind, row.Status, row.OwnerID, row.OwnerName,
-		row.Needed, row.Progress, row.VerifyNote, row.SkipReason, int(row.Version), row.CreatedAt, row.UpdatedAt, links, m)
+		row.Needed, row.Progress, row.VerifyNote, row.SkipReason, row.AgreedOn, int(row.Version), row.CreatedAt, row.UpdatedAt, links, m, today)
 }
 
-func dependencyFromGet(row storedb.GetDependencyRow, links []DependencyRequirement, m membership) Dependency {
+func dependencyFromGet(row storedb.GetDependencyRow, links []DependencyRequirement, m membership, today time.Time) Dependency {
 	return fillDependency(row.ID, row.Name, row.Party, row.Contact, row.Kind, row.Status, row.OwnerID, row.OwnerName,
-		row.Needed, row.Progress, row.VerifyNote, row.SkipReason, int(row.Version), row.CreatedAt, row.UpdatedAt, links, m)
+		row.Needed, row.Progress, row.VerifyNote, row.SkipReason, row.AgreedOn, int(row.Version), row.CreatedAt, row.UpdatedAt, links, m, today)
 }
 
-func fillDependency(id uuid.UUID, name, party, contact, kind, status string, owner *uuid.UUID, ownerName, needed, progress, verify, reason string, version int, created, updated time.Time, links []DependencyRequirement, m membership) Dependency {
+func fillDependency(id uuid.UUID, name, party, contact, kind, status string, owner *uuid.UUID, ownerName, needed, progress, verify, reason string, agreed *time.Time, version int, created, updated time.Time, links []DependencyRequirement, m membership, today time.Time) Dependency {
 	if links == nil {
 		links = []DependencyRequirement{}
 	}
+	agreedOn, overdue, days := dependencyTiming(agreed, status, today)
 	item := Dependency{
 		ID: id, Name: name, Party: party, Contact: contact, Kind: kind, Status: status,
 		OwnerName: ownerName, Needed: needed, Progress: progress, VerifyNote: verify, SkipReason: reason,
+		AgreedOn: agreedOn, Overdue: overdue, OverdueDays: days,
 		Requirements: links, Credentials: []CredentialName{}, RowVersion: version,
 		AllowedActions: dependencyActions(m, domain.DependencyStatus(status)),
 		CreatedAt:      created.UTC().Format(time.RFC3339),
@@ -602,10 +657,17 @@ func fillDependency(id uuid.UUID, name, party, contact, kind, status string, own
 	return item
 }
 
-func refFromRequirement(row storedb.ListRequirementDependenciesRow) DependencyRef {
+func refFromRequirement(row storedb.ListRequirementDependenciesRow, today time.Time) DependencyRef {
+	agreedOn, overdue, days := dependencyTiming(row.AgreedOn, row.Status, today)
 	return DependencyRef{
 		ID: row.ID.String(), Name: row.Name, Party: row.Party, Kind: row.Kind, Status: row.Status, Needed: row.Needed,
+		AgreedOn: agreedOn, Overdue: overdue, OverdueDays: days,
 	}
+}
+
+func dependencyTiming(agreed *time.Time, status string, today time.Time) (string, bool, int) {
+	days := domain.DependencyOverdue(agreed, domain.DependencyStatus(status), today)
+	return formatDate(agreed), days > 0, days
 }
 
 func dependencyActions(m membership, status domain.DependencyStatus) []string {
@@ -668,6 +730,12 @@ func sameUUID(a, b *uuid.UUID) bool {
 
 func sortDependencies(items []Dependency, sortKey, order string) {
 	slices.SortStableFunc(items, func(a, b Dependency) int {
+		if a.Overdue != b.Overdue {
+			if a.Overdue {
+				return -1
+			}
+			return 1
+		}
 		cmp := 0
 		if sortKey == "name" {
 			cmp = strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
@@ -681,5 +749,18 @@ func sortDependencies(items []Dependency, sortKey, order string) {
 			return -cmp
 		}
 		return cmp
+	})
+}
+
+// sortBoardDependencies keeps the query order inside each group and puts overdue rows first.
+func sortBoardDependencies(items []DependencyRef) {
+	slices.SortStableFunc(items, func(a, b DependencyRef) int {
+		if a.Overdue == b.Overdue {
+			return 0
+		}
+		if a.Overdue {
+			return -1
+		}
+		return 1
 	})
 }

@@ -1,6 +1,57 @@
 package domain
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
+
+func TestDependencyOverdueDays(t *testing.T) {
+	cases := []struct {
+		name   string
+		agreed string
+		status DependencyStatus
+		today  string
+		want   int
+	}{
+		{"no date", "", DependencyWaiting, "2026-11-30", 0},
+		{"zero date", "0001-01-01", DependencyWaiting, "2026-11-30", 0},
+		{"the agreed day", "2026-11-30", DependencyWaiting, "2026-11-30", 0},
+		{"tomorrow", "2026-12-01", DependencyIntegrating, "2026-11-30", 0},
+		{"one day waiting", "2026-11-29", DependencyWaiting, "2026-11-30", 1},
+		{"two days received", "2026-11-28", DependencyReceived, "2026-11-30", 2},
+		{"developing", "2026-11-28", DependencyDeveloping, "2026-11-30", 2},
+		{"integrating across a month", "2026-11-01", DependencyIntegrating, "2026-11-30", 29},
+		{"across a year", "2026-12-31", DependencyWaiting, "2027-01-02", 2},
+		{"done is not overdue", "2026-11-01", DependencyDone, "2026-11-30", 0},
+		{"wont is not overdue", "2026-11-01", DependencyWont, "2026-11-30", 0},
+		{"unknown status", "2026-11-01", DependencyStatus("later"), "2026-11-30", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var agreed *time.Time
+			if tc.agreed != "" && tc.agreed != "0001-01-01" {
+				parsed, err := time.Parse("2006-01-02", tc.agreed)
+				if err != nil {
+					t.Fatal(err)
+				}
+				agreed = &parsed
+			}
+			if tc.agreed == "0001-01-01" {
+				zero := time.Time{}
+				agreed = &zero
+			}
+			parsedToday, err := time.Parse("2006-01-02", tc.today)
+			if err != nil {
+				t.Fatal(err)
+			}
+			year, month, day := parsedToday.Date()
+			today := time.Date(year, month, day, 15, 0, 0, 0, time.Local)
+			if got := DependencyOverdue(agreed, tc.status, today); got != tc.want {
+				t.Fatalf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}
 
 func TestDependencyRulesAllowAndDeny(t *testing.T) {
 	statuses := []DependencyStatus{

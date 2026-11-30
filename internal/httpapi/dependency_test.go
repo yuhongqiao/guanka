@@ -10,8 +10,11 @@ import (
 	"strings"
 	"testing"
 
+	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"guanka/internal/app"
 	"guanka/internal/config"
+	"guanka/internal/mcp"
 	"guanka/internal/store/storetest"
 )
 
@@ -86,6 +89,40 @@ func TestDependencyHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"rowVersion":2`) {
 		t.Fatalf("patch %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"发票接口","party":"北境税局","kind":"invoice","agreedOn":"later"}`, cookie))
+	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" {
+		t.Fatalf("bad date %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"发票接口","party":"北境税局","kind":"invoice","agreedOn":"2000-01-01"}`, cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"agreedOn":"2000-01-01"`) || !strings.Contains(rec.Body.String(), `"overdue":true`) {
+		t.Fatalf("overdue create %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"硬件读卡器","party":"北境设备","kind":"hardware","agreedOn":"2999-01-01"}`, cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("future %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPatch, "/api/projects/shop/dependencies/"+created.ID, `{"agreedOn":"2999-02-02","rowVersion":2}`, cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"agreedOn":"2999-02-02"`) || strings.Contains(rec.Body.String(), `"overdue":true`) {
+		t.Fatalf("patch date %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPatch, "/api/projects/shop/dependencies/"+created.ID, `{"agreedOn":"","rowVersion":3}`, cookie))
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"agreedOn"`) {
+		t.Fatalf("clear date %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/dependencies", "", cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ordered list %d %s", rec.Code, rec.Body.String())
+	}
+	var listed struct {
+		Items []struct {
+			Name    string `json:"name"`
+			Overdue bool   `json:"overdue"`
+		} `json:"items"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &listed)
+	if len(listed.Items) < 3 || listed.Items[0].Name != "发票接口" || !listed.Items[0].Overdue || listed.Items[1].Overdue || listed.Items[2].Overdue {
+		t.Fatalf("overdue first %+v", listed.Items)
+	}
 }
 
 func TestExternalDependencyFlow(t *testing.T) {
@@ -134,8 +171,8 @@ func TestExternalDependencyFlow(t *testing.T) {
 	}
 	development := rec.Body.Bytes()
 
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"收款接口","party":"北境银行","contact":"钱程","kind":"payment","needed":"测试商户号和报文样例","requirements":["REQ-001"]}`, cookie))
-	if rec.Code != http.StatusOK {
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"收款接口","party":"北境银行","contact":"钱程","kind":"payment","needed":"测试商户号和报文样例","agreedOn":"2000-01-01","requirements":["REQ-001"]}`, cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"agreedOn":"2000-01-01"`) || !strings.Contains(rec.Body.String(), `"overdue":true`) {
 		t.Fatalf("dependency %d %s", rec.Code, rec.Body.String())
 	}
 	var created struct {
@@ -149,9 +186,38 @@ func TestExternalDependencyFlow(t *testing.T) {
 		!strings.Contains(rec.Body.String(), "测试商户号和报文样例") {
 		t.Fatalf("phase stayed %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"发票接口","party":"北境税局","kind":"invoice","agreedOn":"2999-01-01"}`, cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("later dependency %d %s", rec.Code, rec.Body.String())
+	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/board", "", cookie))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"收款接口"`) {
+	if rec.Code != http.StatusOK {
 		t.Fatalf("board %d %s", rec.Code, rec.Body.String())
+	}
+	var board struct {
+		Dependencies []struct {
+			Name        string `json:"name"`
+			Overdue     bool   `json:"overdue"`
+			OverdueDays int    `json:"overdueDays"`
+		} `json:"dependencies"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &board)
+	if len(board.Dependencies) < 2 || board.Dependencies[0].Name != "收款接口" || !board.Dependencies[0].Overdue || board.Dependencies[0].OverdueDays < 1 || board.Dependencies[1].Name != "发票接口" || board.Dependencies[1].Overdue {
+		t.Fatalf("overdue first on the board %+v", board.Dependencies)
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/dependencies?sort=updated&order=desc", "", cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
+	}
+	var listed struct {
+		Items []struct {
+			Name    string `json:"name"`
+			Overdue bool   `json:"overdue"`
+		} `json:"items"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &listed)
+	if len(listed.Items) < 2 || listed.Items[0].Name != "收款接口" || !listed.Items[0].Overdue || listed.Items[1].Overdue {
+		t.Fatalf("overdue first on the list %+v", listed.Items)
 	}
 
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/comments", fmt.Sprintf(`{"target":"dependency:%s","body":"联调记录：先对报文"}`, created.ID), cookie))
@@ -218,6 +284,80 @@ func TestExternalDependencyFlow(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(feed, "dependency.created") || !strings.Contains(feed, "dependency.completed") || !strings.Contains(feed, "dependency.skipped") {
 		t.Fatalf("activity %d %s", rec.Code, feed)
 	}
+
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/agents", `{"name":"助手","kind":"claude","role":"developer"}`, cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("agent %d %s", rec.Code, rec.Body.String())
+	}
+	var createdAgent struct {
+		Token string `json:"token"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &createdAgent)
+	mcpServer := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(mcpServer.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(t.Context(), &sdkmcp.StreamableClientTransport{
+		Endpoint:   mcpServer.URL,
+		HTTPClient: &http.Client{Transport: dependencyBearer{base: http.DefaultTransport, token: createdAgent.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	registered, err := session.CallTool(t.Context(), &sdkmcp.CallToolParams{
+		Name: "create_dependency",
+		Arguments: map[string]any{
+			"name": "税控接口", "party": "北境税局", "kind": "invoice", "needed": "测试税号", "agreedOn": "2999-06-01",
+		},
+	})
+	if err != nil || registered.IsError {
+		t.Fatalf("mcp create %v %+v", err, registered)
+	}
+	var aiDep app.Dependency
+	raw, err := json.Marshal(registered.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &aiDep); err != nil || aiDep.Name != "税控接口" || aiDep.AgreedOn != "2999-06-01" {
+		t.Fatalf("mcp dependency %s %v", raw, err)
+	}
+	progress := "资料已到"
+	updated, err := session.CallTool(t.Context(), &sdkmcp.CallToolParams{
+		Name:      "update_dependency",
+		Arguments: map[string]any{"id": aiDep.ID.String(), "progress": progress},
+	})
+	if err != nil || updated.IsError {
+		t.Fatalf("mcp update %v %+v", err, updated)
+	}
+	for _, call := range []struct {
+		name string
+		args map[string]any
+	}{
+		{"done", map[string]any{"id": aiDep.ID.String(), "status": "done", "verifyNote": "测试税号开票成功"}},
+		{"wont", map[string]any{"id": aiDep.ID.String(), "status": "wont", "skipReason": "对方取消了"}},
+	} {
+		refused, err := session.CallTool(t.Context(), &sdkmcp.CallToolParams{Name: "update_dependency", Arguments: call.args})
+		body, _ := json.Marshal(refused)
+		if err != nil || refused == nil || !refused.IsError || !strings.Contains(string(body), "FORBIDDEN") {
+			t.Fatalf("mcp %s %v %s", call.name, err, body)
+		}
+	}
+	human := fmt.Sprintf(`{"status":"done","verifyNote":"测试税号开票成功","rowVersion":%d}`, aiDep.RowVersion+1)
+	rec = serve(handler, apiJSON(http.MethodPatch, "/api/projects/shop/dependencies/"+aiDep.ID.String(), human, cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"status":"done"`) {
+		t.Fatalf("person finishes %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+type dependencyBearer struct {
+	base  http.RoundTripper
+	token string
+}
+
+func (b dependencyBearer) RoundTrip(r *http.Request) (*http.Response, error) {
+	clone := r.Clone(r.Context())
+	clone.Header.Set("Authorization", "Bearer "+b.token)
+	return b.base.RoundTrip(clone)
 }
 
 func dependencyShop(t *testing.T) (http.Handler, *http.Cookie) {

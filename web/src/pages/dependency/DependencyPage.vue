@@ -49,6 +49,7 @@ const form = reactive({
   ownerId: '',
   needed: '',
   progress: '',
+  agreedOn: '',
   rowVersion: 1,
 })
 
@@ -131,6 +132,7 @@ function fillForm(value: NonNullable<typeof item.value>) {
   form.ownerId = value.ownerId ?? ''
   form.needed = value.needed
   form.progress = value.progress
+  form.agreedOn = value.agreedOn ?? ''
   form.rowVersion = value.rowVersion
   picked.value = value.requirements.map((link) => link.code)
 }
@@ -185,6 +187,7 @@ async function save() {
           ownerId: form.ownerId,
           needed: form.needed,
           progress: form.progress,
+          agreedOn: form.agreedOn,
           requirements: picked.value,
           rowVersion: item.value.rowVersion,
         },
@@ -365,6 +368,15 @@ async function reportBlocker() {
             <dd>{{ statusLabel(item.status) }}</dd>
           </div>
           <div>
+            <dt class="text-muted">{{ t('dependencies.agreed') }}</dt>
+            <dd>
+              {{ item.agreedOn || '—' }}
+              <span v-if="item.overdue" class="text-danger" data-testid="dep-overdue">
+                {{ t('dependencies.overdue', { count: item.overdueDays }) }}
+              </span>
+            </dd>
+          </div>
+          <div>
             <dt class="text-muted">{{ t('dependency.owner') }}</dt>
             <dd>{{ item.ownerName || '—' }}</dd>
           </div>
@@ -406,7 +418,7 @@ async function reportBlocker() {
   </AsyncState>
 
   <Sheet :open="showEdit" :title="t('dependency.edit')" @close="showEdit = false">
-    <form class="grid gap-4" @submit.prevent="save">
+    <form class="grid gap-4" data-testid="dep-edit-form" @submit.prevent="save">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('dependencies.name') }}</Label>
       <Input v-model="form.name" required data-testid="dep-name" />
@@ -429,6 +441,8 @@ async function reportBlocker() {
           </option>
         </Select>
       </template>
+      <Label>{{ t('dependencies.agreed') }}</Label>
+      <Input v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
       <Label>{{ t('dependency.owner') }}</Label>
       <Select v-model="form.ownerId">
         <option value="">{{ t('dependencies.any') }}</option>

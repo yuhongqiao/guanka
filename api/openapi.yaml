@@ -1008,6 +1008,8 @@ components:
     Dependency:
       additionalProperties: false
       properties:
+        agreedOn:
+          type: string
         allowedActions:
           items:
             type: string
@@ -1028,6 +1030,11 @@ components:
           type: string
         needed:
           type: string
+        overdue:
+          type: boolean
+        overdueDays:
+          format: int64
+          type: integer
         ownerId:
           type: string
         ownerName:
@@ -1070,6 +1077,9 @@ components:
     DependencyBody:
       additionalProperties: false
       properties:
+        agreedOn:
+          description: YYYY-MM-DD. The day the other party promised to provide or finish this. Empty is allowed.
+          type: string
         contact:
           description: A person and how to reach them. Do not put passwords here.
           type: string
@@ -1111,6 +1121,9 @@ components:
     DependencyPatchBody:
       additionalProperties: false
       properties:
+        agreedOn:
+          description: YYYY-MM-DD. Empty clears the agreed date.
+          type: string
         contact:
           type: string
         kind:
@@ -1148,6 +1161,8 @@ components:
     DependencyRef:
       additionalProperties: false
       properties:
+        agreedOn:
+          type: string
         id:
           type: string
         kind:
@@ -1156,6 +1171,11 @@ components:
           type: string
         needed:
           type: string
+        overdue:
+          type: boolean
+        overdueDays:
+          format: int64
+          type: integer
         party:
           type: string
         status:

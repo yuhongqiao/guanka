@@ -1,16 +1,16 @@
 -- name: InsertDependency :one
 INSERT INTO dependency (
-    project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason
+    project_id, name, party, contact, kind, status, owner_id, needed, progress, verify_note, skip_reason, agreed_on
 ) VALUES (
     sqlc.arg('project_id'), sqlc.arg('name'), sqlc.arg('party'), sqlc.arg('contact'), sqlc.arg('kind'),
     sqlc.arg('status'), sqlc.narg('owner_id'), sqlc.arg('needed'), sqlc.arg('progress'),
-    sqlc.arg('verify_note'), sqlc.arg('skip_reason')
+    sqlc.arg('verify_note'), sqlc.arg('skip_reason'), sqlc.narg('agreed_on')
 )
 RETURNING *;
 
 -- name: GetDependency :one
 SELECT d.id, d.project_id, d.name, d.party, d.contact, d.kind, d.status,
-    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason,
+    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason, d.agreed_on,
     d.version, d.created_at, d.updated_at,
     coalesce(u.name, '')::text AS owner_name
 FROM dependency d
@@ -34,6 +34,7 @@ UPDATE dependency SET
     progress = sqlc.arg('progress'),
     verify_note = sqlc.arg('verify_note'),
     skip_reason = sqlc.arg('skip_reason'),
+    agreed_on = sqlc.narg('agreed_on'),
     version = version + 1
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
@@ -42,7 +43,7 @@ RETURNING *;
 
 -- name: ListDependencies :many
 SELECT d.id, d.project_id, d.name, d.party, d.contact, d.kind, d.status,
-    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason,
+    d.owner_id, d.needed, d.progress, d.verify_note, d.skip_reason, d.agreed_on,
     d.version, d.created_at, d.updated_at,
     coalesce(u.name, '')::text AS owner_name
 FROM dependency d
@@ -69,14 +70,14 @@ INSERT INTO dependency_requirement (dependency_id, requirement_id, project_id)
 VALUES (sqlc.arg('dependency_id'), sqlc.arg('requirement_id'), sqlc.arg('project_id'));
 
 -- name: ListRequirementDependencies :many
-SELECT d.id, d.name, d.party, d.kind, d.status, d.needed
+SELECT d.id, d.name, d.party, d.kind, d.status, d.needed, d.agreed_on
 FROM dependency d
 JOIN dependency_requirement dr ON dr.dependency_id = d.id
 WHERE dr.requirement_id = sqlc.arg('requirement_id')
 ORDER BY d.name, d.id;
 
 -- name: ListBoardDependencies :many
-SELECT d.id, d.name, d.party, d.kind, d.status, d.needed
+SELECT d.id, d.name, d.party, d.kind, d.status, d.needed, d.agreed_on
 FROM dependency d
 WHERE d.project_id = sqlc.arg('project_id')
   AND d.status NOT IN ('done', 'wont')

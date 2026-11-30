@@ -203,6 +203,71 @@ func TestExternalDependency(t *testing.T) {
 	}
 }
 
+func TestDependencyOverdueSortsFirst(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateDependency(ctx, admin, "shop", DependencyInput{Name: "收款接口", Party: "北境银行", Kind: "payment", AgreedOn: "later"}); !errors.As(err, new(*ValidationError)) {
+		t.Fatalf("bad date: %v", err)
+	}
+	overdue, err := svc.CreateDependency(ctx, admin, "shop", DependencyInput{
+		Name: "收款接口", Party: "北境银行", Kind: "payment", AgreedOn: "2000-01-01", Needed: "测试商户号",
+	})
+	if err != nil || overdue.AgreedOn != "2000-01-01" || !overdue.Overdue || overdue.OverdueDays < 1 {
+		t.Fatalf("overdue %+v %v", overdue, err)
+	}
+	later, err := svc.CreateDependency(ctx, admin, "shop", DependencyInput{
+		Name: "发票接口", Party: "北境税局", Kind: "invoice", AgreedOn: "2999-01-01",
+	})
+	if err != nil || later.Overdue || later.AgreedOn != "2999-01-01" {
+		t.Fatalf("later %+v %v", later, err)
+	}
+	today := svc.Today().Format("2006-01-02")
+	dueToday, err := svc.CreateDependency(ctx, admin, "shop", DependencyInput{
+		Name: "硬件读卡器", Party: "北境设备", Kind: "hardware", AgreedOn: today,
+	})
+	if err != nil || dueToday.Overdue || dueToday.AgreedOn != today {
+		t.Fatalf("today %+v %v", dueToday, err)
+	}
+
+	listed, err := svc.ListDependencies(ctx, admin, "shop", DependencyFilter{Sort: "updated", Order: "desc"})
+	if err != nil || len(listed.Items) != 3 || listed.Items[0].ID != overdue.ID || listed.Items[0].OverdueDays < 1 || listed.Items[1].Overdue || listed.Items[2].Overdue {
+		t.Fatalf("updated order %+v %v", listed.Items, err)
+	}
+	byName, err := svc.ListDependencies(ctx, admin, "shop", DependencyFilter{Sort: "name", Order: "asc"})
+	if err != nil || len(byName.Items) != 3 || byName.Items[0].ID != overdue.ID || byName.Items[1].Name != "发票接口" {
+		t.Fatalf("name order %+v %v", byName.Items, err)
+	}
+	board, err := svc.Board(ctx, admin, "shop", "v1.0", false)
+	if err != nil || len(board.Dependencies) != 3 || board.Dependencies[0].Name != "收款接口" || !board.Dependencies[0].Overdue || board.Dependencies[1].Overdue {
+		t.Fatalf("board %+v %v", board.Dependencies, err)
+	}
+
+	blank := ""
+	cleared, err := svc.UpdateDependency(ctx, admin, "shop", overdue.ID, DependencyPatch{AgreedOn: &blank, RowVersion: overdue.RowVersion})
+	if err != nil || cleared.AgreedOn != "" || cleared.Overdue || cleared.OverdueDays != 0 {
+		t.Fatalf("clear %+v %v", cleared, err)
+	}
+	past := "2000-01-01"
+	done, note := "done", "测试商户号收款成功"
+	finished, err := svc.UpdateDependency(ctx, admin, "shop", overdue.ID, DependencyPatch{
+		Status: &done, VerifyNote: &note, AgreedOn: &past, RowVersion: cleared.RowVersion,
+	})
+	if err != nil || finished.Status != "done" || finished.AgreedOn != past || finished.Overdue {
+		t.Fatalf("done stays on time %+v %v", finished, err)
+	}
+	board, err = svc.Board(ctx, admin, "shop", "v1.0", false)
+	if err != nil || len(board.Dependencies) != 2 || board.Dependencies[0].Overdue || board.Dependencies[1].Overdue {
+		t.Fatalf("board after done %+v %v", board.Dependencies, err)
+	}
+}
+
 func samePhaseRows(left, right []PhaseState) bool {
 	if len(left) != len(right) {
 		return false

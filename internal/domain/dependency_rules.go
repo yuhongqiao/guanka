@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Dependency statuses and kinds match the dependency columns.
 // Rules are 模块设计 §20.2.
@@ -93,6 +96,28 @@ func CanMoveDependency(next DependencyStatus, verify, reason string) *Violation 
 		return &Violation{Code: CodeReasonRequired, Message: "skipping a dependency needs a reason"}
 	}
 	return nil
+}
+
+// DependencyOverdue is §20.2 rule 3. It returns how many calendar days past the
+// agreed date an unfinished dependency is. Zero means it is not overdue: there
+// is no date, the date is today or later, or the status is done or wont.
+// agreed is a calendar date. today is the clock; the day is the server's local date.
+// The agreed date itself is not overdue. The next day is 1.
+func DependencyOverdue(agreed *time.Time, status DependencyStatus, today time.Time) int {
+	if agreed == nil || agreed.IsZero() || !status.Open() {
+		return 0
+	}
+	agreedDay := agreed.UTC().Format("2006-01-02")
+	todayDay := today.In(time.Local).Format("2006-01-02")
+	if todayDay <= agreedDay {
+		return 0
+	}
+	start, err := time.Parse("2006-01-02", agreedDay)
+	end, err2 := time.Parse("2006-01-02", todayDay)
+	if err != nil || err2 != nil {
+		return 0
+	}
+	return int(end.Sub(start).Hours() / 24)
 }
 
 // PhaseAfterDependency is §20.2 rule 2. An external dependency does not change

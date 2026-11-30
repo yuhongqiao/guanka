@@ -43,6 +43,7 @@ const form = reactive({
   progress: '',
   verifyNote: '',
   skipReason: '',
+  agreedOn: '',
 })
 
 const pageNo = computed(() => {
@@ -151,6 +152,7 @@ function openCreate() {
   form.progress = ''
   form.verifyNote = ''
   form.skipReason = ''
+  form.agreedOn = ''
   picked.value = []
   showCreate.value = true
 }
@@ -178,6 +180,7 @@ async function createDependency() {
           ...(form.progress ? { progress: form.progress } : {}),
           ...(form.verifyNote ? { verifyNote: form.verifyNote } : {}),
           ...(form.skipReason ? { skipReason: form.skipReason } : {}),
+          ...(form.agreedOn ? { agreedOn: form.agreedOn } : {}),
           ...(picked.value.length ? { requirements: picked.value } : {}),
         },
       }),
@@ -262,6 +265,7 @@ async function createDependency() {
               <th class="p-2">{{ t('dependencies.party') }}</th>
               <th class="p-2">{{ t('dependencies.kind') }}</th>
               <th class="p-2">{{ t('dependencies.status') }}</th>
+              <th class="p-2">{{ t('dependencies.agreed') }}</th>
               <th class="p-2">{{ t('dependencies.needed') }}</th>
               <th class="p-2">{{ t('dependencies.requirements') }}</th>
               <th class="p-2">{{ t('dependencies.owner') }}</th>
@@ -269,10 +273,15 @@ async function createDependency() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in rows" :key="item.id" class="border-b">
+            <tr
+              v-for="item in rows"
+              :key="item.id"
+              class="border-b"
+              :class="{ 'text-danger': item.overdue }"
+            >
               <td class="p-2">
                 <RouterLink
-                  class="text-primary"
+                  :class="item.overdue ? 'text-danger' : 'text-primary'"
                   :to="`/projects/${project}/dependencies/${item.id}`"
                   >{{ item.name }}</RouterLink
                 >
@@ -280,6 +289,12 @@ async function createDependency() {
               <td class="p-2">{{ item.party }}</td>
               <td class="p-2">{{ kindLabel(item.kind) }}</td>
               <td class="p-2">{{ statusLabel(item.status) }}</td>
+              <td class="p-2">
+                {{ item.agreedOn || '—' }}
+                <span v-if="item.overdue" class="text-danger" data-testid="dep-overdue">
+                  {{ t('dependencies.overdue', { count: item.overdueDays }) }}
+                </span>
+              </td>
               <td class="p-2">{{ item.needed }}</td>
               <td class="p-2">{{ item.requirements.map((link) => link.code).join(' ') }}</td>
               <td class="p-2">{{ item.ownerName }}</td>
@@ -331,6 +346,8 @@ async function createDependency() {
       <Textarea v-if="form.status === 'done'" v-model="form.verifyNote" required />
       <Label v-if="form.status === 'wont'">{{ t('dependency.reason') }}</Label>
       <Textarea v-if="form.status === 'wont'" v-model="form.skipReason" required />
+      <Label>{{ t('dependencies.agreed') }}</Label>
+      <Input v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
       <Label>{{ t('dependencies.owner') }}</Label>
       <Select v-model="form.ownerId">
         <option value="">{{ t('dependencies.any') }}</option>

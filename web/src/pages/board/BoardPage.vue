@@ -456,8 +456,14 @@ async function requestReview() {
           </p>
           <ul v-else class="mt-3 space-y-2 text-sm">
             <li v-for="item in board.dependencies" :key="item.id">
-              <RouterLink :to="`/projects/${code}/dependencies/${item.id}`">
+              <RouterLink
+                :class="{ 'text-danger': item.overdue }"
+                :to="`/projects/${code}/dependencies/${item.id}`"
+              >
                 {{ item.name }} · {{ item.party }} · {{ dependencyStatus(item.status) }}
+                <span v-if="item.overdue" class="text-danger" data-testid="dep-overdue">
+                  · {{ t('dependencies.overdue', { count: item.overdueDays }) }}
+                </span>
               </RouterLink>
             </li>
           </ul>

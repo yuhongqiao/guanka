@@ -22,13 +22,14 @@ import (
 	"guanka/internal/store/storetest"
 )
 
-func TestToolsAreExactlyTheTwentyOne(t *testing.T) {
+func TestToolNames(t *testing.T) {
 	names := mcp.ToolNames()
 	want := []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
 		"create_requirement", "update_requirement", "start_phase", "create_task", "claim_task",
 		"complete_task", "release_task", "log_effort", "get_doc", "save_doc", "upload_attachment",
 		"request_review", "add_comment", "report_blocker",
+		"create_dependency", "update_dependency",
 		"list_bugs", "report_bug", "resolve_bug",
 		"list_test_cases", "record_test_results",
 	}

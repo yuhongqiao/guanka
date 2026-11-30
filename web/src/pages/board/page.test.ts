@@ -57,6 +57,9 @@ const board = {
       kind: 'payment',
       status: 'waiting',
       needed: '测试商户号',
+      agreedOn: '2000-01-01',
+      overdue: true,
+      overdueDays: 3,
     },
   ],
 }
@@ -75,8 +78,44 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
   if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
     return json({ ...board.requirements[0], code: 'REQ-002', name: '换货' })
   }
+  if (/\/requirements\/REQ-/.test(url.pathname)) {
+    return json({
+      id: '00000000-0000-0000-0000-000000000012',
+      code: 'REQ-002',
+      name: '换货',
+      priority: 'medium',
+      version: 'v1.0',
+      phases: [],
+      body: '',
+      bodyHtml: '',
+      acceptance: '',
+      children: [],
+      revisions: [],
+      currentPhase: 'requirement',
+      bodyLocked: false,
+    })
+  }
   if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
     return json({ id: '00000000-0000-0000-0000-000000000030' })
+  }
+  if (/\/reviews\/[0-9a-f-]+$/.test(url.pathname)) {
+    return json({
+      id: '00000000-0000-0000-0000-000000000030',
+      version: 'v1.0',
+      phase: 'requirement',
+      status: 'pending',
+      applicantName: 'Ada',
+      applicantKind: 'human',
+      ownerName: '',
+      createdAt: '2026-11-30T00:00:00Z',
+      allowedActions: [],
+      issues: '',
+      deadline: '',
+      selfCheck: '',
+      items: [],
+      approvers: [],
+      criteria: [],
+    })
   }
   return json({ items: [], total: 0 })
 }
@@ -113,6 +152,8 @@ describe('board page', () => {
     expect(data.get('[data-testid="gate-requirement"]').text()).toContain('需求')
     expect(data.text()).toContain('收款接口')
     expect(data.text()).toContain('等资料')
+    expect(data.text()).toContain('逾期 3 天')
+    expect(data.get('[data-testid="dep-overdue"]').classes()).toContain('text-danger')
     expect(
       data
         .find('a[href="/projects/shop/dependencies/00000000-0000-0000-0000-000000000070"]')

@@ -210,6 +210,7 @@ type Dependency struct {
 	Version    int32
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	AgreedOn   *time.Time
 }
 
 type DependencyRequirement struct {

@@ -22,6 +22,9 @@ const item = {
   rowVersion: 2,
   allowedActions: ['edit', 'complete', 'skip'],
   ownerName: '林夏',
+  agreedOn: '2000-01-01',
+  overdue: true,
+  overdueDays: 4,
   updatedAt: '2026-11-30T00:00:00Z',
   createdAt: '2026-11-30T00:00:00Z',
 }
@@ -65,7 +68,15 @@ describe('dependency page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('测试商户号和报文样例'))
     expect(wrapper.text()).toContain('报文样例已到')
     expect(wrapper.text()).toContain('测试商户')
+    expect(wrapper.text()).toContain('逾期 4 天')
+    expect(wrapper.get('[data-testid="dep-overdue"]').classes()).toContain('text-danger')
     expect(wrapper.text()).not.toContain('显示')
+    const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑')
+    await edit?.trigger('click')
+    await wrapper.get('[data-testid="dep-agreed"]').setValue('2026-12-01')
+    await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('2026-12-01'))).toBe(true))
     await wrapper.get('[data-testid="dep-done"]').trigger('click')
     await wrapper.get('[data-testid="dep-verify"]').setValue('测试商户号收款成功')
     await wrapper

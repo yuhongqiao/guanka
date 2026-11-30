@@ -111,6 +111,7 @@ type dependencyBody struct {
 	Progress     string   `json:"progress,omitempty" doc:"What has already been done."`
 	VerifyNote   string   `json:"verifyNote,omitempty" doc:"Required when status is done."`
 	SkipReason   string   `json:"skipReason,omitempty" doc:"Required when status is wont."`
+	AgreedOn     string   `json:"agreedOn,omitempty" doc:"YYYY-MM-DD. The day the other party promised to provide or finish this. Empty is allowed."`
 	Requirements []string `json:"requirements,omitempty" doc:"Requirement codes in this project."`
 }
 
@@ -125,6 +126,7 @@ type dependencyPatchBody struct {
 	Progress     *string   `json:"progress,omitempty"`
 	VerifyNote   *string   `json:"verifyNote,omitempty"`
 	SkipReason   *string   `json:"skipReason,omitempty"`
+	AgreedOn     *string   `json:"agreedOn,omitempty" doc:"YYYY-MM-DD. Empty clears the agreed date."`
 	Requirements *[]string `json:"requirements,omitempty" doc:"Replaces the linked requirements. Empty clears them."`
 	RowVersion   int       `json:"rowVersion"`
 }
@@ -137,7 +139,7 @@ func dependencyCreate(body dependencyBody) (app.DependencyInput, error) {
 	return app.DependencyInput{
 		Name: body.Name, Party: body.Party, Contact: body.Contact, Kind: body.Kind, Status: body.Status,
 		OwnerID: owner, Needed: body.Needed, Progress: body.Progress, VerifyNote: body.VerifyNote,
-		SkipReason: body.SkipReason, Requirements: body.Requirements,
+		SkipReason: body.SkipReason, AgreedOn: body.AgreedOn, Requirements: body.Requirements,
 	}, nil
 }
 
@@ -145,7 +147,7 @@ func dependencyUpdate(body dependencyPatchBody) (app.DependencyPatch, error) {
 	patch := app.DependencyPatch{
 		Name: body.Name, Party: body.Party, Contact: body.Contact, Kind: body.Kind, Status: body.Status,
 		Needed: body.Needed, Progress: body.Progress, VerifyNote: body.VerifyNote, SkipReason: body.SkipReason,
-		Requirements: body.Requirements, RowVersion: body.RowVersion,
+		AgreedOn: body.AgreedOn, Requirements: body.Requirements, RowVersion: body.RowVersion,
 	}
 	if body.OwnerID != nil && strings.TrimSpace(*body.OwnerID) == "" {
 		patch.ClearOwner = true
