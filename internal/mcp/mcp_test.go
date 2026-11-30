@@ -29,6 +29,7 @@ func TestToolsAreExactlyTheTwentyOne(t *testing.T) {
 		"complete_task", "release_task", "log_effort", "get_doc", "save_doc", "upload_attachment",
 		"request_review", "add_comment", "report_blocker",
 		"list_bugs", "report_bug", "resolve_bug",
+		"list_test_cases", "record_test_results",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v", names)
@@ -255,6 +256,79 @@ func TestAgentWalksFromARequirementToTheNextPhase(t *testing.T) {
 	}
 	if _, err := svc.AddMember(ctx, who, "shop", "ada@example.com", "developer"); !errors.As(err, new(*domain.Violation)) {
 		t.Fatalf("agent manages members: %v", err)
+	}
+}
+
+func TestAgentListsCasesAndRecordsResults(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "Shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", app.VersionInput{Code: "v1.0", Scope: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", app.RequirementInput{Name: "退货", Version: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateCase(ctx, admin, "shop", app.CaseInput{
+		Title: "能退货", Requirement: "REQ-001", Precondition: "已登录",
+		Steps: []app.CaseStep{{Action: "点退货", Expected: "出现表单"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateRun(ctx, admin, "shop", app.RunInput{Name: "第一轮", Version: "v1.0", OwnerID: logged.User.ID.String()}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AddCases(ctx, admin, "shop", "TR-1", app.AddCasesInput{Requirement: "REQ-001"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, admin, "shop", app.AgentInput{Name: "Claude", Kind: "claude", Role: "tester"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint:   server.URL,
+		HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: created.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	listed := toolValue[app.Page[app.TestCase]](t, ctx, session, "list_test_cases", map[string]any{"requirement": "REQ-001"})
+	if listed.Total != 1 || len(listed.Items) != 1 || listed.Items[0].Code != "C-1" {
+		t.Fatalf("listed %+v", listed)
+	}
+	refused, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "record_test_results", Arguments: map[string]any{
+			"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail"}},
+		},
+	})
+	if err != nil || !refused.IsError || !strings.Contains(toolText(refused), "REASON_REQUIRED") {
+		t.Fatalf("fail without actual: %v %s", err, toolText(refused))
+	}
+	run := toolValue[app.TestRun](t, ctx, session, "record_test_results", map[string]any{
+		"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail", "actual": "按钮没反应", "fileBug": true}},
+	})
+	if run.Code != "TR-1" || run.Failed != 1 || len(run.Cases) != 1 || run.Cases[0].Bug != "BUG-1" {
+		t.Fatalf("recorded %+v", run)
+	}
+	pending := toolValue[app.Page[app.TestCase]](t, ctx, session, "list_test_cases", map[string]any{"run": "TR-1", "pending": true})
+	if pending.Total != 0 {
+		t.Fatalf("pending %+v", pending)
 	}
 }
 

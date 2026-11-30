@@ -32,6 +32,7 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12."}, addComment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "report_blocker", Description: "Report a blocker and mark the current workable phase of each requirement."}, reportBlocker)
 	registerBugTools(server)
+	registerCaseTools(server)
 }
 
 type versionIn struct {
