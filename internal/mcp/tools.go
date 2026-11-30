@@ -13,8 +13,8 @@ import (
 )
 
 func registerTools(server *sdkmcp.Server) {
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers."}, getBoard)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, and the latest comments."}, getRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, and unfinished external dependencies."}, getBoard)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, related external dependencies, and the latest comments."}, getRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours. sprint=current lists the sprint in progress."}, listTasks)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. Returns its code and the default document path."}, createRequirement)
@@ -25,12 +25,12 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document by its path. Returns Markdown, not HTML."}, getDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "save_doc", Description: "Create or update an online document. rowVersion 0 creates it. A stale rowVersion is a conflict."}, saveDoc)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, or bug. One file cannot exceed the upload limit. This tool does not use the HTTP upload header. Callers of POST /api/projects/{project}/attachments must send X-Guanka-Upload: 1 and form fields objectType, objectId, and file."}, uploadAttachment)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, bug, or dependency. One file cannot exceed the upload limit. This tool does not use the HTTP upload header. Callers of POST /api/projects/{project}/attachments must send X-Guanka-Upload: 1 and form fields objectType, objectId, and file."}, uploadAttachment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required: 测试命令和结果、提交号."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12."}, addComment)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "report_blocker", Description: "Report a blocker and mark the current workable phase of each requirement."}, reportBlocker)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, bug:BUG-12, or dependency:<uuid>."}, addComment)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "report_blocker", Description: "Report a blocker and mark the current workable phase of each requirement. dependencyId optionally links an external dependency."}, reportBlocker)
 	registerBugTools(server)
 	registerCaseTools(server)
 }
@@ -312,7 +312,7 @@ func requestReview(ctx context.Context, _ *sdkmcp.CallToolRequest, in reviewIn) 
 }
 
 type commentIn struct {
-	Target string `json:"target" jsonschema:"requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12"`
+	Target string `json:"target" jsonschema:"requirement:REQ-012, task:<uuid>, review:<uuid>, bug:BUG-12, or dependency:<uuid>"`
 	Body   string `json:"body"`
 }
 
@@ -329,6 +329,7 @@ type blockerIn struct {
 	Summary      string   `json:"summary"`
 	WaitingOn    string   `json:"waitingOn,omitempty" jsonschema:"who or what the work is waiting on; omit if unknown"`
 	Requirements []string `json:"requirements"`
+	DependencyID string   `json:"dependencyId,omitempty" jsonschema:"optional external dependency this blocker is waiting on"`
 }
 
 func reportBlocker(ctx context.Context, _ *sdkmcp.CallToolRequest, in blockerIn) (*sdkmcp.CallToolResult, any, error) {
@@ -336,9 +337,15 @@ func reportBlocker(ctx context.Context, _ *sdkmcp.CallToolRequest, in blockerIn)
 	if err != nil {
 		return nil, app.Blocker{}, err
 	}
-	blocker, err := who.svc.ReportBlocker(ctx, who.actor, who.project, app.BlockerInput{
-		Summary: in.Summary, WaitingOn: in.WaitingOn, Requirements: in.Requirements,
-	})
+	input := app.BlockerInput{Summary: in.Summary, WaitingOn: in.WaitingOn, Requirements: in.Requirements}
+	if in.DependencyID != "" {
+		id, err := uuid.Parse(in.DependencyID)
+		if err != nil {
+			return nil, app.Blocker{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{Location: "dependencyId", Message: "invalid id"}}})
+		}
+		input.DependencyID = &id
+	}
+	blocker, err := who.svc.ReportBlocker(ctx, who.actor, who.project, input)
 	return nil, blocker, done(ctx, who, err)
 }
 
@@ -392,7 +399,7 @@ func saveDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in saveDocIn) (*sdk
 }
 
 type uploadIn struct {
-	ObjectType string `json:"objectType" jsonschema:"requirement, task, or bug"`
+	ObjectType string `json:"objectType" jsonschema:"requirement, task, bug, or dependency"`
 	ObjectID   string `json:"objectId"`
 	Filename   string `json:"filename"`
 	Media      string `json:"media,omitempty"`
@@ -408,9 +415,9 @@ func uploadAttachment(ctx context.Context, _ *sdkmcp.CallToolRequest, in uploadI
 		return nil, app.Attachment{}, done(ctx, who, err)
 	}
 	switch in.ObjectType {
-	case "requirement", "task", "bug":
+	case "requirement", "task", "bug", "dependency":
 	default:
-		return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "objectType", Message: "use requirement, task, or bug"}}})
+		return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "objectType", Message: "use requirement, task, bug, or dependency"}}})
 	}
 	if len(in.Content) > (1024<<20)/3*4+16 {
 		return fail(app.ErrTooLarge)

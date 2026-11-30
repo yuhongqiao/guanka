@@ -3,6 +3,7 @@ package mcp_test
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -355,6 +356,88 @@ func toolText(result *sdkmcp.CallToolResult) string {
 	}
 	raw, _ := json.Marshal(result)
 	return string(raw)
+}
+
+func TestAgentSeesAnExternalDependency(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	svc.SetFiles(t.TempDir(), 64)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, who, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, who, "shop", app.VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, who, "shop", app.RequirementInput{Version: "v1.0", Name: "银行卡收款"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateDependency(ctx, who, "shop", app.DependencyInput{
+		Name: "收款接口", Party: "北境银行", Kind: "payment", Needed: "测试商户号", Requirements: []string{"REQ-001"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent, err := svc.CreateAgent(ctx, who, "shop", app.AgentInput{Name: "Claude", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint:   server.URL,
+		HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: agent.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	board, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "get_board", Arguments: map[string]any{}})
+	if err != nil || board.IsError || !structuredContains(t, board.StructuredContent, "收款接口") {
+		t.Fatalf("board %v %+v", err, board)
+	}
+	requirement, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "get_requirement", Arguments: map[string]any{"requirement": "REQ-001"}})
+	if err != nil || requirement.IsError || !structuredContains(t, requirement.StructuredContent, "测试商户号") {
+		t.Fatalf("requirement %v %+v", err, requirement)
+	}
+	reported, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "report_blocker", Arguments: map[string]any{
+		"summary": "等银行测试账号", "waitingOn": "北境银行", "requirements": []string{"REQ-001"}, "dependencyId": created.ID.String(),
+	}})
+	if err != nil || reported.IsError || !structuredContains(t, reported.StructuredContent, created.ID.String()) {
+		t.Fatalf("blocker %v %+v", err, reported)
+	}
+	comment, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "add_comment", Arguments: map[string]any{
+		"target": "dependency:" + created.ID.String(), "body": "联调记录：先对报文",
+	}})
+	if err != nil || comment.IsError {
+		t.Fatalf("comment %v %+v", err, comment)
+	}
+	uploaded, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "upload_attachment", Arguments: map[string]any{
+		"objectType": "dependency", "objectId": created.ID.String(), "filename": "note.txt",
+		"content": base64.StdEncoding.EncodeToString([]byte("虚构的接口说明")),
+	}})
+	if err != nil || uploaded.IsError || !structuredContains(t, uploaded.StructuredContent, "dependency") {
+		t.Fatalf("upload %v %+v", err, uploaded)
+	}
+}
+
+func structuredContains(t *testing.T, value any, needle string) bool {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.Contains(string(raw), needle)
 }
 
 type bearerTrip struct {
