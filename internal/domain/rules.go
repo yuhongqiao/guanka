@@ -24,6 +24,7 @@ const (
 	CodeOpenSevereBugs         RuleCode = "OPEN_SEVERE_BUGS"          // REQ-016: testing and release wait for severe bugs
 	CodeResultsIncomplete      RuleCode = "RESULTS_INCOMPLETE"        // REQ-017: a run finishes only after every case has a result
 	CodeAIReadNotAllowed       RuleCode = "AI_READ_NOT_ALLOWED"       // REQ-026: production secrets, and test secrets not marked for AI
+	CodeProjectNotActive       RuleCode = "PROJECT_NOT_ACTIVE"        // REQ-013: a paused or closed project is read-only
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is
