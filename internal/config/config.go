@@ -26,6 +26,10 @@ type Config struct {
 	LogLevel slog.Level
 	// PublicURL is the absolute http or https URL users open. Required; there is no default.
 	PublicURL string
+	// PrototypeURL is an optional separate origin that serves HTML prototypes.
+	// Empty means prototypes can be downloaded but not previewed. It must not
+	// share an origin with PublicURL.
+	PrototypeURL string
 	// DatabaseURL is the PostgreSQL the server migrates and then uses. Required.
 	// Any string pgconn.ParseConfig accepts is valid, including a Unix socket and
 	// keyword/value form.
@@ -57,6 +61,7 @@ func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
 		Host:           envOr(getenv, "HOST", "0.0.0.0"),
 		PublicURL:      strings.TrimSpace(getenv("PUBLIC_URL")),
+		PrototypeURL:   strings.TrimSpace(getenv("PROTOTYPE_URL")),
 		DatabaseURL:    strings.TrimSpace(getenv("DATABASE_URL")),
 		AppSecret:      strings.TrimSpace(getenv("APP_SECRET")),
 		DataDir:        envOr(getenv, "DATA_DIR", "./data"),
@@ -83,6 +88,9 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, errors.New("LOG_LEVEL must be debug, info, warn or error"))
 	}
 	if err := checkPublicURL(cfg.PublicURL); err != nil {
+		problems = append(problems, err)
+	}
+	if err := checkPrototypeURL(cfg.PrototypeURL, cfg.PublicURL); err != nil {
 		problems = append(problems, err)
 	}
 	if err := checkDatabaseURL(cfg.DatabaseURL); err != nil {
@@ -114,6 +122,21 @@ func checkPublicURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return errors.New("PUBLIC_URL must be an absolute http or https URL")
+	}
+	return nil
+}
+
+func checkPrototypeURL(raw, publicURL string) error {
+	if raw == "" {
+		return nil
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return errors.New("PROTOTYPE_URL must be an absolute http or https URL")
+	}
+	public, err := url.Parse(publicURL)
+	if err == nil && public.Host != "" && strings.EqualFold(parsed.Scheme, public.Scheme) && strings.EqualFold(parsed.Host, public.Host) {
+		return errors.New("PROTOTYPE_URL must use a different origin than PUBLIC_URL")
 	}
 	return nil
 }

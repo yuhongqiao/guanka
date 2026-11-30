@@ -36,12 +36,38 @@ func TestDefaults(t *testing.T) {
 	if cfg.PublicURL != "http://localhost:3000" {
 		t.Fatalf("PublicURL = %q", cfg.PublicURL)
 	}
+	if cfg.PrototypeURL != "" {
+		t.Fatalf("PrototypeURL = %q", cfg.PrototypeURL)
+	}
 	if cfg.DatabaseURL != testDatabaseURL {
 		t.Fatalf("DatabaseURL = %q", cfg.DatabaseURL)
 	}
 	if cfg.AllowSignup {
 		t.Fatal("signup is open by default")
 	}
+}
+
+func TestPrototypeURL(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": testDatabaseURL, "PUBLIC_URL": "http://localhost:3000"}
+	ok, err := Load(env(merge(base, "PROTOTYPE_URL", "http://localhost:3999")))
+	if err != nil || ok.PrototypeURL != "http://localhost:3999" {
+		t.Fatal(err, ok.PrototypeURL)
+	}
+	for _, raw := range []string{"http://localhost:3000", "http://localhost:3000/preview", "not a url", "javascript:alert(1)"} {
+		_, err := Load(env(merge(base, "PROTOTYPE_URL", raw)))
+		if err == nil || !strings.Contains(err.Error(), "PROTOTYPE_URL") {
+			t.Fatalf("PROTOTYPE_URL %q error = %v", raw, err)
+		}
+	}
+}
+
+func merge(base map[string]string, key, value string) map[string]string {
+	out := map[string]string{}
+	for k, v := range base {
+		out[k] = v
+	}
+	out[key] = value
+	return out
 }
 
 func TestSignupOpensOnlyForTrue(t *testing.T) {
