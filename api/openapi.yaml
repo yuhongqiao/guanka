@@ -245,6 +245,8 @@ components:
     Blocker:
       additionalProperties: false
       properties:
+        dependencyId:
+          type: string
         id:
           type: string
         requirements:
@@ -276,6 +278,10 @@ components:
           type: array
         currentPhase:
           type: string
+        dependencies:
+          items:
+            $ref: "#/components/schemas/DependencyRef"
+          type: array
         gates:
           items:
             $ref: "#/components/schemas/Gate"
@@ -300,6 +306,7 @@ components:
         - currentPhase
         - requirements
         - blockers
+        - dependencies
         - pendingMine
       type: object
     BoardRow:
@@ -906,6 +913,17 @@ components:
         - token
         - mcpJson
       type: object
+    CredentialName:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
     CsvFile:
       additionalProperties: false
       properties:
@@ -986,6 +1004,180 @@ components:
         - email
         - globalRole
         - status
+      type: object
+    Dependency:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        contact:
+          type: string
+        createdAt:
+          type: string
+        credentials:
+          items:
+            $ref: "#/components/schemas/CredentialName"
+          type: array
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        needed:
+          type: string
+        ownerId:
+          type: string
+        ownerName:
+          type: string
+        party:
+          type: string
+        progress:
+          type: string
+        requirements:
+          items:
+            $ref: "#/components/schemas/DependencyRequirement"
+          type: array
+        rowVersion:
+          format: int64
+          type: integer
+        skipReason:
+          type: string
+        status:
+          type: string
+        updatedAt:
+          type: string
+        verifyNote:
+          type: string
+      required:
+        - id
+        - name
+        - party
+        - contact
+        - kind
+        - status
+        - needed
+        - progress
+        - requirements
+        - credentials
+        - rowVersion
+        - allowedActions
+        - createdAt
+        - updatedAt
+      type: object
+    DependencyBody:
+      additionalProperties: false
+      properties:
+        contact:
+          description: A person and how to reach them. Do not put passwords here.
+          type: string
+        kind:
+          description: payment, invoice, hardware, system, data, or other.
+          type: string
+        name:
+          type: string
+        needed:
+          description: What the other party still has to provide.
+          type: string
+        ownerId:
+          type: string
+        party:
+          description: The other organisation. Do not put passwords here.
+          type: string
+        progress:
+          description: What has already been done.
+          type: string
+        requirements:
+          description: Requirement codes in this project.
+          items:
+            type: string
+          type: array
+        skipReason:
+          description: Required when status is wont.
+          type: string
+        status:
+          description: waiting, received, developing, integrating, done, or wont. Defaults to waiting.
+          type: string
+        verifyNote:
+          description: Required when status is done.
+          type: string
+      required:
+        - name
+        - party
+        - kind
+      type: object
+    DependencyPatchBody:
+      additionalProperties: false
+      properties:
+        contact:
+          type: string
+        kind:
+          description: payment, invoice, hardware, system, data, or other.
+          type: string
+        name:
+          type: string
+        needed:
+          type: string
+        ownerId:
+          description: Empty string clears the owner.
+          type: string
+        party:
+          type: string
+        progress:
+          type: string
+        requirements:
+          description: Replaces the linked requirements. Empty clears them.
+          items:
+            type: string
+          type: array
+        rowVersion:
+          format: int64
+          type: integer
+        skipReason:
+          type: string
+        status:
+          description: waiting, received, developing, integrating, done, or wont.
+          type: string
+        verifyNote:
+          type: string
+      required:
+        - rowVersion
+      type: object
+    DependencyRef:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        needed:
+          type: string
+        party:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - name
+        - party
+        - kind
+        - status
+        - needed
+      type: object
+    DependencyRequirement:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+      required:
+        - code
+        - name
       type: object
     Doc:
       additionalProperties: false
@@ -1452,6 +1644,20 @@ components:
         - items
         - total
       type: object
+    PageDependency:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Dependency"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
     PageDocSummary:
       additionalProperties: false
       properties:
@@ -1865,6 +2071,9 @@ components:
     Report-blockerRequest:
       additionalProperties: false
       properties:
+        dependencyId:
+          description: Optional external dependency this blocker is waiting on.
+          type: string
         requirements:
           items:
             type: string
@@ -1924,6 +2133,10 @@ components:
           type: string
         currentPhase:
           type: string
+        dependencies:
+          items:
+            $ref: "#/components/schemas/DependencyRef"
+          type: array
         docPath:
           type: string
         id:
@@ -3580,7 +3793,7 @@ paths:
                   description: Id of the object this file belongs to
                   type: string
                 objectType:
-                  description: requirement, task, bug, test_case, comment, or doc
+                  description: requirement, task, bug, test_case, comment, doc, or dependency
                   type: string
               required:
                 - objectType
@@ -4607,6 +4820,173 @@ paths:
           description: Error
       tags:
         - collab
+  /api/projects/{project}/dependencies:
+    get:
+      operationId: list-dependencies
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: search
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: kind
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: owner
+          schema:
+            type: string
+        - description: 1 keeps only unfinished dependencies.
+          explode: false
+          in: query
+          name: open
+          schema:
+            description: 1 keeps only unfinished dependencies.
+            type: string
+        - description: updated or name.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: updated or name.
+            type: string
+        - description: asc or desc.
+          explode: false
+          in: query
+          name: order
+          schema:
+            description: asc or desc.
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageDependency"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - dependencies
+    post:
+      operationId: create-dependency
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DependencyBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dependency"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - dependencies
+  /api/projects/{project}/dependencies/{dependencyId}:
+    get:
+      operationId: get-dependency
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: dependencyId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dependency"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - dependencies
+    patch:
+      operationId: update-dependency
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: dependencyId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DependencyPatchBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Dependency"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - dependencies
   /api/projects/{project}/docs:
     get:
       operationId: list-docs

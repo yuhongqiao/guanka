@@ -616,6 +616,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-dependencies"];
+        put?: never;
+        post: operations["create-dependency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/dependencies/{dependencyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-dependency"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-dependency"];
+        trace?: never;
+    };
     "/api/projects/{project}/docs": {
         parameters: {
             query?: never;
@@ -1627,6 +1659,7 @@ export interface components {
             ok: boolean;
         };
         Blocker: {
+            dependencyId?: string;
             id: string;
             requirements: string[];
             startedOn: string;
@@ -1637,6 +1670,7 @@ export interface components {
         Board: {
             blockers: components["schemas"]["Blocker"][];
             currentPhase: string;
+            dependencies: components["schemas"]["DependencyRef"][];
             gates: components["schemas"]["Gate"][];
             /** Format: int64 */
             pendingMine: number;
@@ -1906,6 +1940,10 @@ export interface components {
             mcpJson: string;
             token: string;
         };
+        CredentialName: {
+            id: string;
+            name: string;
+        };
         CsvFile: {
             body: string;
             filename: string;
@@ -1936,6 +1974,80 @@ export interface components {
             jobTitle?: string;
             name: string;
             status: string;
+        };
+        Dependency: {
+            allowedActions: string[];
+            contact: string;
+            createdAt: string;
+            credentials: components["schemas"]["CredentialName"][];
+            id: string;
+            kind: string;
+            name: string;
+            needed: string;
+            ownerId?: string;
+            ownerName?: string;
+            party: string;
+            progress: string;
+            requirements: components["schemas"]["DependencyRequirement"][];
+            /** Format: int64 */
+            rowVersion: number;
+            skipReason?: string;
+            status: string;
+            updatedAt: string;
+            verifyNote?: string;
+        };
+        DependencyBody: {
+            /** @description A person and how to reach them. Do not put passwords here. */
+            contact?: string;
+            /** @description payment, invoice, hardware, system, data, or other. */
+            kind: string;
+            name: string;
+            /** @description What the other party still has to provide. */
+            needed?: string;
+            ownerId?: string;
+            /** @description The other organisation. Do not put passwords here. */
+            party: string;
+            /** @description What has already been done. */
+            progress?: string;
+            /** @description Requirement codes in this project. */
+            requirements?: string[];
+            /** @description Required when status is wont. */
+            skipReason?: string;
+            /** @description waiting, received, developing, integrating, done, or wont. Defaults to waiting. */
+            status?: string;
+            /** @description Required when status is done. */
+            verifyNote?: string;
+        };
+        DependencyPatchBody: {
+            contact?: string;
+            /** @description payment, invoice, hardware, system, data, or other. */
+            kind?: string;
+            name?: string;
+            needed?: string;
+            /** @description Empty string clears the owner. */
+            ownerId?: string;
+            party?: string;
+            progress?: string;
+            /** @description Replaces the linked requirements. Empty clears them. */
+            requirements?: string[];
+            /** Format: int64 */
+            rowVersion: number;
+            skipReason?: string;
+            /** @description waiting, received, developing, integrating, done, or wont. */
+            status?: string;
+            verifyNote?: string;
+        };
+        DependencyRef: {
+            id: string;
+            kind: string;
+            name: string;
+            needed: string;
+            party: string;
+            status: string;
+        };
+        DependencyRequirement: {
+            code: string;
+            name: string;
         };
         Doc: {
             body: string;
@@ -2121,6 +2233,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageDependency: {
+            items: components["schemas"]["Dependency"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageDocSummary: {
             items: components["schemas"]["DocSummary"][];
             /** Format: int64 */
@@ -2287,6 +2404,8 @@ export interface components {
             password: string;
         };
         "Report-blockerRequest": {
+            /** @description Optional external dependency this blocker is waiting on. */
+            dependencyId?: string;
             requirements: string[];
             summary: string;
             /** @description Who or what the work is waiting on. */
@@ -2312,6 +2431,7 @@ export interface components {
             confirmedBy: string;
             createdAt: string;
             currentPhase: string;
+            dependencies?: components["schemas"]["DependencyRef"][];
             docPath: string;
             id: string;
             name: string;
@@ -3512,7 +3632,7 @@ export interface operations {
                     file: string;
                     /** @description Id of the object this file belongs to */
                     objectId: string;
-                    /** @description requirement, task, bug, test_case, comment, or doc */
+                    /** @description requirement, task, bug, test_case, comment, doc, or dependency */
                     objectType: string;
                 };
             };
@@ -4477,6 +4597,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Decision"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-dependencies": {
+        parameters: {
+            query?: {
+                search?: string;
+                kind?: string;
+                status?: string;
+                owner?: string;
+                /** @description 1 keeps only unfinished dependencies. */
+                open?: string;
+                /** @description updated or name. */
+                sort?: string;
+                /** @description asc or desc. */
+                order?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-dependency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-dependency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                dependencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-dependency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                dependencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dependency"];
                 };
             };
             /** @description Error */

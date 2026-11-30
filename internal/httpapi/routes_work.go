@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"github.com/google/uuid"
 
 	"guanka/internal/app"
 )
@@ -24,6 +25,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerBugs(api, deps)
 	registerCases(api, deps)
 	registerSprints(api, deps)
+	registerDependencies(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {
@@ -906,14 +908,24 @@ func registerCollab(api huma.API, deps Deps) {
 				Summary      string   `json:"summary"`
 				WaitingOn    string   `json:"waitingOn,omitempty" doc:"Who or what the work is waiting on."`
 				Requirements []string `json:"requirements"`
+				DependencyID *string  `json:"dependencyId,omitempty" doc:"Optional external dependency this blocker is waiting on."`
 			}
 		}) (*body[app.Blocker], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
+			var dependencyID *uuid.UUID
+			if in.Body.DependencyID != nil && strings.TrimSpace(*in.Body.DependencyID) != "" {
+				id, err := parseID(*in.Body.DependencyID, "body.dependencyId")
+				if err != nil {
+					return nil, fail(ctx, err)
+				}
+				dependencyID = &id
+			}
 			value, err := svc.ReportBlocker(ctx, who, in.Project, app.BlockerInput{
 				Summary: in.Body.Summary, WaitingOn: in.Body.WaitingOn, Requirements: in.Body.Requirements,
+				DependencyID: dependencyID,
 			})
 			return result(ctx, value, err)
 		})

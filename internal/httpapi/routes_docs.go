@@ -231,7 +231,7 @@ func registerAttachments(api huma.API, deps Deps) {
 }
 
 type uploadForm struct {
-	ObjectType string        `form:"objectType" doc:"requirement, task, bug, test_case, comment, or doc"`
+	ObjectType string        `form:"objectType" doc:"requirement, task, bug, test_case, comment, doc, or dependency"`
 	ObjectID   string        `form:"objectId" doc:"Id of the object this file belongs to"`
 	File       huma.FormFile `form:"file" contentType:"application/octet-stream" required:"true" doc:"The file. Any media type is accepted."`
 }
