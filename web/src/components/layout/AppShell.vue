@@ -139,7 +139,10 @@ const projectGroups = computed<Group[]>(() => {
     {
       id: 'library',
       label: t('nav.groupLibrary'),
-      items: [link('docs', `/projects/${code}/docs`, 'docs')],
+      items: [
+        link('docs', `/projects/${code}/docs`, 'docs'),
+        link('dependencies', `/projects/${code}/dependencies`, 'dependencies'),
+      ],
     },
     {
       id: 'track',

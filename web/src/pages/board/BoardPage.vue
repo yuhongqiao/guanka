@@ -172,6 +172,11 @@ function daysOpen(date: string) {
   return Math.max(0, Math.floor((Date.now() - start.getTime()) / 86400000))
 }
 
+function dependencyStatus(status: string) {
+  const known = ['waiting', 'received', 'developing', 'integrating', 'done', 'wont']
+  return known.includes(status) ? t(`dependencies.statusValue.${status}`) : status
+}
+
 function versionOption(item: { code: string; status: string; phases: { plannedOn: string }[] }) {
   const dates = item.phases
     .map((phase) => phase.plannedOn)
@@ -324,9 +329,14 @@ async function requestReview() {
           <span class="metric-label">{{ t('board.severe') }}</span>
           <span class="metric-value">{{ severe }}</span>
         </RouterLink>
-        <RouterLink class="metric" :to="`/projects/${code}/blockers`">
+        <RouterLink
+          class="metric"
+          :to="{ path: `/projects/${code}/dependencies`, query: { open: '1' } }"
+        >
           <span class="metric-label">{{ t('board.blocks') }}</span>
-          <span class="metric-value">{{ board.blockers.length }}</span>
+          <span class="metric-value">{{
+            (board.blockers?.length ?? 0) + (board.dependencies?.length ?? 0)
+          }}</span>
         </RouterLink>
       </template>
       <p v-if="missingApprover" class="mb-3 text-sm text-warning">
@@ -436,6 +446,19 @@ async function requestReview() {
             <li v-for="item in board.blockers" :key="item.id">
               {{ item.summary }} · {{ item.waitingOn }} ·
               {{ t('board.days', { count: daysOpen(item.startedOn) }) }}
+            </li>
+          </ul>
+        </section>
+        <section class="rounded-lg border border-line bg-white p-5">
+          <h2 class="text-base font-semibold">{{ t('board.dependencies') }}</h2>
+          <p v-if="(board.dependencies ?? []).length === 0" class="mt-2 text-sm text-muted">
+            {{ t('states.empty') }}
+          </p>
+          <ul v-else class="mt-3 space-y-2 text-sm">
+            <li v-for="item in board.dependencies" :key="item.id">
+              <RouterLink :to="`/projects/${code}/dependencies/${item.id}`">
+                {{ item.name }} · {{ item.party }} · {{ dependencyStatus(item.status) }}
+              </RouterLink>
             </li>
           </ul>
         </section>

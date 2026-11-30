@@ -49,6 +49,16 @@ const board = {
     },
   ],
   blockers: [],
+  dependencies: [
+    {
+      id: '00000000-0000-0000-0000-000000000070',
+      name: '收款接口',
+      party: '北境银行',
+      kind: 'payment',
+      status: 'waiting',
+      needed: '测试商户号',
+    },
+  ],
 }
 
 function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 'error' | 'hang') {
@@ -101,6 +111,13 @@ describe('board page', () => {
     await vi.waitFor(() => expect(data.text()).toContain('REQ-001'))
     expect(data.text()).toContain('退货')
     expect(data.get('[data-testid="gate-requirement"]').text()).toContain('需求')
+    expect(data.text()).toContain('收款接口')
+    expect(data.text()).toContain('等资料')
+    expect(
+      data
+        .find('a[href="/projects/shop/dependencies/00000000-0000-0000-0000-000000000070"]')
+        .exists(),
+    ).toBe(true)
     expect(data.get('[data-testid="pending-reviews"]').attributes('href')).toContain('mine=1')
     data.unmount()
   })

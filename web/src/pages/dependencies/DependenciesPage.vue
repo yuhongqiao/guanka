@@ -1,0 +1,357 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { api, call } from '@/api/client'
+import { invalidateProject } from '@/api/query'
+import AsyncState from '@/components/AsyncState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
+import ListPage from '@/components/templates/ListPage.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import Sheet from '@/components/ui/sheet.vue'
+import Textarea from '@/components/ui/textarea.vue'
+import { showWhen } from '@/lib/date'
+import { errorText } from '@/lib/errors'
+import { canWork } from '@/lib/phases'
+
+const pageSize = 20
+const kinds = ['payment', 'invoice', 'hardware', 'system', 'data', 'other'] as const
+const statuses = ['waiting', 'received', 'developing', 'integrating', 'done', 'wont'] as const
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project ?? ''))
+const error = ref<unknown>(null)
+const saved = ref(false)
+const showCreate = ref(false)
+const searchText = ref(queryText(route.query.q))
+const picked = ref<string[]>([])
+const form = reactive({
+  name: '',
+  party: '',
+  contact: '',
+  kind: 'payment',
+  status: 'waiting',
+  ownerId: '',
+  needed: '',
+  progress: '',
+  verifyNote: '',
+  skipReason: '',
+})
+
+const pageNo = computed(() => {
+  const value = Number(route.query.page)
+  return Number.isInteger(value) && value > 0 ? value : 1
+})
+const listQuery = computed(() => ({
+  search: queryText(route.query.q) || undefined,
+  kind: queryText(route.query.kind) || undefined,
+  status: queryText(route.query.status) || undefined,
+  owner: queryText(route.query.owner) || undefined,
+  open: route.query.open === '1' ? '1' : undefined,
+  limit: String(pageSize),
+  offset: String((pageNo.value - 1) * pageSize),
+}))
+
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const {
+  data: list,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'dependencies', listQuery.value]),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/dependencies', {
+        params: { path: { project: project.value }, query: listQuery.value },
+      }),
+    ),
+})
+const { data: requirements } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/requirements', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
+const { data: members } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'members']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
+    ),
+})
+
+const worker = computed(() => canWork(projectInfo.value?.myRole))
+const rows = computed(() => list.value?.items ?? [])
+const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
+const people = computed(() =>
+  (members.value?.items ?? []).filter(
+    (item) => item.kind === 'human' && item.status === 'active' && item.userId,
+  ),
+)
+
+function queryText(value: unknown) {
+  return typeof value === 'string' ? value : ''
+}
+
+function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  if (resetPage) delete next.page
+  void router.replace({ query: next })
+}
+
+function kindLabel(value: string) {
+  return kinds.includes(value as (typeof kinds)[number])
+    ? t(`dependencies.kindValue.${value}`)
+    : value
+}
+
+function statusLabel(value: string) {
+  return statuses.includes(value as (typeof statuses)[number])
+    ? t(`dependencies.statusValue.${value}`)
+    : value
+}
+
+function clearList() {
+  setQuery({ q: undefined, kind: undefined, status: undefined, owner: undefined, open: undefined })
+  searchText.value = ''
+}
+
+function openCreate() {
+  error.value = null
+  saved.value = false
+  form.name = ''
+  form.party = ''
+  form.contact = ''
+  form.kind = 'payment'
+  form.status = 'waiting'
+  form.ownerId = ''
+  form.needed = ''
+  form.progress = ''
+  form.verifyNote = ''
+  form.skipReason = ''
+  picked.value = []
+  showCreate.value = true
+}
+
+function toggleCode(code: string) {
+  picked.value = picked.value.includes(code)
+    ? picked.value.filter((item) => item !== code)
+    : [...picked.value, code]
+}
+
+async function createDependency() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/dependencies', {
+        params: { path: { project: project.value } },
+        body: {
+          name: form.name,
+          party: form.party,
+          kind: form.kind,
+          ...(form.contact ? { contact: form.contact } : {}),
+          ...(form.status !== 'waiting' ? { status: form.status } : {}),
+          ...(form.ownerId ? { ownerId: form.ownerId } : {}),
+          ...(form.needed ? { needed: form.needed } : {}),
+          ...(form.progress ? { progress: form.progress } : {}),
+          ...(form.verifyNote ? { verifyNote: form.verifyNote } : {}),
+          ...(form.skipReason ? { skipReason: form.skipReason } : {}),
+          ...(picked.value.length ? { requirements: picked.value } : {}),
+        },
+      }),
+    )
+    showCreate.value = false
+    saved.value = true
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <ListPage :title="t('dependencies.title')" :total="list?.total">
+    <template #actions>
+      <Button v-if="worker" data-testid="dep-create" @click="openCreate">{{
+        t('dependencies.create')
+      }}</Button>
+    </template>
+    <template #filters>
+      <FilterBar @clear="clearList">
+        <Input
+          v-model="searchText"
+          data-testid="dep-search"
+          :aria-label="t('dependencies.search')"
+          @keydown.enter="setQuery({ q: searchText || undefined })"
+        />
+        <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
+          t('dependencies.search')
+        }}</Button>
+        <span class="w-36">
+          <Select
+            :model-value="queryText(route.query.kind)"
+            data-testid="filter-kind"
+            @update:model-value="setQuery({ kind: $event || undefined })"
+          >
+            <option value="">{{ t('dependencies.kind') }}</option>
+            <option v-for="kind in kinds" :key="kind" :value="kind">
+              {{ t(`dependencies.kindValue.${kind}`) }}
+            </option>
+          </Select>
+        </span>
+        <span class="w-36">
+          <Select
+            :model-value="queryText(route.query.status)"
+            data-testid="filter-status"
+            @update:model-value="setQuery({ status: $event || undefined })"
+          >
+            <option value="">{{ t('dependencies.status') }}</option>
+            <option v-for="status in statuses" :key="status" :value="status">
+              {{ t(`dependencies.statusValue.${status}`) }}
+            </option>
+          </Select>
+        </span>
+        <span class="w-36">
+          <Select
+            :model-value="queryText(route.query.owner)"
+            data-testid="filter-owner"
+            @update:model-value="setQuery({ owner: $event || undefined })"
+          >
+            <option value="">{{ t('dependencies.owner') }}</option>
+            <option v-for="person in people" :key="person.userId" :value="person.userId">
+              {{ person.name }}
+            </option>
+          </Select>
+        </span>
+      </FilterBar>
+    </template>
+    <Alert v-if="saved">{{ t('dependencies.saved') }}</Alert>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <div v-if="rows.length === 0" class="empty-next">
+        <p>{{ t('dependencies.empty') }}</p>
+        <Button v-if="worker" @click="openCreate">{{ t('dependencies.create') }}</Button>
+      </div>
+      <div v-else class="overflow-x-auto" data-testid="dependency-list">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2">{{ t('dependencies.name') }}</th>
+              <th class="p-2">{{ t('dependencies.party') }}</th>
+              <th class="p-2">{{ t('dependencies.kind') }}</th>
+              <th class="p-2">{{ t('dependencies.status') }}</th>
+              <th class="p-2">{{ t('dependencies.needed') }}</th>
+              <th class="p-2">{{ t('dependencies.requirements') }}</th>
+              <th class="p-2">{{ t('dependencies.owner') }}</th>
+              <th class="p-2">{{ t('dependencies.updated') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in rows" :key="item.id" class="border-b">
+              <td class="p-2">
+                <RouterLink
+                  class="text-primary"
+                  :to="`/projects/${project}/dependencies/${item.id}`"
+                  >{{ item.name }}</RouterLink
+                >
+              </td>
+              <td class="p-2">{{ item.party }}</td>
+              <td class="p-2">{{ kindLabel(item.kind) }}</td>
+              <td class="p-2">{{ statusLabel(item.status) }}</td>
+              <td class="p-2">{{ item.needed }}</td>
+              <td class="p-2">{{ item.requirements.map((link) => link.code).join(' ') }}</td>
+              <td class="p-2">{{ item.ownerName }}</td>
+              <td class="p-2">{{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </AsyncState>
+    <template v-if="pageNo > 1 || hasNext" #pager>
+      <Button
+        variant="ghost"
+        :disabled="pageNo <= 1"
+        @click="setQuery({ page: pageNo > 2 ? String(pageNo - 1) : undefined }, false)"
+        >{{ t('dependencies.prev') }}</Button
+      >
+      <Button
+        variant="ghost"
+        :disabled="!hasNext"
+        @click="setQuery({ page: String(pageNo + 1) }, false)"
+        >{{ t('dependencies.next') }}</Button
+      >
+    </template>
+  </ListPage>
+
+  <Sheet :open="showCreate" :title="t('dependencies.create')" @close="showCreate = false">
+    <form class="grid gap-4" data-testid="dep-form" @submit.prevent="createDependency">
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Label>{{ t('dependencies.name') }}</Label>
+      <Input v-model="form.name" required data-testid="dep-name" />
+      <Label>{{ t('dependencies.party') }}</Label>
+      <Input v-model="form.party" required data-testid="dep-party" />
+      <Label>{{ t('dependencies.contact') }}</Label>
+      <Input v-model="form.contact" />
+      <p class="text-xs text-muted">{{ t('dependencies.noPassword') }}</p>
+      <Label>{{ t('dependencies.kind') }}</Label>
+      <Select v-model="form.kind">
+        <option v-for="kind in kinds" :key="kind" :value="kind">
+          {{ t(`dependencies.kindValue.${kind}`) }}
+        </option>
+      </Select>
+      <Label>{{ t('dependencies.status') }}</Label>
+      <Select v-model="form.status">
+        <option v-for="status in statuses" :key="status" :value="status">
+          {{ t(`dependencies.statusValue.${status}`) }}
+        </option>
+      </Select>
+      <Label v-if="form.status === 'done'">{{ t('dependency.verify') }}</Label>
+      <Textarea v-if="form.status === 'done'" v-model="form.verifyNote" required />
+      <Label v-if="form.status === 'wont'">{{ t('dependency.reason') }}</Label>
+      <Textarea v-if="form.status === 'wont'" v-model="form.skipReason" required />
+      <Label>{{ t('dependencies.owner') }}</Label>
+      <Select v-model="form.ownerId">
+        <option value="">{{ t('dependencies.any') }}</option>
+        <option v-for="person in people" :key="person.userId" :value="person.userId">
+          {{ person.name }}
+        </option>
+      </Select>
+      <Label>{{ t('dependencies.needed') }}</Label>
+      <Textarea v-model="form.needed" />
+      <Label>{{ t('dependencies.progress') }}</Label>
+      <Textarea v-model="form.progress" />
+      <p class="text-sm font-medium">{{ t('dependencies.requirements') }}</p>
+      <label v-for="item in requirements?.items ?? []" :key="item.id" class="flex gap-2 text-sm">
+        <input
+          type="checkbox"
+          :checked="picked.includes(item.code)"
+          @change="toggleCode(item.code)"
+        />
+        {{ item.code }} {{ item.name }}
+      </label>
+      <Button type="submit" data-testid="dep-save">{{ t('actions.save') }}</Button>
+    </form>
+  </Sheet>
+</template>

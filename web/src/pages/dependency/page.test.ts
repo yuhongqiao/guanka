@@ -1,0 +1,97 @@
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const project = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店',
+  myRole: 'manager',
+}
+const item = {
+  id: '00000000-0000-0000-0000-000000000070',
+  name: '收款接口',
+  party: '北境银行',
+  contact: '钱程',
+  kind: 'payment',
+  status: 'integrating',
+  needed: '测试商户号和报文样例',
+  progress: '报文样例已到',
+  requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
+  credentials: [{ id: '00000000-0000-0000-0000-000000000081', name: '测试商户' }],
+  rowVersion: 2,
+  allowedActions: ['edit', 'complete', 'skip'],
+  ownerName: '林夏',
+  updatedAt: '2026-11-30T00:00:00Z',
+  createdAt: '2026-11-30T00:00:00Z',
+}
+
+function page(url: URL, init: RequestInit | undefined) {
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/members')) return json({ items: [], total: 0 })
+  if (url.pathname.endsWith('/requirements')) return json({ items: [], total: 0 })
+  if (url.pathname.endsWith('/comments')) {
+    if (init?.method === 'POST') return json({ id: 'c1', body: '联调记录', authorName: '林夏' })
+    return json({ items: [], total: 0 })
+  }
+  if (url.pathname.includes('/dependencies/')) {
+    if (init?.method === 'PATCH') return json({ ...item, status: 'done', verifyNote: '收款成功' })
+    return json(item)
+  }
+  if (url.pathname.endsWith('/blockers') && init?.method === 'POST') {
+    return json({ id: 'b1', summary: '等账号', requirements: ['REQ-001'], status: 'open' })
+  }
+  return json({ items: [], total: 0 })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('dependency page', () => {
+  it('shows the materials, a credential name, and marks the dependency done', async () => {
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if ((init?.method === 'PATCH' || init?.method === 'POST') && typeof init.body === 'string') {
+        bodies.push(init.body)
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => expect(wrapper.text()).toContain('测试商户号和报文样例'))
+    expect(wrapper.text()).toContain('报文样例已到')
+    expect(wrapper.text()).toContain('测试商户')
+    expect(wrapper.text()).not.toContain('显示')
+    await wrapper.get('[data-testid="dep-done"]').trigger('click')
+    await wrapper.get('[data-testid="dep-verify"]').setValue('测试商户号收款成功')
+    await wrapper
+      .get('[data-testid="dep-verify"]')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('verifyNote'))).toBe(true))
+    const sent = JSON.parse(bodies.find((body) => body.includes('verifyNote')) ?? '{}') as Record<
+      string,
+      unknown
+    >
+    expect(sent.status).toBe('done')
+    expect(sent.rowVersion).toBe(2)
+
+    await wrapper.get('[data-testid="dep-comment"]').setValue('联调记录：报文对过了')
+    await wrapper
+      .get('[data-testid="dep-comment"]')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(
+        bodies.some((body) => body.includes('dependency:00000000-0000-0000-0000-000000000070')),
+      ).toBe(true),
+    )
+    wrapper.unmount()
+  })
+})
