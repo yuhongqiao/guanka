@@ -267,6 +267,40 @@ func (q *Queries) InsertPhaseCriterion(ctx context.Context, arg InsertPhaseCrite
 	return err
 }
 
+const insertProjectFull = `-- name: InsertProjectFull :one
+INSERT INTO project (code, name, owner_id, summary, department_id, starts_on, ends_on)
+VALUES (
+    $1, $2, $3, $4,
+    $5, $6, $7
+)
+RETURNING id
+`
+
+type InsertProjectFullParams struct {
+	Code         string
+	Name         string
+	OwnerID      uuid.UUID
+	Summary      string
+	DepartmentID *uuid.UUID
+	StartsOn     *time.Time
+	EndsOn       *time.Time
+}
+
+func (q *Queries) InsertProjectFull(ctx context.Context, arg InsertProjectFullParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertProjectFull,
+		arg.Code,
+		arg.Name,
+		arg.OwnerID,
+		arg.Summary,
+		arg.DepartmentID,
+		arg.StartsOn,
+		arg.EndsOn,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listAllProjects = `-- name: ListAllProjects :many
 SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at,
        coalesce(m.role, '')::text AS role
@@ -514,6 +548,71 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectID uuid.UUID) (
 	return items, nil
 }
 
+const listProjectsByIDs = `-- name: ListProjectsByIDs :many
+SELECT
+    p.id,
+    p.code,
+    p.name,
+    p.owner_id,
+    p.status,
+    p.department_id,
+    p.summary,
+    p.starts_on,
+    p.ends_on,
+    u.name AS owner_name,
+    coalesce(d.name, '')::text AS department_name
+FROM project p
+JOIN "user" u ON u.id = p.owner_id
+LEFT JOIN department d ON d.id = p.department_id
+WHERE p.id = ANY($1::uuid[])
+`
+
+type ListProjectsByIDsRow struct {
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	OwnerID        uuid.UUID
+	Status         string
+	DepartmentID   *uuid.UUID
+	Summary        string
+	StartsOn       *time.Time
+	EndsOn         *time.Time
+	OwnerName      string
+	DepartmentName string
+}
+
+func (q *Queries) ListProjectsByIDs(ctx context.Context, ids []uuid.UUID) ([]ListProjectsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectsByIDsRow
+	for rows.Next() {
+		var i ListProjectsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.OwnerID,
+			&i.Status,
+			&i.DepartmentID,
+			&i.Summary,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.OwnerName,
+			&i.DepartmentName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsForUser = `-- name: ListProjectsForUser :many
 SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at, m.role
 FROM project p
@@ -715,6 +814,64 @@ type UpdateProjectNameParams struct {
 
 func (q *Queries) UpdateProjectName(ctx context.Context, arg UpdateProjectNameParams) (Project, error) {
 	row := q.db.QueryRow(ctx, updateProjectName, arg.ID, arg.Name)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.OwnerID,
+		&i.RequirementSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.DepartmentID,
+		&i.Summary,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.BugSeq,
+		&i.CaseSeq,
+		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
+	)
+	return i, err
+}
+
+const updateProjectProfile = `-- name: UpdateProjectProfile :one
+UPDATE project SET
+    name = $1,
+    summary = $2,
+    status = $3,
+    department_id = $4,
+    starts_on = $5,
+    ends_on = $6
+WHERE id = $7
+RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days
+`
+
+type UpdateProjectProfileParams struct {
+	Name         string
+	Summary      string
+	Status       string
+	DepartmentID *uuid.UUID
+	StartsOn     *time.Time
+	EndsOn       *time.Time
+	ID           uuid.UUID
+}
+
+func (q *Queries) UpdateProjectProfile(ctx context.Context, arg UpdateProjectProfileParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProjectProfile,
+		arg.Name,
+		arg.Summary,
+		arg.Status,
+		arg.DepartmentID,
+		arg.StartsOn,
+		arg.EndsOn,
+		arg.ID,
+	)
 	var i Project
 	err := row.Scan(
 		&i.ID,
