@@ -4,12 +4,17 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
+import { activityPhrase } from '@/lib/activity'
+import { showWhen } from '@/lib/date'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const project = computed(() => String(route.params.project))
 const limit = ref(20)
 
@@ -53,54 +58,67 @@ function setFilter(key: 'userId' | 'agentId' | 'object', value: string) {
   void router.replace({ query })
 }
 
+function clearFilters() {
+  const query = { ...route.query }
+  delete query.userId
+  delete query.agentId
+  delete query.object
+  void router.replace({ query })
+}
+
 const canMore = computed(
   () => (activity.data.value?.items.length ?? 0) < (activity.data.value?.total ?? 0),
 )
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl space-y-4 p-6">
-    <h1 class="text-xl font-semibold">{{ t('project-activity.title') }}</h1>
-    <div class="flex flex-wrap gap-3 text-sm">
-      <label>
-        {{ t('project-activity.person') }}
-        <select
-          :value="String(route.query.userId ?? '')"
-          @change="setFilter('userId', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">{{ t('project-activity.anyone') }}</option>
-          <option v-for="person in people" :key="person.id" :value="person.userId ?? ''">
-            {{ person.name }}
-          </option>
-        </select>
-      </label>
-      <label>
-        {{ t('project-activity.agent') }}
-        <select
-          :value="String(route.query.agentId ?? '')"
-          @change="setFilter('agentId', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">{{ t('project-activity.anyone') }}</option>
-          <option v-for="agent in agents" :key="agent.id" :value="agent.agentId ?? ''">
-            {{ agent.name }}
-          </option>
-        </select>
-      </label>
-      <label>
-        {{ t('project-activity.object') }}
-        <select
-          :value="String(route.query.object ?? '')"
-          @change="setFilter('object', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="">{{ t('project-activity.anyone') }}</option>
-          <option value="requirement">{{ t('nav.requirements') }}</option>
-          <option value="task">{{ t('nav.tasks') }}</option>
-          <option value="blocker">{{ t('nav.blockers') }}</option>
-          <option value="bug">{{ t('nav.bugs') }}</option>
-          <option value="sprint">{{ t('nav.sprints') }}</option>
-        </select>
-      </label>
-    </div>
+  <ListPage :title="t('project-activity.title')" :total="activity.data.value?.total">
+    <template #filters>
+      <FilterBar
+        :clearable="Boolean(route.query.userId || route.query.agentId || route.query.object)"
+        @clear="clearFilters"
+      >
+        <label>
+          {{ t('project-activity.person') }}
+          <select
+            :value="String(route.query.userId ?? '')"
+            :aria-label="t('project-activity.person')"
+            @change="setFilter('userId', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">{{ t('project-activity.anyone') }}</option>
+            <option v-for="person in people" :key="person.id" :value="person.userId ?? ''">
+              {{ person.name }}
+            </option>
+          </select>
+        </label>
+        <label>
+          {{ t('project-activity.agent') }}
+          <select
+            :value="String(route.query.agentId ?? '')"
+            @change="setFilter('agentId', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">{{ t('project-activity.anyone') }}</option>
+            <option v-for="agent in agents" :key="agent.id" :value="agent.agentId ?? ''">
+              {{ agent.name }}
+            </option>
+          </select>
+        </label>
+        <label>
+          {{ t('project-activity.object') }}
+          <select
+            :value="String(route.query.object ?? '')"
+            @change="setFilter('object', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="">{{ t('project-activity.anyone') }}</option>
+            <option value="requirement">{{ t('nav.requirements') }}</option>
+            <option value="task">{{ t('nav.tasks') }}</option>
+            <option value="blocker">{{ t('nav.blockers') }}</option>
+            <option value="bug">{{ t('nav.bugs') }}</option>
+            <option value="sprint">{{ t('nav.sprints') }}</option>
+          </select>
+        </label>
+      </FilterBar>
+    </template>
     <AsyncState
       :pending="activity.isPending.value"
       :error="activity.error.value"
@@ -109,10 +127,23 @@ const canMore = computed(
       <p v-if="(activity.data.value?.items.length ?? 0) === 0">{{ t('states.empty') }}</p>
       <ul v-else class="space-y-2">
         <li v-for="item in activity.data.value?.items ?? []" :key="item.id">
-          {{ item.actorName }} {{ item.label }}
+          <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
+          {{
+            activityPhrase(
+              item.action,
+              item.label,
+              (key, values) => String(t(key, values ?? {})),
+              te,
+            )
+          }}
+          <time class="text-xs text-muted">{{
+            showWhen(item.createdAt, new Date(), t('time.yesterday'))
+          }}</time>
         </li>
       </ul>
-      <Button v-if="canMore" variant="ghost" @click="limit += 20">{{ t('actions.more') }}</Button>
     </AsyncState>
-  </section>
+    <template v-if="canMore" #pager>
+      <Button variant="ghost" @click="limit += 20">{{ t('actions.more') }}</Button>
+    </template>
+  </ListPage>
 </template>

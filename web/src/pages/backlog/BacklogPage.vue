@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { components } from '@/api/schema'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -15,7 +15,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { showDate } from '@/lib/date'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { canWork } from '@/lib/phases'
 
@@ -187,20 +187,17 @@ async function savePoints(item: Requirement, raw: string) {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-6xl space-y-6 p-6">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold">{{ t('backlog.title') }}</h1>
-      <div v-if="worker" class="flex gap-2">
-        <Button :disabled="selected.length === 0" @click="showPlan = true">{{
-          t('backlog.plan')
-        }}</Button>
-        <Button @click="showCreate = true">{{ t('board.register') }}</Button>
-      </div>
-    </div>
+  <ListPage :title="t('backlog.title')" :total="backlog?.total">
+    <template v-if="worker" #actions>
+      <Button @click="showCreate = true">{{ t('board.register') }}</Button>
+    </template>
+    <template v-if="worker && selected.length" #batch>
+      <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
+      <Button variant="ghost" @click="showPlan = true">{{ t('backlog.plan') }}</Button>
+    </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <p v-if="items.length === 0" class="text-sm text-neutral-500">{{ t('backlog.empty') }}</p>
+      <p v-if="items.length === 0" class="empty-next">{{ t('backlog.empty') }}</p>
       <div v-else class="overflow-x-auto rounded-lg border bg-white">
         <table class="w-full text-sm">
           <thead>
@@ -236,7 +233,7 @@ async function savePoints(item: Requirement, raw: string) {
                 />
               </td>
               <td class="p-2">{{ index + 1 }}</td>
-              <td class="p-2">
+              <td class="p-2 whitespace-nowrap">
                 <RouterLink
                   class="underline"
                   :to="`/projects/${project}/requirements/${item.code}`"
@@ -266,7 +263,9 @@ async function savePoints(item: Requirement, raw: string) {
                 />
               </td>
               <td class="p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
-              <td class="p-2">{{ showDate(item.createdAt) }}</td>
+              <td class="p-2 whitespace-nowrap">
+                {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
+              </td>
               <td v-if="worker" class="p-2">
                 <Button variant="ghost" :disabled="index === 0" @click="rank(item.code, index - 1)">
                   {{ t('backlog.rankUp') }}
@@ -341,5 +340,5 @@ async function savePoints(item: Requirement, raw: string) {
         <Button type="submit">{{ t('backlog.plan') }}</Button>
       </form>
     </Dialog>
-  </section>
+  </ListPage>
 </template>

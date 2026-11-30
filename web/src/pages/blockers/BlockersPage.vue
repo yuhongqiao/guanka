@@ -6,9 +6,11 @@ import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 
@@ -16,6 +18,13 @@ const route = useRoute()
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
 const formError = ref('')
+const view = ref('blockers')
+const reporting = ref(false)
+const deciding = ref(false)
+const blockerViews = computed(() => [
+  { id: 'blockers', label: t('blockers.title') },
+  { id: 'decisions', label: t('blockers.decisions') },
+])
 const summary = ref('')
 const waiting = ref('')
 const requirements = ref('')
@@ -62,6 +71,7 @@ async function report() {
     summary.value = ''
     waiting.value = ''
     requirements.value = ''
+    reporting.value = false
     await invalidateProject(project.value)
   } catch (err) {
     formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
@@ -99,6 +109,7 @@ async function addDecision() {
     decisionSummary.value = ''
     decisionReason.value = ''
     decisionImpact.value = ''
+    deciding.value = false
     await invalidateProject(project.value)
   } catch (err) {
     formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
@@ -107,8 +118,20 @@ async function addDecision() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl space-y-8 p-6">
-    <h1 class="text-xl font-semibold">{{ t('blockers.title') }}</h1>
+  <ListPage
+    :title="t('blockers.title')"
+    :total="view === 'blockers' ? blockers.data.value?.total : decisions.data.value?.total"
+    :views="blockerViews"
+    :view="view"
+    @update:view="view = $event"
+  >
+    <template #actions>
+      <Button v-if="view === 'blockers'" @click="reporting = true">{{
+        t('blockers.report')
+      }}</Button>
+      <Button v-else @click="deciding = true">{{ t('blockers.add') }}</Button>
+    </template>
+    <p v-if="formError" role="alert">{{ formError }}</p>
     <AsyncState
       :pending="pending"
       :error="loadError"
@@ -119,27 +142,42 @@ async function addDecision() {
         }
       "
     >
-      <p v-if="(blockers.data.value?.items.length ?? 0) === 0">{{ t('states.empty') }}</p>
-      <ul v-else class="space-y-3">
-        <li
-          v-for="item in blockers.data.value?.items ?? []"
-          :key="item.id"
-          class="rounded border p-3"
-        >
-          <p class="font-medium">{{ item.summary }}</p>
-          <p class="text-sm text-neutral-600">
-            {{ item.waitingOn }} {{ item.requirements.join(' ') }}
-          </p>
-          <Button
-            v-if="item.status === 'open'"
-            class="mt-2"
-            variant="ghost"
-            @click="clear(item.id)"
+      <div v-show="view === 'blockers'">
+        <p v-if="(blockers.data.value?.items.length ?? 0) === 0" class="empty-next">
+          {{ t('states.empty') }}
+        </p>
+        <ul v-else class="space-y-3">
+          <li
+            v-for="item in blockers.data.value?.items ?? []"
+            :key="item.id"
+            class="rounded-lg border border-line bg-white p-3"
           >
-            {{ t('blockers.clear') }}
-          </Button>
-        </li>
-      </ul>
+            <p class="font-medium">{{ item.summary }}</p>
+            <p class="text-sm text-muted">{{ item.waitingOn }} {{ item.requirements.join(' ') }}</p>
+            <Button
+              v-if="item.status === 'open'"
+              class="mt-2"
+              variant="ghost"
+              @click="clear(item.id)"
+            >
+              {{ t('blockers.clear') }}
+            </Button>
+          </li>
+        </ul>
+      </div>
+      <div v-show="view === 'decisions'">
+        <p v-if="(decisions.data.value?.items.length ?? 0) === 0" class="empty-next">
+          {{ t('states.empty') }}
+        </p>
+        <ul v-else class="space-y-3">
+          <li v-for="item in decisions.data.value?.items ?? []" :key="item.id">
+            <p class="font-medium">{{ item.summary }}</p>
+            <p class="text-sm">{{ item.reason }}</p>
+          </li>
+        </ul>
+      </div>
+    </AsyncState>
+    <Sheet :open="reporting" :title="t('blockers.report')" @close="reporting = false">
       <form class="space-y-2" @submit.prevent="report">
         <Label>{{ t('blockers.summary') }}</Label>
         <Input v-model="summary" name="summary" required />
@@ -149,14 +187,8 @@ async function addDecision() {
         <Textarea v-model="requirements" name="requirements" rows="3" />
         <Button type="submit">{{ t('blockers.report') }}</Button>
       </form>
-      <h2 class="text-lg font-medium">{{ t('blockers.decisions') }}</h2>
-      <p v-if="(decisions.data.value?.items.length ?? 0) === 0">{{ t('states.empty') }}</p>
-      <ul v-else class="space-y-3">
-        <li v-for="item in decisions.data.value?.items ?? []" :key="item.id">
-          <p class="font-medium">{{ item.summary }}</p>
-          <p class="text-sm">{{ item.reason }}</p>
-        </li>
-      </ul>
+    </Sheet>
+    <Sheet :open="deciding" :title="t('blockers.add')" @close="deciding = false">
       <form class="space-y-2" @submit.prevent="addDecision">
         <Label>{{ t('blockers.summary') }}</Label>
         <Input v-model="decisionSummary" name="decision-summary" required />
@@ -166,7 +198,6 @@ async function addDecision() {
         <Input v-model="decisionImpact" name="decision-impact" />
         <Button type="submit">{{ t('blockers.add') }}</Button>
       </form>
-      <p v-if="formError" role="alert">{{ formError }}</p>
-    </AsyncState>
-  </section>
+    </Sheet>
+  </ListPage>
 </template>

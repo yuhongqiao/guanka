@@ -6,12 +6,13 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
 
 const route = useRoute()
@@ -19,6 +20,7 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
+const creating = ref(false)
 const name = ref('')
 const goal = ref('')
 const version = ref('')
@@ -77,6 +79,7 @@ async function create() {
     goal.value = ''
     startsOn.value = ''
     endsOn.value = ''
+    creating.value = false
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -85,42 +88,41 @@ async function create() {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-4xl space-y-4 p-6">
-    <h1 class="text-2xl font-semibold">{{ t('sprints.title') }}</h1>
+  <ListPage :title="t('sprints.title')" :total="sprints?.total">
+    <template #actions>
+      <Button v-if="manager" @click="creating = true">{{ t('sprints.create') }}</Button>
+    </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <form
-      v-if="manager"
-      class="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-2"
-      @submit.prevent="create"
-    >
-      <div>
-        <Label for="sprint-version">{{ t('sprints.version') }}</Label>
-        <Select id="sprint-version" v-model="version" name="version" class="mt-1">
-          <option value="">{{ t('tasks.all') }}</option>
-          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </div>
-      <div>
-        <Label for="sprint-name">{{ t('sprints.name') }}</Label>
-        <Input id="sprint-name" v-model="name" name="name" class="mt-1" required />
-      </div>
-      <div class="md:col-span-2">
-        <Label for="sprint-goal">{{ t('sprints.goal') }}</Label>
-        <Input id="sprint-goal" v-model="goal" name="goal" class="mt-1" />
-      </div>
-      <div>
-        <Label for="sprint-start">{{ t('sprints.start') }}</Label>
-        <Input id="sprint-start" v-model="startsOn" name="starts" type="date" class="mt-1" />
-      </div>
-      <div>
-        <Label for="sprint-end">{{ t('sprints.end') }}</Label>
-        <Input id="sprint-end" v-model="endsOn" name="ends" type="date" class="mt-1" />
-      </div>
-      <Button class="md:col-span-2" type="button" @click="create">{{ t('sprints.create') }}</Button>
-    </form>
+    <Sheet :open="creating" :title="t('sprints.create')" @close="creating = false">
+      <form class="grid gap-3" @submit.prevent="create">
+        <div>
+          <Label for="sprint-version">{{ t('sprints.version') }}</Label>
+          <Select id="sprint-version" v-model="version" name="version" class="mt-1">
+            <option value="">{{ t('tasks.all') }}</option>
+            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+        </div>
+        <div>
+          <Label for="sprint-name">{{ t('sprints.name') }}</Label>
+          <Input id="sprint-name" v-model="name" name="name" class="mt-1" required />
+        </div>
+        <div class="md:col-span-2">
+          <Label for="sprint-goal">{{ t('sprints.goal') }}</Label>
+          <Input id="sprint-goal" v-model="goal" name="goal" class="mt-1" />
+        </div>
+        <div>
+          <Label for="sprint-start">{{ t('sprints.start') }}</Label>
+          <Input id="sprint-start" v-model="startsOn" name="starts" type="date" class="mt-1" />
+        </div>
+        <div>
+          <Label for="sprint-end">{{ t('sprints.end') }}</Label>
+          <Input id="sprint-end" v-model="endsOn" name="ends" type="date" class="mt-1" />
+        </div>
+        <Button type="button" @click="create">{{ t('actions.create') }}</Button>
+      </form>
+    </Sheet>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <p v-if="(sprints?.items.length ?? 0) === 0">{{ t('sprints.empty') }}</p>
       <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">
@@ -148,5 +150,5 @@ async function create() {
         </RouterLink>
       </div>
     </AsyncState>
-  </section>
+  </ListPage>
 </template>

@@ -5,7 +5,8 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -43,6 +44,22 @@ const filters = reactive({
   overdue: '',
   sprint: typeof route.query.sprint === 'string' ? route.query.sprint : '',
 })
+const taskViews = computed(() => [
+  { id: 'list', label: t('tasks.list') },
+  { id: 'board', label: t('tasks.board') },
+])
+const filtered = computed(() => Object.values(filters).some((value) => value !== ''))
+
+function clearFilters() {
+  filters.version = ''
+  filters.phase = ''
+  filters.requirement = ''
+  filters.assignee = ''
+  filters.status = ''
+  filters.priority = ''
+  filters.overdue = ''
+  filters.sprint = ''
+}
 const draft = reactive({
   version: '',
   requirement: '',
@@ -358,100 +375,95 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-6xl space-y-6 p-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-2xl font-semibold">{{ t('tasks.title') }}</h1>
-      <div class="flex flex-wrap gap-2">
-        <Button
-          variant="ghost"
-          :class="view === 'list' ? 'bg-neutral-100' : ''"
-          @click="view = 'list'"
-        >
-          {{ t('tasks.list') }}
-        </Button>
-        <Button
-          variant="ghost"
-          :class="view === 'board' ? 'bg-neutral-100' : ''"
-          @click="view = 'board'"
-        >
-          {{ t('tasks.board') }}
-        </Button>
-        <Button variant="ghost" @click="download">{{ t('tasks.export') }}</Button>
-        <Button v-if="worker" variant="ghost" @click="showImport = true">{{
-          t('tasks.import')
-        }}</Button>
-        <Button v-if="worker" @click="openCreate">{{ t('tasks.create') }}</Button>
-      </div>
-    </div>
-    <form
-      class="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-4"
-      @submit.prevent="refetch()"
-    >
-      <Select v-model="filters.sprint" name="sprint">
-        <option value="">{{ t('tasks.sprint') }}</option>
-        <option value="current">{{ t('tasks.currentSprint') }}</option>
-        <option value="none">{{ t('tasks.unscheduled') }}</option>
-        <option v-for="item in sprints?.items ?? []" :key="item.id" :value="item.id">
-          {{ item.version }} {{ item.code }} {{ item.name }}
-        </option>
-      </Select>
-      <Select v-model="filters.version" name="version">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-          {{ item.code }}
-        </option>
-      </Select>
-      <Select v-model="filters.phase" name="phase">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option v-for="phase in PHASES" :key="phase" :value="phase">
-          {{ t(`phase.${phase}`) }}
-        </option>
-      </Select>
-      <Select v-model="filters.requirement" name="requirement">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option value="none">{{ t('tasks.versionTasks') }}</option>
-        <option v-for="item in requirementOptions" :key="item.id" :value="item.code">
-          {{ item.code }} {{ item.name }}
-        </option>
-      </Select>
-      <Select v-model="filters.assignee" name="assignee">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option value="me">{{ t('tasks.mine') }}</option>
-        <option
-          v-for="member in people"
-          :key="member.id"
-          :value="member.kind === 'agent' ? member.agentId : member.userId"
-        >
-          {{ member.name }}
-        </option>
-      </Select>
-      <Select v-model="filters.status" name="status">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option
-          v-for="status in ['not_started', 'in_progress', 'pending_review', 'passed', 'cancelled']"
-          :key="status"
-          :value="status"
-        >
-          {{ t(`taskStatus.${status}`) }}
-        </option>
-      </Select>
-      <Select v-model="filters.priority" name="priority">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ n }}</option>
-      </Select>
-      <Select v-model="filters.overdue" name="overdue">
-        <option value="">{{ t('tasks.all') }}</option>
-        <option value="true">{{ t('tasks.onlyOverdue') }}</option>
-      </Select>
-    </form>
+  <ListPage
+    :title="t('tasks.title')"
+    :total="page?.total"
+    :views="taskViews"
+    :view="view"
+    @update:view="view = $event === 'board' ? 'board' : 'list'"
+  >
+    <template #actions>
+      <Button variant="ghost" @click="download">{{ t('tasks.export') }}</Button>
+      <Button v-if="worker" variant="ghost" @click="showImport = true">{{
+        t('tasks.import')
+      }}</Button>
+      <Button v-if="worker" @click="openCreate">{{ t('tasks.create') }}</Button>
+    </template>
+    <template #filters>
+      <FilterBar :clearable="filtered" @clear="clearFilters">
+        <Select v-model="filters.sprint" name="sprint" class="w-40">
+          <option value="">{{ t('tasks.sprint') }}</option>
+          <option value="current">{{ t('tasks.currentSprint') }}</option>
+          <option value="none">{{ t('tasks.unscheduled') }}</option>
+          <option v-for="item in sprints?.items ?? []" :key="item.id" :value="item.id">
+            {{ item.version }} {{ item.code }} {{ item.name }}
+          </option>
+        </Select>
+        <Select v-model="filters.version" name="version" class="w-32">
+          <option value="">{{ t('tasks.all') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+        <Select v-model="filters.phase" name="phase" class="w-32">
+          <option value="">{{ t('tasks.all') }}</option>
+          <option v-for="phase in PHASES" :key="phase" :value="phase">
+            {{ t(`phase.${phase}`) }}
+          </option>
+        </Select>
+        <template #more>
+          <Select v-model="filters.requirement" name="requirement">
+            <option value="">{{ t('tasks.all') }}</option>
+            <option value="none">{{ t('tasks.versionTasks') }}</option>
+            <option v-for="item in requirementOptions" :key="item.id" :value="item.code">
+              {{ item.code }} {{ item.name }}
+            </option>
+          </Select>
+          <Select v-model="filters.assignee" name="assignee">
+            <option value="">{{ t('tasks.all') }}</option>
+            <option value="me">{{ t('tasks.mine') }}</option>
+            <option
+              v-for="member in people"
+              :key="member.id"
+              :value="member.kind === 'agent' ? member.agentId : member.userId"
+            >
+              {{ member.name }}
+            </option>
+          </Select>
+          <Select v-model="filters.status" name="status">
+            <option value="">{{ t('tasks.all') }}</option>
+            <option
+              v-for="status in [
+                'not_started',
+                'in_progress',
+                'pending_review',
+                'passed',
+                'cancelled',
+              ]"
+              :key="status"
+              :value="status"
+            >
+              {{ t(`taskStatus.${status}`) }}
+            </option>
+          </Select>
+          <Select v-model="filters.priority" name="priority">
+            <option value="">{{ t('tasks.all') }}</option>
+            <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ n }}</option>
+          </Select>
+          <Select v-model="filters.overdue" name="overdue">
+            <option value="">{{ t('tasks.all') }}</option>
+            <option value="true">{{ t('tasks.onlyOverdue') }}</option>
+          </Select>
+        </template>
+      </FilterBar>
+    </template>
     <Alert v-if="hint">{{ hint }}</Alert>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <p v-if="view === 'board' && !filters.version" class="text-sm text-neutral-500">
+    <p v-if="view === 'board' && !filters.version" class="text-sm text-muted">
       {{ t('tasks.pickVersion') }}
     </p>
     <AsyncState :pending="isPending" :error="loadError" :empty="false" @retry="refetch()">
-      <p v-if="view === 'list' && items.length === 0" class="text-sm text-neutral-500">
+      <p v-if="view === 'list' && items.length === 0" class="empty-next">
         {{ t('tasks.empty') }}
       </p>
       <div v-else-if="view === 'list'" class="overflow-x-auto rounded-lg border bg-white">
@@ -472,11 +484,11 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
           </thead>
           <tbody>
             <tr v-for="task in items" :key="task.id" class="border-b">
-              <td class="p-2">
+              <td class="p-2 whitespace-nowrap">
                 <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`">
                   {{ task.code }} {{ task.name }}
                 </RouterLink>
-                <span v-if="task.overdue" class="ml-2 text-red-700">{{ t('tasks.overdue') }}</span>
+                <span v-if="task.overdue" class="ml-2 text-danger">{{ t('tasks.overdue') }}</span>
               </td>
               <td class="p-2">{{ task.requirement || task.version }}</td>
               <td class="p-2">{{ t(`phase.${task.phase}`) }}</td>
@@ -495,7 +507,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         <section
           v-for="status in columns"
           :key="status"
-          class="min-h-48 rounded-lg border bg-neutral-50 p-2"
+          class="min-h-48 rounded-lg border border-line bg-canvas p-2"
           @dragover.prevent
           @drop.prevent="drop(status)"
         >
@@ -510,16 +522,16 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
             <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`">
               {{ task.code }} {{ task.name }}
             </RouterLink>
-            <p class="text-neutral-500">
+            <p class="text-muted">
               {{ task.assigneeName || t('tasks.unassigned') }}
               <template v-if="task.dueOn"> · {{ task.dueOn }}</template>
             </p>
-            <p v-if="task.overdue" class="text-red-700">{{ t('tasks.overdue') }}</p>
+            <p v-if="task.overdue" class="text-danger">{{ t('tasks.overdue') }}</p>
           </article>
         </section>
       </div>
     </AsyncState>
-  </section>
+  </ListPage>
 
   <Dialog :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">
     <form class="grid gap-3" @submit.prevent="createTask">
@@ -574,7 +586,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
 
   <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
     <form class="grid gap-3" @submit.prevent="runImport(false)">
-      <p class="text-sm text-neutral-500">{{ t('tasks.columns') }}</p>
+      <p class="text-sm text-muted">{{ t('tasks.columns') }}</p>
       <Textarea v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
       <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
       <div class="flex gap-2">

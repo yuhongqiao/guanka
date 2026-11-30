@@ -5,16 +5,18 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
+import ListPage from '@/components/templates/ListPage.vue'
+import PhaseMark from '@/components/templates/PhaseMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
-import { showDate } from '@/lib/date'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
-import { PHASES, canWork, statusMark } from '@/lib/phases'
+import { PHASES, canWork } from '@/lib/phases'
 
 const route = useRoute()
 const queryClient = useQueryClient()
@@ -26,6 +28,22 @@ const showMove = ref(false)
 const selected = ref<string[]>([])
 const target = ref('')
 const filters = reactive({ q: '', version: '', phase: '', priority: '', ownerId: '' })
+const filtered = computed(
+  () =>
+    filters.q !== '' ||
+    filters.version !== '' ||
+    filters.phase !== '' ||
+    filters.priority !== '' ||
+    filters.ownerId !== '',
+)
+
+function clearFilters() {
+  filters.q = ''
+  filters.version = ''
+  filters.phase = ''
+  filters.priority = ''
+  filters.ownerId = ''
+}
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'project']),
@@ -142,47 +160,62 @@ async function download() {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-6xl space-y-6 p-6">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold">{{ t('requirements.title') }}</h1>
-      <div class="flex gap-2">
-        <Button variant="ghost" @click="download">{{ t('requirements.export') }}</Button>
-        <Button v-if="worker" :disabled="selected.length === 0" @click="showMove = true">
-          {{ t('requirements.move') }}
-        </Button>
-      </div>
-    </div>
-    <form
-      class="grid gap-3 rounded-lg border bg-white p-4 md:grid-cols-5"
-      @submit.prevent="refetch()"
-    >
-      <Input v-model="filters.q" name="q" :placeholder="t('requirements.search')" />
-      <Select v-model="filters.version" name="version">
-        <option value="">{{ t('requirements.all') }}</option>
-        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-          {{ item.code }}
-        </option>
-      </Select>
-      <Select v-model="filters.phase" name="phase">
-        <option value="">{{ t('requirements.all') }}</option>
-        <option v-for="phase in PHASES" :key="phase" :value="phase">
-          {{ t(`phase.${phase}`) }}
-        </option>
-      </Select>
-      <Select v-model="filters.priority" name="priority">
-        <option value="">{{ t('requirements.all') }}</option>
-        <option value="low">{{ t('priority.low') }}</option>
-        <option value="medium">{{ t('priority.medium') }}</option>
-        <option value="high">{{ t('priority.high') }}</option>
-      </Select>
-      <Select v-model="filters.ownerId" name="owner">
-        <option value="">{{ t('requirements.all') }}</option>
-        <option v-for="member in humans" :key="member.id" :value="member.userId">
-          {{ member.name }}
-        </option>
-      </Select>
-    </form>
+  <ListPage :title="t('requirements.title')" :total="page?.total">
+    <template #actions>
+      <Button variant="ghost" @click="download">{{ t('requirements.export') }}</Button>
+    </template>
+    <template #filters>
+      <FilterBar :clearable="filtered" @clear="clearFilters">
+        <Input
+          v-model="filters.q"
+          name="q"
+          class="w-44"
+          :placeholder="t('requirements.search')"
+          :aria-label="t('requirements.search')"
+        />
+        <Select v-model="filters.version" name="version" class="w-36">
+          <option value="">{{ t('requirements.all') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+        <Select v-model="filters.phase" name="phase" class="w-36">
+          <option value="">{{ t('requirements.all') }}</option>
+          <option v-for="phase in PHASES" :key="phase" :value="phase">
+            {{ t(`phase.${phase}`) }}
+          </option>
+        </Select>
+        <template #more>
+          <Select v-model="filters.priority" name="priority">
+            <option value="">{{ t('requirements.all') }}</option>
+            <option value="low">{{ t('priority.low') }}</option>
+            <option value="medium">{{ t('priority.medium') }}</option>
+            <option value="high">{{ t('priority.high') }}</option>
+          </Select>
+          <Select v-model="filters.ownerId" name="owner">
+            <option value="">{{ t('requirements.all') }}</option>
+            <option v-for="member in humans" :key="member.id" :value="member.userId">
+              {{ member.name }}
+            </option>
+          </Select>
+        </template>
+      </FilterBar>
+    </template>
+    <template v-if="filtered" #chips>
+      <button v-if="filters.q" type="button" class="chip" @click="filters.q = ''">
+        {{ filters.q }} ✕
+      </button>
+      <button v-if="filters.version" type="button" class="chip" @click="filters.version = ''">
+        {{ filters.version }} ✕
+      </button>
+      <button v-if="filters.phase" type="button" class="chip" @click="filters.phase = ''">
+        {{ t(`phase.${filters.phase}`) }} ✕
+      </button>
+    </template>
+    <template v-if="worker && selected.length" #batch>
+      <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
+      <Button variant="ghost" @click="showMove = true">{{ t('requirements.move') }}</Button>
+    </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState
       :pending="isPending"
@@ -216,7 +249,7 @@ async function download() {
                   @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
                 />
               </td>
-              <td class="p-2">
+              <td class="p-2 whitespace-nowrap">
                 <RouterLink
                   class="underline"
                   :to="`/projects/${project}/requirements/${item.code}`"
@@ -229,18 +262,15 @@ async function download() {
               <td class="p-2">
                 {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
               </td>
-              <td
-                v-for="phase in PHASES"
-                :key="phase"
-                class="p-2"
-                :title="t(`status.${phaseStatus(item, phase)}`)"
-              >
-                {{ statusMark(phaseStatus(item, phase)) }}
+              <td v-for="phase in PHASES" :key="phase" class="p-2">
+                <PhaseMark :status="phaseStatus(item, phase)" :label="t(`phase.${phase}`)" />
               </td>
               <td class="p-2">{{ t(`priority.${item.priority}`) }}</td>
               <td class="p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
               <td class="p-2">{{ item.taskCount }}</td>
-              <td class="p-2">{{ showDate(item.updatedAt) }}</td>
+              <td class="p-2 whitespace-nowrap">
+                {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
+              </td>
             </tr>
           </tbody>
         </table>
@@ -258,5 +288,5 @@ async function download() {
         <Button type="submit">{{ t('requirements.move') }}</Button>
       </form>
     </Dialog>
-  </section>
+  </ListPage>
 </template>

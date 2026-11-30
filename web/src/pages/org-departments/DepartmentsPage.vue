@@ -4,9 +4,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
 
 type Dept = {
@@ -135,100 +137,107 @@ async function remove() {
 </script>
 
 <template>
-  <section class="grid gap-6 p-6 md:grid-cols-[16rem_1fr]">
-    <div>
-      <div class="mb-3 flex items-center justify-between">
-        <h1 class="text-xl font-semibold">{{ t('org-departments.title') }}</h1>
-        <Button v-if="canManage" variant="ghost" @click="startCreate()">{{
-          t('org-departments.create')
-        }}</Button>
-      </div>
-      <AsyncState
-        :pending="departments.isPending.value"
-        :error="departments.error.value"
-        :empty="flat.length === 0"
-        @retry="departments.refetch()"
-      >
-        <ul class="space-y-1 text-sm">
-          <li v-for="row in flat" :key="row.item.id">
-            <button
-              type="button"
-              class="w-full rounded px-2 py-1 text-left hover:bg-neutral-100"
-              :style="{ paddingLeft: `${row.depth * 12 + 8}px` }"
-              :aria-current="row.item.id === selected ? 'true' : undefined"
-              @click="
-                () => {
-                  creating = false
-                  selected = row.item.id
-                }
-              "
-            >
-              {{ row.item.name }}
-              <span class="text-neutral-500">{{
-                t('org-departments.people', { count: row.item.userCount })
-              }}</span>
-            </button>
-          </li>
-        </ul>
-      </AsyncState>
-    </div>
-    <form v-if="creating || current" class="max-w-lg space-y-3" @submit.prevent="save">
-      <h2 class="text-lg font-medium">
-        {{ creating ? t('org-departments.create') : current?.name }}
-      </h2>
-      <Label>{{ t('org-departments.name') }}</Label>
-      <Input v-model="name" name="name" required />
-      <Label>{{ t('org-departments.parent') }}</Label>
-      <select v-model="parentId" :aria-label="t('org-departments.parent')">
-        <option value="">{{ t('org-departments.none') }}</option>
-        <option
-          v-for="row in flat.filter((item) => item.item.id !== selected)"
-          :key="row.item.id"
-          :value="row.item.id"
-        >
-          {{ row.item.name }}
-        </option>
-      </select>
-      <Label>{{ t('org-departments.leader') }}</Label>
-      <select v-model="leaderId" :aria-label="t('org-departments.leader')">
-        <option value="">{{ t('org-departments.none') }}</option>
-        <option v-for="person in users.data.value?.items ?? []" :key="person.id" :value="person.id">
-          {{ person.name }}
-        </option>
-      </select>
-      <Label>{{ t('org-departments.sort') }}</Label>
-      <Input v-model="sortOrder" name="sort" type="number" />
-      <div v-if="canManage" class="flex gap-2">
-        <Button type="submit">{{ t('org-departments.save') }}</Button>
-        <Button
-          v-if="!creating && current && current.userCount === 0 && !hasChild"
-          type="button"
-          variant="ghost"
-          @click="remove"
-          >{{ t('org-departments.remove') }}</Button
-        >
-        <Button
-          v-if="!creating && current"
-          type="button"
-          variant="ghost"
-          @click="startCreate(current.id)"
-        >
-          {{ t('org-departments.child') }}
-        </Button>
-      </div>
-      <p v-if="formError" role="alert">{{ formError }}</p>
-      <h3 class="pt-4 font-medium">{{ t('org-departments.members') }}</h3>
-      <p v-if="!creating && (members.data.value?.items.length ?? 0) === 0">
-        {{ t('states.empty') }}
-      </p>
-      <ul v-else-if="!creating">
-        <li v-for="person in members.data.value?.items ?? []" :key="person.id">
-          <RouterLink class="underline" :to="`/org/users/${person.id}`">{{
-            person.name
-          }}</RouterLink>
-          {{ person.email }}
+  <ListPage :title="t('org-departments.title')" :total="departments.data.value?.items.length">
+    <template v-if="canManage" #actions>
+      <Button @click="startCreate()">{{ t('org-departments.create') }}</Button>
+    </template>
+    <AsyncState
+      :pending="departments.isPending.value"
+      :error="departments.error.value"
+      :empty="flat.length === 0"
+      @retry="departments.refetch()"
+    >
+      <ul class="max-w-sm space-y-1 text-sm">
+        <li v-for="row in flat" :key="row.item.id">
+          <button
+            type="button"
+            class="w-full rounded px-2 py-1 text-left hover:bg-canvas"
+            :style="{ paddingLeft: `${row.depth * 12 + 8}px` }"
+            :aria-current="row.item.id === selected ? 'true' : undefined"
+            @click="
+              () => {
+                creating = false
+                selected = row.item.id
+              }
+            "
+          >
+            {{ row.item.name }}
+            <span class="text-muted">{{
+              t('org-departments.people', { count: row.item.userCount })
+            }}</span>
+          </button>
         </li>
       </ul>
-    </form>
-  </section>
+    </AsyncState>
+    <Sheet
+      :open="creating || Boolean(current)"
+      :title="creating ? String(t('org-departments.create')) : (current?.name ?? '')"
+      @close="
+        () => {
+          creating = false
+          selected = ''
+        }
+      "
+    >
+      <form v-if="creating || current" class="max-w-lg space-y-3" @submit.prevent="save">
+        <Label>{{ t('org-departments.name') }}</Label>
+        <Input v-model="name" name="name" required />
+        <Label>{{ t('org-departments.parent') }}</Label>
+        <select v-model="parentId" :aria-label="t('org-departments.parent')">
+          <option value="">{{ t('org-departments.none') }}</option>
+          <option
+            v-for="row in flat.filter((item) => item.item.id !== selected)"
+            :key="row.item.id"
+            :value="row.item.id"
+          >
+            {{ row.item.name }}
+          </option>
+        </select>
+        <Label>{{ t('org-departments.leader') }}</Label>
+        <select v-model="leaderId" :aria-label="t('org-departments.leader')">
+          <option value="">{{ t('org-departments.none') }}</option>
+          <option
+            v-for="person in users.data.value?.items ?? []"
+            :key="person.id"
+            :value="person.id"
+          >
+            {{ person.name }}
+          </option>
+        </select>
+        <Label>{{ t('org-departments.sort') }}</Label>
+        <Input v-model="sortOrder" name="sort" type="number" />
+        <div v-if="canManage" class="flex gap-2">
+          <Button type="submit">{{ t('org-departments.save') }}</Button>
+          <Button
+            v-if="!creating && current && current.userCount === 0 && !hasChild"
+            type="button"
+            variant="ghost"
+            @click="remove"
+            >{{ t('org-departments.remove') }}</Button
+          >
+          <Button
+            v-if="!creating && current"
+            type="button"
+            variant="ghost"
+            @click="startCreate(current.id)"
+          >
+            {{ t('org-departments.child') }}
+          </Button>
+        </div>
+        <p v-if="formError" role="alert">{{ formError }}</p>
+        <h3 class="pt-4 font-medium">{{ t('org-departments.members') }}</h3>
+        <p v-if="!creating && (members.data.value?.items.length ?? 0) === 0">
+          {{ t('states.empty') }}
+        </p>
+        <ul v-else-if="!creating">
+          <li v-for="person in members.data.value?.items ?? []" :key="person.id">
+            <RouterLink class="underline" :to="`/org/users/${person.id}`">{{
+              person.name
+            }}</RouterLink>
+            {{ person.email }}
+          </li>
+        </ul>
+      </form>
+    </Sheet>
+  </ListPage>
 </template>

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
@@ -176,79 +177,76 @@ async function readFile(event: Event) {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold">{{ t('org-users.title') }}</h1>
-        <p class="mt-1 text-sm text-neutral-500">{{ t('org-users.lead') }}</p>
-      </div>
-      <div v-if="canManage" class="flex gap-2">
-        <Button @click="openAdd">{{ t('org-users.add') }}</Button>
-        <Button variant="ghost" @click="batching = true">{{ t('org-users.batch') }}</Button>
-      </div>
-    </div>
-    <form class="directory-bar rounded-2xl border px-4 py-3" @submit.prevent>
-      <label class="field field-search">
-        <span>{{ t('org-users.search') }}</span>
-        <Input
-          :model-value="q"
-          name="q"
-          :placeholder="t('org-users.search')"
-          :aria-label="t('org-users.search')"
-          @update:model-value="write({ q: String($event), page: '1' })"
-        />
-      </label>
-      <label class="field">
-        <span>{{ t('org-users.department') }}</span>
-        <select
-          :aria-label="t('org-users.department')"
-          :value="departmentId"
-          @change="write({ departmentId: ($event.target as HTMLSelectElement).value, page: '1' })"
-        >
-          <option value="">{{ t('org-users.anyDepartment') }}</option>
-          <option
-            v-for="item in departments.data.value?.items ?? []"
-            :key="item.id"
-            :value="item.id"
+  <ListPage :title="t('org-users.title')" :total="users.data.value?.total">
+    <p class="text-sm text-muted">{{ t('org-users.lead') }}</p>
+    <template v-if="canManage" #actions>
+      <Button variant="ghost" @click="batching = true">{{ t('org-users.batch') }}</Button>
+      <Button @click="openAdd">{{ t('org-users.add') }}</Button>
+    </template>
+    <template #filters>
+      <form class="directory-bar" @submit.prevent>
+        <label class="field field-search">
+          <span>{{ t('org-users.search') }}</span>
+          <Input
+            :model-value="q"
+            name="q"
+            :placeholder="t('org-users.search')"
+            :aria-label="t('org-users.search')"
+            @update:model-value="write({ q: String($event), page: '1' })"
+          />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.department') }}</span>
+          <select
+            :aria-label="t('org-users.department')"
+            :value="departmentId"
+            @change="write({ departmentId: ($event.target as HTMLSelectElement).value, page: '1' })"
           >
-            {{ item.name }}
-          </option>
-        </select>
-      </label>
-      <label class="field">
-        <span>{{ t('org-users.role') }}</span>
-        <select
-          :aria-label="t('org-users.role')"
-          :value="role"
-          @change="write({ role: ($event.target as HTMLSelectElement).value, page: '1' })"
+            <option value="">{{ t('org-users.anyDepartment') }}</option>
+            <option
+              v-for="item in departments.data.value?.items ?? []"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.role') }}</span>
+          <select
+            :aria-label="t('org-users.role')"
+            :value="role"
+            @change="write({ role: ($event.target as HTMLSelectElement).value, page: '1' })"
+          >
+            <option value="">{{ t('org-users.anyRole') }}</option>
+            <option value="admin">{{ t('org-users.admin') }}</option>
+            <option value="manager">{{ t('org-users.manager') }}</option>
+            <option value="user">{{ t('org-users.user') }}</option>
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.status') }}</span>
+          <select
+            :aria-label="t('org-users.status')"
+            :value="status"
+            @change="write({ status: ($event.target as HTMLSelectElement).value, page: '1' })"
+          >
+            <option value="">{{ t('org-users.anyStatus') }}</option>
+            <option value="active">{{ t('org-users.active') }}</option>
+            <option value="disabled">{{ t('org-users.disabled') }}</option>
+            <option value="locked">{{ t('org-users.locked') }}</option>
+          </select>
+        </label>
+        <Button
+          v-if="filtered"
+          type="button"
+          variant="ghost"
+          @click="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
+          >{{ t('org-users.clear') }}</Button
         >
-          <option value="">{{ t('org-users.anyRole') }}</option>
-          <option value="admin">{{ t('org-users.admin') }}</option>
-          <option value="manager">{{ t('org-users.manager') }}</option>
-          <option value="user">{{ t('org-users.user') }}</option>
-        </select>
-      </label>
-      <label class="field">
-        <span>{{ t('org-users.status') }}</span>
-        <select
-          :aria-label="t('org-users.status')"
-          :value="status"
-          @change="write({ status: ($event.target as HTMLSelectElement).value, page: '1' })"
-        >
-          <option value="">{{ t('org-users.anyStatus') }}</option>
-          <option value="active">{{ t('org-users.active') }}</option>
-          <option value="disabled">{{ t('org-users.disabled') }}</option>
-          <option value="locked">{{ t('org-users.locked') }}</option>
-        </select>
-      </label>
-      <Button
-        v-if="filtered"
-        type="button"
-        variant="ghost"
-        @click="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
-        >{{ t('org-users.clear') }}</Button
-      >
-    </form>
+      </form>
+    </template>
     <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     <AsyncState
       :pending="users.isPending.value"
@@ -280,8 +278,9 @@ async function readFile(event: Event) {
           <span class="pill" :data-tone="item.locked ? 'lock' : item.status">{{
             item.locked ? t('org-users.locked') : t(`org-users.${item.status}`)
           }}</span>
-          <span v-if="item.lastLoginAt" class="person-when"
-            >{{ t('org-users.lastLogin') }} {{ showWhen(item.lastLoginAt) }}</span
+          <span v-if="item.lastLoginAt" class="person-when whitespace-nowrap"
+            >{{ t('org-users.lastLogin') }}
+            {{ showWhen(item.lastLoginAt, new Date(), t('time.yesterday')) }}</span
           >
         </RouterLink>
         <div class="pager">
@@ -408,5 +407,5 @@ async function readFile(event: Event) {
         </ul>
       </form>
     </Dialog>
-  </section>
+  </ListPage>
 </template>

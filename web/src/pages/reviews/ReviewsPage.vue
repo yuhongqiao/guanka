@@ -6,8 +6,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
-import { showDate } from '@/lib/date'
+import ListPage from '@/components/templates/ListPage.vue'
+import { showWhen } from '@/lib/date'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,45 +30,48 @@ const {
     ),
 })
 
-function toggle() {
-  void router.replace({ query: mine.value ? {} : { mine: '1' } })
+const views = computed(() => [
+  { id: 'all', label: t('reviews.all') },
+  { id: 'mine', label: t('reviews.mine') },
+])
+
+function setView(next: string) {
+  void router.replace({ query: next === 'mine' ? { mine: '1' } : {} })
 }
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-4xl space-y-4 p-6">
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-semibold">{{ t('reviews.title') }}</h1>
-      <button type="button" class="text-sm underline" @click="toggle">
-        {{ mine ? t('reviews.all') : t('reviews.mine') }}
-      </button>
-    </div>
+  <ListPage
+    :title="t('reviews.title')"
+    :total="reviews?.total"
+    :views="views"
+    :view="mine ? 'mine' : 'all'"
+    @update:view="setView"
+  >
     <AsyncState
       :pending="isPending"
       :error="loadError"
       :empty="!reviews?.items.length"
       @retry="refetch()"
     >
-      <ul class="divide-y rounded-lg border bg-white">
+      <ul class="divide-y rounded-lg border border-line bg-white">
         <li v-for="item in reviews?.items ?? []" :key="item.id">
-          <RouterLink
-            class="block px-4 py-3 hover:bg-neutral-50"
-            :to="`/projects/${project}/reviews/${item.id}`"
-          >
+          <RouterLink class="block px-4 py-3" :to="`/projects/${project}/reviews/${item.id}`">
             <span class="font-medium">{{ item.version }} · {{ t(`phase.${item.phase}`) }}</span>
-            <span class="ml-2 text-sm">{{ t(`reviewStatus.${item.status}`) }}</span>
-            <span class="mt-1 block text-sm text-neutral-500">
+            <span class="status ml-2" :data-status="item.status">{{
+              t(`reviewStatus.${item.status}`)
+            }}</span>
+            <span class="mt-1 block text-sm text-muted">
               <ActorName
                 :name="item.applicantName"
                 :kind="item.applicantKind"
                 :owner="item.ownerName"
               />
-              {{ showDate(item.createdAt) }}
+              {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
             </span>
           </RouterLink>
         </li>
       </ul>
     </AsyncState>
-  </section>
+  </ListPage>
 </template>

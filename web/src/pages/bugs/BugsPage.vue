@@ -6,7 +6,8 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
+import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
@@ -176,6 +177,41 @@ function shortcutOn(name: string) {
   return assignee === '' && reporter === '' && !open && queryText(route.query.status) === ''
 }
 
+const bugViews = computed(() =>
+  (['all', 'mine', 'reported', 'open'] as const).map((id) => ({ id, label: t(`bugs.${id}`) })),
+)
+const viewId = computed(() => {
+  for (const name of ['mine', 'reported', 'open', 'all'] as const) {
+    if (shortcutOn(name)) return name
+  }
+  return ''
+})
+const hasChips = computed(
+  () =>
+    queryText(route.query.status) !== '' ||
+    queryText(route.query.severity) !== '' ||
+    queryText(route.query.assignee) !== '',
+)
+const filtered = computed(() =>
+  ['q', 'status', 'severity', 'priority', 'kind', 'assignee', 'version', 'requirement'].some(
+    (key) => queryText(route.query[key]) !== '',
+  ),
+)
+
+function clearBugFilters() {
+  searchText.value = ''
+  setQuery({
+    q: undefined,
+    status: undefined,
+    severity: undefined,
+    priority: undefined,
+    kind: undefined,
+    assignee: undefined,
+    version: undefined,
+    requirement: undefined,
+  })
+}
+
 function personValue(member: Member) {
   if (member.kind === 'agent' && member.agentId) return member.agentId
   return member.userId ?? ''
@@ -343,144 +379,174 @@ async function runResolve() {
 </script>
 
 <template>
-  <ProjectHeader :code="project">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <h1 class="text-xl font-semibold">{{ t('bugs.title') }}</h1>
-      <div class="flex gap-2">
-        <Button variant="ghost" @click="download">{{ t('bugs.export') }}</Button>
-        <Button @click="openCreate">{{ t('bugs.create') }}</Button>
-      </div>
-    </div>
-  </ProjectHeader>
-  <section class="space-y-4">
-    <div class="flex flex-wrap gap-2">
-      <Button
-        v-for="name in ['all', 'mine', 'reported', 'open']"
-        :key="name"
-        variant="ghost"
-        :class="shortcutOn(name) ? 'border-orange-800' : ''"
-        @click="shortcut(name)"
+  <ListPage
+    :title="t('bugs.title')"
+    :total="list?.total"
+    :views="bugViews"
+    :view="viewId"
+    @update:view="shortcut"
+  >
+    <template #actions>
+      <Button variant="ghost" @click="download">{{ t('bugs.export') }}</Button>
+      <Button @click="openCreate">{{ t('bugs.create') }}</Button>
+    </template>
+    <template #filters>
+      <form @submit.prevent="setQuery({ q: searchText })">
+        <FilterBar :clearable="filtered" @clear="clearBugFilters">
+          <Label class="min-w-40 flex-1">
+            {{ t('bugs.search') }}
+            <Input v-model="searchText" data-testid="bug-search" />
+          </Label>
+          <Button variant="ghost" @click="setQuery({ q: searchText })">{{
+            t('bugs.search')
+          }}</Button>
+          <span class="w-28">
+            <Select
+              :model-value="queryText(route.query.status)"
+              data-testid="filter-status"
+              @update:model-value="setQuery({ status: $event || undefined })"
+            >
+              <option value="">{{ t('bugs.any') }}</option>
+              <option value="active">{{ t('bugs.statusValue.active') }}</option>
+              <option value="resolved">{{ t('bugs.statusValue.resolved') }}</option>
+              <option value="closed">{{ t('bugs.statusValue.closed') }}</option>
+            </Select>
+          </span>
+          <span class="w-28">
+            <Select
+              :model-value="queryText(route.query.severity)"
+              data-testid="filter-severity"
+              @update:model-value="setQuery({ severity: $event || undefined })"
+            >
+              <option value="">{{ t('bugs.severity') }}</option>
+              <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+                {{ t(`bugs.severityLevel.${level}`) }}
+              </option>
+            </Select>
+          </span>
+          <template #more>
+            <div class="grid w-64 gap-2">
+              <span>
+                <Select
+                  :model-value="queryText(route.query.assignee)"
+                  @update:model-value="setQuery({ assignee: $event || undefined })"
+                >
+                  <option value="">{{ t('bugs.assignee') }}</option>
+                  <option value="me">{{ t('bugs.mine') }}</option>
+                  <option v-for="member in people" :key="member.id" :value="personValue(member)">
+                    {{ member.name }}
+                  </option>
+                </Select>
+              </span>
+              <span>
+                <Select
+                  :model-value="queryText(route.query.priority)"
+                  @update:model-value="setQuery({ priority: $event || undefined })"
+                >
+                  <option value="">{{ t('bugs.priority') }}</option>
+                  <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+                    {{ level }}
+                  </option>
+                </Select>
+              </span>
+              <span>
+                <Select
+                  :model-value="queryText(route.query.kind)"
+                  @update:model-value="setQuery({ kind: $event || undefined })"
+                >
+                  <option value="">{{ t('bugs.kind') }}</option>
+                  <option
+                    v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+                    :key="kind"
+                    :value="kind"
+                  >
+                    {{ t(`bugs.kindValue.${kind}`) }}
+                  </option>
+                </Select>
+              </span>
+              <span class="w-36">
+                <Select
+                  :model-value="queryText(route.query.version)"
+                  @update:model-value="setQuery({ version: $event || undefined })"
+                >
+                  <option value="">{{ t('bugs.version') }}</option>
+                  <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+                    {{ item.code }}
+                  </option>
+                </Select>
+              </span>
+              <span class="w-36">
+                <Select
+                  :model-value="queryText(route.query.requirement)"
+                  @update:model-value="setQuery({ requirement: $event || undefined })"
+                >
+                  <option value="">{{ t('bugs.requirement') }}</option>
+                  <option
+                    v-for="item in requirements?.items ?? []"
+                    :key="item.id"
+                    :value="item.code"
+                  >
+                    {{ item.code }}
+                  </option>
+                </Select>
+              </span>
+              <span class="w-28">
+                <Select
+                  :model-value="queryText(route.query.sort) || 'number'"
+                  @update:model-value="setQuery({ sort: $event === 'number' ? undefined : $event })"
+                >
+                  <option
+                    v-for="item in ['number', 'severity', 'priority', 'updated']"
+                    :key="item"
+                    :value="item"
+                  >
+                    {{ t(`bugs.sortValue.${item}`) }}
+                  </option>
+                </Select>
+              </span>
+              <Button
+                variant="ghost"
+                @click="setQuery({ order: route.query.order === 'asc' ? 'desc' : 'asc' })"
+              >
+                {{ route.query.order === 'asc' ? '↑' : '↓' }}
+              </Button>
+            </div>
+          </template>
+        </FilterBar>
+      </form>
+    </template>
+    <template v-if="hasChips" #chips>
+      <button
+        v-if="queryText(route.query.status)"
+        type="button"
+        class="chip"
+        @click="setQuery({ status: undefined })"
       >
-        {{ t(`bugs.${name}`) }}
-      </Button>
-    </div>
-    <form class="flex flex-wrap items-end gap-2" @submit.prevent="setQuery({ q: searchText })">
-      <Label class="min-w-40 flex-1">
-        {{ t('bugs.search') }}
-        <Input v-model="searchText" data-testid="bug-search" />
-      </Label>
-      <Button variant="ghost" @click="setQuery({ q: searchText })">{{ t('bugs.search') }}</Button>
-      <span class="w-28">
-        <Select
-          :model-value="queryText(route.query.status)"
-          data-testid="filter-status"
-          @update:model-value="setQuery({ status: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.any') }}</option>
-          <option value="active">{{ t('bugs.statusValue.active') }}</option>
-          <option value="resolved">{{ t('bugs.statusValue.resolved') }}</option>
-          <option value="closed">{{ t('bugs.statusValue.closed') }}</option>
-        </Select>
-      </span>
-      <span class="w-28">
-        <Select
-          :model-value="queryText(route.query.severity)"
-          data-testid="filter-severity"
-          @update:model-value="setQuery({ severity: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.severity') }}</option>
-          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-            {{ t(`bugs.severityLevel.${level}`) }}
-          </option>
-        </Select>
-      </span>
-      <span class="w-28">
-        <Select
-          :model-value="queryText(route.query.priority)"
-          @update:model-value="setQuery({ priority: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.priority') }}</option>
-          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-            {{ level }}
-          </option>
-        </Select>
-      </span>
-      <span class="w-28">
-        <Select
-          :model-value="queryText(route.query.kind)"
-          @update:model-value="setQuery({ kind: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.kind') }}</option>
-          <option
-            v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
-            :key="kind"
-            :value="kind"
-          >
-            {{ t(`bugs.kindValue.${kind}`) }}
-          </option>
-        </Select>
-      </span>
-      <span class="w-36">
-        <Select
-          :model-value="queryText(route.query.assignee)"
-          @update:model-value="setQuery({ assignee: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.assignee') }}</option>
-          <option value="me">{{ t('bugs.mine') }}</option>
-          <option v-for="member in people" :key="member.id" :value="personValue(member)">
-            {{ member.name }}
-          </option>
-        </Select>
-      </span>
-      <span class="w-36">
-        <Select
-          :model-value="queryText(route.query.version)"
-          @update:model-value="setQuery({ version: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.version') }}</option>
-          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </span>
-      <span class="w-36">
-        <Select
-          :model-value="queryText(route.query.requirement)"
-          @update:model-value="setQuery({ requirement: $event || undefined })"
-        >
-          <option value="">{{ t('bugs.requirement') }}</option>
-          <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </span>
-      <span class="w-28">
-        <Select
-          :model-value="queryText(route.query.sort) || 'number'"
-          @update:model-value="setQuery({ sort: $event === 'number' ? undefined : $event })"
-        >
-          <option
-            v-for="item in ['number', 'severity', 'priority', 'updated']"
-            :key="item"
-            :value="item"
-          >
-            {{ t(`bugs.sortValue.${item}`) }}
-          </option>
-        </Select>
-      </span>
-      <Button
-        variant="ghost"
-        @click="setQuery({ order: route.query.order === 'asc' ? 'desc' : 'asc' })"
+        {{ t('bugs.status') }}={{ t(`bugs.statusValue.${queryText(route.query.status)}`) }} ✕
+      </button>
+      <button
+        v-if="queryText(route.query.severity)"
+        type="button"
+        class="chip"
+        @click="setQuery({ severity: undefined })"
       >
-        {{ route.query.order === 'asc' ? '↑' : '↓' }}
-      </Button>
-    </form>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <div v-if="pickedItems.length" class="flex flex-wrap items-center gap-2">
+        {{ t('bugs.severity') }}={{ queryText(route.query.severity) }} ✕
+      </button>
+      <button
+        v-if="queryText(route.query.assignee)"
+        type="button"
+        class="chip"
+        @click="setQuery({ assignee: undefined })"
+      >
+        {{ t('bugs.assignee') }}={{ queryText(route.query.assignee) }} ✕
+      </button>
+    </template>
+    <template v-if="pickedItems.length" #batch>
       <span class="text-sm">{{ t('bugs.selected', { count: pickedItems.length }) }}</span>
       <Button variant="ghost" @click="showAssign = true">{{ t('bugs.batchAssign') }}</Button>
       <Button variant="ghost" @click="showResolve = true">{{ t('bugs.batchResolve') }}</Button>
-    </div>
+    </template>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <div v-if="rows.length === 0" class="empty-next">
         <p>{{ t('bugs.empty') }}</p>
@@ -512,7 +578,7 @@ async function runResolve() {
                   @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
                 />
               </td>
-              <td class="p-2">
+              <td class="whitespace-nowrap p-2">
                 <RouterLink class="underline" :to="`/projects/${project}/bugs/${item.code}`">{{
                   item.code
                 }}</RouterLink>
@@ -535,18 +601,21 @@ async function runResolve() {
                   {{ item.requirement }}
                 </RouterLink>
               </td>
-              <td class="p-2">{{ showWhen(item.updatedAt).slice(0, 10) }}</td>
+              <td class="p-2 whitespace-nowrap">
+                {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
-      <div class="mt-3 flex items-center gap-2 text-sm">
-        <Button variant="ghost" @click="go(-1)">{{ t('bugs.prev') }}</Button>
-        <span>{{ t('bugs.page', { page: pageNo }) }}</span>
-        <Button variant="ghost" @click="go(1)">{{ t('bugs.next') }}</Button>
-      </div>
     </AsyncState>
-  </section>
+    <template #pager>
+      <span>{{ t('nav.total', { count: list?.total ?? 0 }) }}</span>
+      <Button variant="ghost" @click="go(-1)">{{ t('bugs.prev') }}</Button>
+      <span>{{ t('bugs.page', { page: pageNo }) }}</span>
+      <Button variant="ghost" @click="go(1)">{{ t('bugs.next') }}</Button>
+    </template>
+  </ListPage>
 
   <Sheet :open="showCreate" :title="t('bugs.create')" @close="showCreate = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
@@ -568,10 +637,10 @@ async function runResolve() {
         <textarea
           v-model="form.steps"
           rows="6"
-          class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+          class="w-full rounded-lg border border-line px-3 py-2 text-sm"
         />
       </Label>
-      <p class="text-sm text-neutral-600">{{ t('bugs.pasteHint') }}</p>
+      <p class="text-sm text-muted">{{ t('bugs.pasteHint') }}</p>
       <ul v-if="staged.length" class="text-sm">
         <li v-for="file in staged" :key="file.name">{{ file.name }}</li>
       </ul>

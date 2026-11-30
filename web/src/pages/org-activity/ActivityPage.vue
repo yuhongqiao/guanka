@@ -4,10 +4,15 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
+import ListPage from '@/components/templates/ListPage.vue'
+import { activityPhrase } from '@/lib/activity'
+import { showWhen } from '@/lib/date'
 import Button from '@/components/ui/button.vue'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 const route = useRoute()
 const router = useRouter()
 const limit = ref(20)
@@ -40,45 +45,55 @@ const feed = useQuery({
 })
 
 function write(next: Record<string, string>) {
-  void router.replace({ query: { ...route.query, ...next } })
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries({ ...route.query, ...next })) {
+    if (typeof value === 'string' && value !== '') query[key] = value
+  }
+  void router.replace({ query })
 }
 
 const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data.value?.total ?? 0))
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl space-y-4 p-6">
-    <h1 class="text-xl font-semibold">{{ t('org-activity.title') }}</h1>
-    <div class="flex flex-wrap gap-3 text-sm">
-      <label>
-        {{ t('org-activity.project') }}
-        <select
-          :value="project"
-          @change="write({ project: ($event.target as HTMLSelectElement).value })"
-        >
-          <option value="">{{ t('org-activity.any') }}</option>
-          <option
-            v-for="item in projects.data.value?.items ?? []"
-            :key="item.code"
-            :value="item.code"
+  <ListPage :title="t('org-activity.title')" :total="feed.data.value?.total">
+    <template #filters>
+      <FilterBar
+        :clearable="project !== '' || userId !== ''"
+        @clear="write({ project: '', userId: '' })"
+      >
+        <label>
+          {{ t('org-activity.project') }}
+          <select
+            :value="project"
+            :aria-label="t('org-activity.project')"
+            @change="write({ project: ($event.target as HTMLSelectElement).value })"
           >
-            {{ item.name }}
-          </option>
-        </select>
-      </label>
-      <label>
-        {{ t('org-activity.person') }}
-        <select
-          :value="userId"
-          @change="write({ userId: ($event.target as HTMLSelectElement).value })"
-        >
-          <option value="">{{ t('org-activity.any') }}</option>
-          <option v-for="item in users.data.value?.items ?? []" :key="item.id" :value="item.id">
-            {{ item.name }}
-          </option>
-        </select>
-      </label>
-    </div>
+            <option value="">{{ t('org-activity.any') }}</option>
+            <option
+              v-for="item in projects.data.value?.items ?? []"
+              :key="item.code"
+              :value="item.code"
+            >
+              {{ item.name }}
+            </option>
+          </select>
+        </label>
+        <label>
+          {{ t('org-activity.person') }}
+          <select
+            :value="userId"
+            :aria-label="t('org-activity.person')"
+            @change="write({ userId: ($event.target as HTMLSelectElement).value })"
+          >
+            <option value="">{{ t('org-activity.any') }}</option>
+            <option v-for="item in users.data.value?.items ?? []" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </select>
+        </label>
+      </FilterBar>
+    </template>
     <AsyncState
       :pending="feed.isPending.value"
       :error="feed.error.value"
@@ -87,10 +102,24 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
     >
       <ul class="space-y-2 text-sm">
         <li v-for="item in feed.data.value?.items ?? []" :key="item.id">
-          {{ item.actorName }} {{ item.project }} {{ item.label || item.action }}
+          <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
+          {{ item.project }}
+          {{
+            activityPhrase(
+              item.action,
+              item.label,
+              (key, values) => String(t(key, values ?? {})),
+              te,
+            )
+          }}
+          <time class="text-xs text-muted">{{
+            showWhen(item.createdAt, new Date(), t('time.yesterday'))
+          }}</time>
         </li>
       </ul>
     </AsyncState>
-    <Button v-if="canMore" variant="ghost" @click="limit += 20">{{ t('actions.more') }}</Button>
-  </section>
+    <template v-if="canMore" #pager>
+      <Button variant="ghost" @click="limit += 20">{{ t('actions.more') }}</Button>
+    </template>
+  </ListPage>
 </template>
