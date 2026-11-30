@@ -2,16 +2,21 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { queryClient } from '@/api/query'
-import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPage from '@/components/templates/ListPage.vue'
+import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import { errorText, fieldMessage } from '@/lib/errors'
 
 const { t } = useI18n()
+const route = useRoute()
+const router = useRouter()
 const me = useQuery({ queryKey: ['me'], queryFn: () => call(api.GET('/api/auth/me')) })
 const canCreate = computed(
   () =>
@@ -19,11 +24,21 @@ const canCreate = computed(
     me.data.value?.globalRole === 'admin' ||
     me.data.value?.globalRole === 'manager',
 )
+const canOverview = canCreate
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const code = ref('')
 const name = ref('')
 const error = ref<unknown>(null)
 const saving = ref(false)
+const creating = ref(false)
+
+const view = computed(() => (route.query.view === 'overview' ? 'overview' : 'mine'))
+const layout = computed(() => (route.query.layout === 'table' ? 'table' : 'cards'))
+const views = computed(() => {
+  const items = [{ id: 'mine', label: t('nav.participating') }]
+  if (canOverview.value) items.push({ id: 'overview', label: t('nav.overview') })
+  return items
+})
 
 const {
   data: projects,
@@ -35,6 +50,20 @@ const {
   queryFn: () => call(api.GET('/api/projects')),
 })
 
+function setView(next: string) {
+  const query = { ...route.query }
+  if (next === 'overview') query.view = 'overview'
+  else delete query.view
+  void router.replace({ query })
+}
+
+function setLayout(next: 'cards' | 'table') {
+  const query = { ...route.query }
+  if (next === 'table') query.layout = 'table'
+  else delete query.layout
+  void router.replace({ query })
+}
+
 async function create() {
   error.value = null
   saving.value = true
@@ -42,6 +71,7 @@ async function create() {
     await call(api.POST('/api/projects', { body: { code: code.value, name: name.value } }))
     code.value = ''
     name.value = ''
+    creating.value = false
     await queryClient.invalidateQueries({ queryKey: ['projects'] })
   } catch (err) {
     error.value = err
@@ -52,47 +82,102 @@ async function create() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl space-y-6 p-6">
-    <h1 class="text-2xl font-semibold">{{ t('projects.title') }}</h1>
-    <form
-      v-if="canCreate"
-      class="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-3"
-      @submit.prevent="create"
-    >
-      <div>
-        <Label for="project-code">{{ t('projects.code') }}</Label>
-        <Input id="project-code" v-model="code" class="mt-1" required />
-        <p class="text-sm text-red-600">{{ fieldMessage(translate, error, 'body.code') }}</p>
-      </div>
-      <div>
-        <Label for="project-name">{{ t('projects.name') }}</Label>
-        <Input id="project-name" v-model="name" class="mt-1" required />
-        <p class="text-sm text-red-600">{{ fieldMessage(translate, error, 'body.name') }}</p>
-      </div>
-      <div class="flex items-end">
-        <Button type="submit" :disabled="saving">{{ t('projects.create') }}</Button>
-      </div>
-      <Alert v-if="error" class="sm:col-span-3">{{ errorText(translate, error) }}</Alert>
-    </form>
+  <ListPage
+    :title="t('projects.title')"
+    :total="projects?.total"
+    :views="views"
+    :view="view"
+    @update:view="setView"
+  >
+    <template #actions>
+      <template v-if="view === 'mine'">
+        <Button variant="ghost" :aria-pressed="layout === 'cards'" @click="setLayout('cards')">
+          {{ t('nav.cards') }}
+        </Button>
+        <Button variant="ghost" :aria-pressed="layout === 'table'" @click="setLayout('table')">
+          {{ t('nav.table') }}
+        </Button>
+      </template>
+      <Button v-if="canCreate" @click="creating = true">{{ t('projects.create') }}</Button>
+    </template>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <div v-if="(projects?.items.length ?? 0) === 0" class="space-y-2 text-sm text-neutral-600">
-        <p>{{ t('projects.empty') }}</p>
+      <div v-if="(projects?.items.length ?? 0) === 0" class="empty-next">
+        <p>{{ view === 'overview' ? t('projects.overviewEmpty') : t('projects.empty') }}</p>
         <p>{{ canCreate ? t('projects.emptyAdmin') : t('projects.emptyUser') }}</p>
       </div>
-      <ul v-else class="space-y-2">
+      <template v-else-if="view === 'overview'">
+        <p class="text-sm text-muted">{{ t('projects.overviewNote') }}</p>
+        <div class="overflow-x-auto rounded-lg border border-line bg-white">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="p-2">{{ t('projects.name') }}</th>
+                <th class="p-2">{{ t('projects.code') }}</th>
+                <th class="p-2">{{ t('projects.role') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in projects?.items ?? []" :key="item.id" class="border-b">
+                <td class="p-2">
+                  <RouterLink :to="`/projects/${item.code}`">{{ item.name }}</RouterLink>
+                </td>
+                <td class="p-2 whitespace-nowrap">{{ item.code }}</td>
+                <td class="p-2">{{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+      <div
+        v-else-if="layout === 'table'"
+        class="overflow-x-auto rounded-lg border border-line bg-white"
+      >
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2">{{ t('projects.name') }}</th>
+              <th class="p-2">{{ t('projects.code') }}</th>
+              <th class="p-2">{{ t('projects.role') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in projects?.items ?? []" :key="item.id" class="border-b">
+              <td class="p-2">
+                <RouterLink :to="`/projects/${item.code}`">{{ item.name }}</RouterLink>
+              </td>
+              <td class="p-2 whitespace-nowrap">{{ item.code }}</td>
+              <td class="p-2">{{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <ul v-else class="grid gap-3 sm:grid-cols-2">
         <li v-for="item in projects?.items ?? []" :key="item.id">
-          <RouterLink
-            class="flex items-center justify-between rounded-2xl border border-neutral-200 bg-white px-5 py-4 shadow-sm hover:border-orange-800"
-            :to="`/projects/${item.code}`"
-          >
-            <span>
-              <span class="block font-medium text-neutral-900">{{ item.name }}</span>
-              <span class="text-sm text-neutral-500">{{ item.code }}</span>
+          <RouterLink class="metric h-full" :to="`/projects/${item.code}`">
+            <span class="block font-medium text-ink">{{ item.name }}</span>
+            <span class="mt-1 block text-sm text-muted">{{ item.code }}</span>
+            <span v-if="item.myRole" class="mt-3 block text-xs text-muted">
+              {{ t(`role.${item.myRole}`) }}
             </span>
-            <span aria-hidden="true" class="text-neutral-400">→</span>
           </RouterLink>
         </li>
       </ul>
     </AsyncState>
-  </section>
+    <Sheet :open="creating" :title="t('projects.create')" @close="creating = false">
+      <form class="grid gap-3" @submit.prevent="create">
+        <div>
+          <Label for="project-code">{{ t('projects.code') }}</Label>
+          <Input id="project-code" v-model="code" class="mt-1" required />
+          <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.code') }}</p>
+        </div>
+        <div>
+          <Label for="project-name">{{ t('projects.name') }}</Label>
+          <Input id="project-name" v-model="name" class="mt-1" required />
+          <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
+        </div>
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Button type="submit" :disabled="saving">{{ t('projects.create') }}</Button>
+      </form>
+    </Sheet>
+  </ListPage>
 </template>

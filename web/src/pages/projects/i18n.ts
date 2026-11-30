@@ -9,6 +9,9 @@ const messages: LocaleMessages = {
     empty: '你还没有参与任何项目',
     emptyAdmin: '新建一个项目，然后把人加进来。',
     emptyUser: '请项目经理把你加进项目。加进去之后，项目会出现在这里。',
+    role: '我的角色',
+    overviewEmpty: '还没有可以总览的项目。',
+    overviewNote: '健康度、阻塞和缺陷汇总会在报表做好后出现在这里。',
   },
   en: {
     title: 'Projects',
@@ -18,6 +21,9 @@ const messages: LocaleMessages = {
     empty: 'You are not on a project yet',
     emptyAdmin: 'Create a project, then add people to it.',
     emptyUser: 'Ask a project manager to add you. The project shows up here after that.',
+    role: 'My role',
+    overviewEmpty: 'There are no projects to overview yet.',
+    overviewNote: 'Health, blockers and bug totals show up here once reports exist.',
   },
 }
 
