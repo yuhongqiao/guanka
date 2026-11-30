@@ -26,6 +26,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerCases(api, deps)
 	registerSprints(api, deps)
 	registerDependencies(api, deps)
+	registerEnvironments(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {

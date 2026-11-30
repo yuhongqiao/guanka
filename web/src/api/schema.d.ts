@@ -600,6 +600,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-credentials"];
+        put?: never;
+        post: operations["create-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/credentials/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-credential"];
+        trace?: never;
+    };
+    "/api/projects/{project}/credentials/{credentialId}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replace-credential-grants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/credentials/{credentialId}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reveal-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/decisions": {
         parameters: {
             query?: never;
@@ -646,6 +710,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update-dependency"];
+        trace?: never;
+    };
+    "/api/projects/{project}/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-deployments"];
+        put?: never;
+        post: operations["record-deployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{project}/docs": {
@@ -726,6 +806,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-environments"];
+        put?: never;
+        post: operations["create-environment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/environments/{environmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-environment"];
         trace?: never;
     };
     "/api/projects/{project}/lookup": {
@@ -1671,6 +1783,7 @@ export interface components {
             blockers: components["schemas"]["Blocker"][];
             currentPhase: string;
             dependencies: components["schemas"]["DependencyRef"][];
+            deployments: components["schemas"]["Deployment"][];
             gates: components["schemas"]["Gate"][];
             /** Format: int64 */
             pendingMine: number;
@@ -1940,9 +2053,60 @@ export interface components {
             mcpJson: string;
             token: string;
         };
-        CredentialName: {
+        Credential: {
+            allowAi: boolean;
+            allowedActions: string[];
+            dependencyId?: string;
+            environmentId?: string;
+            fileName?: string;
+            grants: components["schemas"]["CredentialGrant"][];
             id: string;
+            kind: string;
             name: string;
+            purpose: string;
+            /** Format: int64 */
+            rowVersion: number;
+            storage: string;
+            updatedAt: string;
+        };
+        CredentialBody: {
+            /** @description Only a test secret may allow an AI to read it. */
+            allowAi?: boolean;
+            dependencyId?: string;
+            environmentId?: string;
+            /** @description Base64 file. Stored encrypted. Not returned by the list. */
+            file?: string;
+            fileName?: string;
+            /** @description password, certificate, or key. */
+            kind: string;
+            name: string;
+            /** @description test or production. */
+            purpose: string;
+            /** @description Text secret. Do not send this together with a file. */
+            secret?: string;
+        };
+        CredentialGrant: {
+            name: string;
+            userId: string;
+        };
+        CredentialName: {
+            allowAi?: boolean;
+            allowedActions?: string[];
+            id: string;
+            kind?: string;
+            name: string;
+            purpose?: string;
+        };
+        CredentialPatchBody: {
+            allowAi?: boolean;
+            file?: string;
+            fileName?: string;
+            kind?: string;
+            name?: string;
+            purpose?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            secret?: string;
         };
         CsvFile: {
             body: string;
@@ -2061,6 +2225,36 @@ export interface components {
             code: string;
             name: string;
         };
+        Deployment: {
+            actorKind: string;
+            actorName?: string;
+            commit: string;
+            deployedAt: string;
+            environment: string;
+            environmentId: string;
+            id: string;
+            note?: string;
+            purpose: string;
+            requirements: components["schemas"]["DeploymentRequirement"][];
+            result: string;
+            version?: string;
+        };
+        DeploymentBody: {
+            /** @description Commit id or package name. */
+            commit: string;
+            environmentId: string;
+            note?: string;
+            /** @description Requirement codes. Omit to use the version's development-passed requirements. An empty list includes none. */
+            requirements?: string[];
+            /** @description success, failed, or rolled_back. */
+            result: string;
+            /** @description Version code. Empty records a release with no version. A closed version is still accepted. */
+            version?: string;
+        };
+        DeploymentRequirement: {
+            code: string;
+            name: string;
+        };
         Doc: {
             body: string;
             html: string;
@@ -2120,6 +2314,43 @@ export interface components {
             remainingHours?: number;
             spentOn: string;
         };
+        Environment: {
+            allowedActions: string[];
+            credentials: components["schemas"]["Credential"][];
+            deployedCommit?: string;
+            deployedVersion?: string;
+            id: string;
+            lastDeployedAt?: string;
+            lastResult?: string;
+            name: string;
+            note: string;
+            ownerId?: string;
+            ownerName?: string;
+            purpose: string;
+            /** Format: int64 */
+            rowVersion: number;
+            url: string;
+        };
+        EnvironmentBody: {
+            name: string;
+            /** @description How to sign in, without the password. */
+            note?: string;
+            ownerId?: string;
+            /** @description development, test, acceptance, or production. */
+            purpose: string;
+            /** @description An http or https address. Empty is allowed. Do not put a password here. */
+            url?: string;
+        };
+        EnvironmentPatchBody: {
+            name?: string;
+            note?: string;
+            /** @description Empty string clears the owner. */
+            ownerId?: string;
+            purpose?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            url?: string;
+        };
         ErrorBody: {
             error: components["schemas"]["ErrorInfo"];
         };
@@ -2152,6 +2383,10 @@ export interface components {
             phase: string;
             plannedOn: string;
             status: string;
+        };
+        GrantBody: {
+            /** @description Replaces grants. Empty leaves only the project manager. Duplicates are ignored. */
+            userIds: string[];
         };
         HealthBody: {
             /**
@@ -2247,6 +2482,11 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageCredential: {
+            items: components["schemas"]["Credential"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageDecision: {
             items: components["schemas"]["Decision"][];
             /** Format: int64 */
@@ -2257,8 +2497,18 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageDeployment: {
+            items: components["schemas"]["Deployment"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageDocSummary: {
             items: components["schemas"]["DocSummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageEnvironment: {
+            items: components["schemas"]["Environment"][];
             /** Format: int64 */
             total: number;
         };
@@ -2451,6 +2701,7 @@ export interface components {
             createdAt: string;
             currentPhase: string;
             dependencies?: components["schemas"]["DependencyRef"][];
+            deployments?: components["schemas"]["RequirementDeployment"][];
             docPath: string;
             id: string;
             name: string;
@@ -2470,6 +2721,11 @@ export interface components {
             taskCount: number;
             updatedAt: string;
             version: string;
+        };
+        RequirementDeployment: {
+            commit?: string;
+            deployedAt: string;
+            environment: string;
         };
         RequirementLink: {
             code: string;
@@ -2498,6 +2754,14 @@ export interface components {
              */
             severity?: number;
         };
+        RevealedCredential: {
+            file?: string;
+            fileName?: string;
+            kind: string;
+            name: string;
+            secret?: string;
+            storage: string;
+        };
         Review: {
             allowedActions: string[];
             applicantKind: string;
@@ -2512,6 +2776,7 @@ export interface components {
             items: components["schemas"]["ReviewItem"][];
             ownerName?: string;
             phase: string;
+            productionDeployments?: components["schemas"]["Deployment"][];
             selfCheck: string;
             status: string;
             testing: components["schemas"]["TestingFact"][];
@@ -4565,6 +4830,181 @@ export interface operations {
             };
         };
     };
+    "list-credentials": {
+        parameters: {
+            query?: {
+                environmentId?: string;
+                dependencyId?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "replace-credential-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "reveal-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-decisions": {
         parameters: {
             query?: {
@@ -4768,6 +5208,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Dependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-deployments": {
+        parameters: {
+            query?: {
+                environmentId?: string;
+                version?: string;
+                purpose?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDeployment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "record-deployment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeploymentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
                 };
             };
             /** @description Error */
@@ -5004,6 +5516,108 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DocVersion"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageEnvironment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                environmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
                 };
             };
             /** @description Error */
