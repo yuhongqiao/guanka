@@ -362,7 +362,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       await call(
         api.POST('/api/projects/{project}/tasks/{taskId}/complete', {
           params: { path: { project: project.value, taskId: id } },
-          body: evidence.value ? { evidence: evidence.value } : {},
+          body: { evidence: evidence.value },
         }),
       )
       completeID.value = ''

@@ -113,6 +113,8 @@ async function create() {
               <tr class="border-b text-left">
                 <th class="p-2">{{ t('projects.name') }}</th>
                 <th class="p-2">{{ t('projects.code') }}</th>
+                <th class="p-2">{{ t('projects.owner') }}</th>
+                <th class="p-2">{{ t('projects.phase') }}</th>
                 <th class="p-2">{{ t('projects.role') }}</th>
               </tr>
             </thead>
@@ -122,6 +124,10 @@ async function create() {
                   <RouterLink :to="`/projects/${item.code}`">{{ item.name }}</RouterLink>
                 </td>
                 <td class="p-2 whitespace-nowrap">{{ item.code }}</td>
+                <td class="p-2">{{ item.ownerName || t('states.none') }}</td>
+                <td class="p-2">
+                  {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+                </td>
                 <td class="p-2">{{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}</td>
               </tr>
             </tbody>
@@ -137,6 +143,8 @@ async function create() {
             <tr class="border-b text-left">
               <th class="p-2">{{ t('projects.name') }}</th>
               <th class="p-2">{{ t('projects.code') }}</th>
+              <th class="p-2">{{ t('projects.owner') }}</th>
+              <th class="p-2">{{ t('projects.phase') }}</th>
               <th class="p-2">{{ t('projects.role') }}</th>
             </tr>
           </thead>
@@ -146,6 +154,10 @@ async function create() {
                 <RouterLink :to="`/projects/${item.code}`">{{ item.name }}</RouterLink>
               </td>
               <td class="p-2 whitespace-nowrap">{{ item.code }}</td>
+              <td class="p-2">{{ item.ownerName || t('states.none') }}</td>
+              <td class="p-2">
+                {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+              </td>
               <td class="p-2">{{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}</td>
             </tr>
           </tbody>
@@ -156,7 +168,15 @@ async function create() {
           <RouterLink class="metric h-full" :to="`/projects/${item.code}`">
             <span class="block font-medium text-ink">{{ item.name }}</span>
             <span class="mt-1 block text-sm text-muted">{{ item.code }}</span>
-            <span v-if="item.myRole" class="mt-3 block text-xs text-muted">
+            <span class="mt-3 block text-sm">
+              <span class="text-muted">{{ t('projects.owner') }}</span>
+              {{ item.ownerName || t('states.none') }}
+            </span>
+            <span class="block text-sm">
+              <span class="text-muted">{{ t('projects.phase') }}</span>
+              {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+            </span>
+            <span v-if="item.myRole" class="mt-1 block text-xs text-muted">
               {{ t(`role.${item.myRole}`) }}
             </span>
           </RouterLink>

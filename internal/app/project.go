@@ -72,8 +72,8 @@ func (s *Service) CreateProject(ctx context.Context, actor Actor, code, name str
 		}); err != nil {
 			return err
 		}
-		out = Project{ID: id, Code: code, Name: name, MyRole: string(domain.RoleManager)}
-		return nil
+		out, err = s.presentProject(ctx, q, id, code, name, string(domain.RoleManager), user.ID)
+		return err
 	})
 	return out, err
 }
@@ -100,7 +100,11 @@ func (s *Service) ListProjects(ctx context.Context, actor Actor) (Page[Project],
 				return err
 			}
 			for _, row := range rows {
-				items = append(items, Project{ID: row.ID, Code: row.Code, Name: row.Name, MyRole: row.Role})
+				item, err := s.presentProject(ctx, q, row.ID, row.Code, row.Name, row.Role, row.OwnerID)
+				if err != nil {
+					return err
+				}
+				items = append(items, item)
 			}
 		} else {
 			rows, err := q.ListProjectsForUser(ctx, &actor.UserID)
@@ -108,7 +112,11 @@ func (s *Service) ListProjects(ctx context.Context, actor Actor) (Page[Project],
 				return err
 			}
 			for _, row := range rows {
-				items = append(items, Project{ID: row.ID, Code: row.Code, Name: row.Name, MyRole: row.Role})
+				item, err := s.presentProject(ctx, q, row.ID, row.Code, row.Name, row.Role, row.OwnerID)
+				if err != nil {
+					return err
+				}
+				items = append(items, item)
 			}
 		}
 		out = Page[Project]{Items: items, Total: len(items)}
@@ -128,8 +136,8 @@ func (s *Service) GetProject(ctx context.Context, actor Actor, code string) (Pro
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		out = Project{ID: m.Project.ID, Code: m.Project.Code, Name: m.Project.Name, MyRole: string(m.Role)}
-		return nil
+		out, err = s.presentProject(ctx, q, m.Project.ID, m.Project.Code, m.Project.Name, string(m.Role), m.Project.OwnerID)
+		return err
 	})
 	return out, err
 }
@@ -162,10 +170,25 @@ func (s *Service) UpdateProject(ctx context.Context, actor Actor, code, name str
 		}); err != nil {
 			return err
 		}
-		out = Project{ID: row.ID, Code: row.Code, Name: row.Name, MyRole: string(m.Role)}
-		return nil
+		out, err = s.presentProject(ctx, q, row.ID, row.Code, row.Name, string(m.Role), row.OwnerID)
+		return err
 	})
 	return out, err
+}
+
+func (s *Service) presentProject(ctx context.Context, q *storedb.Queries, id uuid.UUID, code, name, role string, ownerID uuid.UUID) (Project, error) {
+	user, err := q.GetUser(ctx, ownerID)
+	if err != nil {
+		return Project{}, err
+	}
+	phase, err := s.defaultVersionPhase(ctx, q, id)
+	if err != nil {
+		return Project{}, err
+	}
+	return Project{
+		ID: id, Code: code, Name: name, MyRole: role,
+		OwnerName: user.Name, CurrentPhase: phase,
+	}, nil
 }
 
 // ListMembers returns people and AI agents on the project.

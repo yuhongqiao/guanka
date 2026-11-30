@@ -86,6 +86,53 @@ describe('page states', () => {
     await vi.waitFor(() => expect(data.text()).toContain('门店收银'))
   })
 
+  it('shows the owner and current phase on project cards and tables', async () => {
+    const shop = {
+      ...project,
+      ownerName: '林夏',
+      currentPhase: 'prototype',
+    }
+    const empty = {
+      id: '00000000-0000-0000-0000-000000000011',
+      code: 'empty',
+      name: '空项目',
+      myRole: 'developer',
+      ownerName: '',
+      currentPhase: '',
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [shop, empty], total: 2 })
+      return json(emptyPage)
+    })
+    const cards = await mountApp('/projects')
+    await vi.waitFor(() => expect(cards.text()).toContain('林夏'))
+    expect(cards.text()).toContain('负责人')
+    expect(cards.text()).toContain('当前阶段')
+    expect(cards.text()).toContain('原型')
+    const blank = cards.findAll('a').find((item) => item.text().includes('空项目'))
+    expect(blank?.text()).toContain('—')
+
+    await cards
+      .findAll('button')
+      .find((item) => item.text() === '表格')
+      ?.trigger('click')
+    await flushPromises()
+    const tableRow = cards.findAll('tr').find((item) => item.text().includes('门店收银'))
+    expect(tableRow?.text()).toContain('林夏')
+    expect(tableRow?.text()).toContain('原型')
+
+    await cards
+      .findAll('button')
+      .find((item) => item.text() === '总览')
+      ?.trigger('click')
+    await flushPromises()
+    const overview = cards.findAll('tr').find((item) => item.text().includes('门店收银'))
+    expect(overview?.text()).toContain('林夏')
+    expect(overview?.text()).toContain('原型')
+    cards.unmount()
+  })
+
   it('shows the same three states for users, versions and reviews', async () => {
     for (const path of ['/org/users', '/projects/shop/versions', '/projects/shop/reviews']) {
       stubFetch((url) => pageFor(url, 'empty'))

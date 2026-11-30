@@ -32,11 +32,16 @@ type LoginResult struct {
 }
 
 // Project is one project the caller belongs to.
+// OwnerName is the person responsible for the project.
+// CurrentPhase is the current gate of the default open version, the same value as the board.
+// It is empty when the project has no open version, or every gate has passed or been skipped.
 type Project struct {
-	ID     uuid.UUID `json:"id"`
-	Code   string    `json:"code"`
-	Name   string    `json:"name"`
-	MyRole string    `json:"myRole,omitempty"`
+	ID           uuid.UUID `json:"id"`
+	Code         string    `json:"code"`
+	Name         string    `json:"name"`
+	MyRole       string    `json:"myRole,omitempty"`
+	OwnerName    string    `json:"ownerName"`
+	CurrentPhase string    `json:"currentPhase"`
 }
 
 // Member is a person or an AI on a project.
@@ -88,6 +93,7 @@ type Requirement struct {
 	Version      string                `json:"version"`
 	Phases       []PhaseState          `json:"phases"`
 	Body         string                `json:"body"`
+	BodyHTML     string                `json:"bodyHtml"`
 	Acceptance   string                `json:"acceptance"`
 	SortOrder    int                   `json:"sortOrder"`
 	StoryPoints  *float64              `json:"storyPoints,omitempty"`

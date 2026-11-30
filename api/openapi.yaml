@@ -612,8 +612,10 @@ components:
       additionalProperties: false
       properties:
         evidence:
-          description: What shows the task is done. Omit when there is nothing to attach.
+          description: 测试命令和结果、提交号
           type: string
+      required:
+        - evidence
       type: object
     Create-agentRequest:
       additionalProperties: false
@@ -1457,13 +1459,13 @@ components:
         confirmedBy:
           type: string
         docPath:
-          description: New document path. Omit to leave it unchanged.
+          description: New document path. An empty string restores the suggested path. Omit to leave it unchanged.
           type: string
         name:
           description: New name. Omit to leave it unchanged.
           type: string
         ownerId:
-          description: New owner. Omit to leave it unchanged.
+          description: New owner user id. An empty string clears the owner. Omit to leave it unchanged.
           type: string
         pool:
           description: Ignored.
@@ -1633,16 +1635,22 @@ components:
       properties:
         code:
           type: string
+        currentPhase:
+          type: string
         id:
           type: string
         myRole:
           type: string
         name:
           type: string
+        ownerName:
+          type: string
       required:
         - id
         - code
         - name
+        - ownerName
+        - currentPhase
       type: object
     Rank-requirementRequest:
       additionalProperties: false
@@ -1721,6 +1729,8 @@ components:
           type: string
         body:
           type: string
+        bodyHtml:
+          type: string
         bodyLocked:
           type: boolean
         children:
@@ -1787,6 +1797,7 @@ components:
         - version
         - phases
         - body
+        - bodyHtml
         - acceptance
         - sortOrder
         - source

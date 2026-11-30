@@ -345,9 +345,6 @@ async function jump() {
         </summary>
         <div class="menu-panel right-0 w-64 p-3 text-sm text-ink">{{ t('nav.helpBody') }}</div>
       </details>
-      <RouterLink class="icon-button" to="/notifications" :aria-label="t('nav.bell')">
-        <LineIcon name="bell" :size="18" />
-      </RouterLink>
       <details v-if="props.me" ref="account" class="menu">
         <summary class="account-trigger">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>

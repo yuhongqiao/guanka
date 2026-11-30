@@ -432,7 +432,7 @@ async function taskAction(id: string, action: 'claim' | 'release' | 'complete') 
       await call(
         api.POST('/api/projects/{project}/tasks/{taskId}/complete', {
           params: { path: { project: project.value, taskId: id } },
-          body: evidence[id] ? { evidence: evidence[id] } : {},
+          body: { evidence: evidence[id] ?? '' },
         }),
       )
       evidence[id] = ''
@@ -635,9 +635,12 @@ async function addComment() {
         <Alert v-if="detail.bodyLocked">{{ t('requirement.locked') }}</Alert>
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
-          <p class="mt-2 whitespace-pre-wrap text-sm">{{ detail.body || t('states.none') }}</p>
+          <!-- The server already stripped scripts from bodyHtml. -->
+          <!-- eslint-disable-next-line vue/no-v-html -->
+          <div v-if="detail.bodyHtml" class="req-body mt-2 text-sm" v-html="detail.bodyHtml" />
+          <p v-else class="mt-2 text-sm text-muted">{{ t('states.none') }}</p>
           <h2 class="mt-4 text-base font-semibold">{{ t('requirement.acceptance') }}</h2>
-          <ul class="mt-2 list-disc pl-5 text-sm">
+          <ul class="req-acceptance mt-2 list-disc pl-5 text-sm">
             <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
             <li v-if="acceptanceLines.length === 0">{{ t('states.none') }}</li>
           </ul>
@@ -980,3 +983,22 @@ async function addComment() {
     />
   </AsyncState>
 </template>
+
+<style scoped>
+.req-body :deep(h1),
+.req-body :deep(h2) {
+  font-weight: 600;
+  margin: 0.5rem 0;
+}
+.req-body :deep(p) {
+  margin: 0.4rem 0;
+}
+.req-body :deep(a) {
+  text-decoration: underline;
+}
+.req-body :deep(pre) {
+  overflow: auto;
+  background: var(--color-canvas);
+  padding: 0.5rem;
+}
+</style>

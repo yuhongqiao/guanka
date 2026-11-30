@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"strings"
 
 	"github.com/google/uuid"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -25,7 +26,7 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document by its path. Returns Markdown, not HTML."}, getDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "save_doc", Description: "Create or update an online document. rowVersion 0 creates it. A stale rowVersion is a conflict."}, saveDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, or bug. One file cannot exceed the upload limit. This tool does not use the HTTP upload header. Callers of POST /api/projects/{project}/attachments must send X-Guanka-Upload: 1 and form fields objectType, objectId, and file."}, uploadAttachment)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Omit evidence when there is nothing to attach."}, completeTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required: 测试命令和结果、提交号."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, or bug:BUG-12."}, addComment)
@@ -161,9 +162,12 @@ func updateRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in update
 	if err != nil {
 		return nil, app.Requirement{}, err
 	}
-	row, err := who.svc.UpdateRequirement(ctx, who.actor, who.project, in.Requirement, app.RequirementInput{
-		Name: in.Name, DocPath: in.DocPath, Body: in.Body, Acceptance: in.Acceptance,
-	})
+	input := app.RequirementInput{Name: in.Name, Body: in.Body, Acceptance: in.Acceptance}
+	if path := strings.TrimSpace(in.DocPath); path != "" {
+		input.DocPath = path
+		input.DocPathSet = true
+	}
+	row, err := who.svc.UpdateRequirement(ctx, who.actor, who.project, in.Requirement, input)
 	return nil, row, done(ctx, who, err)
 }
 
@@ -258,7 +262,7 @@ func claimTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (*s
 
 type completeIn struct {
 	Task     string `json:"task"`
-	Evidence string `json:"evidence,omitempty" jsonschema:"what shows the task is done; omit when there is nothing to attach"`
+	Evidence string `json:"evidence" jsonschema:"测试命令和结果、提交号"`
 }
 
 func completeTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in completeIn) (*sdkmcp.CallToolResult, any, error) {

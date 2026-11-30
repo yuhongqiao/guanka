@@ -17,7 +17,8 @@ const requirement = {
   docPath: 'docs/1_需求/REQ-001.md',
   version: 'v1.0',
   phases: [{ phase: 'requirement', status: 'passed', rowVersion: 1, allowedActions: [] }],
-  body: '顾客可以退货',
+  body: '# 顾客可以退货',
+  bodyHtml: '<h1>顾客可以<strong>退货</strong></h1>',
   acceptance: '退货成功\n库存回滚',
   sortOrder: 0,
   source: 'meeting',
@@ -44,14 +45,18 @@ describe('requirement page', () => {
       return json({ items: [], total: 0 })
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
-    await vi.waitFor(() => expect(page.text()).toContain('顾客可以退货'))
+    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    expect(page.get('.req-body').html()).toContain('<strong>退货</strong>')
+    expect(page.get('.req-body').text()).not.toContain('#')
+    expect(page.findAll('.req-acceptance li').map((item) => item.text())).toEqual([
+      '退货成功',
+      '库存回滚',
+    ])
     const edit = page.findAll('button').find((button) => button.text() === '编辑')
     await edit?.trigger('click')
     await vi.waitFor(() =>
-      expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('顾客可以退货'),
+      expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('# 顾客可以退货'),
     )
-    expect(page.text()).toContain('退货成功')
-    expect(page.text()).toContain('库存回滚')
     expect(page.text()).toContain('已锁定')
     expect(page.text()).toContain('REQ-002')
     expect(page.text()).toContain('旧正文')

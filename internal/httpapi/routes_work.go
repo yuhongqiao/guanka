@@ -322,8 +322,8 @@ type patchRequirementBody struct {
 	Pool           bool     `json:"pool,omitempty" doc:"Ignored."`
 	Name           string   `json:"name,omitempty" doc:"New name. Omit to leave it unchanged."`
 	Priority       string   `json:"priority,omitempty" doc:"low, medium or high. Omit to leave it unchanged."`
-	DocPath        string   `json:"docPath,omitempty" doc:"New document path. Omit to leave it unchanged."`
-	OwnerID        string   `json:"ownerId,omitempty" doc:"New owner. Omit to leave it unchanged."`
+	DocPath        *string  `json:"docPath,omitempty" doc:"New document path. An empty string restores the suggested path. Omit to leave it unchanged."`
+	OwnerID        *string  `json:"ownerId,omitempty" doc:"New owner user id. An empty string clears the owner. Omit to leave it unchanged."`
 	Body           *string  `json:"body,omitempty"`
 	Acceptance     *string  `json:"acceptance,omitempty"`
 	StoryPoints    *float64 `json:"storyPoints,omitempty"`
@@ -339,7 +339,33 @@ type patchRequirementBody struct {
 }
 
 func (b patchRequirementBody) input() (app.RequirementInput, error) {
-	return requirementFields(b).input()
+	fields := requirementFields{
+		Version: b.Version, Pool: b.Pool, Name: b.Name, Priority: b.Priority,
+		Body: b.Body, Acceptance: b.Acceptance, StoryPoints: b.StoryPoints, ClearPoints: b.ClearPoints,
+		Source: b.Source, RaisedBy: b.RaisedBy, ConfirmedBy: b.ConfirmedBy, ConfirmVia: b.ConfirmVia,
+		ConfirmedAt: b.ConfirmedAt, ClearConfirmed: b.ClearConfirmed, Related: b.Related, Relation: b.Relation,
+	}
+	out, err := fields.input()
+	if err != nil {
+		return app.RequirementInput{}, err
+	}
+	if b.DocPath != nil {
+		out.DocPath = strings.TrimSpace(*b.DocPath)
+		out.DocPathSet = true
+	}
+	if b.OwnerID != nil {
+		text := strings.TrimSpace(*b.OwnerID)
+		if text == "" {
+			out.ClearOwner = true
+		} else {
+			owner, err := parseOptionalID(text, "body.ownerId")
+			if err != nil {
+				return app.RequirementInput{}, err
+			}
+			out.OwnerID = owner
+		}
+	}
+	return out, nil
 }
 
 func (b requirementFields) input() (app.RequirementInput, error) {
@@ -518,7 +544,7 @@ func registerTasks(api huma.API, deps Deps) {
 			Project string `path:"project"`
 			TaskID  string `path:"taskId"`
 			Body    struct {
-				Evidence string `json:"evidence,omitempty" doc:"What shows the task is done. Omit when there is nothing to attach."`
+				Evidence string `json:"evidence" doc:"测试命令和结果、提交号"`
 			}
 		}) (*body[app.Task], error) {
 			who, svc, err := actorService(ctx, deps)

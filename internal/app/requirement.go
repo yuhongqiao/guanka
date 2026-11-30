@@ -9,18 +9,23 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"guanka/internal/domain"
+	"guanka/internal/render"
 	"guanka/internal/store/storedb"
 )
 
 // RequirementInput registers or updates a requirement.
 // Pointer fields on an update are applied only when set. Pool registers into the backlog.
+// DocPathSet means the caller sent DocPath. An empty path then restores the suggested path.
+// ClearOwner removes the owner. A nil OwnerID without ClearOwner leaves the owner unchanged.
 type RequirementInput struct {
 	Version        string
 	Pool           bool
 	Name           string
 	Priority       string
 	DocPath        string
+	DocPathSet     bool
 	OwnerID        *uuid.UUID
+	ClearOwner     bool
 	Body           *string
 	Acceptance     *string
 	StoryPoints    *float64
@@ -278,14 +283,19 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 			}
 		}
 		doc := row.DocPath
-		if trim(in.DocPath) != "" {
+		if in.DocPathSet {
 			doc = trim(in.DocPath)
+			if doc == "" {
+				doc = suggestedDocPath(row.Code, name)
+			}
 		}
 		if !domain.AcceptDocPath(doc) {
 			return invalid("body.docPath", "use an http(s) URL or a relative path")
 		}
 		owner := row.OwnerID
-		if in.OwnerID != nil {
+		if in.ClearOwner {
+			owner = nil
+		} else if in.OwnerID != nil {
 			if _, err := q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: m.Project.ID, UserID: in.OwnerID}); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return invalid("body.ownerId", "the owner must be an active human member")
@@ -535,10 +545,14 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		}
 		states = append(states, state)
 	}
+	html, err := render.HTML(row.Body)
+	if err != nil {
+		return Requirement{}, err
+	}
 	item := Requirement{
 		ID: row.ID, Code: row.Code, Name: row.Name, Priority: row.Priority, DocPath: row.DocPath,
 		OwnerID: row.OwnerID, Version: versionCode, Phases: states,
-		Body: row.Body, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
+		Body: row.Body, BodyHTML: html, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
 		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
 		Relation: row.Relation, CurrentPhase: currentPhaseName(states),
 		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
@@ -723,13 +737,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			return err
 		}
 		out.Gates = s.gates(view, phaseRows, configs)
-		statuses := make([]domain.Status, len(out.Gates))
-		for i, gate := range out.Gates {
-			statuses[i] = domain.Status(gate.Status)
-		}
-		if idx, ok := domain.CurrentIndex(statuses); ok {
-			out.CurrentPhase = string(domain.AllPhases()[idx])
-		}
+		out.CurrentPhase = currentGate(out.Gates)
 		out.Requirements = make([]BoardRow, 0, len(reqs))
 		for _, req := range reqs {
 			row := BoardRow{Code: req.Code, Name: req.Name, Phases: make([]string, len(domain.AllPhases())), Blocker: "—"}
@@ -814,6 +822,43 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 		gates = append(gates, gate)
 	}
 	return gates
+}
+
+// currentGate is the board's "current phase" card: the first gate that is not passed or skipped.
+func currentGate(gates []Gate) string {
+	statuses := make([]domain.Status, len(gates))
+	for i, gate := range gates {
+		statuses[i] = domain.Status(gate.Status)
+	}
+	if idx, ok := domain.CurrentIndex(statuses); ok {
+		return string(domain.AllPhases()[idx])
+	}
+	return ""
+}
+
+// defaultVersionPhase is the current gate of the latest open version.
+// A project with no open version has no current phase.
+func (s *Service) defaultVersionPhase(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) (string, error) {
+	version, err := q.LatestOpenVersion(ctx, projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", err
+	}
+	view, err := s.loadVersion(ctx, q, version)
+	if err != nil {
+		return "", err
+	}
+	rows, err := q.ListRequirementPhasesForVersion(ctx, &version.ID)
+	if err != nil {
+		return "", err
+	}
+	configs, err := s.phaseConfigs(ctx, q, projectID)
+	if err != nil {
+		return "", err
+	}
+	return currentGate(s.gates(view, rows, configs)), nil
 }
 
 func emptyGates() []Gate {

@@ -1627,8 +1627,8 @@ export interface components {
             ownerName?: string;
         };
         "Complete-taskRequest": {
-            /** @description What shows the task is done. Omit when there is nothing to attach. */
-            evidence?: string;
+            /** @description 测试命令和结果、提交号 */
+            evidence: string;
         };
         "Create-agentRequest": {
             /** @description claude, codex or other. Defaults to claude. */
@@ -1974,11 +1974,11 @@ export interface components {
             confirmVia?: string;
             confirmedAt?: string;
             confirmedBy?: string;
-            /** @description New document path. Omit to leave it unchanged. */
+            /** @description New document path. An empty string restores the suggested path. Omit to leave it unchanged. */
             docPath?: string;
             /** @description New name. Omit to leave it unchanged. */
             name?: string;
-            /** @description New owner. Omit to leave it unchanged. */
+            /** @description New owner user id. An empty string clears the owner. Omit to leave it unchanged. */
             ownerId?: string;
             /** @description Ignored. */
             pool?: boolean;
@@ -2053,9 +2053,11 @@ export interface components {
         };
         Project: {
             code: string;
+            currentPhase: string;
             id: string;
             myRole?: string;
             name: string;
+            ownerName: string;
         };
         "Rank-requirementRequest": {
             /** Format: int64 */
@@ -2088,6 +2090,7 @@ export interface components {
         Requirement: {
             acceptance: string;
             body: string;
+            bodyHtml: string;
             bodyLocked: boolean;
             children: components["schemas"]["RequirementLink"][];
             code: string;
