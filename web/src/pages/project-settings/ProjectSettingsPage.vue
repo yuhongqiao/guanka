@@ -6,7 +6,7 @@ import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vu
 import { ApiError, api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import SettingsPage from '@/components/templates/SettingsPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -15,7 +15,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { showDate } from '@/lib/date'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { PHASES } from '@/lib/phases'
 
@@ -153,8 +153,7 @@ watch(
 
 function usedAt(value: string | undefined): string {
   if (!value) return translate('states.none')
-  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(value)
-  return match ? `${match[1]} ${match[2]}` : showDate(value)
+  return showWhen(value, new Date(), translate('time.yesterday'))
 }
 
 function confirmDiscardToken(): boolean {
@@ -430,10 +429,20 @@ async function revoke(id: string) {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-4xl space-y-4 p-6">
-    <h1 class="text-2xl font-semibold">{{ t('project-settings.title') }}</h1>
-    <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
+  <SettingsPage>
+    <template #nav>
+      <button
+        v-for="item in tabs"
+        :key="item.id"
+        type="button"
+        class="rounded-md px-3 py-1.5 text-left text-sm"
+        :class="tab === item.id ? 'bg-primary-soft font-medium text-primary' : 'text-muted'"
+        @click="setTab(item.id)"
+      >
+        {{ item.label }}
+      </button>
+    </template>
+    <h1 class="text-xl font-semibold text-ink">{{ t('project-settings.title') }}</h1>
     <Alert v-if="missingAccount">
       {{ t('project-settings.missingAccount') }}
       <RouterLink v-if="directory.data.value" class="underline" to="/org/users">{{
@@ -444,7 +453,7 @@ async function revoke(id: string) {
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <form
         v-if="tab === 'general'"
-        class="space-y-3 rounded-lg border bg-white p-4"
+        class="space-y-3 rounded-lg border border-line bg-white p-4"
         @submit.prevent="saveName"
       >
         <Label for="project-name">{{ t('projects.name') }}</Label>
@@ -597,7 +606,7 @@ async function revoke(id: string) {
           </div>
           <Button type="submit">{{ t('actions.create') }}</Button>
         </form>
-        <p class="text-sm text-neutral-600">{{ t('project-settings.revokePermanent') }}</p>
+        <p class="text-sm text-muted">{{ t('project-settings.revokePermanent') }}</p>
         <ul class="divide-y rounded-lg border bg-white">
           <li
             v-for="agent in agents?.items ?? []"
@@ -610,7 +619,7 @@ async function revoke(id: string) {
                 {{ t(`role.${agent.role}`) }}
                 <template v-if="agent.ownerName"> · {{ agent.ownerName }}</template>
               </span>
-              <span class="text-neutral-500">
+              <span class="text-muted">
                 <template v-if="!agent.enabled">{{ t('org-users.disabled') }}</template>
                 <template v-else-if="agent.lastUsedAt">
                   {{ t('project-settings.connected') }} ·
@@ -630,7 +639,7 @@ async function revoke(id: string) {
         class="space-y-4 rounded-lg border bg-white p-4"
         @submit.prevent="saveMethodology"
       >
-        <p class="text-sm text-neutral-500">{{ t('project-settings.methodologyHint') }}</p>
+        <p class="text-sm text-muted">{{ t('project-settings.methodologyHint') }}</p>
         <label class="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -702,5 +711,5 @@ async function revoke(id: string) {
         }}</Button>
       </div>
     </Dialog>
-  </section>
+  </SettingsPage>
 </template>

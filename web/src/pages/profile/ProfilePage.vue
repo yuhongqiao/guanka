@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
+import SettingsPage from '@/components/templates/SettingsPage.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -95,7 +96,7 @@ async function changePassword() {
     await client.invalidateQueries({ queryKey: ['me'] })
     await client.invalidateQueries({ queryKey: ['profile'] })
     notice.value = translate('profile.changed')
-    if (required) await router.replace('/projects')
+    if (required) await router.replace('/my')
     else if (route.hash === '#password') await router.replace({ name: 'profile' })
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -104,8 +105,12 @@ async function changePassword() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-lg space-y-8 p-6">
-    <h1 class="text-xl font-semibold">{{ t('profile.title') }}</h1>
+  <h1 class="mb-4 text-xl font-semibold">{{ t('profile.title') }}</h1>
+  <SettingsPage>
+    <template #nav>
+      <a v-if="!mustChange" class="side-link" href="#profile">{{ t('profile.title') }}</a>
+      <a class="side-link" href="#password">{{ t('profile.change') }}</a>
+    </template>
     <p v-if="mustChange" role="status">{{ t('profile.must') }}</p>
     <AsyncState
       v-if="!mustChange"
@@ -113,7 +118,11 @@ async function changePassword() {
       :error="profile.error.value"
       @retry="profile.refetch()"
     >
-      <form class="space-y-2" @submit.prevent="save">
+      <form
+        id="profile"
+        class="space-y-4 rounded-lg border border-line bg-white p-5"
+        @submit.prevent="save"
+      >
         <Label>{{ t('profile.name') }}</Label>
         <Input v-model="name" name="name" required />
         <Label>{{ t('profile.email') }}</Label>
@@ -131,7 +140,11 @@ async function changePassword() {
         <Button type="submit">{{ t('profile.save') }}</Button>
       </form>
     </AsyncState>
-    <form class="space-y-2" @submit.prevent="changePassword">
+    <form
+      id="password"
+      class="space-y-4 rounded-lg border border-line bg-white p-5"
+      @submit.prevent="changePassword"
+    >
       <h2 class="text-lg font-medium">{{ t('profile.change') }}</h2>
       <Label>{{ t('profile.old') }}</Label>
       <Input v-model="oldPassword" name="old-password" type="password" required />
@@ -143,5 +156,5 @@ async function changePassword() {
     </form>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="formError" role="alert">{{ formError }}</p>
-  </section>
+  </SettingsPage>
 </template>
