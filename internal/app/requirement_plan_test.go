@@ -196,6 +196,56 @@ func TestAcceptanceLinesAreJudgedAndThenLocked(t *testing.T) {
 	if !original.BodyLocked || len(original.Children) != 1 || original.Children[0].Code != child.Code {
 		t.Fatalf("children %+v", original)
 	}
+	if original.CurrentPhase != "prototype" {
+		t.Fatalf("current phase after the requirement gate passed = %q, want prototype", original.CurrentPhase)
+	}
+}
+
+func TestCurrentPhaseNameUsesCurrentIndex(t *testing.T) {
+	names := []string{"requirement", "prototype", "design", "development", "testing", "release"}
+	phases := func(statuses ...string) []PhaseState {
+		out := make([]PhaseState, len(statuses))
+		for i, status := range statuses {
+			out[i] = PhaseState{Phase: names[i], Status: status}
+		}
+		return out
+	}
+	if got := currentPhaseName(phases("passed", "not_started", "not_started", "not_started", "not_started", "not_started")); got != "prototype" {
+		t.Fatalf("between gates = %q", got)
+	}
+	if got := currentPhaseName(phases("passed", "passed", "passed", "passed", "passed", "passed")); got != "" {
+		t.Fatalf("all passed = %q", got)
+	}
+	if got := currentPhaseName(phases("passed", "skipped", "in_progress", "not_started", "not_started", "not_started")); got != "design" {
+		t.Fatalf("in progress = %q", got)
+	}
+	if got := currentPhaseName(nil); got != "" {
+		t.Fatalf("empty = %q", got)
+	}
+}
+
+func TestSkipPhaseWithoutRowVersionIsValidation(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", PhaseChange{Reason: "不做"})
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) {
+		t.Fatalf("skip without rowVersion: %v", err)
+	}
+	if len(invalid.Fields) != 1 || invalid.Fields[0].Location != "body.rowVersion" {
+		t.Fatalf("fields %+v", invalid.Fields)
+	}
 }
 
 func containsText(items []string, want string) bool {

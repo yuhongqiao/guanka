@@ -132,16 +132,15 @@ func fillRequirementMeta(content *requirementContent, in RequirementInput) error
 }
 
 func currentPhaseName(phases []PhaseState) string {
-	for _, phase := range phases {
-		switch phase.Status {
-		case string(domain.StatusInProgress), string(domain.StatusPendingReview), string(domain.StatusBlocked):
-			return phase.Phase
-		}
+	statuses := make([]domain.Status, len(phases))
+	for i, phase := range phases {
+		statuses[i] = domain.Status(phase.Status)
 	}
-	if len(phases) == 0 {
+	idx, ok := domain.CurrentIndex(statuses)
+	if !ok || idx >= len(phases) {
 		return ""
 	}
-	return phases[len(phases)-1].Phase
+	return phases[idx].Phase
 }
 
 func matchesRequirement(item Requirement, filter RequirementFilter) bool {

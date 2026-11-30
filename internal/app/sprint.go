@@ -70,15 +70,16 @@ type SprintItems struct {
 
 // SprintItem is a task or a bug on the plan or the review.
 type SprintItem struct {
-	Kind          string    `json:"kind"`
-	ID            uuid.UUID `json:"id"`
-	Code          string    `json:"code"`
-	Name          string    `json:"name"`
-	Status        string    `json:"status"`
-	Phase         string    `json:"phase,omitempty"`
-	Requirement   string    `json:"requirement,omitempty"`
-	Assignee      string    `json:"assignee,omitempty"`
-	EstimateHours *float64  `json:"estimateHours,omitempty"`
+	Kind            string    `json:"kind"`
+	ID              uuid.UUID `json:"id"`
+	Code            string    `json:"code"`
+	Name            string    `json:"name"`
+	Status          string    `json:"status"`
+	Phase           string    `json:"phase,omitempty"`
+	Requirement     string    `json:"requirement,omitempty"`
+	RequirementName string    `json:"requirementName,omitempty"`
+	Assignee        string    `json:"assignee,omitempty"`
+	EstimateHours   *float64  `json:"estimateHours,omitempty"`
 }
 
 // SprintPlan is the unscheduled work of the version beside the work already in the sprint.
@@ -361,6 +362,9 @@ func (s *Service) StartSprint(ctx context.Context, actor Actor, project, sprintI
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: "sprint.started", ObjectType: "sprint", ObjectID: &row.ID, Label: row.Code,
 		}); err != nil {
+			return err
+		}
+		if err := writeSprintBurndown(ctx, q, updated.ID, s.Today()); err != nil {
 			return err
 		}
 		code, err := q.VersionCode(ctx, updated.VersionID)
@@ -752,17 +756,23 @@ func (s *Service) RecordBurndown(ctx context.Context, day time.Time) error {
 			return err
 		}
 		for _, sprint := range sprints {
-			load, err := q.SprintTaskLoad(ctx, &sprint.ID)
-			if err != nil {
-				return err
-			}
-			if err := q.UpsertSprintBurndown(ctx, storedb.UpsertSprintBurndownParams{
-				SprintID: &sprint.ID, Day: day, RemainingTasks: int32(load.RemainingTasks), RemainingHours: load.RemainingHours,
-			}); err != nil {
+			if err := writeSprintBurndown(ctx, q, sprint.ID, day); err != nil {
 				return err
 			}
 		}
 		return nil
+	})
+}
+
+func writeSprintBurndown(ctx context.Context, q *storedb.Queries, sprintID uuid.UUID, day time.Time) error {
+	load, err := q.SprintTaskLoad(ctx, &sprintID)
+	if err != nil {
+		return err
+	}
+	y, m, d := day.Date()
+	day = time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	return q.UpsertSprintBurndown(ctx, storedb.UpsertSprintBurndownParams{
+		SprintID: &sprintID, Day: day, RemainingTasks: int32(load.RemainingTasks), RemainingHours: load.RemainingHours,
 	})
 }
 
@@ -1042,13 +1052,14 @@ func (w sprintWork) openCount(sprintID uuid.UUID) int {
 
 func (w sprintWork) taskItem(row storedb.Task) SprintItem {
 	name, _ := assigneeOf(w.users, w.agents, row)
-	req := ""
+	req, reqName := "", ""
 	if row.RequirementID != nil {
 		req = w.reqs[*row.RequirementID].Code
+		reqName = w.reqs[*row.RequirementID].Name
 	}
 	return SprintItem{
 		Kind: "task", ID: row.ID, Code: row.Code, Name: row.Name, Status: row.Status, Phase: row.Phase,
-		Requirement: req, Assignee: name, EstimateHours: row.EstimateHours,
+		Requirement: req, RequirementName: reqName, Assignee: name, EstimateHours: row.EstimateHours,
 	}
 }
 
@@ -1059,11 +1070,15 @@ func (w sprintWork) bugItem(row storedb.Bug) SprintItem {
 	} else if row.AssigneeAgentID != nil {
 		name = w.agents[*row.AssigneeAgentID]
 	}
-	req := ""
+	req, reqName := "", ""
 	if row.RequirementID != nil {
 		req = w.reqs[*row.RequirementID].Code
+		reqName = w.reqs[*row.RequirementID].Name
 	}
-	return SprintItem{Kind: "bug", ID: row.ID, Code: row.Code, Name: row.Title, Status: row.Status, Requirement: req, Assignee: name}
+	return SprintItem{
+		Kind: "bug", ID: row.ID, Code: row.Code, Name: row.Title, Status: row.Status,
+		Requirement: req, RequirementName: reqName, Assignee: name,
+	}
 }
 
 func sprintView(row storedb.Sprint, version string, progress sprintProgress) Sprint {

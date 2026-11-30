@@ -142,8 +142,13 @@ func TestStartPhaseOmitsRowVersionAndSkipDoesNot(t *testing.T) {
 	if phaseOf(started, "prototype").Status != string(domain.StatusInProgress) {
 		t.Fatalf("status = %s", phaseOf(started, "prototype").Status)
 	}
-	if _, err := svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", PhaseChange{Reason: "不做"}); err != ErrConflict {
+	_, err = svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", PhaseChange{Reason: "不做"})
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) {
 		t.Fatalf("skip without rowVersion: %v", err)
+	}
+	if len(invalid.Fields) != 1 || invalid.Fields[0].Location != "body.rowVersion" {
+		t.Fatalf("fields %+v", invalid.Fields)
 	}
 }
 

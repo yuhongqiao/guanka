@@ -392,7 +392,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 			return err
 		}
 		if !start && in.RowVersion == nil {
-			return ErrConflict
+			return invalid("body.rowVersion", "rowVersion is required to skip a phase")
 		}
 		if in.RowVersion != nil && int(locked.Version) != *in.RowVersion {
 			return ErrConflict

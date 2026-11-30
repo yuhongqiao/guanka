@@ -12,6 +12,7 @@ import (
 
 func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	svc := newTestService(t)
+	svc.SetNow(func() time.Time { return time.Date(2026, 11, 29, 9, 0, 0, 0, time.Local) })
 	ctx := t.Context()
 	admin := bootAdmin(t, svc)
 	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
@@ -145,6 +146,15 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	if plan.EstimateHours != 5 || len(plan.Scheduled) != 3 {
 		t.Fatalf("plan = %+v", plan)
 	}
+	sawRequirement := false
+	for _, item := range plan.Scheduled {
+		if item.Kind == "task" && item.Requirement == before.Code && item.RequirementName == "退货" {
+			sawRequirement = true
+		}
+	}
+	if !sawRequirement {
+		t.Fatalf("plan items = %+v", plan.Scheduled)
+	}
 	started, err := svc.StartSprint(ctx, admin, "shop", created.ID.String(), created.RowVersion)
 	if err != nil {
 		t.Fatal(err)
@@ -155,6 +165,10 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	}
 	if _, err := svc.StartSprint(ctx, admin, "shop", second.ID.String(), second.RowVersion); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("second active: %v", err)
+	}
+	startedPoints, err := svc.SprintBurndown(ctx, admin, "shop", started.ID.String())
+	if err != nil || len(startedPoints) != 1 || startedPoints[0].Day != "2026-11-29" {
+		t.Fatalf("start burndown = %+v %v", startedPoints, err)
 	}
 	current, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{Sprint: "current"})
 	if err != nil || current.Total != 2 {
@@ -267,5 +281,30 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	}
 	if _, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v2.0", Name: "关掉的版本"}); !isCode(err, domain.CodeVersionClosed) {
 		t.Fatalf("closed version: %v", err)
+	}
+}
+
+func TestStartSprintRecordsTodaysBurndown(t *testing.T) {
+	svc := newTestService(t)
+	svc.SetNow(func() time.Time { return time.Date(2026, 11, 29, 9, 0, 0, 0, time.Local) })
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v1.0", Name: "第一周"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := svc.StartSprint(ctx, admin, "shop", created.ID.String(), created.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	points, err := svc.SprintBurndown(ctx, admin, "shop", started.ID.String())
+	if err != nil || len(points) != 1 || points[0].Day != "2026-11-29" || points[0].RemainingTasks != 0 {
+		t.Fatalf("burndown = %+v %v", points, err)
 	}
 }
