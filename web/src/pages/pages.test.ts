@@ -230,6 +230,44 @@ describe('review and navigation', () => {
     expect(voted).toBe(false)
   })
 
+  it('shows case counts on a testing review', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) {
+        return json({
+          ...review,
+          phase: 'testing',
+          allowedActions: [],
+          testing: [
+            {
+              requirement: 'REQ-001',
+              name: '收银',
+              caseCount: 3,
+              run: 'TR-1',
+              passed: 1,
+              failed: 1,
+              blocked: 0,
+              skipped: 1,
+              pending: 0,
+              executed: 3,
+              passRate: 33,
+              openBugs: 1,
+            },
+          ],
+        })
+      }
+      return reviewFetch(url)
+    })
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="review-testing"]').text()).toContain('TR-1'),
+    )
+    const block = wrapper.get('[data-testid="review-testing"]')
+    expect(block.text()).toContain('3')
+    expect(block.text()).toContain('33%')
+    expect(block.text()).toContain('1')
+    wrapper.unmount()
+  })
+
   it('shows a withdrawn review', async () => {
     stubFetch((url) => {
       if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) {

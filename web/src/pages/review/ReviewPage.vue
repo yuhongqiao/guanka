@@ -160,6 +160,42 @@ async function withdraw() {
             </li>
           </ul>
         </section>
+        <section v-if="review.phase === 'testing'" data-testid="review-testing">
+          <h2 class="font-medium">{{ t('review.testing') }}</h2>
+          <p v-if="(review.testing ?? []).length === 0" class="mt-2 text-sm text-muted">
+            {{ t('review.testingEmpty') }}
+          </p>
+          <table v-else class="mt-2 w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="p-2">{{ t('review.coverage') }}</th>
+                <th class="p-2">{{ t('review.caseCount') }}</th>
+                <th class="p-2">{{ t('nav.runs') }}</th>
+                <th class="p-2">{{ t('review.passRate') }}</th>
+                <th class="p-2">{{ t('review.openBugs') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="fact in review.testing" :key="fact.requirement" class="border-b">
+                <td class="p-2">{{ fact.requirement }} {{ fact.name }}</td>
+                <td class="p-2">{{ fact.caseCount }}</td>
+                <td class="p-2">
+                  <RouterLink
+                    v-if="fact.run"
+                    class="underline"
+                    :to="`/projects/${project}/test-runs/${fact.run}`"
+                    >{{ fact.run }}</RouterLink
+                  >
+                  <span v-else>{{ t('review.noRun') }}</span>
+                </td>
+                <td class="p-2">
+                  {{ fact.executed === 0 ? t('review.noRate') : `${fact.passRate}%` }}
+                </td>
+                <td class="p-2">{{ fact.openBugs }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </section>
         <section>
           <h2 class="font-medium">{{ t('review.approvers') }}</h2>
           <ul class="mt-2 space-y-3 text-sm">

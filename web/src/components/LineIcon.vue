@@ -21,6 +21,8 @@ const icons: Record<string, string[]> = {
     'M7 17l-1.5 1.5',
     'M17 17l1.5 1.5',
   ],
+  cases: ['M6 3h9l3 3v15H6z', 'M15 3v3h3', 'M9 11h6', 'M9 15h6'],
+  runs: ['M8 4h8v4H8z', 'M6 8h12v12H6z', 'M9 12h6', 'M9 16h4'],
   reviews: ['M5 4h14v12H8l-3 3z'],
   docs: ['M6 4h9a3 3 0 0 1 3 3v13H9a3 3 0 0 0-3 3z', 'M6 20a3 3 0 0 1 3-3h9'],
   blockers: ['M12 4 3 19h18z', 'M12 10v4', 'M12 16h.01'],

@@ -33,6 +33,7 @@ const bug = {
   reporterKind: 'user',
   reporterName: 'Ada',
   requirement: 'REQ-001',
+  sourceCase: 'C-1',
   version: 'v1.0',
   updatedAt: '2026-11-28T00:00:00Z',
   createdAt: '2026-11-28T00:00:00Z',
@@ -124,7 +125,7 @@ describe('bug page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
     expect(wrapper.text()).toContain('点两下')
     expect(wrapper.html()).not.toContain('<script')
-    expect(wrapper.text()).toContain('没有关联用例')
+    expect(wrapper.get('a[href="/projects/shop/cases/C-1"]').text()).toBe('C-1')
     expect(wrapper.text()).toContain('提了缺陷')
 
     await click(wrapper, '编辑')

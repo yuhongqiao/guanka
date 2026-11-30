@@ -12,7 +12,6 @@ const route: RouteRecordRaw[] = [
     name: 'portfolio',
     redirect: { path: '/projects', query: { view: 'overview' } },
   },
-  soon('/projects/:project/cases', 'tests', 'nav.tests'),
   soon('/projects/:project/reports', 'reports', 'nav.reports'),
   soon('/notifications', 'notifications', 'nav.bell'),
   soon('/admin/settings', 'admin', 'nav.admin'),

@@ -1,0 +1,414 @@
+<script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { api, call } from '@/api/client'
+import { invalidateProject } from '@/api/query'
+import AsyncState from '@/components/AsyncState.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
+import Sheet from '@/components/ui/sheet.vue'
+import Textarea from '@/components/ui/textarea.vue'
+import { errorText } from '@/lib/errors'
+
+const results = ['pass', 'fail', 'blocked', 'skipped'] as const
+const route = useRoute()
+const router = useRouter()
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const project = computed(() => String(route.params.project ?? ''))
+const code = computed(() => String(route.params.run ?? ''))
+const error = ref<unknown>(null)
+const saved = ref(false)
+const showAdd = ref(false)
+const showEdit = ref(false)
+const draft = ref('')
+const actual = ref('')
+const fileBug = ref(false)
+const addForm = reactive({ requirement: '', cases: '' })
+const editForm = reactive({ name: '', ownerId: '', startsOn: '', endsOn: '' })
+
+const {
+  data: run,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'test-runs', code.value]),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/test-runs/{run}', {
+        params: { path: { project: project.value, run: code.value } },
+      }),
+    ),
+})
+const { data: requirements } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/requirements', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
+const { data: members } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'members']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
+    ),
+})
+
+const people = computed(() =>
+  (members.value?.items ?? []).filter(
+    (item) => item.kind === 'human' && item.status === 'active' && item.userId,
+  ),
+)
+const resultFilter = computed(() => {
+  const value = typeof route.query.result === 'string' ? route.query.result : ''
+  return value
+})
+const visible = computed(() =>
+  (run.value?.cases ?? []).filter(
+    (item) => !resultFilter.value || item.result === resultFilter.value,
+  ),
+)
+const current = computed(() => {
+  const picked = typeof route.query.case === 'string' ? route.query.case : ''
+  return visible.value.find((item) => item.case === picked) ?? visible.value[0]
+})
+const can = (action: string) => run.value?.allowedActions.includes(action) ?? false
+
+watch(
+  () => current.value?.case,
+  () => {
+    draft.value = ''
+    actual.value = ''
+    fileBug.value = false
+  },
+)
+
+function resultLabel(value: string) {
+  if (
+    value === 'pass' ||
+    value === 'fail' ||
+    value === 'blocked' ||
+    value === 'skipped' ||
+    value === 'pending'
+  ) {
+    return t(`test-run.resultValue.${value}`)
+  }
+  return value
+}
+
+function rate(executed: number, passRate: number) {
+  return executed === 0 ? t('test-run.noRate') : `${passRate}%`
+}
+
+function pick(caseCode: string) {
+  void router.replace({ query: { ...route.query, case: caseCode } })
+}
+
+function setResult(value: string) {
+  const next = { ...route.query }
+  if (value) next.result = value
+  else delete next.result
+  void router.replace({ query: next })
+}
+
+async function saveResult() {
+  if (!current.value || !draft.value) return
+  error.value = null
+  saved.value = false
+  const caseCode = current.value.case
+  try {
+    await call(
+      api.POST('/api/projects/{project}/test-runs/{run}/results', {
+        params: { path: { project: project.value, run: code.value } },
+        body: {
+          items: [
+            {
+              case: caseCode,
+              result: draft.value,
+              actual: actual.value || undefined,
+              fileBug: draft.value === 'fail' && fileBug.value,
+            },
+          ],
+        },
+      }),
+    )
+    saved.value = true
+    await invalidateProject(project.value)
+    const index = visible.value.findIndex((item) => item.case === caseCode)
+    const next = visible.value[index + 1]
+    if (next) pick(next.case)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function fileSavedBug() {
+  if (!current.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/test-runs/{run}/cases/{case}/bug', {
+        params: { path: { project: project.value, run: code.value, case: current.value.case } },
+      }),
+    )
+    saved.value = true
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function complete() {
+  if (!window.confirm(String(t('test-run.confirmComplete')))) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/test-runs/{run}/complete', {
+        params: { path: { project: project.value, run: code.value } },
+      }),
+    )
+    saved.value = true
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function addCases() {
+  error.value = null
+  const cases = addForm.cases
+    .split(/[\s,]+/)
+    .map((item) => item.trim())
+    .filter(Boolean)
+  if (cases.length === 0 && !addForm.requirement) return
+  try {
+    await call(
+      api.POST('/api/projects/{project}/test-runs/{run}/cases', {
+        params: { path: { project: project.value, run: code.value } },
+        body: { cases, requirement: addForm.requirement || undefined },
+      }),
+    )
+    showAdd.value = false
+    addForm.cases = ''
+    addForm.requirement = ''
+    saved.value = true
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+function openEdit() {
+  if (!run.value) return
+  error.value = null
+  editForm.name = run.value.name
+  editForm.ownerId = run.value.ownerId
+  editForm.startsOn = run.value.startsOn ?? ''
+  editForm.endsOn = run.value.endsOn ?? ''
+  showEdit.value = true
+}
+
+async function saveRun() {
+  error.value = null
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/test-runs/{run}', {
+        params: { path: { project: project.value, run: code.value } },
+        body: {
+          name: editForm.name,
+          ownerId: editForm.ownerId || undefined,
+          startsOn: editForm.startsOn || undefined,
+          endsOn: editForm.endsOn || undefined,
+        },
+      }),
+    )
+    showEdit.value = false
+    saved.value = true
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+    <DetailPage
+      v-if="run"
+      :crumbs="[
+        { label: t('nav.runs'), to: `/projects/${project}/test-runs` },
+        { label: run.code },
+      ]"
+    >
+      <template #title>
+        <h1 class="text-xl font-semibold">{{ run.code }} {{ run.name }}</h1>
+        <p class="mt-1 text-sm text-muted">
+          {{ run.version }} · {{ t(`test-run.statusValue.${run.status}`) }} ·
+          {{ t('test-run.progress') }} {{ run.executed }}/{{ run.total }} ·
+          {{ t('test-run.passRate') }} {{ rate(run.executed, run.passRate) }}
+        </p>
+      </template>
+      <template #actions>
+        <Button v-if="can('edit')" variant="ghost" @click="openEdit">{{
+          t('test-run.edit')
+        }}</Button>
+        <Button v-if="can('add')" variant="ghost" @click="showAdd = true">{{
+          t('test-run.add')
+        }}</Button>
+        <Button v-if="can('complete')" @click="complete">{{ t('test-run.complete') }}</Button>
+      </template>
+      <Alert v-if="saved">{{ t('test-run.saved') }}</Alert>
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <div v-if="run.cases.length === 0" class="empty-next">
+        <p>{{ t('test-run.empty') }}</p>
+        <Button v-if="can('add')" @click="showAdd = true">{{ t('test-run.add') }}</Button>
+      </div>
+      <div v-else class="grid gap-4 lg:grid-cols-[16rem_1fr]">
+        <div>
+          <Label>{{ t('test-run.filter') }}</Label>
+          <Select
+            :model-value="resultFilter"
+            data-testid="filter-result"
+            @update:model-value="setResult"
+          >
+            <option value="">{{ t('test-run.all') }}</option>
+            <option value="pending">{{ t('test-run.resultValue.pending') }}</option>
+            <option v-for="item in results" :key="item" :value="item">
+              {{ t(`test-run.resultValue.${item}`) }}
+            </option>
+          </Select>
+          <ul class="mt-3 space-y-1 text-sm" data-testid="run-cases">
+            <li v-for="item in visible" :key="item.case">
+              <button
+                type="button"
+                class="flex w-full items-center justify-between rounded-md px-2 py-1 text-left"
+                :class="item.case === current?.case ? 'bg-canvas font-medium' : ''"
+                @click="pick(item.case)"
+              >
+                <span>{{ item.case }} {{ item.title }}</span>
+                <span class="pill" :data-tone="item.result">{{ resultLabel(item.result) }}</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <section v-if="current" class="space-y-4" data-testid="run-current">
+          <h2 class="text-base font-semibold">{{ current.case }} {{ current.title }}</h2>
+          <p v-if="current.requirement" class="text-sm">
+            <RouterLink
+              class="underline"
+              :to="`/projects/${project}/requirements/${current.requirement}`"
+              >{{ current.requirement }}</RouterLink
+            >
+          </p>
+          <p v-if="current.precondition" class="whitespace-pre-wrap text-sm">
+            {{ t('test-run.precondition') }}：{{ current.precondition }}
+          </p>
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="p-2">{{ t('test-run.index') }}</th>
+                <th class="p-2">{{ t('test-run.action') }}</th>
+                <th class="p-2">{{ t('test-run.expected') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(step, index) in current.steps" :key="index" class="border-b">
+                <td class="p-2">{{ index + 1 }}</td>
+                <td class="p-2 whitespace-pre-wrap">{{ step.action }}</td>
+                <td class="p-2 whitespace-pre-wrap">{{ step.expected }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p v-if="current.bug">
+            <RouterLink class="underline" :to="`/projects/${project}/bugs/${current.bug}`">{{
+              current.bug
+            }}</RouterLink>
+          </p>
+          <form
+            v-if="current.allowedActions.includes('record')"
+            class="grid gap-3"
+            @submit.prevent="saveResult"
+          >
+            <fieldset>
+              <legend class="text-sm font-medium">{{ t('test-run.result') }}</legend>
+              <div class="mt-2 flex flex-wrap gap-4">
+                <label v-for="item in results" :key="item" class="text-sm">
+                  <input v-model="draft" type="radio" name="result" :value="item" />
+                  {{ t(`test-run.resultValue.${item}`) }}
+                </label>
+              </div>
+            </fieldset>
+            <Label>{{ t('test-run.actual') }}</Label>
+            <Textarea v-model="actual" data-testid="actual" />
+            <label v-if="draft === 'fail'" class="text-sm">
+              <input v-model="fileBug" type="checkbox" data-testid="file-bug" />
+              {{ t('test-run.fileBug') }}
+            </label>
+            <div>
+              <Button type="submit" data-testid="save-result" :disabled="!draft">{{
+                t('test-run.saveNext')
+              }}</Button>
+            </div>
+          </form>
+          <Button
+            v-if="current.allowedActions.includes('file_bug')"
+            data-testid="file-saved"
+            @click="fileSavedBug"
+          >
+            {{ t('test-run.fileBug') }}
+          </Button>
+        </section>
+      </div>
+    </DetailPage>
+  </AsyncState>
+
+  <Sheet :open="showAdd" :title="t('test-run.add')" @close="showAdd = false">
+    <form class="grid gap-4" @submit.prevent="addCases">
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Label>{{ t('test-run.requirement') }}</Label>
+      <Select v-model="addForm.requirement" data-testid="add-requirement">
+        <option value="">{{ t('test-run.all') }}</option>
+        <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
+          {{ item.code }} {{ item.name }}
+        </option>
+      </Select>
+      <Label>{{ t('test-run.cases') }}</Label>
+      <Textarea
+        v-model="addForm.cases"
+        data-testid="add-cases"
+        :placeholder="t('test-run.casesHint')"
+      />
+      <Button type="submit">{{ t('actions.save') }}</Button>
+    </form>
+  </Sheet>
+
+  <Sheet :open="showEdit" :title="t('test-run.edit')" @close="showEdit = false">
+    <form class="grid gap-4" @submit.prevent="saveRun">
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Label>{{ t('test-run.name') }}</Label>
+      <Input v-model="editForm.name" required data-testid="run-name" />
+      <Label>{{ t('test-run.owner') }}</Label>
+      <Select v-model="editForm.ownerId">
+        <option value="">{{ t('test-run.me') }}</option>
+        <option v-for="person in people" :key="person.userId" :value="person.userId">
+          {{ person.name }}
+        </option>
+      </Select>
+      <Label>{{ t('test-run.startsOn') }}</Label>
+      <Input v-model="editForm.startsOn" type="date" />
+      <Label>{{ t('test-run.endsOn') }}</Label>
+      <Input v-model="editForm.endsOn" type="date" />
+      <Button type="submit">{{ t('actions.save') }}</Button>
+    </form>
+  </Sheet>
+</template>

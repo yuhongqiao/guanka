@@ -860,9 +860,20 @@ summary::-webkit-details-marker {
   line-height: 1.5;
 }
 
-.pill[data-tone='active'] {
+.pill[data-tone='active'],
+.pill[data-tone='pass'] {
   background: color-mix(in srgb, var(--color-success) 12%, white);
   color: var(--color-success);
+}
+
+.pill[data-tone='fail'] {
+  background: color-mix(in srgb, var(--color-danger) 12%, white);
+  color: var(--color-danger);
+}
+
+.pill[data-tone='blocked'] {
+  background: color-mix(in srgb, var(--color-warning) 12%, white);
+  color: var(--color-warning);
 }
 
 .pill[data-tone='disabled'] {

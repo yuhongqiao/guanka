@@ -401,7 +401,16 @@ async function sendComment() {
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.case') }}</dt>
-            <dd>{{ t('bug.noCase') }}</dd>
+            <dd>
+              <RouterLink
+                v-if="bug.sourceCase"
+                class="underline"
+                :to="`/projects/${project}/cases/${bug.sourceCase}`"
+              >
+                {{ bug.sourceCase }}
+              </RouterLink>
+              <span v-else>{{ t('bug.noCase') }}</span>
+            </dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.due') }}</dt>

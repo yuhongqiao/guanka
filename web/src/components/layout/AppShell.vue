@@ -127,6 +127,8 @@ const projectGroups = computed<Group[]>(() => {
       items: [
         link('tasks', `/projects/${code}/tasks`, 'tasks'),
         link('bugs', `/projects/${code}/bugs`, 'bugs', false, 'bugs'),
+        link('cases', `/projects/${code}/cases`, 'cases'),
+        link('runs', `/projects/${code}/test-runs`, 'runs'),
       ],
     },
     {

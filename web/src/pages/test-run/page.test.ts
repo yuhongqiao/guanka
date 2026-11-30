@@ -1,0 +1,170 @@
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const project = { id: 'p', code: 'shop', name: '门店', myRole: 'tester' }
+
+const runCase = {
+  case: 'C-1',
+  title: '能退货',
+  requirement: 'REQ-001',
+  result: 'fail',
+  actual: '按钮没反应',
+  precondition: '已登录',
+  steps: [{ action: '点退货', expected: '出现表单' }],
+  allowedActions: ['record', 'file_bug'],
+}
+
+const pendingCase = {
+  case: 'C-2',
+  title: '能看记录',
+  requirement: 'REQ-001',
+  result: 'pending',
+  steps: [{ action: '打开记录', expected: '看到列表' }],
+  allowedActions: ['record'],
+}
+
+const run = {
+  id: 't1',
+  code: 'TR-1',
+  name: '第一轮',
+  version: 'v1.0',
+  ownerId: 'u1',
+  ownerName: 'Ada',
+  status: 'in_progress',
+  total: 2,
+  executed: 1,
+  passed: 0,
+  failed: 1,
+  blocked: 0,
+  skipped: 0,
+  pending: 1,
+  passRate: 0,
+  allowedActions: ['edit', 'add', 'record'],
+  cases: [runCase, pendingCase],
+  updatedAt: '2026-11-30T00:00:00Z',
+}
+
+function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 'error' | 'hang') {
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/requirements'))
+    return json({ items: [{ id: 'r1', code: 'REQ-001', name: '退货' }], total: 1 })
+  if (url.pathname.endsWith('/members')) return json({ items: [], total: 0 })
+  if (url.pathname.endsWith('/test-runs/TR-1')) {
+    if (mode === 'hang') return new Promise<Response>(() => {})
+    if (mode === 'error' && (!init?.method || init.method === 'GET')) {
+      return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    }
+    if (url.pathname.endsWith('/complete'))
+      return json({ ...run, status: 'completed', allowedActions: [] })
+    if (url.pathname.endsWith('/bug'))
+      return json({
+        ...run,
+        cases: [{ ...runCase, bug: 'BUG-1', allowedActions: ['record'] }, pendingCase],
+      })
+    if (url.pathname.endsWith('/results') || url.pathname.endsWith('/cases')) return json(run)
+    if (mode === 'empty') return json({ ...run, cases: [], total: 0, allowedActions: ['add'] })
+    return json(run)
+  }
+  return json({ items: [], total: 0 })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+async function submit(wrapper: Awaited<ReturnType<typeof mountApp>>, testid: string) {
+  const form = wrapper.get(`[data-testid="${testid}"]`).element.closest('form')
+  expect(form).toBeInstanceOf(HTMLFormElement)
+  await new DOMWrapper(form as HTMLFormElement).trigger('submit')
+  await flushPromises()
+}
+
+async function requestText(call: unknown[]) {
+  const init = call[1] as RequestInit | undefined
+  if (typeof init?.body === 'string') return init.body
+  const input = call[0]
+  if (input instanceof Request) return input.clone().text()
+  return ''
+}
+
+describe('test run page', () => {
+  it('shows loading, an empty run, and an error', async () => {
+    stubFetch((url, init) => page(url, init, 'hang'))
+    const loading = await mountApp('/projects/shop/test-runs/TR-1')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    stubFetch((url, init) => page(url, init, 'empty'))
+    const empty = await mountApp('/projects/shop/test-runs/TR-1')
+    await vi.waitFor(() => expect(empty.text()).toContain('先加入用例'))
+    empty.unmount()
+
+    stubFetch((url, init) => page(url, init, 'error'))
+    const failed = await mountApp('/projects/shop/test-runs/TR-1')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+  })
+
+  it('does not default a result, files a bug, and saves the next case', async () => {
+    stubFetch((url, init) => page(url, init, 'data'))
+    const wrapper = await mountApp('/projects/shop/test-runs/TR-1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('出现表单'))
+    expect(wrapper.text()).toContain('已登录')
+    expect(wrapper.find('input[name="result"]:checked').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('标为已完成')
+
+    await wrapper.get('[data-testid="file-saved"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.get('input[name="result"][value="fail"]').setValue(true)
+    await wrapper.get('[data-testid="actual"]').setValue('按钮没反应')
+    expect(wrapper.find('[data-testid="file-bug"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="file-bug"]').setValue(true)
+    await submit(wrapper, 'save-result')
+
+    const fetchMock = vi.mocked(fetch)
+    const urls = fetchMock.mock.calls.map((call) =>
+      String(call[0] instanceof Request ? call[0].url : call[0]),
+    )
+    expect(urls.some((url) => url.includes('/cases/C-1/bug'))).toBe(true)
+    const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
+    expect(
+      bodies.some((body) => body.includes('"result":"fail"') && body.includes('"fileBug":true')),
+    ).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('adds cases and completes the run after a confirm', async () => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/test-runs/TR-1') && (!init?.method || init.method === 'GET')) {
+        return json({ ...run, allowedActions: ['edit', 'add', 'record', 'complete'] })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/test-runs/TR-1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('标为已完成'))
+
+    const add = wrapper.findAll('button').find((button) => button.text() === '加入用例')
+    await add?.trigger('click')
+    await wrapper.get('[data-testid="add-cases"]').setValue('C-3')
+    await submit(wrapper, 'add-cases')
+
+    const done = wrapper.findAll('button').find((button) => button.text() === '标为已完成')
+    await done?.trigger('click')
+    await flushPromises()
+
+    const fetchMock = vi.mocked(fetch)
+    const urls = fetchMock.mock.calls.map((call) =>
+      String(call[0] instanceof Request ? call[0].url : call[0]),
+    )
+    const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
+    expect(bodies.some((body) => body.includes('C-3'))).toBe(true)
+    expect(urls.some((url) => url.includes('/test-runs/TR-1/complete'))).toBe(true)
+    wrapper.unmount()
+  })
+})

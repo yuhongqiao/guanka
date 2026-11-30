@@ -1,0 +1,161 @@
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const project = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店',
+  myRole: 'manager',
+}
+
+const requirement = { id: 'r1', code: 'REQ-001', name: '退货' }
+
+const item = {
+  id: 'c1',
+  code: 'C-1',
+  title: '能退货',
+  requirement: 'REQ-001',
+  kind: 'functional',
+  priority: 2,
+  status: 'active',
+  latestResult: 'fail',
+  rowVersion: 1,
+  updatedAt: '2026-11-30T00:00:00Z',
+  allowedActions: ['edit'],
+  steps: [{ action: '点退货', expected: '出现表单' }],
+  executions: [],
+  bugs: [],
+  precondition: '已登录',
+}
+
+function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 'error' | 'hang') {
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/requirements')) return json({ items: [requirement], total: 1 })
+  if (url.pathname.endsWith('/versions'))
+    return json({
+      items: [{ id: 'v', code: 'v1.0', scope: '', status: 'open', phases: [] }],
+      total: 1,
+    })
+  if (url.pathname.endsWith('/case-coverage')) {
+    return json({
+      items: [
+        {
+          requirement: 'REQ-001',
+          name: '退货',
+          caseCount: 0,
+          passed: 0,
+          failed: 0,
+          blocked: 0,
+          skipped: 0,
+          notRun: 0,
+        },
+      ],
+      total: 1,
+    })
+  }
+  if (url.pathname === '/api/projects/shop/cases') {
+    if (mode === 'hang') return new Promise<Response>(() => {})
+    if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    if (init?.method === 'POST') return json(item)
+    const items = mode === 'data' ? [item] : []
+    return json({ items, total: mode === 'data' ? 60 : 0 })
+  }
+  return json({ items: [], total: 0 })
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+async function submit(wrapper: Awaited<ReturnType<typeof mountApp>>, testid: string) {
+  const form = wrapper.get(`[data-testid="${testid}"]`).element.closest('form')
+  expect(form).toBeInstanceOf(HTMLFormElement)
+  await new DOMWrapper(form as HTMLFormElement).trigger('submit')
+  await flushPromises()
+}
+
+async function requestText(call: unknown[]) {
+  const init = call[1] as RequestInit | undefined
+  if (typeof init?.body === 'string') return init.body
+  const input = call[0]
+  if (input instanceof Request) return input.clone().text()
+  return ''
+}
+
+describe('cases page', () => {
+  it('shows loading, an empty list, and an error', async () => {
+    stubFetch((url, init) => page(url, init, 'hang'))
+    const loading = await mountApp('/projects/shop/cases')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    stubFetch((url, init) => page(url, init, 'empty'))
+    const empty = await mountApp('/projects/shop/cases')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有用例'))
+    expect(empty.text()).toContain('建用例')
+    empty.unmount()
+
+    stubFetch((url, init) => page(url, init, 'error'))
+    const failed = await mountApp('/projects/shop/cases')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    const retry = failed.findAll('button').find((button) => button.text() === '重试')
+    await retry?.trigger('click')
+    await flushPromises()
+    failed.unmount()
+  })
+
+  it('filters, pages, and creates a case', async () => {
+    stubFetch((url, init) => page(url, init, 'data'))
+    const wrapper = await mountApp('/projects/shop/cases')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('能退货'))
+    expect(wrapper.text()).toContain('失败')
+
+    await wrapper.get('[data-testid="filter-kind"]').setValue('api')
+    await flushPromises()
+    await wrapper.get('[data-testid="case-search"]').setValue('退货')
+    const search = wrapper.findAll('button').find((button) => button.text() === '搜索')
+    await search?.trigger('click')
+    await flushPromises()
+    const next = wrapper.findAll('button').find((button) => button.text() === '下一页')
+    await next?.trigger('click')
+    await flushPromises()
+
+    const create = wrapper.findAll('button').find((button) => button.text() === '建用例')
+    await create?.trigger('click')
+    await wrapper.get('[data-testid="case-title"]').setValue('能退货')
+    await wrapper.get('[data-testid="case-requirement"]').setValue('REQ-001')
+    await wrapper.get('[data-testid="step-action-0"]').setValue('点退货')
+    await wrapper.get('[data-testid="step-expected-0"]').setValue('出现表单')
+    await submit(wrapper, 'case-save')
+
+    const fetchMock = vi.mocked(fetch)
+    const urls = fetchMock.mock.calls.map((call) =>
+      String(call[0] instanceof Request ? call[0].url : call[0]),
+    )
+    expect(urls.some((url) => url.includes('kind=api'))).toBe(true)
+    expect(urls.some((url) => url.includes('search=') && url.includes('limit=50'))).toBe(true)
+    expect(urls.some((url) => url.includes('offset=50'))).toBe(true)
+    const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
+    expect(bodies.some((body) => body.includes('能退货') && body.includes('REQ-001'))).toBe(true)
+
+    const coverage = wrapper.findAll('button').find((button) => button.text() === '需求覆盖')
+    await coverage?.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('没有用例'))
+  })
+
+  it('hides create for a guest', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole: 'guest' })
+      return page(url, init, 'empty')
+    })
+    const wrapper = await mountApp('/projects/shop/cases')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还没有用例'))
+    expect(wrapper.text()).not.toContain('建用例')
+    wrapper.unmount()
+  })
+})
