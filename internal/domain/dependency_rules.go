@@ -1,0 +1,109 @@
+package domain
+
+import "strings"
+
+// Dependency statuses and kinds match the dependency columns.
+// Rules are 模块设计 §20.2.
+
+// DependencyStatus is how far the work with the other party has got.
+type DependencyStatus string
+
+const (
+	DependencyWaiting     DependencyStatus = "waiting"
+	DependencyReceived    DependencyStatus = "received"
+	DependencyDeveloping  DependencyStatus = "developing"
+	DependencyIntegrating DependencyStatus = "integrating"
+	DependencyDone        DependencyStatus = "done"
+	DependencyWont        DependencyStatus = "wont"
+)
+
+// Valid reports whether s is one of the six statuses.
+func (s DependencyStatus) Valid() bool {
+	switch s {
+	case DependencyWaiting, DependencyReceived, DependencyDeveloping, DependencyIntegrating, DependencyDone, DependencyWont:
+		return true
+	default:
+		return false
+	}
+}
+
+// Open reports whether the dependency is still unfinished.
+func (s DependencyStatus) Open() bool {
+	return s.Valid() && s != DependencyDone && s != DependencyWont
+}
+
+// Terminal reports whether the status is done or wont.
+func (s DependencyStatus) Terminal() bool {
+	return s == DependencyDone || s == DependencyWont
+}
+
+// DependencyKind is what the other party is providing.
+type DependencyKind string
+
+const (
+	DependencyPayment  DependencyKind = "payment"
+	DependencyInvoice  DependencyKind = "invoice"
+	DependencyHardware DependencyKind = "hardware"
+	DependencySystem   DependencyKind = "system"
+	DependencyData     DependencyKind = "data"
+	DependencyOther    DependencyKind = "other"
+)
+
+// Valid reports whether k is a known kind.
+func (k DependencyKind) Valid() bool {
+	switch k {
+	case DependencyPayment, DependencyInvoice, DependencyHardware, DependencySystem, DependencyData, DependencyOther:
+		return true
+	default:
+		return false
+	}
+}
+
+// CanEditDependency is 模块设计 §16. Creating and ordinary updates use the same
+// permission as registering a requirement: a manager, a developer, a tester, or an AI in one of those roles.
+func CanEditDependency(role Role, agent bool) *Violation {
+	return Allow(role, agent, false, ActionPlan)
+}
+
+// CanFinishDependency is §20.2 rule 1. Moving to done or wont is only for a human
+// manager, developer, or tester. Other moves are not this check.
+func CanFinishDependency(role Role, agent bool, next DependencyStatus) *Violation {
+	if !next.Terminal() {
+		return nil
+	}
+	if agent {
+		return &Violation{Code: CodeForbidden, Message: "only a person can mark a dependency done or skipped"}
+	}
+	if role != RoleManager && role != RoleDeveloper && role != RoleTester {
+		return &Violation{Code: CodeForbidden, Message: "only a manager, a developer or a tester can mark a dependency done or skipped"}
+	}
+	return nil
+}
+
+// CanMoveDependency is §20.2 rule 1. Status may move either way.
+// Done needs how it was verified. Wont needs a reason. The caller writes the decision.
+func CanMoveDependency(next DependencyStatus, verify, reason string) *Violation {
+	if !next.Valid() {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "unknown dependency status"}
+	}
+	if next == DependencyDone && strings.TrimSpace(verify) == "" {
+		return &Violation{Code: CodeEvidenceRequired, Message: "marking a dependency done needs how it was verified"}
+	}
+	if next == DependencyWont && strings.TrimSpace(reason) == "" {
+		return &Violation{Code: CodeReasonRequired, Message: "skipping a dependency needs a reason"}
+	}
+	return nil
+}
+
+// PhaseAfterDependency is §20.2 rule 2. An external dependency does not change
+// a requirement's phase status. Callers keep the status this returns.
+func PhaseAfterDependency(current Status) Status { return current }
+
+// CanLinkBlocker is §20.2 rule 2. A blocker may point at a dependency in the same project.
+// The link does not itself change a phase; blocker rules still decide that.
+func CanLinkBlocker(inProject bool) *Violation {
+	if !inProject {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "the dependency is not in this project"}
+	}
+	return nil
+}
