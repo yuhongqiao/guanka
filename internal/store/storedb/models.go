@@ -146,6 +146,7 @@ type Comment struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 }
 
 type Credential struct {

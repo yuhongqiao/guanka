@@ -1,6 +1,6 @@
 -- name: InsertBlocker :one
-INSERT INTO blocker (project_id, summary, waiting_on, started_on, status)
-VALUES ($1, $2, $3, $4, 'open')
+INSERT INTO blocker (project_id, summary, waiting_on, started_on, status, dependency_id)
+VALUES ($1, $2, $3, $4, 'open', $5)
 RETURNING *;
 
 -- name: InsertBlockerRequirement :exec
@@ -29,7 +29,7 @@ JOIN requirement r ON r.id = br.requirement_id
 WHERE br.blocker_id = ANY($1::uuid[]);
 
 -- name: OpenBlockersForVersion :many
-SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on
+SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on, b.dependency_id
 FROM blocker b
 JOIN blocker_requirement br ON br.blocker_id = b.id
 JOIN requirement r ON r.id = br.requirement_id
@@ -54,10 +54,10 @@ SELECT count(*)::bigint FROM decision WHERE project_id = $1;
 
 -- name: InsertComment :one
 INSERT INTO comment (
-    project_id, requirement_id, task_id, review_id, bug_id,
+    project_id, requirement_id, task_id, review_id, bug_id, dependency_id,
     author_kind, author_user_id, author_agent_id, body
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING *;
 
@@ -74,6 +74,7 @@ WHERE c.project_id = $1
   AND (sqlc.narg('task_id')::uuid IS NULL OR c.task_id = sqlc.narg('task_id'))
   AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'))
   AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'))
+  AND (sqlc.narg('dependency_id')::uuid IS NULL OR c.dependency_id = sqlc.narg('dependency_id'))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 
@@ -83,7 +84,8 @@ WHERE c.project_id = $1
   AND (sqlc.narg('requirement_id')::uuid IS NULL OR c.requirement_id = sqlc.narg('requirement_id'))
   AND (sqlc.narg('task_id')::uuid IS NULL OR c.task_id = sqlc.narg('task_id'))
   AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'))
-  AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'));
+  AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'))
+  AND (sqlc.narg('dependency_id')::uuid IS NULL OR c.dependency_id = sqlc.narg('dependency_id'));
 
 -- name: ListActivityFiltered :many
 SELECT

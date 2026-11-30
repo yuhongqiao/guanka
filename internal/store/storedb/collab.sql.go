@@ -75,6 +75,7 @@ WHERE c.project_id = $1
   AND ($3::uuid IS NULL OR c.task_id = $3)
   AND ($4::uuid IS NULL OR c.review_id = $4)
   AND ($5::uuid IS NULL OR c.bug_id = $5)
+  AND ($6::uuid IS NULL OR c.dependency_id = $6)
 `
 
 type CountCommentsParams struct {
@@ -83,6 +84,7 @@ type CountCommentsParams struct {
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
 	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 }
 
 func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (int64, error) {
@@ -92,6 +94,7 @@ func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (i
 		arg.TaskID,
 		arg.ReviewID,
 		arg.BugID,
+		arg.DependencyID,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -265,16 +268,17 @@ func (q *Queries) InsertAgentRow(ctx context.Context, arg InsertAgentRowParams) 
 }
 
 const insertBlocker = `-- name: InsertBlocker :one
-INSERT INTO blocker (project_id, summary, waiting_on, started_on, status)
-VALUES ($1, $2, $3, $4, 'open')
+INSERT INTO blocker (project_id, summary, waiting_on, started_on, status, dependency_id)
+VALUES ($1, $2, $3, $4, 'open', $5)
 RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id
 `
 
 type InsertBlockerParams struct {
-	ProjectID uuid.UUID
-	Summary   string
-	WaitingOn string
-	StartedOn time.Time
+	ProjectID    uuid.UUID
+	Summary      string
+	WaitingOn    string
+	StartedOn    time.Time
+	DependencyID *uuid.UUID
 }
 
 func (q *Queries) InsertBlocker(ctx context.Context, arg InsertBlockerParams) (Blocker, error) {
@@ -283,6 +287,7 @@ func (q *Queries) InsertBlocker(ctx context.Context, arg InsertBlockerParams) (B
 		arg.Summary,
 		arg.WaitingOn,
 		arg.StartedOn,
+		arg.DependencyID,
 	)
 	var i Blocker
 	err := row.Scan(
@@ -316,12 +321,12 @@ func (q *Queries) InsertBlockerRequirement(ctx context.Context, arg InsertBlocke
 
 const insertComment = `-- name: InsertComment :one
 INSERT INTO comment (
-    project_id, requirement_id, task_id, review_id, bug_id,
+    project_id, requirement_id, task_id, review_id, bug_id, dependency_id,
     author_kind, author_user_id, author_agent_id, body
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
-RETURNING id, project_id, requirement_id, task_id, review_id, author_kind, author_user_id, author_agent_id, body, created_at, updated_at, bug_id
+RETURNING id, project_id, requirement_id, task_id, review_id, author_kind, author_user_id, author_agent_id, body, created_at, updated_at, bug_id, dependency_id
 `
 
 type InsertCommentParams struct {
@@ -330,6 +335,7 @@ type InsertCommentParams struct {
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
 	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 	AuthorKind    string
 	AuthorUserID  *uuid.UUID
 	AuthorAgentID *uuid.UUID
@@ -343,6 +349,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (C
 		arg.TaskID,
 		arg.ReviewID,
 		arg.BugID,
+		arg.DependencyID,
 		arg.AuthorKind,
 		arg.AuthorUserID,
 		arg.AuthorAgentID,
@@ -362,6 +369,7 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (C
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.BugID,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -606,7 +614,7 @@ func (q *Queries) ListBlockerRequirements(ctx context.Context, dollar_1 []uuid.U
 }
 
 const listComments = `-- name: ListComments :many
-SELECT c.id, c.project_id, c.requirement_id, c.task_id, c.review_id, c.author_kind, c.author_user_id, c.author_agent_id, c.body, c.created_at, c.updated_at, c.bug_id,
+SELECT c.id, c.project_id, c.requirement_id, c.task_id, c.review_id, c.author_kind, c.author_user_id, c.author_agent_id, c.body, c.created_at, c.updated_at, c.bug_id, c.dependency_id,
     coalesce(u.name, ag.name, '')::text AS author_name,
     coalesce(owner.name, '')::text AS owner_name
 FROM comment c
@@ -618,8 +626,9 @@ WHERE c.project_id = $1
   AND ($3::uuid IS NULL OR c.task_id = $3)
   AND ($4::uuid IS NULL OR c.review_id = $4)
   AND ($5::uuid IS NULL OR c.bug_id = $5)
+  AND ($6::uuid IS NULL OR c.dependency_id = $6)
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $8 OFFSET $7
 `
 
 type ListCommentsParams struct {
@@ -628,6 +637,7 @@ type ListCommentsParams struct {
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
 	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 	RowOffset     int32
 	RowLimit      int32
 }
@@ -645,6 +655,7 @@ type ListCommentsRow struct {
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 	AuthorName    string
 	OwnerName     string
 }
@@ -656,6 +667,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 		arg.TaskID,
 		arg.ReviewID,
 		arg.BugID,
+		arg.DependencyID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -679,6 +691,7 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.BugID,
+			&i.DependencyID,
 			&i.AuthorName,
 			&i.OwnerName,
 		); err != nil {
@@ -815,7 +828,7 @@ func (q *Queries) LockBlocker(ctx context.Context, arg LockBlockerParams) (Block
 }
 
 const openBlockersForVersion = `-- name: OpenBlockersForVersion :many
-SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on
+SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on, b.dependency_id
 FROM blocker b
 JOIN blocker_requirement br ON br.blocker_id = b.id
 JOIN requirement r ON r.id = br.requirement_id
@@ -824,10 +837,11 @@ ORDER BY b.started_on, b.id
 `
 
 type OpenBlockersForVersionRow struct {
-	ID        uuid.UUID
-	Summary   string
-	WaitingOn string
-	StartedOn time.Time
+	ID           uuid.UUID
+	Summary      string
+	WaitingOn    string
+	StartedOn    time.Time
+	DependencyID *uuid.UUID
 }
 
 func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID *uuid.UUID) ([]OpenBlockersForVersionRow, error) {
@@ -844,6 +858,7 @@ func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID *uuid.UU
 			&i.Summary,
 			&i.WaitingOn,
 			&i.StartedOn,
+			&i.DependencyID,
 		); err != nil {
 			return nil, err
 		}
