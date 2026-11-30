@@ -216,18 +216,26 @@ func (q *Queries) NextVersionTaskNumber(ctx context.Context, id uuid.UUID) (int3
 	return task_seq, err
 }
 
-const setVersionPhaseDate = `-- name: SetVersionPhaseDate :exec
-UPDATE version_phase SET planned_on = $3 WHERE version_id = $1 AND phase = $2
+const setVersionPhasePlan = `-- name: SetVersionPhasePlan :exec
+UPDATE version_phase
+SET planned_on = $3, baseline_on = $4
+WHERE version_id = $1 AND phase = $2
 `
 
-type SetVersionPhaseDateParams struct {
-	VersionID uuid.UUID
-	Phase     string
-	PlannedOn *time.Time
+type SetVersionPhasePlanParams struct {
+	VersionID  uuid.UUID
+	Phase      string
+	PlannedOn  *time.Time
+	BaselineOn *time.Time
 }
 
-func (q *Queries) SetVersionPhaseDate(ctx context.Context, arg SetVersionPhaseDateParams) error {
-	_, err := q.db.Exec(ctx, setVersionPhaseDate, arg.VersionID, arg.Phase, arg.PlannedOn)
+func (q *Queries) SetVersionPhasePlan(ctx context.Context, arg SetVersionPhasePlanParams) error {
+	_, err := q.db.Exec(ctx, setVersionPhasePlan,
+		arg.VersionID,
+		arg.Phase,
+		arg.PlannedOn,
+		arg.BaselineOn,
+	)
 	return err
 }
 
