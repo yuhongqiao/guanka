@@ -1,15 +1,215 @@
 <script setup lang="ts">
+import { useQuery } from '@tanstack/vue-query'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
+import { api, call } from '@/api/client'
+import AsyncState from '@/components/AsyncState.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
+import { activityPhrase } from '@/lib/activity'
+import { showDate, showWhen } from '@/lib/date'
 
-const { t } = useI18n()
+const kinds = ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks'] as const
+type Kind = (typeof kinds)[number]
+type WorkRow = {
+  kind: string
+  id: string
+  code: string
+  title: string
+  project: string
+  projectName: string
+  status: string
+  dueOn?: string
+  overdue: boolean
+  ref?: string
+}
+
+const { t, te, locale } = useI18n()
+const route = useRoute()
+const router = useRouter()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+
+const kind = computed<Kind>(() => {
+  const value = String(route.query.kind ?? 'tasks')
+  return (kinds as readonly string[]).includes(value) ? (value as Kind) : 'tasks'
+})
+const sprint = computed(() =>
+  kind.value === 'tasks' && route.query.sprint === 'current' ? 'current' : '',
+)
+
+const desk = useQuery({
+  queryKey: computed(() => ['my', kind.value, sprint.value]),
+  queryFn: () =>
+    call(
+      api.GET('/api/my', {
+        params: {
+          query: {
+            kind: kind.value,
+            ...(sprint.value ? { sprint: sprint.value } : {}),
+          },
+        },
+      }),
+    ),
+})
+
+const zeros = { tasks: 0, bugs: 0, reviews: 0, cases: 0, blockers: 0, agentTasks: 0 }
+const counts = computed(() => desk.data.value?.counts ?? zeros)
+const groups = computed(() => desk.data.value?.groups ?? [])
+const projects = computed(() => desk.data.value?.projects ?? [])
+const activity = computed(() => desk.data.value?.activity ?? [])
+
+function selectKind(next: Kind) {
+  const query = { ...route.query }
+  if (next === 'tasks') delete query.kind
+  else query.kind = next
+  if (next !== 'tasks') delete query.sprint
+  void router.replace({ query })
+}
+
+function toggleSprint() {
+  const query = { ...route.query }
+  if (query.sprint === 'current') delete query.sprint
+  else query.sprint = 'current'
+  void router.replace({ query })
+}
+
+function href(item: WorkRow) {
+  const base = `/projects/${item.project}`
+  if (item.kind === 'bug') return `${base}/bugs/${item.code}`
+  if (item.kind === 'review') return `${base}/reviews/${item.id}`
+  if (item.kind === 'case') return `${base}/test-runs/${item.ref ?? ''}`
+  if (item.kind === 'blocker') return `${base}/blockers`
+  return `${base}/tasks/${item.id}`
+}
+
+function statusText(item: WorkRow) {
+  if (item.kind === 'task' || item.kind === 'agentTask') {
+    const key = `taskStatus.${item.status}`
+    return te(key) ? t(key) : item.status
+  }
+  if (item.kind === 'review') {
+    const key = `reviewStatus.${item.status}`
+    return te(key) ? t(key) : item.status
+  }
+  const key = `my.item_${item.status}`
+  return te(key) ? t(key) : item.status
+}
+
+function healthDot(health: string | undefined) {
+  if (health === 'red') return 'bg-danger'
+  if (health === 'yellow') return 'bg-warning'
+  if (health === 'green') return 'bg-success'
+  return ''
+}
+
+function healthText(health: string | undefined) {
+  const key = `my.health_${health}`
+  return health && te(key) ? t(key) : t('states.none')
+}
+
+function reasonText(list: string[] | undefined) {
+  const sep = locale.value === 'en' ? ', ' : '、'
+  return (list ?? [])
+    .map((code) => {
+      const key = `my.reason_${code}`
+      return te(key) ? String(t(key)) : code
+    })
+    .join(sep)
+}
+
+function phrase(action: string, label: string) {
+  if (action === 'project.status_changed') {
+    const key = `my.status_${label}`
+    if (te(key)) label = String(t(key))
+  }
+  return activityPhrase(action, label, translate, te)
+}
 </script>
 
 <template>
   <WorkbenchPage :title="t('my.title')">
-    <p class="empty-next">{{ t('my.empty') }}</p>
+    <template #metrics>
+      <button
+        v-for="item in kinds"
+        :key="item"
+        type="button"
+        class="metric"
+        :class="kind === item ? 'ring-2 ring-primary' : ''"
+        :aria-pressed="kind === item"
+        @click="selectKind(item)"
+      >
+        <span class="metric-label">{{ t(`my.${item}`) }}</span>
+        <span class="metric-value">{{ counts[item] }}</span>
+      </button>
+    </template>
+    <label v-if="kind === 'tasks'" class="mb-3 flex items-center gap-2 text-sm">
+      <input type="checkbox" :checked="sprint === 'current'" @change="toggleSprint" />
+      {{ t('my.sprintOnly') }}
+    </label>
+    <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
+      <p v-if="groups.length === 0" class="empty-next">{{ t('my.empty') }}</p>
+      <template v-else>
+        <section v-for="group in groups" :key="group.project" class="mb-6">
+          <h2 class="mb-2 text-sm font-medium text-ink">{{ group.projectName }}</h2>
+          <ul class="divide-y divide-line rounded-lg border border-line bg-white">
+            <li v-for="item in group.items" :key="`${item.kind}-${item.id}`" class="p-3 text-sm">
+              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <RouterLink class="whitespace-nowrap text-primary" :to="href(item)">{{
+                  item.code
+                }}</RouterLink>
+                <RouterLink class="font-medium text-ink" :to="href(item)">{{
+                  item.title
+                }}</RouterLink>
+                <span class="text-muted">{{ item.projectName }}</span>
+                <span>{{ statusText(item) }}</span>
+                <span :class="item.overdue ? 'text-danger' : 'text-muted'">{{
+                  showDate(item.dueOn) || t('states.none')
+                }}</span>
+              </div>
+            </li>
+          </ul>
+        </section>
+      </template>
+    </AsyncState>
     <template #aside>
-      <p class="text-sm text-muted">{{ t('my.empty') }}</p>
+      <section>
+        <h2 class="mb-2 text-sm font-medium text-ink">{{ t('my.myProjects') }}</h2>
+        <p v-if="projects.length === 0" class="text-sm text-muted">{{ t('my.empty') }}</p>
+        <ul v-else class="space-y-2">
+          <li v-for="item in projects" :key="item.id">
+            <RouterLink
+              class="block rounded-lg border border-line bg-white p-3 text-sm"
+              :to="`/projects/${item.code}`"
+            >
+              <span class="block font-medium text-ink">{{ item.name }}</span>
+              <span class="mt-1 flex items-center gap-2 text-muted">
+                <span
+                  v-if="healthDot(item.health)"
+                  class="inline-block h-2.5 w-2.5 rounded-full"
+                  :class="healthDot(item.health)"
+                  :title="reasonText(item.healthReasons)"
+                />
+                {{ healthText(item.health) }}
+                ·
+                {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+                · {{ t('my.todos') }} {{ item.myTodoCount ?? 0 }}
+              </span>
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+      <section>
+        <h2 class="mb-2 text-sm font-medium text-ink">{{ t('my.activity') }}</h2>
+        <p v-if="activity.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
+        <ul v-else class="space-y-2 text-sm">
+          <li v-for="row in activity" :key="row.id">
+            <span>{{ row.actorName }} {{ phrase(row.action, row.label) }}</span>
+            <span class="ml-2 text-muted">{{
+              showWhen(row.createdAt, new Date(), t('time.yesterday'))
+            }}</span>
+          </li>
+        </ul>
+      </section>
     </template>
   </WorkbenchPage>
 </template>

@@ -1,5 +1,59 @@
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const task = {
+  kind: 'task',
+  id: '00000000-0000-0000-0000-000000000101',
+  code: 'T1',
+  title: '接好收银台',
+  project: 'shop',
+  projectName: '门店',
+  status: 'in_progress',
+  dueOn: '2000-01-01',
+  overdue: true,
+  ref: '',
+}
+const later = { ...task, id: '00000000-0000-0000-0000-000000000102', code: 'T2', title: '对账' }
+
+function desk(items: (typeof task)[]) {
+  return {
+    counts: { tasks: items.length, bugs: 0, reviews: 1, cases: 0, blockers: 0, agentTasks: 0 },
+    groups: items.length ? [{ project: 'shop', projectName: '门店', items }] : [],
+    projects: [
+      {
+        id: '00000000-0000-0000-0000-000000000010',
+        code: 'shop',
+        name: '门店',
+        status: 'active',
+        ownerId: me.id,
+        ownerName: '林夏',
+        currentVersion: 'v1.0',
+        currentPhase: 'development',
+        health: 'red',
+        healthReasons: ['phase_overdue'],
+        myTodoCount: 2,
+        allowedActions: ['edit'],
+      },
+    ],
+    activity: [
+      {
+        id: '00000000-0000-0000-0000-000000000201',
+        action: 'project.status_changed',
+        actorKind: 'human',
+        actorName: '林夏',
+        createdAt: '2026-11-30T01:00:00Z',
+        label: 'paused',
+        objectType: 'project',
+        project: 'shop',
+      },
+    ],
+  }
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 describe('workbench', () => {
   it('uses the workbench frame and keeps the empty state', async () => {
@@ -10,6 +64,38 @@ describe('workbench', () => {
     const wrapper = await mountApp('/my')
     await vi.waitFor(() => expect(wrapper.text()).toContain('工作台'))
     expect(wrapper.text()).toContain('手上没有待办')
+    wrapper.unmount()
+  })
+
+  it('groups work by project and can limit tasks to the current sprint', async () => {
+    const seen: string[] = []
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') {
+        seen.push(url.search)
+        const current = url.searchParams.get('sprint') === 'current'
+        return json(desk(current ? [task] : [task, later]))
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('接好收银台'))
+    expect(wrapper.text()).toContain('我的任务')
+    expect(wrapper.text()).toContain('待我验收')
+    expect(wrapper.text()).toContain('对账')
+    expect(wrapper.text()).toContain('门店')
+    expect(wrapper.text()).toContain('进行中')
+    expect(wrapper.text()).toContain('把项目改成 已暂停')
+    const link = wrapper.find('a[href="/projects/shop/tasks/00000000-0000-0000-0000-000000000101"]')
+    expect(link.exists()).toBe(true)
+    expect(link.classes()).not.toContain('text-danger')
+    expect(wrapper.html()).toContain('text-danger')
+
+    await wrapper.get('input[type="checkbox"]').setValue(true)
+    await flushPromises()
+    await vi.waitFor(() => expect(seen.some((item) => item.includes('sprint=current'))).toBe(true))
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('对账'))
+    expect(wrapper.text()).toContain('接好收银台')
     wrapper.unmount()
   })
 })

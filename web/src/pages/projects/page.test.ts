@@ -1,0 +1,183 @@
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { json, me, mountApp, stubFetch } from '@/test/mount'
+
+const dept = '00000000-0000-0000-0000-0000000000d1'
+const shop = {
+  id: '00000000-0000-0000-0000-000000000010',
+  code: 'shop',
+  name: '门店收银',
+  status: 'active',
+  ownerId: me.id,
+  ownerName: '林夏',
+  departmentId: dept,
+  departmentName: '门店部',
+  summary: '晚班也能结账',
+  startsOn: '2026-01-01',
+  endsOn: '2026-06-01',
+  currentVersion: 'v1.0',
+  currentPhase: 'prototype',
+  health: 'red',
+  healthReasons: ['severity_1'],
+  myTodoCount: 3,
+  myRole: 'manager',
+  allowedActions: ['edit'],
+}
+
+function list() {
+  return { items: [shop], total: 1, allowedActions: ['create', 'overview'] }
+}
+
+function portfolio(search: string) {
+  return {
+    activeProjects: 1,
+    redProjects: search.includes('health=red') ? 1 : 0,
+    pendingReviews: 2,
+    severeBugs: 1,
+    total: 1,
+    items: [
+      {
+        code: 'shop',
+        name: '门店收银',
+        ownerId: me.id,
+        ownerName: '林夏',
+        departmentId: dept,
+        departmentName: '门店部',
+        status: 'active',
+        currentVersion: 'v1.0',
+        currentPhase: 'prototype',
+        phaseStatus: 'in_progress',
+        requirementPassed: 1,
+        requirementTotal: 4,
+        blockers: 0,
+        pendingReviews: 2,
+        severeBugs: 1,
+        overdueTasks: 0,
+        health: 'red',
+        healthReasons: ['severity_1'],
+        lastActivity: '2026-11-30T01:00:00Z',
+      },
+    ],
+  }
+}
+
+function posted(init?: RequestInit) {
+  return typeof init?.body === 'string' ? init.body : ''
+}
+
+async function fill(wrapper: VueWrapper, id: string, value: string) {
+  await wrapper.get(`#${id}`).setValue(value)
+}
+
+function clickText(wrapper: VueWrapper, text: string) {
+  const button = wrapper.findAll('button').find((item) => item.text().includes(text))
+  if (!button) throw new Error(`missing button ${text}`)
+  return button.trigger('click')
+}
+
+async function submitProject(wrapper: VueWrapper) {
+  wrapper
+    .get('#project-name')
+    .element.closest('form')
+    ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+  await flushPromises()
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  document.body.replaceChildren()
+})
+
+describe('projects page', () => {
+  it('creates a project with the new profile fields', async () => {
+    const calls: { method: string; path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/departments')
+        return json({ items: [{ id: dept, name: '门店部' }] })
+      if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
+      if (url.pathname === '/api/projects') return json(shop)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
+    await clickText(wrapper, '新建项目')
+    await vi.waitFor(() => wrapper.get('#project-code'))
+    await fill(wrapper, 'project-code', 'late')
+    await fill(wrapper, 'project-name', '晚班')
+    await fill(wrapper, 'project-department', dept)
+    await fill(wrapper, 'project-start', '2026-02-01')
+    await fill(wrapper, 'project-end', '2026-03-01')
+    await fill(wrapper, 'project-summary', '静室结账')
+    await submitProject(wrapper)
+    const created = calls.find((item) => item.method === 'POST' && item.path === '/api/projects')
+    expect(JSON.parse(created?.body ?? '{}')).toEqual({
+      code: 'late',
+      name: '晚班',
+      departmentId: dept,
+      startsOn: '2026-02-01',
+      endsOn: '2026-03-01',
+      summary: '静室结账',
+    })
+    wrapper.unmount()
+  })
+
+  it('asks before pausing a project, then saves the status', async () => {
+    const calls: { method: string; path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/departments')
+        return json({ items: [{ id: dept, name: '门店部' }] })
+      if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
+      return json(shop)
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
+    expect(wrapper.html()).toContain('有未关闭的 1 级缺陷')
+    await clickText(wrapper, '编辑')
+    await vi.waitFor(() => wrapper.get('#project-status'))
+    await fill(wrapper, 'project-status', 'paused')
+    await submitProject(wrapper)
+    const dialogs = wrapper.findAll('[role="dialog"]')
+    const confirm = dialogs.at(-1)
+    expect(confirm?.text()).toContain('暂停或关闭之后')
+    expect(calls.some((item) => item.method === 'PATCH')).toBe(false)
+    await confirm
+      ?.findAll('button')
+      .find((item) => item.text() === '保存')
+      ?.trigger('click')
+    await flushPromises()
+    const patched = calls.find((item) => item.method === 'PATCH')
+    expect(JSON.parse(patched?.body ?? '{}').status).toBe('paused')
+    wrapper.unmount()
+  })
+
+  it('filters and sorts the overview from the metric cards and column headers', async () => {
+    const searches: string[] = []
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json(list())
+      if (url.pathname === '/api/portfolio') {
+        searches.push(url.search)
+        return json(portfolio(url.search))
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('总览'))
+    await clickText(wrapper, '总览')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('原型 · 进行中'))
+    expect(wrapper.text()).toContain('1/4')
+    await clickText(wrapper, '红色项目')
+    await vi.waitFor(() => expect(searches.some((item) => item.includes('health=red'))).toBe(true))
+    await clickText(wrapper, '阻塞')
+    await vi.waitFor(() =>
+      expect(
+        searches.some((item) => item.includes('sort=blockers') && item.includes('order=asc')),
+      ).toBe(true),
+    )
+    wrapper.unmount()
+  })
+})

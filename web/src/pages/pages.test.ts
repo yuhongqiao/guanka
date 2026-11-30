@@ -20,7 +20,12 @@ function pageFor(url: URL, mode: 'empty' | 'data' | 'error' | 'hang') {
     if (mode === 'error' && url.pathname === '/api/projects') {
       return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
     }
-    return json(mode === 'data' ? { items: [project], total: 1 } : emptyPage)
+    const actions = ['create', 'overview']
+    return json(
+      mode === 'data'
+        ? { items: [project], total: 1, allowedActions: actions }
+        : { ...emptyPage, allowedActions: actions },
+    )
   }
   if (url.pathname.endsWith('/versions')) {
     if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
@@ -102,7 +107,56 @@ describe('page states', () => {
     }
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
-      if (url.pathname === '/api/projects') return json({ items: [shop, empty], total: 2 })
+      if (url.pathname === '/api/projects') {
+        return json({ items: [shop, empty], total: 2, allowedActions: ['create', 'overview'] })
+      }
+      if (url.pathname === '/api/portfolio') {
+        return json({
+          activeProjects: 1,
+          redProjects: 0,
+          pendingReviews: 0,
+          severeBugs: 0,
+          total: 2,
+          items: [
+            {
+              code: 'shop',
+              name: '门店收银',
+              ownerId: '',
+              ownerName: '林夏',
+              currentPhase: 'prototype',
+              currentVersion: 'v1.0',
+              health: 'green',
+              healthReasons: [],
+              phaseStatus: 'in_progress',
+              status: 'active',
+              blockers: 0,
+              pendingReviews: 0,
+              severeBugs: 0,
+              overdueTasks: 0,
+              requirementPassed: 1,
+              requirementTotal: 2,
+            },
+            {
+              code: 'empty',
+              name: '空项目',
+              ownerId: '',
+              ownerName: '',
+              currentPhase: '',
+              currentVersion: '',
+              health: '',
+              healthReasons: [],
+              phaseStatus: '',
+              status: 'active',
+              blockers: 0,
+              pendingReviews: 0,
+              severeBugs: 0,
+              overdueTasks: 0,
+              requirementPassed: 0,
+              requirementTotal: 0,
+            },
+          ],
+        })
+      }
       return json(emptyPage)
     })
     const cards = await mountApp('/projects')
@@ -126,10 +180,11 @@ describe('page states', () => {
       .findAll('button')
       .find((item) => item.text() === '总览')
       ?.trigger('click')
-    await flushPromises()
-    const overview = cards.findAll('tr').find((item) => item.text().includes('门店收银'))
-    expect(overview?.text()).toContain('林夏')
-    expect(overview?.text()).toContain('原型')
+    await vi.waitFor(() => {
+      const overview = cards.findAll('tr').find((item) => item.text().includes('门店收银'))
+      expect(overview?.text()).toContain('林夏')
+      expect(overview?.text()).toContain('原型')
+    })
     cards.unmount()
   })
 
