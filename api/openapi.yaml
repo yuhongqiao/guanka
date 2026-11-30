@@ -290,9 +290,14 @@ components:
           items:
             $ref: "#/components/schemas/Gate"
           type: array
+        lintOpen:
+          format: int64
+          type: integer
         pendingMine:
           format: int64
           type: integer
+        repoBound:
+          type: boolean
         requirements:
           items:
             $ref: "#/components/schemas/BoardRow"
@@ -313,6 +318,8 @@ components:
         - dependencies
         - deployments
         - pendingMine
+        - repoBound
+        - lintOpen
       type: object
     BoardRow:
       additionalProperties: false
@@ -2841,6 +2848,213 @@ components:
         - name
         - email
         - password
+      type: object
+    RepoBody:
+      additionalProperties: false
+      properties:
+        branch:
+          description: Branch to fetch. Defaults to main.
+          maxLength: 200
+          type: string
+        convention:
+          description: Directory convention, zh or en.
+          enum:
+            - zh
+            - en
+          type: string
+        credential:
+          description: Token or deploy key. Empty on update keeps the stored value. It is encrypted and never returned.
+          maxLength: 8000
+          type: string
+        docDir:
+          description: Document directory inside the repository. Defaults to docs.
+          maxLength: 200
+          type: string
+        rotateWebhook:
+          description: Create a new webhook secret and return it once.
+          type: boolean
+        url:
+          description: http, https, or ssh address. Put a token in credential, not here.
+          maxLength: 500
+          type: string
+      required:
+        - url
+        - convention
+      type: object
+    RepoDoc:
+      additionalProperties: false
+      properties:
+        body:
+          type: string
+        downloadUrl:
+          type: string
+        html:
+          type: string
+        issues:
+          items:
+            $ref: "#/components/schemas/RepoIssue"
+          type: array
+        kind:
+          type: string
+        path:
+          type: string
+        previewUrl:
+          type: string
+        requirements:
+          items:
+            $ref: "#/components/schemas/DocRef"
+          type: array
+        title:
+          type: string
+      required:
+        - path
+        - kind
+        - title
+        - html
+        - body
+        - requirements
+        - issues
+        - previewUrl
+        - downloadUrl
+      type: object
+    RepoDocItem:
+      additionalProperties: false
+      properties:
+        issues:
+          items:
+            $ref: "#/components/schemas/RepoIssue"
+          type: array
+        kind:
+          type: string
+        path:
+          type: string
+        requirements:
+          items:
+            type: string
+          type: array
+        title:
+          type: string
+      required:
+        - path
+        - kind
+        - title
+        - requirements
+        - issues
+      type: object
+    RepoDocList:
+      additionalProperties: false
+      properties:
+        bound:
+          type: boolean
+        changed:
+          format: int64
+          type: integer
+        issues:
+          items:
+            $ref: "#/components/schemas/RepoIssue"
+          type: array
+        items:
+          items:
+            $ref: "#/components/schemas/RepoDocItem"
+          type: array
+        syncOk:
+          type: boolean
+        syncedAt:
+          format: date-time
+          type: string
+        total:
+          format: int64
+          type: integer
+      required:
+        - bound
+        - items
+        - total
+        - issues
+        - syncOk
+        - changed
+      type: object
+    RepoHooks:
+      additionalProperties: false
+      properties:
+        gitea:
+          type: string
+        github:
+          type: string
+        gitlab:
+          type: string
+      required:
+        - github
+        - gitea
+        - gitlab
+      type: object
+    RepoIssue:
+      additionalProperties: false
+      properties:
+        message:
+          type: string
+        path:
+          type: string
+        rule:
+          type: string
+      required:
+        - rule
+        - message
+      type: object
+    RepoSync:
+      additionalProperties: false
+      properties:
+        changed:
+          format: int64
+          type: integer
+        commit:
+          type: string
+        issues:
+          format: int64
+          type: integer
+        ok:
+          type: boolean
+        syncedAt:
+          format: date-time
+          type: string
+      required:
+        - ok
+        - changed
+        - issues
+        - syncedAt
+      type: object
+    RepoView:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        bound:
+          type: boolean
+        branch:
+          type: string
+        convention:
+          type: string
+        credentialSet:
+          type: boolean
+        docDir:
+          type: string
+        lastSync:
+          $ref: "#/components/schemas/RepoSync"
+        url:
+          type: string
+        webhookSecret:
+          type: string
+        webhookSecretSet:
+          type: boolean
+        webhooks:
+          $ref: "#/components/schemas/RepoHooks"
+      required:
+        - bound
+        - credentialSet
+        - webhookSecretSet
+        - webhooks
+        - allowedActions
       type: object
     Report-blockerRequest:
       additionalProperties: false
@@ -6735,6 +6949,173 @@ paths:
           description: Error
       tags:
         - projects
+  /api/projects/{project}/repo:
+    get:
+      description: Returns the bound repository. bound is false when none is saved. The credential and the webhook secret are not included.
+      operationId: get-repo
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Repository binding
+      tags:
+        - repo
+    put:
+      description: Saves the address, branch, document directory, and convention. An empty credential keeps the stored one. The webhook secret is returned only when it is created or rotated.
+      operationId: put-repo
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RepoBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Bind or update the repository
+      tags:
+        - repo
+  /api/projects/{project}/repo-docs:
+    get:
+      description: Lists indexed files and open spec findings. Findings for a path that is not a file are returned separately.
+      operationId: list-repo-docs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoDocList"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Repository documents
+      tags:
+        - repo
+  /api/projects/{project}/repo-docs/file:
+    get:
+      description: Markdown is returned as sanitized HTML. An HTML prototype is not returned as HTML; use previewUrl when prototype preview is configured, or downloadUrl.
+      operationId: get-repo-doc
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: path
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoDoc"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: One repository document
+      tags:
+        - repo
+  /api/projects/{project}/repo-docs/raw:
+    get:
+      description: Images other than SVG are shown inline. HTML and other files are downloads. A certificate or password file is refused.
+      operationId: download-repo-doc
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: path
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Download a repository file
+      tags:
+        - repo
+  /api/projects/{project}/repo/sync:
+    post:
+      description: Fetches the configured branch, indexes changed documents, and refreshes the spec check. A guest cannot call it. Nothing is synced when the project is paused.
+      operationId: sync-repo
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepoSync"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Sync the repository now
+      tags:
+        - repo
   /api/projects/{project}/requirements:
     get:
       operationId: list-requirements

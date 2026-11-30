@@ -21,6 +21,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerLookup(api, deps)
 	registerAgents(api, deps)
 	registerDocs(api, deps)
+	registerRepo(api, deps)
 	registerAttachments(api, deps)
 	registerBugs(api, deps)
 	registerCases(api, deps)

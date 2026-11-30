@@ -954,6 +954,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repository binding
+         * @description Returns the bound repository. bound is false when none is saved. The credential and the webhook secret are not included.
+         */
+        get: operations["get-repo"];
+        /**
+         * Bind or update the repository
+         * @description Saves the address, branch, document directory, and convention. An empty credential keeps the stored one. The webhook secret is returned only when it is created or rotated.
+         */
+        put: operations["put-repo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repository documents
+         * @description Lists indexed files and open spec findings. Findings for a path that is not a file are returned separately.
+         */
+        get: operations["list-repo-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-docs/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One repository document
+         * @description Markdown is returned as sanitized HTML. An HTML prototype is not returned as HTML; use previewUrl when prototype preview is configured, or downloadUrl.
+         */
+        get: operations["get-repo-doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-docs/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a repository file
+         * @description Images other than SVG are shown inline. HTML and other files are downloads. A certificate or password file is refused.
+         */
+        get: operations["download-repo-doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync the repository now
+         * @description Fetches the configured branch, indexes changed documents, and refreshes the spec check. A guest cannot call it. Nothing is synced when the project is paused.
+         */
+        post: operations["sync-repo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/requirements": {
         parameters: {
             query?: never;
@@ -1871,7 +1975,10 @@ export interface components {
             deployments: components["schemas"]["Deployment"][];
             gates: components["schemas"]["Gate"][];
             /** Format: int64 */
+            lintOpen: number;
+            /** Format: int64 */
             pendingMine: number;
+            repoBound: boolean;
             requirements: components["schemas"]["BoardRow"][];
             version: components["schemas"]["Version"];
             versions: components["schemas"]["Version"][];
@@ -2910,6 +3017,86 @@ export interface components {
             email: string;
             name: string;
             password: string;
+        };
+        RepoBody: {
+            /** @description Branch to fetch. Defaults to main. */
+            branch?: string;
+            /**
+             * @description Directory convention, zh or en.
+             * @enum {string}
+             */
+            convention: "zh" | "en";
+            /** @description Token or deploy key. Empty on update keeps the stored value. It is encrypted and never returned. */
+            credential?: string;
+            /** @description Document directory inside the repository. Defaults to docs. */
+            docDir?: string;
+            /** @description Create a new webhook secret and return it once. */
+            rotateWebhook?: boolean;
+            /** @description http, https, or ssh address. Put a token in credential, not here. */
+            url: string;
+        };
+        RepoDoc: {
+            body: string;
+            downloadUrl: string;
+            html: string;
+            issues: components["schemas"]["RepoIssue"][];
+            kind: string;
+            path: string;
+            previewUrl: string;
+            requirements: components["schemas"]["DocRef"][];
+            title: string;
+        };
+        RepoDocItem: {
+            issues: components["schemas"]["RepoIssue"][];
+            kind: string;
+            path: string;
+            requirements: string[];
+            title: string;
+        };
+        RepoDocList: {
+            bound: boolean;
+            /** Format: int64 */
+            changed: number;
+            issues: components["schemas"]["RepoIssue"][];
+            items: components["schemas"]["RepoDocItem"][];
+            syncOk: boolean;
+            /** Format: date-time */
+            syncedAt?: string;
+            /** Format: int64 */
+            total: number;
+        };
+        RepoHooks: {
+            gitea: string;
+            github: string;
+            gitlab: string;
+        };
+        RepoIssue: {
+            message: string;
+            path?: string;
+            rule: string;
+        };
+        RepoSync: {
+            /** Format: int64 */
+            changed: number;
+            commit?: string;
+            /** Format: int64 */
+            issues: number;
+            ok: boolean;
+            /** Format: date-time */
+            syncedAt: string;
+        };
+        RepoView: {
+            allowedActions: string[];
+            bound: boolean;
+            branch?: string;
+            convention?: string;
+            credentialSet: boolean;
+            docDir?: string;
+            lastSync?: components["schemas"]["RepoSync"];
+            url?: string;
+            webhookSecret?: string;
+            webhookSecretSet: boolean;
+            webhooks: components["schemas"]["RepoHooks"];
         };
         "Report-blockerRequest": {
             /** @description Optional external dependency this blocker is waiting on. */
@@ -6173,6 +6360,198 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhaseConfig"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-repo-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoDocList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-repo-doc": {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoDoc"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-repo-doc": {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sync-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSync"];
                 };
             };
             /** @description Error */

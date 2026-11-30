@@ -54,6 +54,7 @@ func newMux(web fs.FS, deps Deps) (*http.ServeMux, huma.API) {
 		writeError(w, newError(http.StatusNotFound, "route "+r.Method+" "+r.URL.Path+" not found"))
 	})
 	mux.Handle("/mcp", mcp.NewHandler(func() *app.Service { return deps.Service }))
+	registerHooks(mux, deps)
 	if web != nil {
 		mux.Handle("/", webui.Handler(web))
 	}
