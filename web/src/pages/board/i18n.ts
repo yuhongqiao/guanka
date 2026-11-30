@@ -38,6 +38,7 @@ const messages: LocaleMessages = {
     createVersion: '先建一个版本',
     firstRequirement: '登记第一条需求，或让 AI 从需求文档拆需求。',
     ownerMissing: '负责人',
+    lint: '规范问题 {count}',
   },
   en: {
     nav: 'Board',
@@ -76,6 +77,7 @@ const messages: LocaleMessages = {
     createVersion: 'Create a version first',
     firstRequirement: 'Register the first requirement, or let an AI split one out of a document.',
     ownerMissing: 'Owner',
+    lint: 'Spec issues {count}',
   },
 }
 

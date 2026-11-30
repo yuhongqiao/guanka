@@ -49,6 +49,8 @@ const board = {
     },
   ],
   blockers: [],
+  repoBound: true,
+  lintOpen: 2,
   dependencies: [
     {
       id: '00000000-0000-0000-0000-000000000070',
@@ -68,6 +70,9 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
   if (url.pathname === '/api/auth/me') return json(me)
   if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
   if (url.pathname === '/api/projects/shop') return json(project)
+  if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
+    return json({ id: '00000000-0000-0000-0000-000000000030' })
+  }
   if (url.pathname.endsWith('/reviews')) return json({ items: [], total: 2 })
   if (url.pathname.endsWith('/board')) {
     if (mode === 'hang') return new Promise<Response>(() => {})
@@ -94,9 +99,6 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
       currentPhase: 'requirement',
       bodyLocked: false,
     })
-  }
-  if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
-    return json({ id: '00000000-0000-0000-0000-000000000030' })
   }
   if (/\/reviews\/[0-9a-f-]+$/.test(url.pathname)) {
     return json({
@@ -138,6 +140,7 @@ describe('board page', () => {
     stubFetch((url, init) => page(url, init, 'empty'))
     const empty = await mountApp('/projects/shop')
     await vi.waitFor(() => expect(empty.text()).toContain('还没有未关闭的版本'))
+    expect(empty.text()).not.toContain('规范问题')
     empty.unmount()
 
     stubFetch((url, init) => page(url, init, 'error'))
@@ -160,6 +163,8 @@ describe('board page', () => {
         .exists(),
     ).toBe(true)
     expect(data.get('[data-testid="pending-reviews"]').attributes('href')).toContain('mine=1')
+    expect(data.text()).toContain('规范问题 2')
+    expect(data.find('a[href="/projects/shop/docs"]').exists()).toBe(true)
     data.unmount()
   })
 

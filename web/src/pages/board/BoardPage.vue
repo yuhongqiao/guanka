@@ -468,6 +468,13 @@ async function requestReview() {
             </li>
           </ul>
         </section>
+        <section v-if="board.repoBound" class="rounded-lg border border-line bg-white p-5">
+          <h2 class="text-base font-semibold">
+            <RouterLink :to="`/projects/${code}/docs`">{{
+              t('board.lint', { count: board.lintOpen })
+            }}</RouterLink>
+          </h2>
+        </section>
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('activity.title') }}</h2>
           <ul class="mt-3 space-y-2 text-sm">

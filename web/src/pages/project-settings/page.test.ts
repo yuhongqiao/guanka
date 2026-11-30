@@ -359,3 +359,160 @@ describe('project settings page', () => {
     wrapper.unmount()
   })
 })
+
+const boundRepo = {
+  bound: true,
+  url: 'https://example.com/shop.git',
+  branch: 'main',
+  docDir: 'docs',
+  convention: 'zh',
+  credentialSet: true,
+  webhookSecretSet: true,
+  webhooks: {
+    github: 'http://localhost:3000/hooks/github/11111111-1111-1111-1111-111111111111',
+    gitea: 'http://localhost:3000/hooks/gitea/11111111-1111-1111-1111-111111111111',
+    gitlab: 'http://localhost:3000/hooks/gitlab/11111111-1111-1111-1111-111111111111',
+  },
+  lastSync: {
+    ok: true,
+    commit: 'abc123',
+    changed: 6,
+    issues: 2,
+    syncedAt: '2026-11-30T01:00:00Z',
+  },
+  allowedActions: ['edit', 'sync'],
+}
+
+function repoSettings(
+  url: URL,
+  init: RequestInit | undefined,
+  mode: 'hang' | 'error' | 'empty' | 'data' | 'sync-only',
+) {
+  if (url.pathname === '/api/auth/me') return json(me)
+  if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+  if (url.pathname === '/api/projects/shop' && (init?.method ?? 'GET') === 'GET')
+    return json(project)
+  if (url.pathname === '/api/projects/shop/members') return json({ items: [], total: 0 })
+  if (url.pathname === '/api/projects/shop/phases') return json([])
+  if (url.pathname === '/api/projects/shop/agents') return json({ items: [], total: 0 })
+  if (url.pathname.endsWith('/repo/sync')) {
+    return json({
+      ok: true,
+      commit: 'def456',
+      changed: 1,
+      issues: 0,
+      syncedAt: '2026-11-30T02:00:00Z',
+    })
+  }
+  if (url.pathname.endsWith('/repo')) {
+    if (mode === 'hang') return new Promise<Response>(() => {})
+    if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+    if (init?.method === 'PUT') {
+      return json({ ...boundRepo, webhookSecret: 'whsec-example' })
+    }
+    if (mode === 'empty') {
+      return json({
+        bound: false,
+        credentialSet: false,
+        webhookSecretSet: false,
+        webhooks: { github: '', gitea: '', gitlab: '' },
+        allowedActions: ['edit', 'sync'],
+      })
+    }
+    if (mode === 'sync-only') return json({ ...boundRepo, allowedActions: ['sync'] })
+    return json(boundRepo)
+  }
+  return json({ items: [], total: 0 })
+}
+
+describe('repository settings', () => {
+  it('shows loading, an error, an empty binding, and the last sync', async () => {
+    stubFetch((url, init) => repoSettings(url, init, 'hang'))
+    const loading = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
+    loading.unmount()
+
+    stubFetch((url, init) => repoSettings(url, init, 'error'))
+    const failed = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    failed.unmount()
+
+    stubFetch((url, init) => repoSettings(url, init, 'empty'))
+    const empty = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有绑定仓库'))
+    expect(empty.get('#repo-url').element).toHaveProperty('value', '')
+    expect(empty.text()).not.toContain('whsec-example')
+    empty.unmount()
+
+    stubFetch((url, init) => repoSettings(url, init, 'data'))
+    const data = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() =>
+      expect(data.get('#repo-url').element).toHaveProperty('value', 'https://example.com/shop.git'),
+    )
+    expect(data.text()).toContain('已设置')
+    expect(data.text()).toContain('成功')
+    expect(data.text()).toContain('变更 6 个文件')
+    expect(data.text()).toContain('规范问题 2')
+    expect(data.text()).toContain('立即同步')
+    expect(data.text()).not.toContain('whsec-example')
+    data.unmount()
+
+    stubFetch((url, init) => repoSettings(url, init, 'sync-only'))
+    const reader = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => expect(reader.text()).toContain('立即同步'))
+    expect(reader.get('#repo-url').attributes('disabled')).toBeDefined()
+    expect(reader.findAll('button').some((button) => button.text() === '保存')).toBe(false)
+    reader.unmount()
+  })
+
+  it('saves the binding, shows the webhook secret once, and syncs', async () => {
+    vi.stubGlobal(
+      'confirm',
+      vi.fn(() => true),
+    )
+    const calls: { method: string; path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      return repoSettings(url, init, 'empty')
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => wrapper.get('#repo-url'))
+    await wrapper.get('#repo-url').setValue('https://example.com/shop.git')
+    await wrapper.get('#repo-branch').setValue('main')
+    await wrapper.get('#repo-dir').setValue('docs')
+    await wrapper.get('#repo-credential').setValue('shop-token-not-real')
+    await wrapper
+      .get('#repo-url')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="webhook-secret"]').text()).toBe('whsec-example'),
+    )
+    expect(wrapper.text()).toContain('这是仅此一次的密钥')
+    const saved = calls.find((call) => call.method === 'PUT' && call.path.endsWith('/repo'))
+    expect(saved?.body).toContain('https://example.com/shop.git')
+    expect(saved?.body).toContain('shop-token-not-real')
+    expect(saved?.body).not.toContain('whsec-example')
+
+    const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
+    await close?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="webhook-secret"]').exists()).toBe(false)
+
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      return repoSettings(url, init, 'data')
+    })
+    const synced = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => expect(synced.text()).toContain('立即同步'))
+    const button = synced.findAll('button').find((item) => item.text() === '立即同步')
+    await button?.trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.method === 'POST' && call.path.endsWith('/repo/sync'))).toBe(
+      true,
+    )
+    synced.unmount()
+    wrapper.unmount()
+  })
+})

@@ -186,7 +186,8 @@ function remember(code: string) {
 
 function isOn(to: string, exact = false) {
   if (exact) return route.path === to
-  return route.path === to || route.path.startsWith(`${to}/`)
+  if (route.path === to || route.path.startsWith(`${to}/`)) return true
+  return to.endsWith('/docs') && route.path.includes('/repo-docs')
 }
 
 function groupOpen(id: string) {

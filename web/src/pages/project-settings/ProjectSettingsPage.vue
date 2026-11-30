@@ -16,7 +16,7 @@ import Select from '@/components/ui/select.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { errorText, fieldMessage } from '@/lib/errors'
 import { PHASES } from '@/lib/phases'
 
 const route = useRoute()
@@ -38,6 +38,7 @@ const agentKind = ref('claude')
 const agentRole = ref('developer')
 const createdToken = ref('')
 const createdMcp = ref('')
+const webhookOnce = ref('')
 const copiedWhat = ref('')
 const guide = ref('claude')
 const memberRole = reactive<Record<string, string>>({})
@@ -165,12 +166,19 @@ function confirmDiscardToken(): boolean {
   return true
 }
 
-onBeforeRouteLeave(() => confirmDiscardToken())
+function confirmDiscardWebhook(): boolean {
+  if (!webhookOnce.value) return true
+  if (!window.confirm(translate('project-settings.confirmCloseWebhook'))) return false
+  webhookOnce.value = ''
+  return true
+}
+
+onBeforeRouteLeave(() => confirmDiscardToken() && confirmDiscardWebhook())
 onBeforeRouteUpdate((to) => {
-  if (!createdToken.value) return true
+  if (!createdToken.value && !webhookOnce.value) return true
   const nextTab = typeof to.query.tab === 'string' ? to.query.tab : 'general'
   if (String(to.params.project ?? '') === project.value && nextTab === tab.value) return true
-  return confirmDiscardToken()
+  return confirmDiscardToken() && confirmDiscardWebhook()
 })
 const humans = computed(() =>
   (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
@@ -182,6 +190,7 @@ const tabs = computed(() => {
     { id: 'phases', label: t('project-settings.phases') },
   ]
   if (manager.value) items.push({ id: 'agents', label: t('project-settings.agents') })
+  items.push({ id: 'repo', label: t('project-settings.repo') })
   items.push({ id: 'methodology', label: t('project-settings.methodology') })
   return items
 })
@@ -213,6 +222,73 @@ watch(methodology, (value) => {
   digestAt.value = value.digestAt
   remindDays.value = String(value.reviewRemindDays)
 })
+
+const repoUrl = ref('')
+const repoBranch = ref('main')
+const repoDir = ref('docs')
+const repoConvention = ref<'zh' | 'en'>('zh')
+const repoCredential = ref('')
+const rotateWebhook = ref(false)
+const webhookOpen = computed(() => webhookOnce.value !== '')
+const {
+  data: repo,
+  isPending: repoPending,
+  error: repoError,
+  refetch: refetchRepo,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'repo']),
+  enabled: computed(() => tab.value === 'repo'),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}/repo', { params: { path: { project: project.value } } })),
+})
+watch(repo, (row) => {
+  if (!row?.bound) return
+  repoUrl.value = row.url ?? ''
+  repoBranch.value = row.branch || 'main'
+  repoDir.value = row.docDir || 'docs'
+  repoConvention.value = row.convention === 'en' ? 'en' : 'zh'
+})
+const canEditRepo = computed(() => repo.value?.allowedActions.includes('edit') ?? false)
+const canSyncRepo = computed(() => repo.value?.allowedActions.includes('sync') ?? false)
+
+async function saveRepo() {
+  error.value = null
+  try {
+    const saved = await call(
+      api.PUT('/api/projects/{project}/repo', {
+        params: { path: { project: project.value } },
+        body: {
+          url: repoUrl.value,
+          branch: repoBranch.value,
+          docDir: repoDir.value,
+          convention: repoConvention.value,
+          ...(repoCredential.value ? { credential: repoCredential.value } : {}),
+          ...(rotateWebhook.value ? { rotateWebhook: true } : {}),
+        },
+      }),
+    )
+    repoCredential.value = ''
+    rotateWebhook.value = false
+    if (saved.webhookSecret) webhookOnce.value = saved.webhookSecret
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function syncNow() {
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/repo/sync', {
+        params: { path: { project: project.value } },
+      }),
+    )
+    await invalidateProject(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
 
 function toggleSkip(phase: string, on: boolean) {
   skipped.value = on
@@ -634,6 +710,89 @@ async function revoke(id: string) {
           </li>
         </ul>
       </div>
+      <div v-else-if="tab === 'repo'" class="space-y-4">
+        <AsyncState :pending="repoPending" :error="repoError" @retry="refetchRepo()">
+          <p v-if="repo && !repo.bound" class="text-sm text-muted">
+            {{ t('project-settings.repoEmpty') }}
+          </p>
+          <form
+            v-if="repo && (repo.bound || canEditRepo)"
+            class="space-y-4 rounded-lg border border-line bg-white p-5"
+            @submit.prevent="saveRepo"
+          >
+            <Label for="repo-url">{{ t('project-settings.address') }}</Label>
+            <Input id="repo-url" v-model="repoUrl" :disabled="!canEditRepo" required />
+            <p v-if="fieldMessage(translate, error, 'body.url')" class="text-sm text-danger">
+              {{ fieldMessage(translate, error, 'body.url') }}
+            </p>
+            <Label for="repo-branch">{{ t('project-settings.branch') }}</Label>
+            <Input id="repo-branch" v-model="repoBranch" :disabled="!canEditRepo" />
+            <p v-if="fieldMessage(translate, error, 'body.branch')" class="text-sm text-danger">
+              {{ fieldMessage(translate, error, 'body.branch') }}
+            </p>
+            <Label for="repo-dir">{{ t('project-settings.docDir') }}</Label>
+            <Input id="repo-dir" v-model="repoDir" :disabled="!canEditRepo" />
+            <p v-if="fieldMessage(translate, error, 'body.docDir')" class="text-sm text-danger">
+              {{ fieldMessage(translate, error, 'body.docDir') }}
+            </p>
+            <Label for="repo-convention">{{ t('project-settings.convention') }}</Label>
+            <Select id="repo-convention" v-model="repoConvention" :disabled="!canEditRepo">
+              <option value="zh">{{ t('project-settings.conventionZh') }}</option>
+              <option value="en">{{ t('project-settings.conventionEn') }}</option>
+            </Select>
+            <p v-if="fieldMessage(translate, error, 'body.convention')" class="text-sm text-danger">
+              {{ fieldMessage(translate, error, 'body.convention') }}
+            </p>
+            <Label for="repo-credential">{{ t('project-settings.credential') }}</Label>
+            <Input
+              id="repo-credential"
+              v-model="repoCredential"
+              type="password"
+              autocomplete="new-password"
+              :disabled="!canEditRepo"
+            />
+            <p class="text-xs text-muted">
+              {{
+                repo.credentialSet
+                  ? t('project-settings.credentialSet')
+                  : t('project-settings.credentialHint')
+              }}
+            </p>
+            <p v-if="fieldMessage(translate, error, 'body.credential')" class="text-sm text-danger">
+              {{ fieldMessage(translate, error, 'body.credential') }}
+            </p>
+            <label v-if="canEditRepo && repo.bound" class="flex items-center gap-2 text-sm">
+              <input v-model="rotateWebhook" type="checkbox" name="rotate-webhook" />
+              {{ t('project-settings.rotateWebhook') }}
+            </label>
+            <Button v-if="canEditRepo" type="submit">{{ t('actions.save') }}</Button>
+          </form>
+          <section v-if="repo?.bound" class="rounded-lg border border-line bg-white p-5">
+            <h2 class="text-base font-semibold">{{ t('project-settings.lastSync') }}</h2>
+            <p v-if="!repo.lastSync" class="mt-2 text-sm text-muted">
+              {{ t('project-settings.neverSynced') }}
+            </p>
+            <p v-else class="mt-2 text-sm">
+              {{ showWhen(repo.lastSync.syncedAt, new Date(), t('time.yesterday')) }}
+              ·
+              {{
+                repo.lastSync.ok ? t('project-settings.syncOk') : t('project-settings.syncFailed')
+              }}
+              · {{ t('project-settings.changed', { count: repo.lastSync.changed }) }} ·
+              {{ t('project-settings.lintCount', { count: repo.lastSync.issues }) }}
+            </p>
+            <Button v-if="canSyncRepo" class="mt-3" type="button" @click="syncNow">{{
+              t('project-settings.syncNow')
+            }}</Button>
+            <p class="mt-4 text-xs text-muted">{{ t('project-settings.webhookHint') }}</p>
+            <ul class="mt-2 space-y-1 text-sm break-all">
+              <li>{{ t('project-settings.webhookGithub') }} {{ repo.webhooks.github }}</li>
+              <li>{{ t('project-settings.webhookGitea') }} {{ repo.webhooks.gitea }}</li>
+              <li>{{ t('project-settings.webhookGitlab') }} {{ repo.webhooks.gitlab }}</li>
+            </ul>
+          </section>
+        </AsyncState>
+      </div>
       <form
         v-else-if="tab === 'methodology'"
         class="space-y-4 rounded-lg border bg-white p-4"
@@ -707,6 +866,21 @@ async function revoke(id: string) {
       >
       <div class="mt-4 flex justify-end">
         <Button variant="ghost" type="button" @click="confirmDiscardToken">{{
+          t('actions.close')
+        }}</Button>
+      </div>
+    </Dialog>
+    <Dialog
+      :open="webhookOpen"
+      :title="t('project-settings.webhookOnce')"
+      @close="confirmDiscardWebhook"
+    >
+      <p data-testid="webhook-secret" class="break-all font-mono text-sm">{{ webhookOnce }}</p>
+      <Button class="mt-3" type="button" @click="copyText(webhookOnce, 'webhook')">{{
+        copiedWhat === 'webhook' ? t('project-settings.copied') : t('project-settings.copy')
+      }}</Button>
+      <div class="mt-4 flex justify-end">
+        <Button variant="ghost" type="button" @click="confirmDiscardWebhook">{{
           t('actions.close')
         }}</Button>
       </div>

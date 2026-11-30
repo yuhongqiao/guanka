@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -12,18 +12,26 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { canEditDoc } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
 const queryClient = useQueryClient()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
 const creating = ref(false)
+const showPreview = ref(false)
 const form = reactive({ path: '', title: '', body: '' })
+
+const repoPath = computed(() => {
+  const value = route.params.docPath
+  if (Array.isArray(value)) return value.map((part) => decodeURIComponent(part)).join('/')
+  return typeof value === 'string' ? value : ''
+})
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', project.value]),
@@ -42,16 +50,77 @@ const {
   queryFn: () =>
     call(api.GET('/api/projects/{project}/docs', { params: { path: { project: project.value } } })),
 })
+const {
+  data: repoDocs,
+  isPending: repoPending,
+  error: repoError,
+  refetch: refetchRepo,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'repo-docs']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/repo-docs', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
+const {
+  data: file,
+  isPending: filePending,
+  error: fileError,
+  refetch: refetchFile,
+} = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'repo-docs', 'file', repoPath.value]),
+  enabled: computed(() => repoPath.value !== ''),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/repo-docs/file', {
+        params: { path: { project: project.value }, query: { path: repoPath.value } },
+      }),
+    ),
+})
 
-const groups = computed(() => {
-  const map = new Map<string, { id: string; title: string; path: string }[]>()
-  for (const doc of docs.value?.items ?? []) {
-    const slash = doc.path.lastIndexOf('/')
-    const dir = slash === -1 ? '' : doc.path.slice(0, slash)
-    map.set(dir, [...(map.get(dir) ?? []), doc])
+watch(repoPath, () => {
+  showPreview.value = false
+})
+
+function groupByDir<T extends { path: string }>(items: T[]) {
+  const map = new Map<string, T[]>()
+  for (const item of items) {
+    const slash = item.path.lastIndexOf('/')
+    const dir = slash === -1 ? '' : item.path.slice(0, slash)
+    map.set(dir, [...(map.get(dir) ?? []), item])
   }
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, 'zh'))
-})
+}
+
+const groups = computed(() => groupByDir(docs.value?.items ?? []))
+const repoItems = computed(() => repoDocs.value?.items ?? [])
+const repoGroups = computed(() => groupByDir(repoItems.value))
+const looseIssues = computed(() => repoDocs.value?.issues ?? [])
+
+function repoTo(path: string) {
+  const encoded = path
+    .split('/')
+    .map((part) => encodeURIComponent(part))
+    .join('/')
+  return `/projects/${project.value}/repo-docs/${encoded}`
+}
+
+function ruleText(rule: string): string {
+  const key = `docs.rules.${rule}`
+  return te(key) ? translate(key) : translate('docs.rules.other')
+}
+
+function syncLine(): string {
+  const page = repoDocs.value
+  if (!page?.syncedAt) return translate('docs.neverSynced')
+  return translate('docs.synced', {
+    time: showWhen(page.syncedAt, new Date(), translate('time.yesterday')),
+    result: page.syncOk ? translate('docs.syncOk') : translate('docs.syncFailed'),
+    count: page.changed,
+  })
+}
 
 async function create() {
   error.value = null
@@ -80,28 +149,122 @@ async function create() {
       <Button @click="creating = true">{{ t('docs.create') }}</Button>
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <div class="rounded-lg border border-line bg-white p-2">
-      <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
-        <p v-if="(docs?.items.length ?? 0) === 0" class="empty-next m-2">
-          {{ t('docs.empty') }}
-        </p>
-        <div v-for="[dir, items] in groups" :key="dir || 'root'" class="px-2 py-2">
-          <h2 class="px-2 text-xs font-semibold text-muted">
-            {{ dir || t('docs.root') }}
-          </h2>
-          <ul class="mt-1">
-            <li v-for="doc in items" :key="doc.id">
+    <div class="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
+      <div class="space-y-4">
+        <section class="rounded-lg border border-line bg-white p-2">
+          <h2 class="px-2 py-1 text-xs font-semibold text-muted">{{ t('docs.online') }}</h2>
+          <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
+            <p v-if="(docs?.items.length ?? 0) === 0" class="empty-next m-2">
+              {{ t('docs.empty') }}
+            </p>
+            <div v-for="[dir, items] in groups" :key="dir || 'root'" class="px-2 py-2">
+              <h3 class="px-2 text-xs font-semibold text-muted">
+                {{ dir || t('docs.root') }}
+              </h3>
+              <ul class="mt-1">
+                <li v-for="doc in items" :key="doc.id">
+                  <RouterLink
+                    class="quiet-link flex items-baseline justify-between gap-3 rounded-lg px-2 py-2 no-underline hover:bg-canvas"
+                    :to="`/projects/${project}/docs/${doc.id}`"
+                  >
+                    <span class="font-medium text-ink">{{ doc.title }}</span>
+                    <span class="truncate text-xs text-muted">{{ doc.path }}</span>
+                  </RouterLink>
+                </li>
+              </ul>
+            </div>
+          </AsyncState>
+        </section>
+        <section class="rounded-lg border border-line bg-white p-2">
+          <h2 class="px-2 py-1 text-xs font-semibold text-muted">{{ t('docs.repo') }}</h2>
+          <AsyncState :pending="repoPending" :error="repoError" @retry="refetchRepo">
+            <p v-if="repoDocs?.bound" class="px-2 py-1 text-xs text-muted">{{ syncLine() }}</p>
+            <p v-if="!repoDocs?.bound" class="empty-next m-2">{{ t('docs.repoEmpty') }}</p>
+            <p v-else-if="repoItems.length === 0" class="empty-next m-2">
+              {{ t('docs.repoNone') }}
+            </p>
+            <div v-for="[dir, items] in repoGroups" :key="dir || 'repo-root'" class="px-2 py-2">
+              <h3 class="px-2 text-xs font-semibold text-muted">
+                {{ dir || t('docs.root') }}
+              </h3>
+              <ul class="mt-1">
+                <li v-for="item in items" :key="item.path">
+                  <RouterLink
+                    class="quiet-link block rounded-lg px-2 py-2 no-underline hover:bg-canvas"
+                    :to="repoTo(item.path)"
+                  >
+                    <span class="font-medium text-ink">{{ item.title || item.path }}</span>
+                    <span
+                      v-for="issue in item.issues"
+                      :key="issue.rule"
+                      class="mt-1 block text-xs text-warning"
+                    >
+                      {{ ruleText(issue.rule) }}
+                    </span>
+                  </RouterLink>
+                </li>
+              </ul>
+            </div>
+            <ul v-if="looseIssues.length" class="m-2 space-y-1 text-xs text-warning">
+              <li v-for="issue in looseIssues" :key="`${issue.path}-${issue.rule}`">
+                {{ issue.path }} · {{ ruleText(issue.rule) }}
+              </li>
+            </ul>
+          </AsyncState>
+        </section>
+      </div>
+      <section class="min-w-0">
+        <p v-if="!repoPath" class="text-sm text-muted">{{ t('docs.pick') }}</p>
+        <AsyncState v-else :pending="filePending" :error="fileError" @retry="refetchFile">
+          <article v-if="file" class="rounded-lg border border-line bg-white p-5">
+            <h2 class="text-base font-semibold">{{ file.title || file.path }}</h2>
+            <p class="mt-1 text-xs text-muted">{{ file.path }}</p>
+            <ul v-if="file.issues.length" class="mt-3 space-y-1 text-sm text-warning">
+              <li v-for="issue in file.issues" :key="issue.rule">{{ ruleText(issue.rule) }}</li>
+            </ul>
+            <p v-if="file.requirements.length" class="mt-3 text-sm">
+              {{ t('docs.requirements') }}
               <RouterLink
-                class="quiet-link flex items-baseline justify-between gap-3 rounded-lg px-2 py-2 no-underline hover:bg-canvas"
-                :to="`/projects/${project}/docs/${doc.id}`"
+                v-for="item in file.requirements"
+                :key="item.code"
+                class="ml-2"
+                :to="`/projects/${project}/requirements/${item.code}`"
               >
-                <span class="font-medium text-ink">{{ doc.title }}</span>
-                <span class="truncate text-xs text-muted">{{ doc.path }}</span>
+                {{ item.code }}
               </RouterLink>
-            </li>
-          </ul>
-        </div>
-      </AsyncState>
+            </p>
+            <!-- Server-sanitized Markdown. Prototype source is never put here. -->
+            <!-- eslint-disable-next-line vue/no-v-html -->
+            <div v-if="file.html" class="doc-html mt-4" v-html="file.html" />
+            <img
+              v-else-if="file.kind === 'image'"
+              class="mt-4 max-w-full"
+              :alt="file.title || file.path"
+              :src="file.downloadUrl"
+            />
+            <div v-else-if="file.kind === 'prototype'" class="mt-4">
+              <Button v-if="file.previewUrl" type="button" @click="showPreview = true">
+                {{ t('docs.openSandbox') }}
+              </Button>
+              <a v-else class="text-sm" :href="file.downloadUrl">{{ t('docs.download') }}</a>
+              <iframe
+                v-if="showPreview && file.previewUrl"
+                class="mt-4 h-96 w-full rounded-lg border border-line"
+                sandbox="allow-scripts"
+                referrerpolicy="no-referrer"
+                :src="file.previewUrl"
+                :title="t('docs.openSandbox')"
+              />
+            </div>
+            <pre v-else-if="file.body" class="mt-4 overflow-auto text-sm whitespace-pre-wrap">{{
+              file.body
+            }}</pre>
+            <a v-else class="mt-4 inline-block text-sm" :href="file.downloadUrl">{{
+              t('docs.download')
+            }}</a>
+          </article>
+        </AsyncState>
+      </section>
     </div>
     <Sheet :open="creating" :title="t('docs.create')" @close="creating = false">
       <form class="grid gap-3" @submit.prevent="create">
