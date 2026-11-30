@@ -6,11 +6,12 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 import { canEditDoc } from '@/lib/phases'
@@ -134,77 +135,78 @@ async function compare() {
 </script>
 
 <template>
-  <section class="space-y-4">
-    <ProjectHeader :code="project" />
-    <RouterLink class="text-sm underline" :to="`/projects/${project}/docs`">{{
-      t('doc.back')
-    }}</RouterLink>
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
-      <template v-if="doc">
-        <div class="flex items-center justify-between gap-3">
-          <h1 class="text-2xl font-semibold">{{ doc.title }}</h1>
-          <Button v-if="editor && !editing" variant="ghost" @click="startEdit">{{
-            t('doc.edit')
-          }}</Button>
-        </div>
-        <p class="text-sm text-neutral-500">{{ doc.path }}</p>
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <form v-if="editing" class="grid max-w-3xl gap-3" @submit.prevent="save">
-          <Label for="edit-path">{{ t('doc.path') }}</Label>
-          <Input id="edit-path" v-model="draft.path" required />
-          <Label for="edit-title">{{ t('doc.title') }}</Label>
-          <Input id="edit-title" v-model="draft.title" required />
-          <Label for="edit-body">{{ t('doc.body') }}</Label>
-          <Textarea id="edit-body" v-model="draft.body" rows="12" />
-          <div class="flex gap-2">
-            <Button type="button" variant="ghost" @click="preview">{{ t('doc.preview') }}</Button>
-            <Button type="submit">{{ t('actions.save') }}</Button>
-          </div>
-          <!-- The server strips scripts before this HTML is returned. -->
-          <!-- eslint-disable vue/no-v-html -->
-          <div
-            v-if="previewHtml"
-            class="doc-html rounded border bg-white p-4"
-            v-html="previewHtml"
-          />
-          <!-- eslint-enable vue/no-v-html -->
-        </form>
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <div v-else class="doc-html rounded border bg-white p-4" v-html="doc.html" />
-        <section v-if="doc.requirements.length" class="space-y-1">
-          <h2 class="font-medium">{{ t('doc.requirements') }}</h2>
-          <ul>
-            <li v-for="item in doc.requirements" :key="item.code">
-              <RouterLink class="underline" :to="`/projects/${project}/requirements/${item.code}`">
-                {{ item.code }} {{ item.name }}
-              </RouterLink>
-            </li>
-          </ul>
-        </section>
-        <AttachmentList :project="project" object-type="doc" :object-id="doc.id" />
-        <section class="space-y-2">
-          <h2 class="font-medium">{{ t('doc.history') }}</h2>
-          <ul class="text-sm">
-            <li v-for="item in versions ?? []" :key="item.number">
-              {{ item.number }} · {{ item.title }} · {{ item.editorName }}
-            </li>
-          </ul>
-          <div class="flex flex-wrap items-end gap-2">
-            <Label for="ver-from">{{ t('doc.compare') }}</Label>
-            <Input id="ver-from" v-model="from" class="w-20" />
-            <Input id="ver-to" v-model="to" class="w-20" />
-            <Button type="button" variant="ghost" @click="compare">{{ t('doc.compare') }}</Button>
-          </div>
-          <div v-if="compared" class="grid gap-3 md:grid-cols-2">
-            <!-- eslint-disable vue/no-v-html -->
-            <div class="doc-html rounded border bg-white p-3" v-html="compared.left.html" />
-            <div class="doc-html rounded border bg-white p-3" v-html="compared.right.html" />
-            <!-- eslint-enable vue/no-v-html -->
-          </div>
-        </section>
+  <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
+    <DetailPage v-if="doc" :crumbs="[{ label: t('doc.back'), to: `/projects/${project}/docs` }]">
+      <template #title>
+        <h1 class="text-xl font-semibold text-ink">{{ doc.title }}</h1>
+        <p class="mt-1 text-sm text-muted">{{ doc.path }}</p>
       </template>
-    </AsyncState>
-  </section>
+      <template #actions>
+        <Button v-if="editor && !editing" variant="ghost" @click="startEdit">{{
+          t('doc.edit')
+        }}</Button>
+      </template>
+      <template #aside>
+        <p class="py-3 text-sm text-muted">{{ doc.path }}</p>
+      </template>
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <!-- eslint-disable-next-line vue/no-v-html -->
+      <div class="doc-html rounded-lg border border-line bg-white p-4" v-html="doc.html" />
+      <section v-if="doc.requirements.length" class="space-y-1">
+        <h2 class="font-medium">{{ t('doc.requirements') }}</h2>
+        <ul>
+          <li v-for="item in doc.requirements" :key="item.code">
+            <RouterLink class="underline" :to="`/projects/${project}/requirements/${item.code}`">
+              {{ item.code }} {{ item.name }}
+            </RouterLink>
+          </li>
+        </ul>
+      </section>
+      <AttachmentList :project="project" object-type="doc" :object-id="doc.id" />
+      <section class="space-y-2">
+        <h2 class="font-medium">{{ t('doc.history') }}</h2>
+        <ul class="text-sm">
+          <li v-for="item in versions ?? []" :key="item.number">
+            {{ item.number }} · {{ item.title }} · {{ item.editorName }}
+          </li>
+        </ul>
+        <div class="flex flex-wrap items-end gap-2">
+          <Label for="ver-from">{{ t('doc.compare') }}</Label>
+          <Input id="ver-from" v-model="from" class="w-20" />
+          <Input id="ver-to" v-model="to" class="w-20" />
+          <Button type="button" variant="ghost" @click="compare">{{ t('doc.compare') }}</Button>
+        </div>
+        <div v-if="compared" class="grid gap-3 md:grid-cols-2">
+          <!-- eslint-disable vue/no-v-html -->
+          <div class="doc-html rounded border bg-white p-3" v-html="compared.left.html" />
+          <div class="doc-html rounded border bg-white p-3" v-html="compared.right.html" />
+          <!-- eslint-enable vue/no-v-html -->
+        </div>
+      </section>
+    </DetailPage>
+  </AsyncState>
+  <Sheet :open="editing" :title="t('doc.edit')" @close="editing = false">
+    <form class="grid gap-3" @submit.prevent="save">
+      <Label for="edit-path">{{ t('doc.path') }}</Label>
+      <Input id="edit-path" v-model="draft.path" required />
+      <Label for="edit-title">{{ t('doc.title') }}</Label>
+      <Input id="edit-title" v-model="draft.title" required />
+      <Label for="edit-body">{{ t('doc.body') }}</Label>
+      <Textarea id="edit-body" v-model="draft.body" rows="12" />
+      <div class="flex gap-2">
+        <Button type="button" variant="ghost" @click="preview">{{ t('doc.preview') }}</Button>
+        <Button type="submit">{{ t('actions.save') }}</Button>
+      </div>
+      <!-- The server strips scripts before this HTML is returned. -->
+      <!-- eslint-disable vue/no-v-html -->
+      <div
+        v-if="previewHtml"
+        class="doc-html rounded-lg border border-line bg-white p-4"
+        v-html="previewHtml"
+      />
+      <!-- eslint-enable vue/no-v-html -->
+    </form>
+  </Sheet>
 </template>
 
 <style scoped>
@@ -221,7 +223,7 @@ async function compare() {
 }
 .doc-html :deep(pre) {
   overflow: auto;
-  background: #f5f5f5;
+  background: var(--color-canvas);
   padding: 0.5rem;
 }
 </style>

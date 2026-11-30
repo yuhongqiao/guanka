@@ -2,11 +2,11 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -200,58 +200,69 @@ async function cancel() {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-5xl space-y-6 p-6">
-    <RouterLink class="text-sm underline" :to="`/projects/${project}/tasks`">{{
-      t('task.back')
-    }}</RouterLink>
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <div v-if="task" class="grid gap-6 md:grid-cols-[minmax(0,1fr)_18rem]">
-        <div class="space-y-4">
-          <h1 class="text-2xl font-semibold">{{ task.code }} {{ task.name }}</h1>
-          <p class="whitespace-pre-wrap text-sm">{{ task.doneWhen }}</p>
-          <p v-if="task.evidence" class="whitespace-pre-wrap text-sm text-neutral-600">
-            {{ task.evidence }}
-          </p>
-          <h2 class="text-lg font-medium">{{ t('task.efforts') }}</h2>
-          <p v-if="rows.length === 0" class="text-sm text-neutral-500">{{ t('task.noEffort') }}</p>
-          <table v-else class="w-full text-sm">
-            <thead>
-              <tr class="border-b text-left">
-                <th class="p-2">{{ t('task.date') }}</th>
-                <th class="p-2">{{ t('task.who') }}</th>
-                <th class="p-2">{{ t('task.hours') }}</th>
-                <th class="p-2">{{ t('task.remaining') }}</th>
-                <th class="p-2">{{ t('task.note') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="entry in rows" :key="entry.id" class="border-b">
-                <td class="p-2">{{ entry.spentOn }}</td>
-                <td class="p-2">{{ entry.actorName }}</td>
-                <td class="p-2">{{ entry.hours }}</td>
-                <td class="p-2">{{ entry.remainingHours ?? '—' }}</td>
-                <td class="p-2">{{ entry.note }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <form v-if="allows('log_effort')" class="grid gap-2" @submit.prevent="logEffort">
-            <h3 class="font-medium">{{ t('task.log') }}</h3>
-            <Label for="effort-hours">{{ t('task.hours') }}</Label>
-            <Input id="effort-hours" v-model="effort.hours" required />
-            <Label for="effort-date">{{ t('task.date') }}</Label>
-            <Input id="effort-date" v-model="effort.spentOn" type="date" />
-            <Label for="effort-left">{{ t('task.remaining') }}</Label>
-            <Input id="effort-left" v-model="effort.remaining" />
-            <Label for="effort-note">{{ t('task.note') }}</Label>
-            <Input id="effort-note" v-model="effort.note" />
-            <Button type="submit">{{ t('task.log') }}</Button>
-          </form>
-        </div>
-        <aside class="space-y-3 rounded-lg border bg-white p-4 text-sm">
+  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+    <DetailPage v-if="task" :crumbs="[{ label: t('task.back'), to: `/projects/${project}/tasks` }]">
+      <template #title>
+        <h1 class="text-xl font-semibold text-ink">{{ task.code }} {{ task.name }}</h1>
+      </template>
+      <template #actions>
+        <Button v-if="allows('claim')" @click="act('claim')">{{ t('actions.claim') }}</Button>
+        <Button v-if="allows('release')" variant="ghost" @click="act('release')">{{
+          t('actions.release')
+        }}</Button>
+        <Button v-if="allows('assign')" variant="ghost" @click="showAssign = true">{{
+          t('task.assign')
+        }}</Button>
+        <Button v-if="allows('cancel')" variant="ghost" @click="showCancel = true">{{
+          t('actions.cancel')
+        }}</Button>
+      </template>
+      <div class="space-y-4">
+        <p class="whitespace-pre-wrap text-sm">{{ task.doneWhen }}</p>
+        <p v-if="task.evidence" class="whitespace-pre-wrap text-sm text-muted">
+          {{ task.evidence }}
+        </p>
+        <h2 class="text-lg font-medium">{{ t('task.efforts') }}</h2>
+        <p v-if="rows.length === 0" class="text-sm text-muted">{{ t('task.noEffort') }}</p>
+        <table v-else class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2">{{ t('task.date') }}</th>
+              <th class="p-2">{{ t('task.who') }}</th>
+              <th class="p-2">{{ t('task.hours') }}</th>
+              <th class="p-2">{{ t('task.remaining') }}</th>
+              <th class="p-2">{{ t('task.note') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="entry in rows" :key="entry.id" class="border-b">
+              <td class="p-2">{{ entry.spentOn }}</td>
+              <td class="p-2">{{ entry.actorName }}</td>
+              <td class="p-2">{{ entry.hours }}</td>
+              <td class="p-2">{{ entry.remainingHours ?? '—' }}</td>
+              <td class="p-2">{{ entry.note }}</td>
+            </tr>
+          </tbody>
+        </table>
+        <form v-if="allows('log_effort')" class="grid gap-2" @submit.prevent="logEffort">
+          <h3 class="font-medium">{{ t('task.log') }}</h3>
+          <Label for="effort-hours">{{ t('task.hours') }}</Label>
+          <Input id="effort-hours" v-model="effort.hours" required />
+          <Label for="effort-date">{{ t('task.date') }}</Label>
+          <Input id="effort-date" v-model="effort.spentOn" type="date" />
+          <Label for="effort-left">{{ t('task.remaining') }}</Label>
+          <Input id="effort-left" v-model="effort.remaining" />
+          <Label for="effort-note">{{ t('task.note') }}</Label>
+          <Input id="effort-note" v-model="effort.note" />
+          <Button type="submit">{{ t('task.log') }}</Button>
+        </form>
+        <AttachmentList :project="project" object-type="task" :object-id="task.id" />
+      </div>
+      <template #aside>
+        <div class="space-y-3 py-3 text-sm">
           <p>
             {{ t(`taskStatus.${task.status}`) }}
-            <span v-if="task.overdue" class="text-red-700"> · {{ t('tasks.overdue') }}</span>
+            <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
           </p>
           <p>{{ task.requirement || task.version }} · {{ t(`phase.${task.phase}`) }}</p>
           <p>{{ task.assigneeName || t('tasks.unassigned') }}</p>
@@ -261,18 +272,6 @@ async function cancel() {
             {{ task.remainingHours ?? '—' }}
           </p>
           <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-          <div class="flex flex-wrap gap-2">
-            <Button v-if="allows('claim')" @click="act('claim')">{{ t('actions.claim') }}</Button>
-            <Button v-if="allows('release')" variant="ghost" @click="act('release')">{{
-              t('actions.release')
-            }}</Button>
-            <Button v-if="allows('assign')" variant="ghost" @click="showAssign = true">{{
-              t('task.assign')
-            }}</Button>
-            <Button v-if="allows('cancel')" variant="ghost" @click="showCancel = true">{{
-              t('actions.cancel')
-            }}</Button>
-          </div>
           <form v-if="allows('complete')" class="grid gap-2" @submit.prevent="act('complete')">
             <Label for="task-evidence">{{ t('task.evidence') }}</Label>
             <Textarea id="task-evidence" v-model="evidence" />
@@ -290,11 +289,10 @@ async function cancel() {
             <Input id="plan-estimate" v-model="plan.estimate" />
             <Button type="submit">{{ t('actions.save') }}</Button>
           </form>
-        </aside>
-      </div>
-    </AsyncState>
-    <AttachmentList v-if="task" :project="project" object-type="task" :object-id="task.id" />
-  </section>
+        </div>
+      </template>
+    </DetailPage>
+  </AsyncState>
 
   <Dialog :open="showAssign" :title="t('task.assign')" @close="showAssign = false">
     <form class="grid gap-3" @submit.prevent="assign">

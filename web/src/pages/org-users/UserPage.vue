@@ -5,10 +5,12 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Select from '@/components/ui/select.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { suggestPassword } from '@/lib/password'
@@ -23,6 +25,7 @@ const role = ref('developer')
 const password = ref('')
 const formError = ref('')
 const notice = ref('')
+const editing = ref(false)
 const resetNotice = ref('')
 const resetPassword = ref('')
 const resetOpen = ref(false)
@@ -111,6 +114,7 @@ async function saveProfile() {
       }),
     )
     notice.value = translate('org-users.saved')
+    editing.value = false
     await refreshPerson()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -246,139 +250,88 @@ async function reset() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-5xl space-y-4">
-    <RouterLink class="quiet-link text-sm text-neutral-500" to="/org/users">{{
-      t('org-users.back')
-    }}</RouterLink>
-    <AsyncState
-      :pending="person.isPending.value"
-      :error="person.error.value"
-      @retry="person.refetch()"
+  <AsyncState
+    :pending="person.isPending.value"
+    :error="person.error.value"
+    @retry="person.refetch()"
+  >
+    <DetailPage
+      v-if="person.data.value"
+      :crumbs="[{ label: t('org-users.back'), to: '/org/users' }]"
     >
-      <header class="person-head rounded-2xl border p-5">
-        <span class="person-mark person-mark-lg">{{ person.data.value?.name.slice(0, 1) }}</span>
-        <div class="person-id">
-          <h1 class="text-2xl font-semibold">{{ person.data.value?.name }}</h1>
-          <p class="person-mail">{{ person.data.value?.email }}</p>
-          <div class="facts">
-            <span class="pill">{{
-              person.data.value?.departmentName || t('org-users.noneDepartment')
-            }}</span>
-            <span v-if="person.data.value?.jobTitle" class="pill">{{
-              person.data.value.jobTitle
-            }}</span>
-            <span class="role-chip">{{
-              t(`org-users.${person.data.value?.globalRole || 'user'}`)
-            }}</span>
-            <span
-              class="pill"
-              :data-tone="
-                person.data.value?.locked ? 'lock' : person.data.value?.status || 'active'
-              "
-              >{{
-                person.data.value?.locked
-                  ? t('org-users.locked')
-                  : t(`org-users.${person.data.value?.status || 'active'}`)
-              }}</span
-            >
+      <template #title>
+        <h1 class="text-xl font-semibold text-ink">{{ person.data.value.name }}</h1>
+        <p class="text-sm text-muted">{{ person.data.value.email }}</p>
+        <div class="facts">
+          <span class="pill">{{
+            person.data.value.departmentName || t('org-users.noneDepartment')
+          }}</span>
+          <span v-if="person.data.value.jobTitle" class="pill">{{
+            person.data.value.jobTitle
+          }}</span>
+          <span class="role-chip">{{
+            t(`org-users.${person.data.value.globalRole || 'user'}`)
+          }}</span>
+          <span
+            class="pill"
+            :data-tone="person.data.value.locked ? 'lock' : person.data.value.status || 'active'"
+            >{{
+              person.data.value.locked
+                ? t('org-users.locked')
+                : t(`org-users.${person.data.value.status || 'active'}`)
+            }}</span
+          >
+        </div>
+      </template>
+      <template v-if="canManage" #actions>
+        <Button type="button" variant="ghost" @click="editing = true">{{
+          t('org-users.edit')
+        }}</Button>
+        <Button type="button" variant="ghost" @click="resetOpen = true">{{
+          t('org-users.reset')
+        }}</Button>
+        <Button v-if="person.data.value?.locked" type="button" variant="ghost" @click="unlock">{{
+          t('org-users.unlock')
+        }}</Button>
+        <Button
+          v-if="person.data.value?.status === 'disabled'"
+          type="button"
+          variant="ghost"
+          @click="setStatus('active')"
+          >{{ t('org-users.restore') }}</Button
+        >
+        <Button
+          v-if="
+            person.data.value?.id !== me.data.value?.id && person.data.value?.status === 'active'
+          "
+          type="button"
+          class="quiet-danger"
+          variant="ghost"
+          @click="disableOpen = true"
+          >{{ t('org-users.disable') }}</Button
+        >
+      </template>
+      <template #aside>
+        <dl class="space-y-3 py-3 text-sm">
+          <div>
+            <dt class="text-muted">{{ t('org-users.department') }}</dt>
+            <dd>{{ person.data.value.departmentName || t('org-users.noneDepartment') }}</dd>
           </div>
-          <p v-if="person.data.value?.lastLoginAt" class="person-when mt-2">
-            {{ t('org-users.lastLogin') }} {{ showWhen(person.data.value.lastLoginAt) }}
-          </p>
-        </div>
-        <div v-if="canManage" class="person-actions">
-          <Button type="button" variant="ghost" @click="resetOpen = true">{{
-            t('org-users.reset')
-          }}</Button>
-          <Button v-if="person.data.value?.locked" type="button" variant="ghost" @click="unlock">{{
-            t('org-users.unlock')
-          }}</Button>
-          <Button
-            v-if="person.data.value?.status === 'disabled'"
-            type="button"
-            variant="ghost"
-            @click="setStatus('active')"
-            >{{ t('org-users.restore') }}</Button
-          >
-          <Button
-            v-if="
-              person.data.value?.id !== me.data.value?.id && person.data.value?.status === 'active'
-            "
-            type="button"
-            class="quiet-danger"
-            variant="ghost"
-            @click="disableOpen = true"
-            >{{ t('org-users.disable') }}</Button
-          >
-        </div>
-      </header>
-      <p v-if="person.data.value?.mustChangePassword" class="banner banner-warn">
+          <div v-if="person.data.value.lastLoginAt">
+            <dt class="text-muted">{{ t('org-users.lastLogin') }}</dt>
+            <dd>{{ showWhen(person.data.value.lastLoginAt, new Date(), t('time.yesterday')) }}</dd>
+          </div>
+        </dl>
+      </template>
+      <p v-if="person.data.value.mustChangePassword" class="banner banner-warn">
         {{ t('org-users.mustChange') }}
       </p>
       <p v-if="notice" class="banner" role="status">{{ notice }}</p>
       <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
 
-      <form
-        v-if="canManage"
-        class="grid gap-4 rounded-2xl border p-5"
-        @submit.prevent="saveProfile"
-      >
-        <h2 class="font-semibold">{{ t('org-users.edit') }}</h2>
-        <div class="field-grid">
-          <label class="field">
-            <span>{{ t('org-users.name') }}</span>
-            <Input v-model="name" name="edit-name" required />
-          </label>
-          <label class="field">
-            <span>{{ t('org-users.job') }}</span>
-            <Input v-model="jobTitle" name="edit-job" />
-          </label>
-          <label class="field span-2">
-            <span>{{ t('org-users.email') }}</span>
-            <Input :model-value="person.data.value?.email ?? ''" name="edit-email" disabled />
-            <p class="hint">{{ t('org-users.emailFixed') }}</p>
-          </label>
-          <label class="field">
-            <span>{{ t('org-users.department') }}</span>
-            <select
-              v-model="departmentId"
-              name="edit-department"
-              :aria-label="t('org-users.department')"
-            >
-              <option value="">{{ t('org-users.noneDepartment') }}</option>
-              <option
-                v-for="item in departments.data.value?.items ?? []"
-                :key="item.id"
-                :value="item.id"
-              >
-                {{ item.name }}
-              </option>
-            </select>
-          </label>
-          <label class="field">
-            <span>{{ t('org-users.phone') }}</span>
-            <Input v-model="phone" name="edit-phone" />
-          </label>
-          <label class="field">
-            <span>{{ t('org-users.role') }}</span>
-            <select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
-              <option value="user">{{ t('org-users.user') }}</option>
-              <option value="manager">{{ t('org-users.manager') }}</option>
-              <option value="admin">{{ t('org-users.admin') }}</option>
-            </select>
-          </label>
-        </div>
-        <div>
-          <Button type="submit">{{ t('actions.save') }}</Button>
-        </div>
-      </form>
-
-      <section class="rounded-2xl border p-5">
+      <section class="rounded-lg border border-line bg-white p-5">
         <h2 class="mb-3 font-semibold">{{ t('org-users.projects') }}</h2>
-        <p
-          v-if="(memberships.data.value?.items.length ?? 0) === 0"
-          class="text-sm text-neutral-600"
-        >
+        <p v-if="(memberships.data.value?.items.length ?? 0) === 0" class="text-sm text-muted">
           {{ t('org-users.noProjects') }}
         </p>
         <div
@@ -425,14 +378,14 @@ async function reset() {
 
       <form v-if="canManage" class="grid gap-4 rounded-2xl border p-5" @submit.prevent="addProject">
         <h2 class="font-semibold">{{ t('org-users.addProject') }}</h2>
-        <p v-if="projects.isPending.value" class="text-sm text-neutral-500">
+        <p v-if="projects.isPending.value" class="text-sm text-muted">
           {{ t('states.loading') }}
         </p>
         <p v-else-if="(projects.data.value?.items.length ?? 0) === 0" class="text-sm">
           {{ t('org-users.noProjectYet') }}
           <RouterLink to="/projects">{{ t('projects.title') }}</RouterLink>
         </p>
-        <p v-else-if="available.length === 0" class="text-sm text-neutral-600">
+        <p v-else-if="available.length === 0" class="text-sm text-muted">
           {{ hasRemoved ? t('org-users.returnHint') : t('org-users.onEvery') }}
         </p>
         <div v-else class="join-grid">
@@ -460,60 +413,110 @@ async function reset() {
           <Button type="submit">{{ t('org-users.addProject') }}</Button>
         </div>
       </form>
-    </AsyncState>
+    </DetailPage>
+  </AsyncState>
 
-    <Dialog :open="resetOpen" :title="t('org-users.reset')" @close="resetOpen = false">
-      <form v-if="!resetNotice" class="space-y-2" @submit.prevent="reset">
-        <p class="text-sm text-neutral-600">{{ t('org-users.passwordHint') }}</p>
-        <Label for="reset-password">{{ t('org-users.password') }}</Label>
-        <Input id="reset-password" v-model="password" name="reset-password" required />
-        <div class="flex gap-2">
-          <Button type="button" variant="ghost" @click="password = suggestPassword()">{{
-            t('org-users.suggest')
-          }}</Button>
-          <Button type="submit">{{ t('org-users.reset') }}</Button>
-        </div>
-      </form>
-      <div v-else class="space-y-2" role="status">
-        <p>{{ resetNotice }}</p>
-        <p class="font-mono text-base">{{ resetPassword }}</p>
-        <Button type="button" variant="ghost" @click="resetOpen = false">{{
-          t('org-users.done')
-        }}</Button>
+  <Sheet :open="editing" :title="t('org-users.edit')" @close="editing = false">
+    <form class="grid gap-4" @submit.prevent="saveProfile">
+      <div class="field-grid">
+        <label class="field">
+          <span>{{ t('org-users.name') }}</span>
+          <Input v-model="name" name="edit-name" required />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.job') }}</span>
+          <Input v-model="jobTitle" name="edit-job" />
+        </label>
+        <label class="field span-2">
+          <span>{{ t('org-users.email') }}</span>
+          <Input :model-value="person.data.value?.email ?? ''" name="edit-email" disabled />
+          <p class="hint">{{ t('org-users.emailFixed') }}</p>
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.department') }}</span>
+          <select
+            v-model="departmentId"
+            name="edit-department"
+            :aria-label="t('org-users.department')"
+          >
+            <option value="">{{ t('org-users.noneDepartment') }}</option>
+            <option
+              v-for="item in departments.data.value?.items ?? []"
+              :key="item.id"
+              :value="item.id"
+            >
+              {{ item.name }}
+            </option>
+          </select>
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.phone') }}</span>
+          <Input v-model="phone" name="edit-phone" />
+        </label>
+        <label class="field">
+          <span>{{ t('org-users.role') }}</span>
+          <select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
+            <option value="user">{{ t('org-users.user') }}</option>
+            <option value="manager">{{ t('org-users.manager') }}</option>
+            <option value="admin">{{ t('org-users.admin') }}</option>
+          </select>
+        </label>
       </div>
-    </Dialog>
+      <Button type="submit">{{ t('actions.save') }}</Button>
+    </form>
+  </Sheet>
 
-    <Dialog
-      :open="disableOpen"
-      :title="t('org-users.disableAsk', { name: person.data.value?.name ?? '' })"
-      @close="disableOpen = false"
-    >
-      <p>{{ t('org-users.disableHint') }}</p>
-      <div class="mt-4 flex justify-end gap-2">
-        <Button type="button" variant="ghost" @click="disableOpen = false">{{
-          t('actions.cancel')
+  <Dialog :open="resetOpen" :title="t('org-users.reset')" @close="resetOpen = false">
+    <form v-if="!resetNotice" class="space-y-2" @submit.prevent="reset">
+      <p class="text-sm text-muted">{{ t('org-users.passwordHint') }}</p>
+      <Label for="reset-password">{{ t('org-users.password') }}</Label>
+      <Input id="reset-password" v-model="password" name="reset-password" required />
+      <div class="flex gap-2">
+        <Button type="button" variant="ghost" @click="password = suggestPassword()">{{
+          t('org-users.suggest')
         }}</Button>
-        <Button type="button" @click="setStatus('disabled')">{{ t('org-users.disable') }}</Button>
+        <Button type="submit">{{ t('org-users.reset') }}</Button>
       </div>
-    </Dialog>
+    </form>
+    <div v-else class="space-y-2" role="status">
+      <p>{{ resetNotice }}</p>
+      <p class="font-mono text-base">{{ resetPassword }}</p>
+      <Button type="button" variant="ghost" @click="resetOpen = false">{{
+        t('org-users.done')
+      }}</Button>
+    </div>
+  </Dialog>
 
-    <Dialog
-      :open="leaving !== null"
-      :title="
-        t('org-users.removeAsk', {
-          name: person.data.value?.name ?? '',
-          project: leaving?.name ?? '',
-        })
-      "
-      @close="leaving = null"
-    >
-      <p>{{ t('org-users.removeHint') }}</p>
-      <div class="mt-4 flex justify-end gap-2">
-        <Button type="button" variant="ghost" @click="leaving = null">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="button" @click="confirmLeave">{{ t('org-users.removeProject') }}</Button>
-      </div>
-    </Dialog>
-  </section>
+  <Dialog
+    :open="disableOpen"
+    :title="t('org-users.disableAsk', { name: person.data.value?.name ?? '' })"
+    @close="disableOpen = false"
+  >
+    <p>{{ t('org-users.disableHint') }}</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <Button type="button" variant="ghost" @click="disableOpen = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="button" @click="setStatus('disabled')">{{ t('org-users.disable') }}</Button>
+    </div>
+  </Dialog>
+
+  <Dialog
+    :open="leaving !== null"
+    :title="
+      t('org-users.removeAsk', {
+        name: person.data.value?.name ?? '',
+        project: leaving?.name ?? '',
+      })
+    "
+    @close="leaving = null"
+  >
+    <p>{{ t('org-users.removeHint') }}</p>
+    <div class="mt-4 flex justify-end gap-2">
+      <Button type="button" variant="ghost" @click="leaving = null">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="button" @click="confirmLeave">{{ t('org-users.removeProject') }}</Button>
+    </div>
+  </Dialog>
 </template>

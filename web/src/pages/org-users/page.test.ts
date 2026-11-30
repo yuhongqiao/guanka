@@ -272,6 +272,8 @@ describe('users page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('实验室'))
     expect(wrapper.text()).toContain('门店')
     expect(wrapper.text()).toContain('必须修改密码')
+    await clickText(wrapper, '编辑')
+    await vi.waitFor(() => wrapper.get('input[name="edit-name"]'))
     expect(wrapper.get('input[name="edit-name"]').element.closest('form')?.textContent).toContain(
       '部门',
     )

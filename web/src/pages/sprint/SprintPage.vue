@@ -6,7 +6,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -277,234 +277,238 @@ const line = computed(() => {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="mx-auto max-w-5xl space-y-4 p-6">
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <template v-if="sprint">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h1 class="text-2xl font-semibold">{{ sprint.code }} {{ sprint.name }}</h1>
-            <p class="text-sm text-neutral-500">
-              {{ sprint.version }} · {{ sprint.startsOn }} – {{ sprint.endsOn }} ·
-              {{ t(`sprints.${sprint.status}`) }}
-            </p>
-            <p v-if="sprint.goal" class="mt-1 text-sm">{{ sprint.goal }}</p>
-          </div>
-          <div v-if="manager" class="flex gap-2">
-            <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
-              t('sprint.start')
-            }}</Button>
-            <Button
-              v-if="sprint.status === 'active'"
-              variant="ghost"
-              type="button"
-              @click="showClose = true"
-              >{{ t('sprint.close') }}</Button
-            >
-          </div>
-        </div>
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
-
-        <div v-if="tab === 'plan'" class="space-y-3">
-          <p class="text-sm text-neutral-500">
-            {{ t('sprint.hours', { hours: plan?.estimateHours ?? 0 }) }}
-            · {{ t('sprint.people') }}：{{ plan?.people.join('、') || t('sprint.none') }}
-          </p>
-          <p v-if="closed" class="text-sm text-neutral-500">{{ t('sprint.readonly') }}</p>
-          <div class="grid gap-4 md:grid-cols-2">
-            <div>
-              <h2 class="mb-2 text-sm font-medium">{{ t('sprint.unscheduled') }}</h2>
-              <label
-                v-for="item in plan?.unscheduled ?? []"
-                :key="item.id"
-                class="mb-2 flex items-center gap-2 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  :name="`add-${item.id}`"
-                  :disabled="closed"
-                  :checked="picked.includes(item.id)"
-                  @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
-                />
-                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-                · {{ statusText(item.kind, item.status) }}
-              </label>
-              <Button v-if="!closed" type="button" @click="changeItems(true)">{{
-                t('sprint.add')
-              }}</Button>
-            </div>
-            <div>
-              <h2 class="mb-2 text-sm font-medium">{{ t('sprint.scheduled') }}</h2>
-              <label
-                v-for="item in plan?.scheduled ?? []"
-                :key="item.id"
-                class="mb-2 flex items-center gap-2 text-sm"
-              >
-                <input
-                  type="checkbox"
-                  :name="`remove-${item.id}`"
-                  :disabled="closed"
-                  :checked="picked.includes(item.id)"
-                  @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
-                />
-                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-                · {{ statusText(item.kind, item.status) }}
-              </label>
-              <Button v-if="!closed" type="button" @click="changeItems(false)">{{
-                t('sprint.remove')
-              }}</Button>
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="tab === 'board'" class="space-y-3">
-          <RouterLink
-            class="text-sm underline"
-            :to="`/projects/${project}/tasks?sprint=${sprintId}&view=board`"
-            >{{ t('sprint.openBoard') }}</RouterLink
-          >
-          <div class="grid gap-3 md:grid-cols-4">
-            <div v-for="column in columns" :key="column.id" class="rounded-lg border bg-white p-3">
-              <h2 class="mb-2 text-sm font-medium">{{ t(`taskStatus.${column.id}`) }}</h2>
-              <p
-                v-for="item in (plan?.scheduled ?? []).filter((row) =>
-                  column.statuses.includes(row.status),
-                )"
-                :key="item.id"
-                class="mb-2 text-sm"
-              >
-                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div v-else-if="tab === 'burndown'" class="space-y-3">
-          <div class="flex gap-2">
-            <Button
-              type="button"
-              :variant="metric === 'tasks' ? 'primary' : 'ghost'"
-              @click="metric = 'tasks'"
-              >{{ t('sprint.tasks') }}</Button
-            >
-            <Button
-              type="button"
-              :variant="metric === 'hours' ? 'primary' : 'ghost'"
-              @click="metric = 'hours'"
-              >{{ t('sprint.effort') }}</Button
-            >
-          </div>
-          <p v-if="(burndown?.length ?? 0) === 0" class="text-sm text-neutral-500">
-            {{ t('sprint.emptyChart') }}
-          </p>
-          <svg v-else viewBox="0 0 300 100" class="h-40 w-full rounded-lg border bg-white">
-            <polyline :points="line.ideal" fill="none" stroke="#d6d3d1" stroke-width="2" />
-            <polyline :points="line.actual" fill="none" stroke="#c2410c" stroke-width="2" />
-          </svg>
-        </div>
-
-        <div v-else-if="tab === 'review'" class="space-y-4">
-          <div>
-            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedTasks') }}</h2>
-            <p v-for="item in review?.tasks ?? []" :key="item.id" class="text-sm">
-              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-            </p>
-            <p v-if="(review?.tasks.length ?? 0) === 0" class="text-sm text-neutral-500">
-              {{ t('sprint.none') }}
-            </p>
-          </div>
-          <div>
-            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedBugs') }}</h2>
-            <p v-for="item in review?.bugs ?? []" :key="item.id" class="text-sm">
-              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-            </p>
-            <p v-if="(review?.bugs.length ?? 0) === 0" class="text-sm text-neutral-500">
-              {{ t('sprint.none') }}
-            </p>
-          </div>
-          <Label for="self-check">{{ t('sprint.selfCheck') }}</Label>
-          <textarea
-            id="self-check"
-            v-model="selfCheck"
-            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            rows="3"
-          />
-          <div
-            v-for="phase in review?.phases ?? []"
-            :key="phase.requirement + phase.phase"
-            class="text-sm"
-          >
-            {{ phase.requirement }} {{ phase.name }} · {{ t(`phase.${phase.phase}`) }}
-            <Button
-              v-if="phase.ready"
-              class="ml-2"
-              type="button"
-              @click="requestReview(phase.requirement, phase.phase)"
-              >{{ t('sprint.request') }}</Button
-            >
-          </div>
-          <Label for="review-notes">{{ t('sprint.review') }}</Label>
-          <textarea
-            id="review-notes"
-            v-model="reviewNotes"
-            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            rows="4"
-          />
-          <Button type="button" @click="saveNotes">{{ t('sprint.save') }}</Button>
-        </div>
-
-        <form v-else class="space-y-3" @submit.prevent="saveNotes">
-          <Label for="went-well">{{ t('sprint.wentWell') }}</Label>
-          <textarea
-            id="went-well"
-            v-model="wentWell"
-            name="wentWell"
-            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            rows="3"
-          />
-          <Label for="improve">{{ t('sprint.improve') }}</Label>
-          <textarea
-            id="improve"
-            v-model="improve"
-            name="improve"
-            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            rows="3"
-          />
-          <Label for="actions">{{ t('sprint.actions') }}</Label>
-          <p class="text-sm text-neutral-500">{{ t('sprint.actionsHint') }}</p>
-          <textarea
-            id="actions"
-            v-model="actions"
-            name="actions"
-            class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm"
-            rows="4"
-          />
-          <div class="flex gap-2">
-            <Button type="button" @click="saveNotes">{{ t('sprint.save') }}</Button>
-            <Button type="button" variant="ghost" @click="toTasks">{{
-              t('sprint.toTasks')
-            }}</Button>
-          </div>
-        </form>
+  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+    <DetailPage
+      v-if="sprint"
+      :crumbs="[
+        { label: t('nav.sprints'), to: `/projects/${project}/sprints` },
+        { label: sprint.code },
+      ]"
+    >
+      <template #title>
+        <h1 class="text-xl font-semibold text-ink">{{ sprint.code }} {{ sprint.name }}</h1>
+        <p class="mt-1 text-sm text-muted">
+          {{ sprint.version }} · {{ sprint.startsOn }} – {{ sprint.endsOn }} ·
+          {{ t(`sprints.${sprint.status}`) }}
+        </p>
+        <p v-if="sprint.goal" class="mt-1 text-sm">{{ sprint.goal }}</p>
       </template>
-    </AsyncState>
-    <Dialog :open="showClose" :title="t('sprint.closeTitle')" @close="showClose = false">
-      <p class="text-sm text-neutral-500">{{ t('sprint.closeHint') }}</p>
-      <ul class="my-3 space-y-1 text-sm">
-        <li v-for="item in openWork" :key="item.id">
-          <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-        </li>
-      </ul>
-      <label v-if="openWork.length" class="mb-2 flex items-center gap-2 text-sm">
-        <input v-model="move" type="radio" name="move" value="next" />
-        {{ t('sprint.toNext') }}
-      </label>
-      <label v-if="openWork.length" class="mb-3 flex items-center gap-2 text-sm">
-        <input v-model="move" type="radio" name="move" value="unscheduled" />
-        {{ t('sprint.toBacklog') }}
-      </label>
-      <Button type="button" @click="close">{{ t('sprint.confirmClose') }}</Button>
-    </Dialog>
-  </section>
+      <template v-if="manager" #actions>
+        <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
+          t('sprint.start')
+        }}</Button>
+        <Button
+          v-if="sprint.status === 'active'"
+          variant="ghost"
+          type="button"
+          @click="showClose = true"
+          >{{ t('sprint.close') }}</Button
+        >
+      </template>
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
+
+      <div v-if="tab === 'plan'" class="space-y-3">
+        <p class="text-sm text-muted">
+          {{ t('sprint.hours', { hours: plan?.estimateHours ?? 0 }) }}
+          · {{ t('sprint.people') }}：{{ plan?.people.join('、') || t('sprint.none') }}
+        </p>
+        <p v-if="closed" class="text-sm text-muted">{{ t('sprint.readonly') }}</p>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div>
+            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.unscheduled') }}</h2>
+            <label
+              v-for="item in plan?.unscheduled ?? []"
+              :key="item.id"
+              class="mb-2 flex items-center gap-2 text-sm"
+            >
+              <input
+                type="checkbox"
+                :name="`add-${item.id}`"
+                :disabled="closed"
+                :checked="picked.includes(item.id)"
+                @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
+              />
+              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+              · {{ statusText(item.kind, item.status) }}
+            </label>
+            <Button v-if="!closed" type="button" @click="changeItems(true)">{{
+              t('sprint.add')
+            }}</Button>
+          </div>
+          <div>
+            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.scheduled') }}</h2>
+            <label
+              v-for="item in plan?.scheduled ?? []"
+              :key="item.id"
+              class="mb-2 flex items-center gap-2 text-sm"
+            >
+              <input
+                type="checkbox"
+                :name="`remove-${item.id}`"
+                :disabled="closed"
+                :checked="picked.includes(item.id)"
+                @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
+              />
+              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+              · {{ statusText(item.kind, item.status) }}
+            </label>
+            <Button v-if="!closed" type="button" @click="changeItems(false)">{{
+              t('sprint.remove')
+            }}</Button>
+          </div>
+        </div>
+      </div>
+
+      <div v-else-if="tab === 'board'" class="space-y-3">
+        <RouterLink
+          class="text-sm underline"
+          :to="`/projects/${project}/tasks?sprint=${sprintId}&view=board`"
+          >{{ t('sprint.openBoard') }}</RouterLink
+        >
+        <div class="grid gap-3 md:grid-cols-4">
+          <div v-for="column in columns" :key="column.id" class="rounded-lg border bg-white p-3">
+            <h2 class="mb-2 text-sm font-medium">{{ t(`taskStatus.${column.id}`) }}</h2>
+            <p
+              v-for="item in (plan?.scheduled ?? []).filter((row) =>
+                column.statuses.includes(row.status),
+              )"
+              :key="item.id"
+              class="mb-2 text-sm"
+            >
+              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div v-else-if="tab === 'burndown'" class="space-y-3">
+        <div class="flex gap-2">
+          <Button
+            type="button"
+            :variant="metric === 'tasks' ? 'primary' : 'ghost'"
+            @click="metric = 'tasks'"
+            >{{ t('sprint.tasks') }}</Button
+          >
+          <Button
+            type="button"
+            :variant="metric === 'hours' ? 'primary' : 'ghost'"
+            @click="metric = 'hours'"
+            >{{ t('sprint.effort') }}</Button
+          >
+        </div>
+        <p v-if="(burndown?.length ?? 0) === 0" class="text-sm text-muted">
+          {{ t('sprint.emptyChart') }}
+        </p>
+        <svg v-else viewBox="0 0 300 100" class="h-40 w-full rounded-lg border bg-white">
+          <polyline :points="line.ideal" fill="none" stroke="var(--color-line)" stroke-width="2" />
+          <polyline
+            :points="line.actual"
+            fill="none"
+            stroke="var(--color-primary)"
+            stroke-width="2"
+          />
+        </svg>
+      </div>
+
+      <div v-else-if="tab === 'review'" class="space-y-4">
+        <div>
+          <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedTasks') }}</h2>
+          <p v-for="item in review?.tasks ?? []" :key="item.id" class="text-sm">
+            <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+          </p>
+          <p v-if="(review?.tasks.length ?? 0) === 0" class="text-sm text-muted">
+            {{ t('sprint.none') }}
+          </p>
+        </div>
+        <div>
+          <h2 class="mb-2 text-sm font-medium">{{ t('sprint.finishedBugs') }}</h2>
+          <p v-for="item in review?.bugs ?? []" :key="item.id" class="text-sm">
+            <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+          </p>
+          <p v-if="(review?.bugs.length ?? 0) === 0" class="text-sm text-muted">
+            {{ t('sprint.none') }}
+          </p>
+        </div>
+        <Label for="self-check">{{ t('sprint.selfCheck') }}</Label>
+        <textarea
+          id="self-check"
+          v-model="selfCheck"
+          class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
+          rows="3"
+        />
+        <div
+          v-for="phase in review?.phases ?? []"
+          :key="phase.requirement + phase.phase"
+          class="text-sm"
+        >
+          {{ phase.requirement }} {{ phase.name }} · {{ t(`phase.${phase.phase}`) }}
+          <Button
+            v-if="phase.ready"
+            class="ml-2"
+            type="button"
+            @click="requestReview(phase.requirement, phase.phase)"
+            >{{ t('sprint.request') }}</Button
+          >
+        </div>
+        <Label for="review-notes">{{ t('sprint.review') }}</Label>
+        <textarea
+          id="review-notes"
+          v-model="reviewNotes"
+          class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
+          rows="4"
+        />
+        <Button type="button" @click="saveNotes">{{ t('sprint.save') }}</Button>
+      </div>
+
+      <form v-else class="space-y-3" @submit.prevent="saveNotes">
+        <Label for="went-well">{{ t('sprint.wentWell') }}</Label>
+        <textarea
+          id="went-well"
+          v-model="wentWell"
+          name="wentWell"
+          class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
+          rows="3"
+        />
+        <Label for="improve">{{ t('sprint.improve') }}</Label>
+        <textarea
+          id="improve"
+          v-model="improve"
+          name="improve"
+          class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
+          rows="3"
+        />
+        <Label for="actions">{{ t('sprint.actions') }}</Label>
+        <p class="text-sm text-muted">{{ t('sprint.actionsHint') }}</p>
+        <textarea
+          id="actions"
+          v-model="actions"
+          name="actions"
+          class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
+          rows="4"
+        />
+        <div class="flex gap-2">
+          <Button type="button" @click="saveNotes">{{ t('sprint.save') }}</Button>
+          <Button type="button" variant="ghost" @click="toTasks">{{ t('sprint.toTasks') }}</Button>
+        </div>
+      </form>
+    </DetailPage>
+  </AsyncState>
+  <Dialog :open="showClose" :title="t('sprint.closeTitle')" @close="showClose = false">
+    <p class="text-sm text-muted">{{ t('sprint.closeHint') }}</p>
+    <ul class="my-3 space-y-1 text-sm">
+      <li v-for="item in openWork" :key="item.id">
+        <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+      </li>
+    </ul>
+    <label v-if="openWork.length" class="mb-2 flex items-center gap-2 text-sm">
+      <input v-model="move" type="radio" name="move" value="next" />
+      {{ t('sprint.toNext') }}
+    </label>
+    <label v-if="openWork.length" class="mb-3 flex items-center gap-2 text-sm">
+      <input v-model="move" type="radio" name="move" value="unscheduled" />
+      {{ t('sprint.toBacklog') }}
+    </label>
+    <Button type="button" @click="close">{{ t('sprint.confirmClose') }}</Button>
+  </Dialog>
 </template>

@@ -6,7 +6,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
-import ProjectHeader from '@/components/ProjectHeader.vue'
+import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
@@ -283,150 +283,152 @@ async function sendComment() {
 </script>
 
 <template>
-  <ProjectHeader :code="project" />
-  <section class="space-y-4">
-    <RouterLink class="text-sm underline" :to="`/projects/${project}/bugs`">{{
-      t('bug.back')
-    }}</RouterLink>
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <div v-if="bug?.code">
-        <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-          <h1 class="text-xl font-semibold">{{ bug.code }} {{ bug.title }}</h1>
-          <div class="flex flex-wrap gap-2">
-            <Button v-if="allows('edit')" variant="ghost" @click="startEdit">{{
-              t('bug.edit')
-            }}</Button>
-            <Button v-if="allows('assign')" variant="ghost" @click="showAssign = true">{{
-              t('bug.assign')
-            }}</Button>
-            <Button v-if="allows('resolve')" @click="showResolve = true">{{
-              t('bug.resolve')
-            }}</Button>
-            <Button v-if="allows('close')" @click="showClose = true">{{ t('bug.close') }}</Button>
-            <Button v-if="allows('reactivate')" variant="ghost" @click="showReactivate = true">
-              {{ t('bug.reactivate') }}
-            </Button>
-          </div>
-        </div>
-        <p v-if="note" role="status" class="mb-3 text-sm text-neutral-600">{{ note }}</p>
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <div class="bug-layout">
-          <div class="space-y-4">
-            <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
-            <!-- The server already stripped scripts from stepsHtml. -->
-            <!-- eslint-disable-next-line vue/no-v-html -->
-            <div v-if="bug.stepsHtml" class="bug-steps" v-html="bug.stepsHtml" />
-            <p v-else-if="bug.steps" class="whitespace-pre-wrap text-sm leading-relaxed">
-              {{ bug.steps }}
-            </p>
-            <p v-else class="text-sm text-neutral-500">{{ t('bug.noSteps') }}</p>
-            <AttachmentList :project="project" object-type="bug" :object-id="bug.id" />
-            <p v-if="bug.resolution" class="text-sm">
-              {{ t('bug.resolution') }}：{{ t(`bug.resolutionValue.${bug.resolution}`) }}
-              <span v-if="bug.duplicateOf">{{ bug.duplicateOf }}</span>
-            </p>
-            <h2 class="text-base font-semibold">{{ t('bug.comment') }}</h2>
-            <ul class="space-y-2">
-              <li
-                v-for="item in comments?.items ?? []"
-                :key="item.id"
-                class="rounded-lg border border-neutral-200 p-3"
-              >
-                <p class="text-sm font-medium">{{ item.authorName }}</p>
-                <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
-              </li>
-            </ul>
-            <Label>
-              {{ t('bug.comment') }}
-              <textarea
-                v-model="comment"
-                rows="3"
-                data-testid="comment-body"
-                class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
-              />
-            </Label>
-            <Button @click="sendComment">{{ t('bug.send') }}</Button>
-            <h2 class="text-base font-semibold">{{ t('bug.history') }}</h2>
-            <ul class="space-y-1 text-sm">
-              <li v-for="item in history?.items ?? []" :key="item.id">
-                {{ showWhen(item.createdAt) }} {{ item.actorName }} {{ actionText(item.action) }}
-              </li>
-            </ul>
-          </div>
-          <dl class="space-y-2 text-sm">
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.status') }}</dt>
-              <dd>{{ t(`bug.statusValue.${bug.status}`) }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.severity') }}</dt>
-              <dd>
-                <span class="sev" :class="`sev-${bug.severity}`">{{ bug.severity }}</span>
-                {{ t(`bug.severityLevel.${bug.severity}`) }}
-              </dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.priority') }}</dt>
-              <dd>{{ bug.priority }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.kind') }}</dt>
-              <dd>{{ t(`bug.kindValue.${bug.kind}`) }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.assignee') }}</dt>
-              <dd>{{ bug.assigneeName || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.reporter') }}</dt>
-              <dd>{{ bug.reporterName || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.version') }}</dt>
-              <dd>{{ bug.version || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.requirement') }}</dt>
-              <dd>
-                <RouterLink
-                  v-if="bug.requirement"
-                  class="underline"
-                  :to="`/projects/${project}/requirements/${bug.requirement}`"
-                >
-                  {{ bug.requirement }}
-                </RouterLink>
-                <span v-else>—</span>
-              </dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.task') }}</dt>
-              <dd>{{ bug.task || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.case') }}</dt>
-              <dd>{{ t('bug.noCase') }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.due') }}</dt>
-              <dd>{{ bug.dueOn || '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.activations') }}</dt>
-              <dd>{{ bug.activations }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.resolver') }}</dt>
-              <dd>{{ bug.resolverName || '—' }} {{ showWhen(bug.resolvedAt) }}</dd>
-            </div>
-            <div>
-              <dt class="text-neutral-500">{{ t('bug.closer') }}</dt>
-              <dd>{{ bug.closerName || '—' }} {{ showWhen(bug.closedAt) }}</dd>
-            </div>
-          </dl>
-        </div>
+  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+    <DetailPage
+      v-if="bug?.code"
+      :crumbs="[{ label: t('bug.back'), to: `/projects/${project}/bugs` }]"
+    >
+      <template #title>
+        <h1 class="text-xl font-semibold text-ink">{{ bug.code }} {{ bug.title }}</h1>
+      </template>
+      <template #actions>
+        <Button v-if="allows('edit')" variant="ghost" @click="startEdit">{{
+          t('bug.edit')
+        }}</Button>
+        <Button v-if="allows('assign')" variant="ghost" @click="showAssign = true">{{
+          t('bug.assign')
+        }}</Button>
+        <Button v-if="allows('resolve')" @click="showResolve = true">{{ t('bug.resolve') }}</Button>
+        <Button v-if="allows('close')" @click="showClose = true">{{ t('bug.close') }}</Button>
+        <Button v-if="allows('reactivate')" variant="ghost" @click="showReactivate = true">
+          {{ t('bug.reactivate') }}
+        </Button>
+      </template>
+      <p v-if="note" role="status" class="mb-3 text-sm text-muted">{{ note }}</p>
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <div class="space-y-4">
+        <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
+        <!-- The server already stripped scripts from stepsHtml. -->
+        <!-- eslint-disable-next-line vue/no-v-html -->
+        <div v-if="bug.stepsHtml" class="bug-steps" v-html="bug.stepsHtml" />
+        <p v-else-if="bug.steps" class="whitespace-pre-wrap text-sm leading-relaxed">
+          {{ bug.steps }}
+        </p>
+        <p v-else class="text-sm text-muted">{{ t('bug.noSteps') }}</p>
+        <AttachmentList :project="project" object-type="bug" :object-id="bug.id" />
+        <p v-if="bug.resolution" class="text-sm">
+          {{ t('bug.resolution') }}：{{ t(`bug.resolutionValue.${bug.resolution}`) }}
+          <span v-if="bug.duplicateOf">{{ bug.duplicateOf }}</span>
+        </p>
+        <h2 class="text-base font-semibold">{{ t('bug.comment') }}</h2>
+        <ul class="space-y-2">
+          <li
+            v-for="item in comments?.items ?? []"
+            :key="item.id"
+            class="rounded-lg border border-line p-3"
+          >
+            <p class="text-sm font-medium">{{ item.authorName }}</p>
+            <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
+          </li>
+        </ul>
+        <Label>
+          {{ t('bug.comment') }}
+          <textarea
+            v-model="comment"
+            rows="3"
+            data-testid="comment-body"
+            class="w-full rounded-lg border border-line px-3 py-2 text-sm"
+          />
+        </Label>
+        <Button @click="sendComment">{{ t('bug.send') }}</Button>
+        <h2 class="text-base font-semibold">{{ t('bug.history') }}</h2>
+        <ul class="space-y-1 text-sm">
+          <li v-for="item in history?.items ?? []" :key="item.id">
+            {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
+            {{ item.actorName }} {{ actionText(item.action) }}
+          </li>
+        </ul>
       </div>
-    </AsyncState>
-  </section>
+      <template #aside>
+        <dl class="space-y-2 py-3 text-sm">
+          <div>
+            <dt class="text-muted">{{ t('bug.status') }}</dt>
+            <dd>{{ t(`bug.statusValue.${bug.status}`) }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.severity') }}</dt>
+            <dd>
+              <span class="sev" :class="`sev-${bug.severity}`">{{ bug.severity }}</span>
+              {{ t(`bug.severityLevel.${bug.severity}`) }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.priority') }}</dt>
+            <dd>{{ bug.priority }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.kind') }}</dt>
+            <dd>{{ t(`bug.kindValue.${bug.kind}`) }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.assignee') }}</dt>
+            <dd>{{ bug.assigneeName || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.reporter') }}</dt>
+            <dd>{{ bug.reporterName || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.version') }}</dt>
+            <dd>{{ bug.version || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.requirement') }}</dt>
+            <dd>
+              <RouterLink
+                v-if="bug.requirement"
+                class="underline"
+                :to="`/projects/${project}/requirements/${bug.requirement}`"
+              >
+                {{ bug.requirement }}
+              </RouterLink>
+              <span v-else>—</span>
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.task') }}</dt>
+            <dd>{{ bug.task || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.case') }}</dt>
+            <dd>{{ t('bug.noCase') }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.due') }}</dt>
+            <dd>{{ bug.dueOn || '—' }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.activations') }}</dt>
+            <dd>{{ bug.activations }}</dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.resolver') }}</dt>
+            <dd>
+              {{ bug.resolverName || '—' }}
+              {{ showWhen(bug.resolvedAt, new Date(), t('time.yesterday')) }}
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bug.closer') }}</dt>
+            <dd>
+              {{ bug.closerName || '—' }}
+              {{ showWhen(bug.closedAt, new Date(), t('time.yesterday')) }}
+            </dd>
+          </div>
+        </dl>
+      </template>
+    </DetailPage>
+  </AsyncState>
 
   <Dialog :open="showEdit" :title="t('bug.edit')" @close="showEdit = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
@@ -437,7 +439,7 @@ async function sendComment() {
         <textarea
           v-model="edit.steps"
           rows="6"
-          class="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm"
+          class="w-full rounded-lg border border-line px-3 py-2 text-sm"
         />
       </Label>
       <Select v-model="edit.severity">
