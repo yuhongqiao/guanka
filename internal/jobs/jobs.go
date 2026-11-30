@@ -30,7 +30,8 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 
 // Start migrates, then runs workers until ctx is cancelled. The caller Stops the client.
 // record writes the daily burndown. It runs once at startup and again at each local midnight.
-func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, record func(context.Context, time.Time) error) (*Client, error) {
+// syncRepos fetches every bound repository every five minutes. It does not run at startup.
+func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, record func(context.Context, time.Time) error, syncRepos func(context.Context) error) (*Client, error) {
 	if err := Migrate(ctx, pool); err != nil {
 		return nil, err
 	}
@@ -39,6 +40,14 @@ func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, record 
 	river.AddWorker(workers, &pingWorker{})
 	river.AddWorker(workers, &burndownWorker{record: record, loc: loc})
 	var periodic []*river.PeriodicJob
+	if syncRepos != nil {
+		river.AddWorker(workers, &repoSyncWorker{sync: syncRepos})
+		periodic = append(periodic, river.NewPeriodicJob(
+			river.PeriodicInterval(5*time.Minute),
+			func() (river.JobArgs, *river.InsertOpts) { return RepoSyncArgs{}, nil },
+			&river.PeriodicJobOpts{RunOnStart: false},
+		))
+	}
 	if record != nil {
 		periodic = append(periodic, river.NewPeriodicJob(
 			localMidnight{loc: loc},
@@ -81,6 +90,23 @@ type burndownWorker struct {
 	river.WorkerDefaults[BurndownArgs]
 	record func(context.Context, time.Time) error
 	loc    *time.Location
+}
+
+// RepoSyncArgs asks every bound repository to fetch its branch.
+type RepoSyncArgs struct{}
+
+func (RepoSyncArgs) Kind() string { return "repo_sync" }
+
+type repoSyncWorker struct {
+	river.WorkerDefaults[RepoSyncArgs]
+	sync func(context.Context) error
+}
+
+func (w *repoSyncWorker) Work(ctx context.Context, _ *river.Job[RepoSyncArgs]) error {
+	if w.sync == nil {
+		return nil
+	}
+	return w.sync(ctx)
 }
 
 func (w *burndownWorker) Work(ctx context.Context, _ *river.Job[BurndownArgs]) error {
