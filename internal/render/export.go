@@ -1,0 +1,193 @@
+package render
+
+import (
+	"bytes"
+	"encoding/csv"
+	"html/template"
+	"strconv"
+	"strings"
+
+	"guanka/internal/domain"
+)
+
+// DeliveryDoc is the printable delivery list. Text is already the words to show.
+type DeliveryDoc struct {
+	Project     string
+	ProjectName string
+	Version     string
+	Scope       string
+	Plan        []string
+	Released    int
+	InProgress  int
+	Skipped     int
+	Rows        []DeliveryRow
+}
+
+// DeliveryRow is one requirement. Phases are the six status labels, in phase order.
+type DeliveryRow struct {
+	Code        string
+	Name        string
+	Class       string
+	Phases      []string
+	DoneTasks   int
+	Evidence    string
+	Links       []string
+	CaseCount   int
+	Rate        string
+	OpenBugs    int
+	Deployments string
+	Boundaries  string
+}
+
+// ReviewDoc is the printable acceptance form.
+type ReviewDoc struct {
+	Project     string
+	ProjectName string
+	Version     string
+	Phase       string
+	SelfCheck   string
+	Issues      string
+	Deadline    string
+	Items       []ReviewItemDoc
+	Criteria    []string
+	Votes       []ReviewVoteDoc
+}
+
+// ReviewItemDoc is one requirement covered by the review.
+type ReviewItemDoc struct {
+	Code  string
+	Name  string
+	Links []string
+}
+
+// ReviewVoteDoc is one approver's ballot.
+type ReviewVoteDoc struct {
+	Name       string
+	Conclusion string
+	Comment    string
+	Issues     string
+	Deadline   string
+	Checks     []ReviewCheckDoc
+}
+
+// ReviewCheckDoc is one criterion judgment.
+type ReviewCheckDoc struct {
+	Text   string
+	Result string
+}
+
+// DeliveryHTML renders a printable page. User text is escaped. Only http(s) links become hrefs.
+func DeliveryHTML(doc DeliveryDoc) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := deliveryTpl.Execute(&buf, doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// DeliveryCSV renders the same rows. The file starts with a UTF-8 BOM so a spreadsheet opens the Chinese headers.
+func DeliveryCSV(doc DeliveryDoc) ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteString("\uFEFF")
+	w := csv.NewWriter(&buf)
+	header := []string{"需求编号", "名称", "归类", "需求", "原型", "方案", "开发", "测试", "上线", "已完成任务", "完成依据", "链接", "用例数", "通过率", "未关闭缺陷", "部署", "边界"}
+	if err := w.Write(header); err != nil {
+		return nil, err
+	}
+	for _, row := range doc.Rows {
+		phases := make([]string, 6)
+		for i := 0; i < 6 && i < len(row.Phases); i++ {
+			phases[i] = row.Phases[i]
+		}
+		record := []string{
+			row.Code, row.Name, row.Class,
+			phases[0], phases[1], phases[2], phases[3], phases[4], phases[5],
+			strconv.Itoa(row.DoneTasks), row.Evidence, strings.Join(row.Links, " "),
+			strconv.Itoa(row.CaseCount), row.Rate, strconv.Itoa(row.OpenBugs),
+			row.Deployments, row.Boundaries,
+		}
+		if err := w.Write(record); err != nil {
+			return nil, err
+		}
+	}
+	w.Flush()
+	return buf.Bytes(), w.Error()
+}
+
+// ReviewHTML renders a printable acceptance form with signature and date lines.
+func ReviewHTML(doc ReviewDoc) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := reviewTpl.Execute(&buf, doc); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func safeURL(raw string) template.URL {
+	if !domain.AcceptArtifactLink(raw) {
+		return ""
+	}
+	return template.URL(raw)
+}
+
+var funcs = template.FuncMap{"safeURL": safeURL}
+
+const pageCSS = `body{font:14px/1.5 sans-serif;color:#1c1917;margin:24px}
+h1{font-size:20px;margin:0 0 8px} h2{font-size:16px;margin:24px 0 8px}
+table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e7e5e4;vertical-align:top}
+.muted{color:#57534e} .line{border-bottom:1px solid #1c1917;height:28px;margin:8px 0 16px}
+a{color:#0f766e} @media print { body{margin:0} }`
+
+const deliverySrc = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>{{.ProjectName}} {{.Version}} 交付清单 / Delivery</title>
+<style>` + pageCSS + `</style></head><body>
+<h1>{{.ProjectName}}（{{.Project}}）{{.Version}} 交付清单 / Delivery list</h1>
+<p class="muted">范围 / Scope：{{.Scope}}</p>
+<p>已上线 / Released {{.Released}} · 进行中 / In progress {{.InProgress}} · 不做 / Skipped {{.Skipped}}</p>
+<h2>计划 / Plan</h2>
+<ul>{{range .Plan}}<li>{{.}}</li>{{end}}</ul>
+<h2>需求 / Requirements</h2>
+<table><thead><tr>
+<th>需求 / Requirement</th><th>归类 / Class</th><th>阶段 / Phases</th><th>实现 / Built</th><th>验证 / Checked</th><th>部署 / Deployed</th><th>边界 / Boundary</th>
+</tr></thead><tbody>
+{{range .Rows}}<tr>
+<td>{{.Code}} {{.Name}}</td>
+<td>{{.Class}}</td>
+<td>{{range .Phases}}{{.}} {{end}}</td>
+<td>任务 {{.DoneTasks}}<br>{{.Evidence}}<br>{{range .Links}}{{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a> {{end}}{{end}}</td>
+<td>用例 {{.CaseCount}} · 通过率 {{.Rate}} · 缺陷 {{.OpenBugs}}</td>
+<td>{{.Deployments}}</td>
+<td>{{.Boundaries}}</td>
+</tr>{{end}}
+</tbody></table>
+</body></html>`
+
+const reviewSrc = `<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>{{.ProjectName}} {{.Version}} {{.Phase}} 验收单 / Acceptance</title>
+<style>` + pageCSS + `</style></head><body>
+<h1>{{.ProjectName}}（{{.Project}}）验收单 / Acceptance form</h1>
+<p>版本 / Version：{{.Version}} · 阶段 / Phase：{{.Phase}}</p>
+<p>自查 / Self check：{{.SelfCheck}}</p>
+<h2>覆盖需求 / Requirements</h2>
+<ul>{{range .Items}}<li>{{.Code}} {{.Name}}{{range .Links}} {{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a>{{end}}{{end}}</li>{{end}}</ul>
+<h2>过闸标准与验收标准 / Criteria</h2>
+<ul>{{range .Criteria}}<li>{{.}}</li>{{end}}</ul>
+<h2>验收人 / Approvers</h2>
+{{range .Votes}}<section>
+<p><strong>{{.Name}}</strong> {{.Conclusion}}</p>
+<p>意见 / Comment：{{.Comment}}</p>
+<ul>{{range .Checks}}<li>{{.Text}}：{{.Result}}</li>{{end}}</ul>
+<p>遗留 / Issues：{{.Issues}}　期限 / Deadline：{{.Deadline}}</p>
+</section>{{end}}
+<h2>本次遗留 / Leftovers</h2>
+<p>{{.Issues}}</p>
+<p>期限 / Deadline：{{.Deadline}}</p>
+<h2>签字 / Signature</h2>
+<p>甲方签字 / Signed by</p>
+<div class="line"></div>
+<p>日期 / Date</p>
+<div class="line"></div>
+</body></html>`
+
+var deliveryTpl = template.Must(template.New("delivery").Funcs(funcs).Parse(deliverySrc))
+var reviewTpl = template.Must(template.New("review").Funcs(funcs).Parse(reviewSrc))
