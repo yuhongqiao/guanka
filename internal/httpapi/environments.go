@@ -101,7 +101,8 @@ func registerEnvironments(api huma.API, deps Deps) {
 			}
 			value, err := svc.RecordDeployment(ctx, who, in.Project, app.DeploymentInput{
 				EnvironmentID: environmentID, Version: in.Body.Version, Commit: in.Body.Commit,
-				Result: in.Body.Result, Note: in.Body.Note, Requirements: in.Body.Requirements,
+				Result: in.Body.Result, Note: in.Body.Note, DeployedAt: in.Body.DeployedAt,
+				Requirements: in.Body.Requirements,
 			})
 			return result(ctx, value, err)
 		})
@@ -240,6 +241,7 @@ type deploymentBody struct {
 	Commit        string   `json:"commit" doc:"Commit id or package name."`
 	Result        string   `json:"result" doc:"success, failed, or rolled_back."`
 	Note          string   `json:"note,omitempty"`
+	DeployedAt    string   `json:"deployedAt,omitempty" doc:"When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now."`
 	Requirements  []string `json:"requirements,omitempty" doc:"Requirement codes. Omit to use the version's development-passed requirements. An empty list includes none."`
 }
 

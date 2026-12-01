@@ -222,7 +222,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Workbench: my tasks, bugs, reviews, cases, blockers and agent tasks */
+        /** Workbench: my tasks, bugs, reviews, cases, blockers, agent tasks, and tasks I can claim */
         get: operations["my-desk"];
         put?: never;
         post?: never;
@@ -2455,6 +2455,7 @@ export interface components {
             purpose: string;
         };
         DeliveryItem: {
+            backfill?: string;
             boundaries: components["schemas"]["DeliveryBoundary"][];
             /** Format: int64 */
             caseCount: number;
@@ -2603,6 +2604,8 @@ export interface components {
         DeploymentBody: {
             /** @description Commit id or package name. */
             commit: string;
+            /** @description When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now. */
+            deployedAt?: string;
             environmentId: string;
             note?: string;
             /** @description Requirement codes. Omit to use the version's development-passed requirements. An empty list includes none. */
@@ -2631,6 +2634,8 @@ export interface components {
             bugs: number;
             /** Format: int64 */
             cases: number;
+            /** Format: int64 */
+            claimable: number;
             /** Format: int64 */
             reviews: number;
             /** Format: int64 */
@@ -4230,9 +4235,9 @@ export interface operations {
     "my-desk": {
         parameters: {
             query?: {
-                /** @description tasks, bugs, reviews, cases, blockers, or agentTasks. Defaults to tasks. */
+                /** @description tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks. */
                 kind?: string;
-                /** @description current limits tasks to the active sprint. */
+                /** @description current limits tasks to the active sprint. Claimable tasks are always the active sprint. */
                 sprint?: string;
             };
             header?: never;

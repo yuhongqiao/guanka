@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -20,7 +21,7 @@ import (
 const testSecret = "north-test-password"
 
 func TestEnvironmentHTTP(t *testing.T) {
-	handler, cookie, pool, dir := environmentShop(t)
+	handler, cookie, pool, dir, _ := environmentShop(t)
 	guest := memberCookie(t, handler, cookie, "guest@example.com", "访客", "guest", "192.0.2.141")
 	business := memberCookie(t, handler, cookie, "lee@example.com", "业务", "business", "192.0.2.142")
 	developer := memberCookie(t, handler, cookie, "dev@example.com", "开发", "developer", "192.0.2.143")
@@ -187,7 +188,10 @@ func TestEnvironmentHTTP(t *testing.T) {
 }
 
 func TestEnvironmentReleaseFlow(t *testing.T) {
-	handler, cookie, _, _ := environmentShop(t)
+	handler, cookie, _, _, svc := environmentShop(t)
+	loc := time.FixedZone("CST", 8*3600)
+	now := time.Date(2026, 12, 1, 12, 59, 0, 0, loc)
+	svc.SetNow(func() time.Time { return now })
 	me := serve(handler, apiJSON(http.MethodGet, "/api/auth/me", "", cookie))
 	var user struct {
 		ID string `json:"id"`
@@ -239,13 +243,25 @@ func TestEnvironmentReleaseFlow(t *testing.T) {
 		ID string `json:"id"`
 	}
 	mustJSON(t, rec.Body.Bytes(), &env)
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(`{"environmentId":%q,"version":"v1.0","commit":"too-soon","result":"success","deployedAt":"2099-01-01T00:00"}`, env.ID), cookie))
+	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "STATUS_NOT_ALLOWED" {
+		t.Fatalf("future release %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(`{"environmentId":%q,"version":"v1.0","commit":"bad-time","result":"success","deployedAt":"later"}`, env.ID), cookie))
+	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" {
+		t.Fatalf("bad release time %d %s", rec.Code, rec.Body.String())
+	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(`{"environmentId":%q,"version":"v1.0","commit":"abc1234","result":"success"}`, env.ID), cookie))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "REQ-001") || strings.Contains(rec.Body.String(), "REQ-002") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "REQ-001") || strings.Contains(rec.Body.String(), "REQ-002") || !strings.Contains(rec.Body.String(), "2026-12-01T12:59:00+08:00") {
 		t.Fatalf("default requirements %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/requirements/REQ-001", "", cookie))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "测试环境") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "测试环境") || !strings.Contains(rec.Body.String(), "2026-12-01T12:59:00+08:00") {
 		t.Fatalf("requirement deployed %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery", "", cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "2026-12-01 12:59") || strings.Contains(rec.Body.String(), "04:59") {
+		t.Fatalf("delivery clock %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/requirements/REQ-002", "", cookie))
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "测试环境") {
@@ -304,8 +320,8 @@ func TestEnvironmentReleaseFlow(t *testing.T) {
 		ID string `json:"id"`
 	}
 	mustJSON(t, rec.Body.Bytes(), &prod)
-	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(`{"environmentId":%q,"version":"v1.0","commit":"def5678","result":"success","requirements":["REQ-001"]}`, prod.ID), cookie))
-	if rec.Code != http.StatusOK {
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(`{"environmentId":%q,"version":"v1.0","commit":"def5678","result":"success","requirements":["REQ-001"],"deployedAt":"2026-11-27T09:30"}`, prod.ID), cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "2026-11-27T09:30:00+08:00") {
 		t.Fatalf("prod deploy %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/reviews", `{"version":"v1.0","phase":"release","selfCheck":"已上线","items":[{"requirement":"REQ-001"}]}`, cookie))
@@ -318,12 +334,16 @@ func TestEnvironmentReleaseFlow(t *testing.T) {
 	mustJSON(t, rec.Body.Bytes(), &release)
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/reviews/"+release.ID, "", cookie))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "生产环境") || !strings.Contains(body, "def5678") {
+	if rec.Code != http.StatusOK || !strings.Contains(body, "生产环境") || !strings.Contains(body, "def5678") || !strings.Contains(body, "2026-11-27T09:30:00+08:00") {
 		t.Fatalf("release deployments %d %s", rec.Code, body)
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/board?version=v1.0", "", cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "2026-11-27T09:30:00+08:00") || strings.Contains(rec.Body.String(), "04:59") {
+		t.Fatalf("board occurrence %d %s", rec.Code, rec.Body.String())
 	}
 }
 
-func environmentShop(t *testing.T) (http.Handler, *http.Cookie, *pgxpool.Pool, string) {
+func environmentShop(t *testing.T) (http.Handler, *http.Cookie, *pgxpool.Pool, string, *app.Service) {
 	t.Helper()
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
@@ -351,7 +371,7 @@ func environmentShop(t *testing.T) (http.Handler, *http.Cookie, *pgxpool.Pool, s
 	if rec.Code != http.StatusOK {
 		t.Fatalf("requirement %d %s", rec.Code, rec.Body.String())
 	}
-	return handler, cookie, pool, dir
+	return handler, cookie, pool, dir, svc
 }
 
 func assertCiphertext(t *testing.T, pool *pgxpool.Pool, id, plain string) {

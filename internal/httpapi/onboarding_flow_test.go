@@ -67,7 +67,7 @@ func TestOnboardingFlow(t *testing.T) {
 	}
 	var delivery app.Delivery
 	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/delivery", ""), &delivery)
-	if len(delivery.Items) != 1 || delivery.Items[0].Code != "REQ-001" || phasePassedOn(delivery.Items[0], "requirement") != "2026-11-20" {
+	if len(delivery.Items) != 1 || delivery.Items[0].Code != "REQ-001" || phasePassedOn(delivery.Items[0], "requirement") != "2026-11-20" || delivery.Items[0].Backfill != "" {
 		t.Fatalf("delivery %+v", delivery.Items)
 	}
 	html := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery?format=html", "", admin))
@@ -79,7 +79,32 @@ func TestOnboardingFlow(t *testing.T) {
 		t.Fatalf("csv %d %s", csv.Code, csv.Body.String())
 	}
 
-	csvText := "需求编号,阶段,名称,完成标准,负责人,预计工时,截止日期\nREQ-001,原型,画收银台,能点开结账页,,,"
+	devBody := `{"items":[` +
+		`{"requirement":"REQ-001","phase":"prototype","passedOn":"2026-11-21","evidence":"原型已看过","rowVersion":` + itoa(after.phase("REQ-001", "prototype").RowVersion) + `},` +
+		`{"requirement":"REQ-001","phase":"design","passedOn":"2026-11-21","evidence":"方案已定","rowVersion":` + itoa(after.phase("REQ-001", "design").RowVersion) + `},` +
+		`{"requirement":"REQ-001","phase":"development","passedOn":"2026-11-22","evidence":"代码已在仓库","rowVersion":` + itoa(after.phase("REQ-001", "development").RowVersion) + `}` +
+		`]}`
+	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/onboarding/backfill", devBody), &after)
+	if !after.phase("REQ-001", "development").Backfilled || after.BackfilledPhases != 4 {
+		t.Fatalf("development %+v", after.phase("REQ-001", "development"))
+	}
+	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/delivery", ""), &delivery)
+	wantBackfill := "补录：2026-11-22，代码已在仓库"
+	if len(delivery.Items) != 1 || delivery.Items[0].Backfill != wantBackfill || delivery.Items[0].DoneTasks != 0 {
+		t.Fatalf("backfill delivery %+v", delivery.Items[0])
+	}
+	html = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery?format=html", "", admin))
+	if html.Code != http.StatusOK || !strings.Contains(html.Body.String(), wantBackfill) || strings.Contains(html.Body.String(), "任务 0") {
+		t.Fatalf("backfill html %d %s", html.Code, html.Body.String())
+	}
+	csv = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery?format=csv", "", admin))
+	if csv.Code != http.StatusOK || !strings.Contains(csv.Body.String(), wantBackfill) {
+		t.Fatalf("backfill csv %d %s", csv.Code, csv.Body.String())
+	}
+
+	// Prototype, design and development are already passed, so the imported task
+	// has to land on a phase that still accepts work.
+	csvText := "需求编号,阶段,名称,完成标准,负责人,预计工时,截止日期\nREQ-001,测试,画收银台,能点开结账页,,,"
 	raw, err := json.Marshal(map[string]string{"version": "v1.0", "text": csvText})
 	if err != nil {
 		t.Fatal(err)
@@ -91,19 +116,24 @@ func TestOnboardingFlow(t *testing.T) {
 	}
 	var committed app.TaskImport
 	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/task-imports/commit", string(raw)), &committed)
-	if len(committed.Tasks) != 1 || committed.Tasks[0].Name != "画收银台" || committed.Tasks[0].Phase != "prototype" {
+	if len(committed.Tasks) != 1 || committed.Tasks[0].Name != "画收银台" || committed.Tasks[0].Phase != "testing" {
 		t.Fatalf("tasks %+v", committed.Tasks)
 	}
 	if !strings.Contains(string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/tasks", "")), "画收银台") {
 		t.Fatal("task list missed the imported task")
 	}
+	var afterTask app.Delivery
+	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/delivery", ""), &afterTask)
+	if afterTask.Items[0].Backfill != "" || afterTask.Items[0].DoneTasks != 0 {
+		t.Fatalf("a task keeps the count %+v", afterTask.Items[0])
+	}
 
 	var finished onboardingJSON
 	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/onboarding/finish", `{}`), &finished)
-	if finished.Onboarding || finished.BackfilledPhases != 1 || finished.ImportedRequirements != 1 || finished.Dependencies != 1 || !finished.RepoBound {
+	if finished.Onboarding || finished.BackfilledPhases != 4 || finished.ImportedRequirements != 1 || finished.Dependencies != 1 || !finished.RepoBound {
 		t.Fatalf("finished %+v", finished)
 	}
-	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/onboarding/backfill", `{"items":[{"requirement":"REQ-001","phase":"prototype","passedOn":"2026-11-21","evidence":"原型已看过","rowVersion":1}]}`, http.StatusConflict, "ONBOARDING_CLOSED")
+	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/onboarding/backfill", `{"items":[{"requirement":"REQ-001","phase":"prototype","passedOn":"2026-11-21","evidence":"原型已看过","rowVersion":`+itoa(after.phase("REQ-001", "prototype").RowVersion)+`}]}`, http.StatusConflict, "ONBOARDING_CLOSED")
 	assertTemplateZip(t, handler, admin, "shop")
 	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/board?version=v1.0", ""), &board)
 	if board.Gates[0].PassedOn != "2026-11-20" {

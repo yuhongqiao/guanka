@@ -128,9 +128,55 @@ func TestDeskFlow(t *testing.T) {
 		t.Fatalf("lin portfolio %+v", linBoard)
 	}
 
+	openTask := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions/v1.0/tasks",
+		`{"phase":"development","name":"待认领","doneWhen":"有人接手"}`))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/sprints/"+sprint.ID+"/items", fmt.Sprintf(`{"addTasks":[%q]}`, openTask))
+	var planned struct {
+		ID string `json:"id"`
+	}
+	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/sprints", `{"version":"v1.0","name":"下一周","goal":"还没开始"}`), &planned)
+	laterTask := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions/v1.0/tasks",
+		`{"phase":"development","name":"还没排进进行中","doneWhen":"以后再说"}`))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/sprints/"+planned.ID+"/items", fmt.Sprintf(`{"addTasks":[%q]}`, laterTask))
+
+	claimable := readDesk(t, callOK(t, handler, admin, http.MethodGet, "/api/my?kind=claimable", ""))
+	if claimable.Counts.Claimable != 1 || !deskHas(claimable, "shop", "T4") || deskHas(claimable, "shop", "T5") {
+		t.Fatalf("claimable %+v", claimable.Groups)
+	}
+	filtered := readDesk(t, callOK(t, handler, admin, http.MethodGet, "/api/my?kind=claimable&sprint=current", ""))
+	if filtered.Counts.Claimable != 1 || !deskHas(filtered, "shop", "T4") {
+		t.Fatalf("claimable ignores the sprint filter %+v", filtered.Counts)
+	}
+	if projectOf(claimable, "shop").MyTodoCount != projectOf(full, "shop").MyTodoCount {
+		t.Fatalf("claimable is not a to-do %d %d", projectOf(claimable, "shop").MyTodoCount, projectOf(full, "shop").MyTodoCount)
+	}
+	biz := account(t, handler, admin, "ye@example.com", "叶宁", "user")
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/members", `{"email":"ye@example.com","role":"business"}`)
+	if readDesk(t, callOK(t, handler, biz, http.MethodGet, "/api/my?kind=claimable", "")).Counts.Claimable != 0 {
+		t.Fatal("business can claim")
+	}
+	dev := account(t, handler, admin, "zhou@example.com", "周宁", "user")
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/members", `{"email":"zhou@example.com","role":"developer"}`)
+	if !deskHas(readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=claimable", "")), "shop", "T4") {
+		t.Fatal("developer cannot see the open task")
+	}
+
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"paused"}`)
+	if readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=claimable", "")).Counts.Claimable != 0 {
+		t.Fatal("paused project stayed claimable")
+	}
 	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"暂停后","version":"v1.0"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"active"}`)
+	if !deskHas(readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=claimable", "")), "shop", "T4") {
+		t.Fatal("claimable task did not return")
+	}
+	callOK(t, handler, dev, http.MethodPost, "/api/projects/shop/tasks/"+openTask+"/claim", "{}")
+	if readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=claimable", "")).Counts.Claimable != 0 {
+		t.Fatal("claimed task stayed open")
+	}
+	if !deskHas(readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=tasks", "")), "shop", "T4") {
+		t.Fatal("claimed task is not on the developer's list")
+	}
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"恢复后","version":"v1.0"}`)
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"closed"}`)
 	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"关闭后","version":"v1.0"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
@@ -146,6 +192,7 @@ type deskView struct {
 		Cases      int `json:"cases"`
 		Blockers   int `json:"blockers"`
 		AgentTasks int `json:"agentTasks"`
+		Claimable  int `json:"claimable"`
 	} `json:"counts"`
 	Groups []struct {
 		Project string `json:"project"`

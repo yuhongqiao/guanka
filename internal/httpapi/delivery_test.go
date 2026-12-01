@@ -133,7 +133,7 @@ func TestDeliveryFlow(t *testing.T) {
 		`{"title":"小票重叠","steps":"连续打两张","severity":2,"priority":2,"kind":"code","version":"v1.0","requirement":"REQ-001","userId":%q}`, me))
 	env := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/environments", `{"name":"测试环境","purpose":"test","url":"https://shop.example.com"}`))
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(
-		`{"environmentId":%q,"commit":"abc1234","result":"success","version":"v1.0","requirements":["REQ-001"]}`, env))
+		`{"environmentId":%q,"commit":"abc1234","result":"success","version":"v1.0","requirements":["REQ-001"],"deployedAt":"2026-11-27T16:40"}`, env))
 
 	expectCode(t, handler, admin, http.MethodPatch, "/api/projects/shop/versions/v1.0", `{"dates":{"requirement":"2026-12-08"}}`, http.StatusConflict, "REASON_REQUIRED")
 	adjusted := versionBody(t, callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop/versions/v1.0", `{"dates":{"requirement":"2026-12-08"},"reason":"排期后移"}`))
@@ -157,8 +157,8 @@ func TestDeliveryFlow(t *testing.T) {
 	if !hasBoundary(first, "leftover", "小票抬头以后再改") || !hasBoundary(first, "dependency", "测试商户号") {
 		t.Fatalf("boundaries %+v", first.Boundaries)
 	}
-	if len(first.Deployments) != 1 || first.Deployments[0].Environment != "测试环境" {
-		t.Fatalf("deploy %+v", first.Deployments)
+	if len(first.Deployments) != 1 || first.Deployments[0].Environment != "测试环境" || first.Deployments[0].At != "2026-11-27 16:40" || first.Backfill != "" {
+		t.Fatalf("deploy %+v backfill %q", first.Deployments, first.Backfill)
 	}
 	second := list.Items[1]
 	if second.Code != "REQ-002" || !hasBoundary(second, "skipped", "这版不做原型") || !hasBoundary(second, "blocker", "等对方接口") {
@@ -172,11 +172,11 @@ func TestDeliveryFlow(t *testing.T) {
 	if html.Code != http.StatusOK || !strings.Contains(html.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("html %d %s", html.Code, html.Body.String())
 	}
-	if strings.Contains(html.Body.String(), "<script>alert") || strings.Contains(html.Body.String(), `href="javascript:`) || !strings.Contains(html.Body.String(), "https://example.com/commit/abc") {
+	if strings.Contains(html.Body.String(), "<script>alert") || strings.Contains(html.Body.String(), `href="javascript:`) || !strings.Contains(html.Body.String(), "https://example.com/commit/abc") || !strings.Contains(html.Body.String(), "2026-11-27 16:40") {
 		t.Fatal("delivery html")
 	}
 	csv := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery?format=csv", "", admin))
-	if csv.Code != http.StatusOK || !strings.HasPrefix(csv.Body.String(), "\uFEFF需求编号") || !strings.Contains(csv.Body.String(), "REQ-001") || !strings.Contains(csv.Header().Get("Content-Disposition"), "attachment") {
+	if csv.Code != http.StatusOK || !strings.HasPrefix(csv.Body.String(), "\uFEFF需求编号") || !strings.Contains(csv.Body.String(), "REQ-001") || !strings.Contains(csv.Body.String(), "2026-11-27 16:40") || !strings.Contains(csv.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("csv %d %s %s", csv.Code, csv.Header().Get("Content-Disposition"), csv.Body.String())
 	}
 
@@ -244,31 +244,11 @@ func phaseOf(item versionListItem, phase string) struct {
 }
 
 type deliveryBody struct {
-	Project    string `json:"project"`
-	Released   int    `json:"released"`
-	InProgress int    `json:"inProgress"`
-	Skipped    int    `json:"skipped"`
-	Items      []struct {
-		Code      string `json:"code"`
-		Class     string `json:"class"`
-		DoneTasks int    `json:"doneTasks"`
-		Links     []string
-		CaseCount int `json:"caseCount"`
-		Passed    int `json:"passed"`
-		PassRate  int `json:"passRate"`
-		OpenBugs  int `json:"openBugs"`
-		Phases    []struct {
-			Phase  string `json:"phase"`
-			Status string `json:"status"`
-		} `json:"phases"`
-		Deployments []struct {
-			Environment string `json:"environment"`
-		} `json:"deployments"`
-		Boundaries []struct {
-			Kind string `json:"kind"`
-			Text string `json:"text"`
-		} `json:"boundaries"`
-	} `json:"items"`
+	Project    string             `json:"project"`
+	Released   int                `json:"released"`
+	InProgress int                `json:"inProgress"`
+	Skipped    int                `json:"skipped"`
+	Items      []deliveryBodyItem `json:"items"`
 }
 
 func hasLink(links []string, want string) bool {
@@ -311,8 +291,10 @@ type deliveryBodyItem = struct {
 		Phase  string `json:"phase"`
 		Status string `json:"status"`
 	} `json:"phases"`
+	Backfill    string `json:"backfill"`
 	Deployments []struct {
 		Environment string `json:"environment"`
+		At          string `json:"at"`
 	} `json:"deployments"`
 	Boundaries []struct {
 		Kind string `json:"kind"`
