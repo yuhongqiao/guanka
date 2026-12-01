@@ -116,8 +116,13 @@ func TestInspectZip(t *testing.T) {
 		{name: "root index", entries: good, limit: limit},
 		{name: "exactly 500 files", entries: many, limit: 5000},
 		{name: "size equals the limit", entries: exact, limit: limit},
+		{name: "one folder holds index", entries: []ZipEntry{file("原型/index.html", 1), file("原型/css/app.css", 1), {Name: "原型/", Dir: true}}, limit: limit},
+		{name: "macos junk around one folder", entries: []ZipEntry{file("原型/index.html", 1), file("__MACOSX/原型/._index.html", 80), file(".DS_Store", 80), file("原型/.DS_Store", 80)}, limit: 10},
+		{name: "junk does not count toward 500", entries: append(append([]ZipEntry{}, many...), file(".DS_Store", 1), file("__MACOSX/x", 1)), limit: 5000},
 		{name: "missing index", entries: []ZipEntry{file("home.html", 1)}, limit: limit, code: CodeZipRejected},
-		{name: "index in a folder", entries: []ZipEntry{file("site/index.html", 1)}, limit: limit, code: CodeZipRejected},
+		{name: "two top folders", entries: []ZipEntry{file("site/index.html", 1), file("other/readme.txt", 1)}, limit: limit, code: CodeZipRejected},
+		{name: "index nested two levels", entries: []ZipEntry{file("site/www/index.html", 1)}, limit: limit, code: CodeZipRejected},
+		{name: "folder plus a root file", entries: []ZipEntry{file("site/index.html", 1), file("readme.txt", 1)}, limit: limit, code: CodeZipRejected},
 		{name: "parent path", entries: []ZipEntry{file("../index.html", 1)}, limit: limit, code: CodeZipRejected},
 		{name: "absolute path", entries: []ZipEntry{file("/index.html", 1)}, limit: limit, code: CodeZipRejected},
 		{name: "backslash", entries: []ZipEntry{file(`index.html`, 1), file(`css\a.css`, 1)}, limit: limit, code: CodeZipRejected},
@@ -127,6 +132,8 @@ func TestInspectZip(t *testing.T) {
 		{name: "501 files", entries: tooMany, limit: 5000, code: CodeZipRejected},
 		{name: "over the size limit", entries: over, limit: limit, code: CodeZipRejected},
 		{name: "duplicate path", entries: []ZipEntry{file("index.html", 1), file("./index.html", 1)}, limit: limit, code: CodeZipRejected},
+		{name: "duplicate after the wrapper drops", entries: []ZipEntry{file("site/index.html", 1), file("site/./index.html", 1)}, limit: limit, code: CodeZipRejected},
+		{name: "unsafe path inside macosx", entries: []ZipEntry{file("site/index.html", 1), file("__MACOSX/../index.html", 1)}, limit: limit, code: CodeZipRejected},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -137,6 +144,27 @@ func TestInspectZip(t *testing.T) {
 	}
 	if ZipByteLimit(32) != 160 {
 		t.Fatalf("limit = %d", ZipByteLimit(32))
+	}
+	planned, v := PlanZip([]ZipEntry{
+		file("原型/index.html", 1),
+		file("原型/css/app.css", 2),
+		{Name: "原型/", Dir: true},
+		file("__MACOSX/原型/._index.html", 3),
+		file(".DS_Store", 4),
+		file("原型/.DS_Store", 5),
+	})
+	if v != nil {
+		t.Fatal(v)
+	}
+	var kept []string
+	for _, item := range planned {
+		if item.Skip {
+			continue
+		}
+		kept = append(kept, item.Stored)
+	}
+	if strings.Join(kept, ",") != "index.html,css/app.css" {
+		t.Fatalf("stored paths %v", kept)
 	}
 }
 

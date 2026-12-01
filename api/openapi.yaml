@@ -7436,7 +7436,7 @@ paths:
         - master-docs
   /api/projects/{project}/master-docs/compare:
     get:
-      description: Compare two baselines (left and right are baseline ids, or current) or two versions of one kind (kind, leftVersion, rightVersion).
+      description: Compare two baselines (left and right are a baseline id or a baseline name, or current) or two versions of one kind (kind, leftVersion, rightVersion). An id is tried first, then the name.
       operationId: compare-master-docs
       parameters:
         - in: path
@@ -7444,19 +7444,19 @@ paths:
           required: true
           schema:
             type: string
-        - description: Baseline id or current.
+        - description: Baseline id, baseline name, or current. An id is tried first.
           explode: false
           in: query
           name: left
           schema:
-            description: Baseline id or current.
+            description: Baseline id, baseline name, or current. An id is tried first.
             type: string
-        - description: Baseline id or current.
+        - description: Baseline id, baseline name, or current. An id is tried first.
           explode: false
           in: query
           name: right
           schema:
-            description: Baseline id or current.
+            description: Baseline id, baseline name, or current. An id is tried first.
             type: string
         - description: requirements, prototype, design, or test_plan. Set with the version numbers.
           explode: false

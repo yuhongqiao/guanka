@@ -19,11 +19,11 @@ func registerMasterTools(server *sdkmcp.Server) {
 	}, getMasterDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "submit_master_doc",
-		Description: "Submit a new master-document version. Send markdown in body, or a base64 file with fileName, not both. note says what changed. requirements are requirement codes in this project. This does not take a baseline.",
+		Description: "Submit a new master-document version. Send markdown in body, or a base64 file with fileName, not both. note says what changed. requirements are requirement codes in this project. This does not take a baseline. A prototype zip needs index.html. When every kept file is in one top-level folder that contains index.html, that folder is the root. __MACOSX and .DS_Store are ignored.",
 	}, submitMasterDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "list_baselines",
-		Description: "List the project's baselines, oldest first. Each one records the four master-document version numbers at that time. An AI cannot take a baseline.",
+		Description: "List the project's baselines, oldest first. Each one records the four master-document version numbers at that time. An AI cannot take a baseline. There is no compare tool. HTTP compare accepts a baseline id or one of these names: an id is tried first, then the name. current is the live page.",
 	}, listBaselines)
 }
 

@@ -931,7 +931,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** @description Compare two baselines (left and right are baseline ids, or current) or two versions of one kind (kind, leftVersion, rightVersion). */
+        /** @description Compare two baselines (left and right are a baseline id or a baseline name, or current) or two versions of one kind (kind, leftVersion, rightVersion). An id is tried first, then the name. */
         get: operations["compare-master-docs"];
         put?: never;
         post?: never;
@@ -6689,9 +6689,9 @@ export interface operations {
     "compare-master-docs": {
         parameters: {
             query?: {
-                /** @description Baseline id or current. */
+                /** @description Baseline id, baseline name, or current. An id is tried first. */
                 left?: string;
-                /** @description Baseline id or current. */
+                /** @description Baseline id, baseline name, or current. An id is tried first. */
                 right?: string;
                 /** @description requirements, prototype, design, or test_plan. Set with the version numbers. */
                 kind?: string;

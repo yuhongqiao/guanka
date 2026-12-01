@@ -12,7 +12,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/textproto"
+	"net/url"
 	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -25,7 +28,7 @@ import (
 )
 
 func TestMasterDocFlow(t *testing.T) {
-	handler, svc, admin := masterAdmin(t, 1<<20)
+	handler, svc, admin, _ := masterAdmin(t, 1<<20)
 	me := decodeID(t, callOK(t, handler, admin, http.MethodGet, "/api/auth/me", ""))
 	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店收银","summary":"虚构门店"}`)
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0","scope":"收银上线"}`)
@@ -117,6 +120,20 @@ func TestMasterDocFlow(t *testing.T) {
 	if !diffHas(compared.Docs, "design", "add", "再做退货") || !reqChange(compared.Requirements, "REQ-003", "added") {
 		t.Fatalf("baseline compare %+v docs %+v", compared.Requirements, compared.Docs)
 	}
+	byName := url.Values{}
+	byName.Set("left", signed.Name)
+	byName.Set("right", manual.Name)
+	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/master-docs/compare?"+byName.Encode(), ""), &compared)
+	if compared.LeftLabel != signed.Name || compared.RightLabel != manual.Name || !diffHas(compared.Docs, "design", "add", "再做退货") || !reqChange(compared.Requirements, "REQ-003", "added") {
+		t.Fatalf("compare by name %+v docs %+v", compared, compared.Docs)
+	}
+	byName.Set("right", "current")
+	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/master-docs/compare?"+byName.Encode(), ""), &compared)
+	if compared.LeftLabel != signed.Name || compared.RightLabel != "current" || !diffHas(compared.Docs, "design", "add", "再做退货") {
+		t.Fatalf("compare name and current %+v", compared)
+	}
+	expectCode(t, handler, admin, http.MethodGet, "/api/projects/shop/master-docs/compare?left="+url.QueryEscape("没有这条基线")+"&right=current", "", http.StatusNotFound, "NOT_FOUND")
+	expectCode(t, handler, admin, http.MethodGet, "/api/projects/shop/master-docs/compare?left="+signed.ID, "", http.StatusUnprocessableEntity, "VALIDATION_FAILED")
 	var delivery struct {
 		Baseline *struct {
 			Name string          `json:"name"`
@@ -180,7 +197,7 @@ func TestMasterDocFlow(t *testing.T) {
 }
 
 func TestMasterDocSafety(t *testing.T) {
-	handler, svc, admin := masterAdmin(t, 1<<20)
+	handler, svc, admin, dir := masterAdmin(t, 1<<20)
 	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店收银"}`)
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0","scope":"首版"}`)
 
@@ -206,6 +223,8 @@ func TestMasterDocSafety(t *testing.T) {
 		{"link", zipWithLink(t, pageHTML)},
 		{"too many", zipMany(t, 501)},
 		{"bomb", zipOf(t, "index.html", bytes.Repeat([]byte{'a'}, 6<<20))},
+		{"two folders", zipFiles(t, []zipPart{{"site/index.html", pageHTML}, {"other/readme.txt", []byte("x")}})},
+		{"nested index", zipFiles(t, []zipPart{{"site/www/index.html", pageHTML}})},
 	}
 	for _, tc := range bad {
 		got := serve(handler, masterUpload(t, "/api/projects/shop/master-docs/prototype/file", tc.name, "", "proto.zip", "application/zip", tc.body, admin))
@@ -213,7 +232,11 @@ func TestMasterDocSafety(t *testing.T) {
 			t.Fatalf("%s %d %s", tc.name, got.Code, got.Body.String())
 		}
 	}
-	good := serve(handler, masterUpload(t, "/api/projects/shop/master-docs/prototype/file", "可用原型", "", "proto.zip", "application/zip", zipOf(t, "index.html", pageHTML), admin))
+	if leftovers := dataFiles(t, dir); len(leftovers) != 0 {
+		t.Fatalf("rejected zip left %v", leftovers)
+	}
+	goodZip := zipOf(t, "index.html", pageHTML)
+	good := serve(handler, masterUpload(t, "/api/projects/shop/master-docs/prototype/file", "可用原型", "", "proto.zip", "application/zip", goodZip, admin))
 	if good.Code != http.StatusOK || strings.Contains(good.Body.String(), "<script") || strings.Contains(good.Body.String(), "门店原型") {
 		t.Fatalf("zip json %d %s", good.Code, good.Body.String())
 	}
@@ -244,6 +267,32 @@ func TestMasterDocSafety(t *testing.T) {
 	pdfFile := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/master-docs/test_plan/versions/1/file", "", admin))
 	if pdfFile.Header().Get("Content-Type") != "application/pdf" || !strings.Contains(pdfFile.Header().Get("Content-Disposition"), "inline") || strings.Contains(pdfFile.Header().Get("Content-Security-Policy"), "sandbox") {
 		t.Fatalf("pdf headers %v", pdfFile.Header())
+	}
+	kept := dataFiles(t, dir)
+	if len(kept) == 0 {
+		t.Fatal("stored files missing")
+	}
+	rejected := []struct {
+		name string
+		req  *http.Request
+	}{
+		{"zip check", masterUpload(t, "/api/projects/shop/master-docs/prototype/file", "又缺首页", "", "proto.zip", "application/zip", zipOf(t, "readme.txt", []byte("x")), admin)},
+		{"extract", masterUpload(t, "/api/projects/shop/master-docs/prototype/file", "名字太长", "", "proto.zip", "application/zip", zipFiles(t, []zipPart{{"原型/index.html", pageHTML}, {"原型/" + strings.Repeat("a", 300) + ".txt", []byte("x")}}), admin)},
+		{"save", masterUpload(t, "/api/projects/shop/master-docs/test_plan/file", "说明\x00坏了", "", "other.pdf", "application/pdf", []byte("%PDF-1.1\nrejected\n"), admin)},
+		{"same bytes", masterUpload(t, "/api/projects/shop/master-docs/prototype/file", "说明\x00再传", "", "proto.zip", "application/zip", goodZip, admin)},
+	}
+	for _, tc := range rejected {
+		got := serve(handler, tc.req)
+		if got.Code == http.StatusOK {
+			t.Fatalf("%s was stored: %s", tc.name, got.Body.String())
+		}
+		if gotFiles := dataFiles(t, dir); !sameStrings(kept, gotFiles) {
+			t.Fatalf("%s left %v, had %v", tc.name, gotFiles, kept)
+		}
+	}
+	again := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/master-docs/prototype/versions/1/file", "", admin))
+	if again.Code != http.StatusOK || !strings.Contains(again.Body.String(), "门店原型") {
+		t.Fatalf("stored zip removed %d %s", again.Code, again.Body.String())
 	}
 
 	var preview struct {
@@ -280,18 +329,59 @@ func TestMasterDocSafety(t *testing.T) {
 	if strings.Contains(main.Body.String(), "门店原型") {
 		t.Fatal("the main site served the prototype")
 	}
+	wrapped := serve(handler, masterUpload(t, "/api/projects/shop/master-docs/prototype/file", "文件夹打包", "", "proto.zip", "application/zip", zipFiles(t, []zipPart{
+		{"原型/index.html", pageHTML},
+		{"原型/css/app.css", []byte("body{color:red}")},
+		{"__MACOSX/原型/._index.html", []byte("junk")},
+		{".DS_Store", []byte("junk")},
+		{"原型/.DS_Store", []byte("junk")},
+	}), admin))
+	if wrapped.Code != http.StatusOK {
+		t.Fatalf("wrapped zip %d %s", wrapped.Code, wrapped.Body.String())
+	}
+	var wrappedView app.MasterDocView
+	mustJSON(t, wrapped.Body.Bytes(), &wrappedView)
+	if wrappedView.Version < 2 || !strings.HasSuffix(wrappedView.PreviewURL, "/index.html") {
+		t.Fatalf("wrapped preview %+v", wrappedView)
+	}
+	cssReq, err := http.NewRequest(http.MethodGet, strings.TrimSuffix(wrappedView.PreviewURL, "index.html")+"css/app.css", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cssRes, err := http.DefaultClient.Do(cssReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cssRes.Body.Close()
+	cssBody, _ := io.ReadAll(cssRes.Body)
+	if cssRes.StatusCode != http.StatusOK || !strings.Contains(string(cssBody), "color:red") {
+		t.Fatalf("unwrapped css %d %s", cssRes.StatusCode, cssBody)
+	}
+	junkReq, err := http.NewRequest(http.MethodGet, strings.TrimSuffix(wrappedView.PreviewURL, "index.html")+"__MACOSX/原型/._index.html", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	junkRes, err := http.DefaultClient.Do(junkReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer junkRes.Body.Close()
+	if junkRes.StatusCode != http.StatusNotFound {
+		t.Fatalf("macos junk served %d", junkRes.StatusCode)
+	}
 }
 
-func masterAdmin(t *testing.T, max int64) (http.Handler, *app.Service, *http.Cookie) {
+func masterAdmin(t *testing.T, max int64) (http.Handler, *app.Service, *http.Cookie, string) {
 	t.Helper()
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
-	svc.SetFiles(t.TempDir(), max)
+	dir := t.TempDir()
+	svc.SetFiles(dir, max)
 	if _, err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
-	return handler, svc, loginCookie(t, handler, "ada@example.com", "correct-horse-1", "192.0.2.81")
+	return handler, svc, loginCookie(t, handler, "ada@example.com", "correct-horse-1", "192.0.2.81"), dir
 }
 
 func readyDesign(t *testing.T, handler http.Handler, admin *http.Cookie, me, code string) {
@@ -468,19 +558,70 @@ func masterUpload(t *testing.T, path, note, reqs, filename, media string, data [
 
 func zipOf(t *testing.T, name string, data []byte) []byte {
 	t.Helper()
+	return zipFiles(t, []zipPart{{name, data}})
+}
+
+type zipPart struct {
+	name string
+	data []byte
+}
+
+func zipFiles(t *testing.T, parts []zipPart) []byte {
+	t.Helper()
 	var buf bytes.Buffer
 	w := zip.NewWriter(&buf)
-	file, err := w.Create(name)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := file.Write(data); err != nil {
-		t.Fatal(err)
+	for _, part := range parts {
+		file, err := w.Create(part.name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(part.data); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := w.Close(); err != nil {
 		t.Fatal(err)
 	}
 	return buf.Bytes()
+}
+
+func dataFiles(t *testing.T, dir string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if path == dir {
+			return nil
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() {
+			rel += "/"
+		}
+		out = append(out, rel)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func sameStrings(left, right []string) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for i := range left {
+		if left[i] != right[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func zipWithLink(t *testing.T, index []byte) []byte {

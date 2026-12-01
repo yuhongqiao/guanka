@@ -30,11 +30,11 @@ func registerMasterDocs(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{
 		OperationID: "compare-master-docs", Method: http.MethodGet, Path: "/api/projects/{project}/master-docs/compare",
 		Tags:        []string{"master-docs"},
-		Description: "Compare two baselines (left and right are baseline ids, or current) or two versions of one kind (kind, leftVersion, rightVersion).",
+		Description: "Compare two baselines (left and right are a baseline id or a baseline name, or current) or two versions of one kind (kind, leftVersion, rightVersion). An id is tried first, then the name.",
 	}, func(ctx context.Context, in *struct {
 		Project      string `path:"project"`
-		Left         string `query:"left" doc:"Baseline id or current."`
-		Right        string `query:"right" doc:"Baseline id or current."`
+		Left         string `query:"left" doc:"Baseline id, baseline name, or current. An id is tried first."`
+		Right        string `query:"right" doc:"Baseline id, baseline name, or current. An id is tried first."`
 		Kind         string `query:"kind" doc:"requirements, prototype, design, or test_plan. Set with the version numbers."`
 		LeftVersion  int    `query:"leftVersion" doc:"Version number of kind. Set with rightVersion."`
 		RightVersion int    `query:"rightVersion"`

@@ -161,30 +161,119 @@ type ZipEntry struct {
 	Link bool
 }
 
-// InspectZip accepts a prototype archive. index.html must sit at the root.
-// Absolute paths, parent paths, backslashes, NUL, drive letters and links are refused.
-// At most MaxZipFiles files, and the declared uncompressed size stays within limit.
+// PlannedZip is one archive entry after cleaning. Skip is set for __MACOSX,
+// .DS_Store, and the wrapper directory itself. Stored is the path to keep.
+type PlannedZip struct {
+	Stored string
+	Size   int64
+	Dir    bool
+	Link   bool
+	Skip   bool
+}
+
+// PlanZip cleans every name. When every kept entry lives in one top-level
+// directory and that directory contains index.html, Stored drops that directory.
+// __MACOSX and .DS_Store do not count toward that decision and are skipped.
+// An unsafe path is refused before anything is skipped.
+func PlanZip(entries []ZipEntry) ([]PlannedZip, *Violation) {
+	items := make([]zipItem, len(entries))
+	for i, entry := range entries {
+		cleaned, dirName, v := CleanZipName(entry.Name)
+		if v != nil {
+			return nil, v
+		}
+		items[i] = zipItem{cleaned: cleaned, size: entry.Size, dir: entry.Dir || dirName, link: entry.Link}
+	}
+	prefix := zipWrapper(items)
+	out := make([]PlannedZip, len(items))
+	for i, item := range items {
+		planned := PlannedZip{Stored: item.cleaned, Size: item.size, Dir: item.dir, Link: item.link}
+		if item.cleaned != "" && zipNoise(item.cleaned) {
+			planned.Skip = true
+			planned.Stored = ""
+		} else if prefix != "" && item.cleaned == prefix {
+			planned.Skip = true
+			planned.Stored = ""
+		} else if prefix != "" && strings.HasPrefix(item.cleaned, prefix+"/") {
+			planned.Stored = strings.TrimPrefix(item.cleaned, prefix+"/")
+		}
+		out[i] = planned
+	}
+	return out, nil
+}
+
+// zipItem is a cleaned archive entry used while deciding the wrapper folder.
+type zipItem struct {
+	cleaned string
+	size    int64
+	dir     bool
+	link    bool
+}
+
+func zipNoise(cleaned string) bool {
+	if cleaned == "__MACOSX" || strings.HasPrefix(cleaned, "__MACOSX/") {
+		return true
+	}
+	return path.Base(cleaned) == ".DS_Store"
+}
+
+// zipWrapper is the single top-level directory to drop, or "" when the archive
+// is already rooted or the folder does not contain index.html directly.
+func zipWrapper(items []zipItem) string {
+	root := ""
+	hasIndex := false
+	for _, item := range items {
+		if item.cleaned == "" || zipNoise(item.cleaned) {
+			continue
+		}
+		top, rest, nested := strings.Cut(item.cleaned, "/")
+		if !nested && !item.dir {
+			return ""
+		}
+		if root == "" {
+			root = top
+		} else if root != top {
+			return ""
+		}
+		if !item.dir && rest == "index.html" {
+			hasIndex = true
+		}
+	}
+	if root != "" && hasIndex {
+		return root
+	}
+	return ""
+}
+
+// InspectZip accepts a prototype archive. index.html must sit at the root after
+// a single wrapper folder is removed. Absolute paths, parent paths, backslashes,
+// NUL, drive letters and links are refused. At most MaxZipFiles kept files, and
+// their declared uncompressed size stays within limit. __MACOSX and .DS_Store
+// are not counted.
 func InspectZip(entries []ZipEntry, limit int64) *Violation {
+	planned, v := PlanZip(entries)
+	if v != nil {
+		return v
+	}
 	seen := map[string]bool{}
 	files := 0
 	var total int64
 	hasIndex := false
-	for _, entry := range entries {
-		cleaned, dirName, v := CleanZipName(entry.Name)
-		if v != nil {
-			return v
-		}
+	for _, entry := range planned {
 		if entry.Link {
 			return &Violation{Code: CodeZipRejected, Message: "zip entry is a link"}
 		}
-		if cleaned == "" {
+		if entry.Skip {
+			continue
+		}
+		if entry.Stored == "" {
 			return &Violation{Code: CodeZipRejected, Message: "zip entry has an unsafe path"}
 		}
-		if seen[cleaned] {
+		if seen[entry.Stored] {
 			return &Violation{Code: CodeZipRejected, Message: "zip has a duplicate path"}
 		}
-		seen[cleaned] = true
-		if entry.Dir || dirName {
+		seen[entry.Stored] = true
+		if entry.Dir {
 			continue
 		}
 		if entry.Size < 0 || entry.Size > limit || total > limit-entry.Size {
@@ -192,7 +281,7 @@ func InspectZip(entries []ZipEntry, limit int64) *Violation {
 		}
 		total += entry.Size
 		files++
-		if cleaned == "index.html" {
+		if entry.Stored == "index.html" {
 			hasIndex = true
 		}
 	}

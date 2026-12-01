@@ -87,6 +87,30 @@ func (s Store) Open(sum string) (*os.File, error) {
 	return os.Open(s.path(sum))
 }
 
+// Exists reports whether this hash is already stored as a regular file.
+func (s Store) Exists(sum string) bool {
+	if len(sum) != 64 {
+		return false
+	}
+	info, err := os.Lstat(s.path(sum))
+	return err == nil && info.Mode().IsRegular()
+}
+
+// Remove deletes one stored object. A missing object is not an error.
+// An empty prefix directory is removed too, so a rejected upload leaves nothing behind.
+func (s Store) Remove(sum string) error {
+	if len(sum) != 64 || strings.Trim(sum, "0123456789abcdef") != "" {
+		return nil
+	}
+	dest := s.path(sum)
+	err := os.Remove(dest)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	_ = os.Remove(filepath.Dir(dest))
+	return nil
+}
+
 func (s Store) path(sum string) string {
 	return filepath.Join(s.Dir, sum[:2], sum)
 }

@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
@@ -164,7 +166,8 @@ type MasterCompare struct {
 }
 
 // CompareQuery selects the two sides. Version numbers compare one document.
-// Left and Right are baseline ids or "current".
+// Left and Right are a baseline id, a baseline name, or "current".
+// An id is tried first. "current" is only the live page.
 type CompareQuery struct {
 	Left         string
 	Right        string
@@ -215,6 +218,7 @@ func (s *Service) SubmitMasterDoc(ctx context.Context, actor Actor, project stri
 		}
 	}
 	var out MasterDocView
+	var created string
 	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
@@ -254,14 +258,19 @@ func (s *Service) SubmitMasterDoc(ctx context.Context, actor Actor, project stri
 				fileName, media, hash, size = "", "", "", 0
 			} else {
 				body = ""
-				sum, n, err := s.files.Save(bytes.NewReader(payload))
+				sum := uploadHash(payload)
+				existed := s.files.Exists(sum)
+				saved, n, err := s.files.Save(bytes.NewReader(payload))
 				if errors.Is(err, files.ErrTooLarge) {
 					return ErrTooLarge
 				}
 				if err != nil {
 					return err
 				}
-				hash, size = sum, n
+				hash, size = saved, n
+				if !existed {
+					created = saved
+				}
 				if media == "" || strings.EqualFold(media, "application/octet-stream") {
 					media = mediaFor(format, fileName)
 				}
@@ -324,7 +333,27 @@ func (s *Service) SubmitMasterDoc(ctx context.Context, actor Actor, project stri
 		out = s.docView(m.Project.Code, kind, row, names)
 		return nil
 	})
+	if err != nil && created != "" {
+		s.discardUpload(created)
+	}
 	return out, err
+}
+
+// discardUpload deletes a file this submit created and the prototype directory
+// extracted from it. The caller does not pass a hash that was already stored.
+func (s *Service) discardUpload(hash string) {
+	if hash == "" || s.files.Dir == "" {
+		return
+	}
+	_ = s.files.Remove(hash)
+	master := filepath.Join(s.files.Dir, "master")
+	_ = os.RemoveAll(filepath.Join(master, hash))
+	_ = os.Remove(master)
+}
+
+func uploadHash(payload []byte) string {
+	sum := sha256.Sum256(payload)
+	return hex.EncodeToString(sum[:])
 }
 
 // MasterPage loads the screen. baseline is empty for the live page, or a baseline id.
@@ -1260,7 +1289,11 @@ func (s *Service) compareSide(ctx context.Context, q *storedb.Queries, m members
 			side.nums[kind] = view.Current.Version
 		}
 	}
-	if strings.TrimSpace(which) == "current" {
+	which = strings.TrimSpace(which)
+	if which == "" {
+		return side, ReqSet{}, uuid.Nil, invalid("query.left", "unknown baseline")
+	}
+	if which == "current" {
 		side.label = "current"
 		versionID, err := s.compareVersion(ctx, q, m.Project.ID, other)
 		if err != nil {
@@ -1273,14 +1306,7 @@ func (s *Service) compareSide(ctx context.Context, q *storedb.Queries, m members
 		set, err := s.requirementSet(ctx, q, m.Project.ID, versionID)
 		return side, set, versionID, err
 	}
-	id, err := uuid.Parse(strings.TrimSpace(which))
-	if err != nil {
-		return side, ReqSet{}, uuid.Nil, invalid("query.left", "unknown baseline")
-	}
-	row, err := q.GetBaselineInProject(ctx, storedb.GetBaselineInProjectParams{ID: id, ProjectID: m.Project.ID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return side, ReqSet{}, uuid.Nil, ErrNotFound
-	}
+	row, err := s.baselineByRef(ctx, q, m.Project.ID, which)
 	if err != nil {
 		return side, ReqSet{}, uuid.Nil, err
 	}
@@ -1300,13 +1326,14 @@ func (s *Service) compareSide(ctx context.Context, q *storedb.Queries, m members
 }
 
 func (s *Service) compareVersion(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, other string) (uuid.UUID, error) {
-	if strings.TrimSpace(other) != "" && strings.TrimSpace(other) != "current" {
-		id, err := uuid.Parse(strings.TrimSpace(other))
+	other = strings.TrimSpace(other)
+	if other != "" && other != "current" {
+		row, err := s.baselineByRef(ctx, q, projectID, other)
 		if err == nil {
-			row, err := q.GetBaselineInProject(ctx, storedb.GetBaselineInProjectParams{ID: id, ProjectID: projectID})
-			if err == nil {
-				return row.VersionID, nil
-			}
+			return row.VersionID, nil
+		}
+		if !errors.Is(err, ErrNotFound) {
+			return uuid.Nil, err
 		}
 	}
 	version, err := s.resolveVersion(ctx, q, projectID, "")
@@ -1314,6 +1341,28 @@ func (s *Service) compareVersion(ctx context.Context, q *storedb.Queries, projec
 		return uuid.Nil, err
 	}
 	return version.ID, nil
+}
+
+// baselineByRef finds a baseline by id, then by name. "current" is not a name.
+func (s *Service) baselineByRef(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, ref string) (storedb.Baseline, error) {
+	ref = strings.TrimSpace(ref)
+	if id, err := uuid.Parse(ref); err == nil {
+		row, err := q.GetBaselineInProject(ctx, storedb.GetBaselineInProjectParams{ID: id, ProjectID: projectID})
+		if err == nil {
+			return row, nil
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return storedb.Baseline{}, err
+		}
+	}
+	row, err := q.GetBaselineByName(ctx, storedb.GetBaselineByNameParams{ProjectID: projectID, Name: ref})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storedb.Baseline{}, ErrNotFound
+	}
+	if err != nil {
+		return storedb.Baseline{}, err
+	}
+	return row, nil
 }
 
 func decodeSnapshots(reqs, testing []byte) (ReqSet, []TestFact, error) {
@@ -1505,8 +1554,15 @@ func extractPrototypeZip(dir, hash string, payload []byte, limit int64) error {
 			Name: file.Name, Size: size, Dir: file.FileInfo().IsDir(), Link: file.Mode()&os.ModeSymlink != 0,
 		})
 	}
+	planned, v := domain.PlanZip(entries)
+	if v != nil {
+		return v
+	}
 	if v := domain.InspectZip(entries, limit); v != nil {
 		return v
+	}
+	if len(planned) != len(reader.File) {
+		return errors.New("zip plan does not match the archive")
 	}
 	dest := filepath.Join(dir, "master", hash)
 	if info, err := os.Lstat(filepath.Join(dest, "index.html")); err == nil && info.Mode().IsRegular() {
@@ -1519,26 +1575,23 @@ func extractPrototypeZip(dir, hash string, payload []byte, limit int64) error {
 		return err
 	}
 	var copied int64
-	for _, file := range reader.File {
-		if file.Mode()&os.ModeSymlink != 0 {
+	for i, file := range reader.File {
+		plan := planned[i]
+		if plan.Link {
 			_ = os.RemoveAll(dest)
 			return &domain.Violation{Code: domain.CodeZipRejected, Message: "zip entry is a link"}
 		}
-		cleaned, isDir, v := domain.CleanZipName(file.Name)
-		if v != nil {
-			_ = os.RemoveAll(dest)
-			return v
+		if plan.Skip || plan.Stored == "" {
+			continue
 		}
-		if cleaned == "" || isDir || file.FileInfo().IsDir() {
-			if cleaned != "" {
-				if err := os.MkdirAll(filepath.Join(dest, filepath.FromSlash(cleaned)), 0o750); err != nil {
-					_ = os.RemoveAll(dest)
-					return err
-				}
+		if plan.Dir || file.FileInfo().IsDir() {
+			if err := os.MkdirAll(filepath.Join(dest, filepath.FromSlash(plan.Stored)), 0o750); err != nil {
+				_ = os.RemoveAll(dest)
+				return err
 			}
 			continue
 		}
-		target := filepath.Join(dest, filepath.FromSlash(cleaned))
+		target := filepath.Join(dest, filepath.FromSlash(plan.Stored))
 		if !pathInside(dest, target) {
 			_ = os.RemoveAll(dest)
 			return &domain.Violation{Code: domain.CodeZipRejected, Message: "zip entry has an unsafe path"}
