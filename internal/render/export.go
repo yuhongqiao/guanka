@@ -30,6 +30,7 @@ type DeliveryRow struct {
 	Class       string
 	Phases      []string
 	DoneTasks   int
+	Built       string
 	Evidence    string
 	Links       []string
 	CaseCount   int
@@ -99,10 +100,14 @@ func DeliveryCSV(doc DeliveryDoc) ([]byte, error) {
 		for i := 0; i < 6 && i < len(row.Phases); i++ {
 			phases[i] = row.Phases[i]
 		}
+		done := strconv.Itoa(row.DoneTasks)
+		if row.Built != "" {
+			done = row.Built
+		}
 		record := []string{
 			row.Code, row.Name, row.Class,
 			phases[0], phases[1], phases[2], phases[3], phases[4], phases[5],
-			strconv.Itoa(row.DoneTasks), row.Evidence, strings.Join(row.Links, " "),
+			done, row.Evidence, strings.Join(row.Links, " "),
 			strconv.Itoa(row.CaseCount), row.Rate, strconv.Itoa(row.OpenBugs),
 			row.Deployments, row.Boundaries,
 		}
@@ -154,7 +159,7 @@ const deliverySrc = `<!DOCTYPE html>
 <td>{{.Code}} {{.Name}}</td>
 <td>{{.Class}}</td>
 <td>{{range .Phases}}{{.}} {{end}}</td>
-<td>任务 {{.DoneTasks}}<br>{{.Evidence}}<br>{{range .Links}}{{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a> {{end}}{{end}}</td>
+<td>{{if .Built}}{{.Built}}{{else}}任务 {{.DoneTasks}}{{end}}<br>{{.Evidence}}<br>{{range .Links}}{{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a> {{end}}{{end}}</td>
 <td>用例 {{.CaseCount}} · 通过率 {{.Rate}} · 缺陷 {{.OpenBugs}}</td>
 <td>{{.Deployments}}</td>
 <td>{{.Boundaries}}</td>

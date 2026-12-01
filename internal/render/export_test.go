@@ -35,8 +35,17 @@ func TestDeliveryHTMLEscapesAndDropsUnsafeLinks(t *testing.T) {
 	if !strings.Contains(html, `href="https://example.com/commit/abc"`) {
 		t.Fatalf("https link missing: %s", html)
 	}
-	if !strings.Contains(html, "已上线") || !strings.Contains(html, "门店收银") {
+	if !strings.Contains(html, "已上线") || !strings.Contains(html, "门店收银") || !strings.Contains(html, "任务 1") {
 		t.Fatalf("header missing: %s", html)
+	}
+	backfilled, err := DeliveryHTML(DeliveryDoc{Rows: []DeliveryRow{{
+		Code: "REQ-002", Built: "补录：2026-11-22，代码已在仓库",
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(backfilled), "补录：2026-11-22，代码已在仓库") || strings.Contains(string(backfilled), "任务 0") {
+		t.Fatalf("backfill html %s", backfilled)
 	}
 }
 
