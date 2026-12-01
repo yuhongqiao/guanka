@@ -29,6 +29,25 @@ components:
         - ownerName
         - memberId
       type: object
+    AccessInput:
+      additionalProperties: false
+      properties:
+        allowEveryone:
+          type: boolean
+      required:
+        - allowEveryone
+      type: object
+    AccessSettings:
+      additionalProperties: false
+      properties:
+        allowEveryone:
+          type: boolean
+        saved:
+          type: boolean
+      required:
+        - allowEveryone
+        - saved
+      type: object
     AccountProject:
       additionalProperties: false
       properties:
@@ -185,10 +204,15 @@ components:
       additionalProperties: false
       properties:
         allowSignup:
-          description: True only when the server was started with ALLOW_SIGNUP=true.
+          type: boolean
+        oidcButtonText:
+          type: string
+        oidcEnabled:
           type: boolean
       required:
         - allowSignup
+        - oidcEnabled
+        - oidcButtonText
       type: object
     Backfill-phasesRequest:
       additionalProperties: false
@@ -439,6 +463,14 @@ components:
           type: array
       required:
         - items
+      type: object
+    BodyStruct { Sent bool "json:\"sent\"" }Body:
+      additionalProperties: false
+      properties:
+        sent:
+          type: boolean
+      required:
+        - sent
       type: object
     Bug:
       additionalProperties: false
@@ -2028,6 +2060,57 @@ components:
         - passedOn
         - approvers
       type: object
+    GatePhase:
+      additionalProperties: false
+      properties:
+        criteria:
+          items:
+            type: string
+          type: array
+        phase:
+          type: string
+      required:
+        - phase
+        - criteria
+      type: object
+    GateSettings:
+      additionalProperties: false
+      properties:
+        phases:
+          items:
+            $ref: "#/components/schemas/GatePhase"
+          type: array
+        saved:
+          type: boolean
+      required:
+        - phases
+        - saved
+      type: object
+    GeneralInput:
+      additionalProperties: false
+      properties:
+        companyName:
+          type: string
+        systemName:
+          type: string
+      required:
+        - systemName
+        - companyName
+      type: object
+    GeneralSettings:
+      additionalProperties: false
+      properties:
+        companyName:
+          type: string
+        saved:
+          type: boolean
+        systemName:
+          type: string
+      required:
+        - systemName
+        - companyName
+        - saved
+      type: object
     GrantBody:
       additionalProperties: false
       properties:
@@ -2087,6 +2170,24 @@ components:
       required:
         - requirement
       type: object
+    JobFailure:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        error:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+      required:
+        - id
+        - kind
+        - error
+        - at
+      type: object
     Log-effortRequest:
       additionalProperties: false
       properties:
@@ -2128,6 +2229,56 @@ components:
         - kind
         - code
         - path
+      type: object
+    MailInput:
+      additionalProperties: false
+      properties:
+        encryption:
+          type: string
+        from:
+          type: string
+        host:
+          type: string
+        password:
+          type: string
+        port:
+          format: int64
+          type: integer
+        username:
+          type: string
+      required:
+        - host
+        - port
+        - encryption
+        - username
+        - from
+      type: object
+    MailSettings:
+      additionalProperties: false
+      properties:
+        encryption:
+          type: string
+        from:
+          type: string
+        host:
+          type: string
+        passwordSet:
+          type: boolean
+        port:
+          format: int64
+          type: integer
+        saved:
+          type: boolean
+        username:
+          type: string
+      required:
+        - host
+        - port
+        - encryption
+        - username
+        - from
+        - passwordSet
+        - saved
       type: object
     MasterActor:
       additionalProperties: false
@@ -2405,6 +2556,67 @@ components:
         version:
           description: Target version. Omit or leave empty to move back to the backlog.
           type: string
+      type: object
+    OIDCInput:
+      additionalProperties: false
+      properties:
+        autoCreate:
+          type: boolean
+        buttonText:
+          type: string
+        clientId:
+          type: string
+        clientSecret:
+          type: string
+        emailDomains:
+          items:
+            type: string
+          type: array
+        enabled:
+          type: boolean
+        issuer:
+          type: string
+      required:
+        - enabled
+        - issuer
+        - clientId
+        - buttonText
+        - emailDomains
+        - autoCreate
+      type: object
+    OIDCSettings:
+      additionalProperties: false
+      properties:
+        autoCreate:
+          type: boolean
+        buttonText:
+          type: string
+        callbackUrl:
+          type: string
+        clientId:
+          type: string
+        clientSecretSet:
+          type: boolean
+        emailDomains:
+          items:
+            type: string
+          type: array
+        enabled:
+          type: boolean
+        issuer:
+          type: string
+        saved:
+          type: boolean
+      required:
+        - enabled
+        - issuer
+        - clientId
+        - clientSecretSet
+        - buttonText
+        - emailDomains
+        - autoCreate
+        - callbackUrl
+        - saved
       type: object
     Onboarding:
       additionalProperties: false
@@ -3241,6 +3453,16 @@ components:
         - total
         - allowedActions
       type: object
+    Put-settings-gatesRequest:
+      additionalProperties: false
+      properties:
+        phases:
+          items:
+            $ref: "#/components/schemas/GatePhase"
+          type: array
+      required:
+        - phases
+      type: object
     Rank-requirementRequest:
       additionalProperties: false
       properties:
@@ -3942,6 +4164,38 @@ components:
         - steps
         - allowedActions
       type: object
+    SignupInput:
+      additionalProperties: false
+      properties:
+        allowSignup:
+          type: boolean
+        emailDomains:
+          items:
+            type: string
+          type: array
+      required:
+        - allowSignup
+        - emailDomains
+      type: object
+    SignupSettings:
+      additionalProperties: false
+      properties:
+        allowSignup:
+          type: boolean
+        emailDomains:
+          items:
+            type: string
+          type: array
+        forcedByEnv:
+          type: boolean
+        saved:
+          type: boolean
+      required:
+        - allowSignup
+        - emailDomains
+        - forcedByEnv
+        - saved
+      type: object
     Sprint:
       additionalProperties: false
       properties:
@@ -4125,6 +4379,45 @@ components:
           type: integer
       required:
         - rowVersion
+      type: object
+    SystemInfo:
+      additionalProperties: false
+      properties:
+        diskBytes:
+          format: int64
+          type: integer
+        failed:
+          format: int64
+          type: integer
+        migrationVersion:
+          format: int64
+          type: integer
+        prototypeUrl:
+          type: string
+        publicUrl:
+          type: string
+        queued:
+          format: int64
+          type: integer
+        recentFailures:
+          items:
+            $ref: "#/components/schemas/JobFailure"
+          type: array
+        running:
+          format: int64
+          type: integer
+        version:
+          type: string
+      required:
+        - version
+        - migrationVersion
+        - queued
+        - running
+        - failed
+        - recentFailures
+        - diskBytes
+        - publicUrl
+        - prototypeUrl
       type: object
     Task:
       additionalProperties: false
@@ -4310,6 +4603,14 @@ components:
         - id
         - name
         - directory
+      type: object
+    Test-settings-mailRequest:
+      additionalProperties: false
+      properties:
+        to:
+          type: string
+      required:
+        - to
       type: object
     TestCase:
       additionalProperties: false
@@ -4851,6 +5152,294 @@ paths:
           description: Error
       tags:
         - org
+  /api/admin/settings/access:
+    get:
+      operationId: get-settings-access
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+    put:
+      operationId: put-settings-access
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/settings/gates:
+    get:
+      operationId: get-settings-gates
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GateSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+    put:
+      operationId: put-settings-gates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Put-settings-gatesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GateSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/settings/general:
+    get:
+      operationId: get-settings-general
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeneralSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+    put:
+      operationId: put-settings-general
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GeneralInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GeneralSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/settings/mail:
+    get:
+      operationId: get-settings-mail
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+    put:
+      operationId: put-settings-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MailInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MailSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/settings/mail/test:
+    post:
+      operationId: test-settings-mail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Test-settings-mailRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyStruct { Sent bool \"json:\\\"sent\\\"\" }Body"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/settings/oidc:
+    get:
+      operationId: get-settings-oidc
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+    put:
+      operationId: put-settings-oidc
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OIDCInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OIDCSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/settings/signup:
+    get:
+      operationId: get-settings-signup
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignupSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+    put:
+      operationId: put-settings-signup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SignupInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SignupSettings"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
+  /api/admin/system:
+    get:
+      operationId: get-system
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SystemInfo"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - admin
   /api/auth/login:
     post:
       operationId: login
@@ -4915,6 +5504,65 @@ paths:
           description: Error
       tags:
         - auth
+  /api/auth/oidc/callback:
+    get:
+      operationId: oidc-callback
+      parameters:
+        - explode: false
+          in: query
+          name: code
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: state
+          schema:
+            type: string
+        - in: cookie
+          name: guanka_oidc
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Found
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Finish single sign-on
+      tags:
+        - auth
+  /api/auth/oidc/start:
+    get:
+      operationId: oidc-start
+      responses:
+        "302":
+          description: Found
+          headers:
+            Location:
+              schema:
+                type: string
+            Set-Cookie:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Start single sign-on
+      tags:
+        - auth
   /api/auth/options:
     get:
       operationId: auth-options
@@ -4931,7 +5579,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
           description: Error
-      summary: Whether self-service registration is open
+      summary: Whether self-service registration and single sign-on are open
       tags:
         - auth
   /api/auth/register:

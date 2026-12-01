@@ -65,6 +65,8 @@ func registerPlatform(api huma.API, deps Deps) {
 		next(ctx)
 	})
 	registerAuth(api, deps)
+	registerOIDC(api, deps)
+	registerAdmin(api, deps)
 	registerOrg(api, deps)
 	registerProject(api, deps)
 	registerOnboarding(api, deps)
@@ -122,6 +124,8 @@ func publicAPI(method, path string) bool {
 	case method == http.MethodPost && path == "/api/auth/register":
 		return true
 	case method == http.MethodGet && path == "/api/auth/options":
+		return true
+	case method == http.MethodGet && (path == "/api/auth/oidc/start" || path == "/api/auth/oidc/callback"):
 		return true
 	case strings.HasPrefix(path, "/api/meta/"):
 		return true

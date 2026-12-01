@@ -11,7 +11,6 @@ import (
 	"github.com/google/uuid"
 
 	"guanka/internal/app"
-	"guanka/internal/domain"
 )
 
 type body[T any] struct{ Body T }
@@ -67,14 +66,19 @@ func queryInt(value string, location string) (int, error) {
 	return n, nil
 }
 
-type authOptions struct {
-	AllowSignup bool `json:"allowSignup" doc:"True only when the server was started with ALLOW_SIGNUP=true."`
-}
-
 func registerAuth(api huma.API, deps Deps) {
-	huma.Register(api, huma.Operation{OperationID: "auth-options", Method: http.MethodGet, Path: "/api/auth/options", Tags: []string{"auth"}, Summary: "Whether self-service registration is open"},
-		func(_ context.Context, _ *struct{}) (*body[authOptions], error) {
-			return &body[authOptions]{Body: authOptions{AllowSignup: deps.Config.AllowSignup}}, nil
+	huma.Register(api, huma.Operation{OperationID: "auth-options", Method: http.MethodGet, Path: "/api/auth/options", Tags: []string{"auth"}, Summary: "Whether self-service registration and single sign-on are open"},
+		func(ctx context.Context, _ *struct{}) (*body[app.AuthOptions], error) {
+			if deps.Service == nil {
+				return &body[app.AuthOptions]{}, nil
+			}
+			svc, err := deps.service()
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			svc.SetSignupFromEnv(deps.Config.AllowSignup)
+			value, err := svc.AuthOptions(ctx)
+			return result(ctx, value, err)
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "login", Method: http.MethodPost, Path: "/api/auth/login", Tags: []string{"auth"}},
@@ -117,13 +121,11 @@ func registerAuth(api huma.API, deps Deps) {
 			SetCookie string `header:"Set-Cookie"`
 			Body      app.User
 		}, error) {
-			if !deps.Config.AllowSignup {
-				return nil, fail(ctx, &domain.Violation{Code: domain.CodeForbidden, Message: "sign-up is closed"})
-			}
 			svc, err := deps.service()
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
+			svc.SetSignupFromEnv(deps.Config.AllowSignup)
 			request, _ := ctx.Value(httpRequestKey{}).(*http.Request)
 			registered, err := svc.Register(ctx, in.Body.Name, in.Body.Email, in.Body.Password, deps.ClientIP(request))
 			if err != nil {
