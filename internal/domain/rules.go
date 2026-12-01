@@ -26,6 +26,8 @@ const (
 	CodeAIReadNotAllowed       RuleCode = "AI_READ_NOT_ALLOWED"       // REQ-026: production secrets, and test secrets not marked for AI
 	CodeProjectNotActive       RuleCode = "PROJECT_NOT_ACTIVE"        // REQ-013: a paused or closed project is read-only
 	CodeOnboardingClosed       RuleCode = "ONBOARDING_CLOSED"         // REQ-027: backfill ends when onboarding ends
+	CodeNoteRequired           RuleCode = "NOTE_REQUIRED"             // REQ-031: a master document version needs a note
+	CodeZipRejected            RuleCode = "ZIP_REJECTED"              // REQ-031: a prototype zip failed the safety checks
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is
