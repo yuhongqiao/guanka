@@ -17,6 +17,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canWork } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
 
@@ -30,7 +31,6 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
 const error = ref<unknown>(null)
-const saved = ref(false)
 const showCreate = ref(false)
 const searchText = ref(queryText(route.query.q))
 const form = reactive({
@@ -169,7 +169,6 @@ function clearList() {
 
 function openCreate() {
   error.value = null
-  saved.value = false
   form.title = ''
   form.requirement = ''
   form.kind = 'functional'
@@ -196,7 +195,7 @@ async function createCase() {
       }),
     )
     showCreate.value = false
-    saved.value = true
+    succeeded(translate('cases.created'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -231,70 +230,59 @@ function retry() {
         <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
           t('cases.search')
         }}</Button>
-        <span class="w-36">
-          <Select
-            :model-value="queryText(route.query.requirement)"
-            data-testid="filter-requirement"
-            @update:model-value="setQuery({ requirement: $event || undefined })"
-          >
-            <option value="">{{ t('cases.requirement') }}</option>
-            <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-        </span>
-        <span class="w-28">
-          <Select
-            :model-value="queryText(route.query.kind)"
-            data-testid="filter-kind"
-            @update:model-value="setQuery({ kind: $event || undefined })"
-          >
-            <option value="">{{ t('cases.kind') }}</option>
-            <option v-for="kind in kinds" :key="kind" :value="kind">
-              {{ t(`cases.kindValue.${kind}`) }}
-            </option>
-          </Select>
-        </span>
-        <span class="w-28">
-          <Select
-            :model-value="queryText(route.query.priority)"
-            data-testid="filter-priority"
-            @update:model-value="setQuery({ priority: $event || undefined })"
-          >
-            <option value="">{{ t('cases.priority') }}</option>
-            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-              {{ level }}
-            </option>
-          </Select>
-        </span>
-        <span class="w-28">
-          <Select
-            :model-value="queryText(route.query.status)"
-            data-testid="filter-status"
-            @update:model-value="setQuery({ status: $event || undefined })"
-          >
-            <option value="">{{ t('cases.status') }}</option>
-            <option value="active">{{ t('cases.statusValue.active') }}</option>
-            <option value="obsolete">{{ t('cases.statusValue.obsolete') }}</option>
-          </Select>
-        </span>
+        <Select
+          :model-value="queryText(route.query.requirement)"
+          data-testid="filter-requirement"
+          @update:model-value="setQuery({ requirement: $event || undefined })"
+        >
+          <option value="">{{ t('cases.requirement') }}</option>
+          <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.kind)"
+          data-testid="filter-kind"
+          @update:model-value="setQuery({ kind: $event || undefined })"
+        >
+          <option value="">{{ t('cases.kind') }}</option>
+          <option v-for="kind in kinds" :key="kind" :value="kind">
+            {{ t(`cases.kindValue.${kind}`) }}
+          </option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.priority)"
+          data-testid="filter-priority"
+          @update:model-value="setQuery({ priority: $event || undefined })"
+        >
+          <option value="">{{ t('cases.priority') }}</option>
+          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+            {{ level }}
+          </option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.status)"
+          data-testid="filter-status"
+          @update:model-value="setQuery({ status: $event || undefined })"
+        >
+          <option value="">{{ t('cases.status') }}</option>
+          <option value="active">{{ t('cases.statusValue.active') }}</option>
+          <option value="obsolete">{{ t('cases.statusValue.obsolete') }}</option>
+        </Select>
       </FilterBar>
       <FilterBar v-else>
-        <span class="w-36">
-          <Select
-            :model-value="queryText(route.query.version)"
-            data-testid="filter-version"
-            @update:model-value="setQuery({ version: $event || undefined })"
-          >
-            <option value="">{{ t('cases.any') }}</option>
-            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-        </span>
+        <Select
+          :model-value="queryText(route.query.version)"
+          data-testid="filter-version"
+          @update:model-value="setQuery({ version: $event || undefined })"
+        >
+          <option value="">{{ t('cases.any') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
       </FilterBar>
     </template>
-    <Alert v-if="saved">{{ t('cases.saved') }}</Alert>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="pending" :error="failed" @retry="retry()">
       <template v-if="view === 'list'">
@@ -393,7 +381,7 @@ function retry() {
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('cases.create')" @close="showCreate = false">
-    <form class="grid gap-4" @submit.prevent="createCase">
+    <form id="create-case" class="grid gap-4" @submit.prevent="createCase">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('cases.name') }}</Label>
       <Input v-model="form.title" required data-testid="case-title" />
@@ -435,7 +423,14 @@ function retry() {
       <Button type="button" variant="ghost" @click="steps.push({ action: '', expected: '' })">{{
         t('cases.addStep')
       }}</Button>
-      <Button type="submit" data-testid="case-save">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showCreate = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="create-case" data-testid="case-save">{{
+        t('cases.create')
+      }}</Button>
+    </template>
   </Sheet>
 </template>

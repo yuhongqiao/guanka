@@ -1,5 +1,6 @@
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearToasts } from '@/lib/toast'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -67,12 +68,18 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
 }
 
 afterEach(() => {
+  clearToasts()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
+function ownedForm(element: Element) {
+  const control = element as HTMLButtonElement
+  return control.form instanceof HTMLFormElement ? control.form : element.closest('form')
+}
+
 async function submit(wrapper: Awaited<ReturnType<typeof mountApp>>, testid: string) {
-  const form = wrapper.get(`[data-testid="${testid}"]`).element.closest('form')
+  const form = ownedForm(wrapper.get(`[data-testid="${testid}"]`).element)
   expect(form).toBeInstanceOf(HTMLFormElement)
   await new DOMWrapper(form as HTMLFormElement).trigger('submit')
   await flushPromises()
@@ -146,6 +153,7 @@ describe('cases page', () => {
     await coverage?.trigger('click')
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.text()).toContain('没有用例'))
+    wrapper.unmount()
   })
 
   it('hides create for a guest', async () => {

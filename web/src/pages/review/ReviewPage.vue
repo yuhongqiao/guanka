@@ -16,7 +16,9 @@ import Label from '@/components/ui/label.vue'
 import RadioGroup from '@/components/ui/radio-group.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { notify, succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 
 const verdicts = ['pass', 'conditional', 'reject']
@@ -56,10 +58,15 @@ const canVote = computed(() => {
 
 async function vote() {
   if (!canVote.value || !review.value) return
-  if (!window.confirm(translate('review.confirmVote'))) return
+  const ok = await confirm({
+    title: translate('review.confirmVoteTitle'),
+    body: translate('review.confirmVoteBody'),
+    action: translate('actions.vote'),
+  })
+  if (!ok) return
   error.value = null
   try {
-    await call(
+    const result = await call(
       api.POST('/api/projects/{project}/reviews/{reviewId}/votes', {
         params: { path: { project: project.value, reviewId: reviewId.value } },
         body: {
@@ -75,6 +82,18 @@ async function vote() {
       }),
     )
     await invalidateProject(project.value)
+    if (result.status === 'passed') {
+      const codes = result.items.map((item) => item.requirement).filter(Boolean)
+      notify(
+        translate('review.passedStamp', {
+          code: codes.join('、') || result.version,
+          phase: translate(`phase.${result.phase}`),
+        }),
+        { stamp: true },
+      )
+      return
+    }
+    succeeded(translate('done.voted'))
   } catch (err) {
     error.value = err
   }
@@ -105,7 +124,13 @@ async function exportReport() {
 }
 
 async function withdraw() {
-  if (!window.confirm(translate('review.confirmWithdraw'))) return
+  const ok = await confirm({
+    title: translate('review.confirmWithdrawTitle'),
+    body: translate('review.confirmWithdrawBody'),
+    action: translate('actions.withdraw'),
+    danger: true,
+  })
+  if (!ok) return
   error.value = null
   try {
     await call(
@@ -113,6 +138,7 @@ async function withdraw() {
         params: { path: { project: project.value, reviewId: reviewId.value } },
       }),
     )
+    succeeded(translate('review.withdrew'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err

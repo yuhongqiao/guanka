@@ -9,7 +9,9 @@ import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
+import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 type Dept = {
   id: string
@@ -103,6 +105,7 @@ async function save() {
       const created = await call(api.POST('/api/departments', { body }))
       selected.value = created.id
       creating.value = false
+      succeeded(translate('org-departments.created'))
     } else if (selected.value) {
       await call(
         api.PATCH('/api/departments/{departmentId}', {
@@ -110,6 +113,7 @@ async function save() {
           body,
         }),
       )
+      succeeded(translate('actions.saved'))
     }
     await refresh()
   } catch (err) {
@@ -118,8 +122,14 @@ async function save() {
 }
 
 async function remove() {
-  if (!canManage.value || !selected.value || !window.confirm(translate('org-departments.confirm')))
-    return
+  if (!canManage.value || !selected.value) return
+  const ok = await confirm({
+    title: translate('org-departments.confirm'),
+    body: translate('org-departments.confirmBody'),
+    action: translate('org-departments.remove'),
+    danger: true,
+  })
+  if (!ok) return
   formError.value = ''
   try {
     await call(
@@ -129,6 +139,7 @@ async function remove() {
     )
     selected.value = ''
     creating.value = false
+    succeeded(translate('org-departments.removed'))
     await refresh()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -148,7 +159,7 @@ async function remove() {
       @retry="departments.refetch()"
     >
       <template #empty>
-        <p>{{ t('states.empty') }}</p>
+        <p>{{ t('org-departments.empty') }}</p>
         <Button v-if="canManage" @click="startCreate()">{{ t('org-departments.create') }}</Button>
       </template>
       <ul class="max-w-sm space-y-1 text-sm">
@@ -175,7 +186,7 @@ async function remove() {
     </AsyncState>
     <Sheet
       :open="creating || Boolean(current)"
-      :title="creating ? String(t('org-departments.create')) : (current?.name ?? '')"
+      :title="creating ? String(t('org-departments.create')) : String(t('org-departments.edit'))"
       @close="
         () => {
           creating = false
@@ -183,7 +194,12 @@ async function remove() {
         }
       "
     >
-      <form v-if="creating || current" class="max-w-lg space-y-3" @submit.prevent="save">
+      <form
+        v-if="creating || current"
+        id="department-form"
+        class="max-w-lg space-y-3"
+        @submit.prevent="save"
+      >
         <Label>{{ t('org-departments.name') }}</Label>
         <Input v-model="name" name="name" required />
         <Label>{{ t('org-departments.parent') }}</Label>
@@ -210,28 +226,10 @@ async function remove() {
         </select>
         <Label>{{ t('org-departments.sort') }}</Label>
         <Input v-model="sortOrder" name="sort" type="number" />
-        <div v-if="canManage" class="flex gap-2">
-          <Button type="submit">{{ t('org-departments.save') }}</Button>
-          <Button
-            v-if="!creating && current && current.userCount === 0 && !hasChild"
-            type="button"
-            variant="ghost"
-            @click="remove"
-            >{{ t('org-departments.remove') }}</Button
-          >
-          <Button
-            v-if="!creating && current"
-            type="button"
-            variant="ghost"
-            @click="startCreate(current.id)"
-          >
-            {{ t('org-departments.child') }}
-          </Button>
-        </div>
         <p v-if="formError" role="alert">{{ formError }}</p>
         <h3 class="pt-4 font-medium">{{ t('org-departments.members') }}</h3>
         <p v-if="!creating && (members.data.value?.items.length ?? 0) === 0">
-          {{ t('states.empty') }}
+          {{ t('org-departments.emptyMembers') }}
         </p>
         <ul v-else-if="!creating">
           <li v-for="person in members.data.value?.items ?? []" :key="person.id">
@@ -242,6 +240,37 @@ async function remove() {
           </li>
         </ul>
       </form>
+      <template v-if="canManage" #footer>
+        <Button
+          variant="ghost"
+          type="button"
+          @click="
+            () => {
+              creating = false
+              selected = ''
+            }
+          "
+          >{{ t('actions.cancel') }}</Button
+        >
+        <Button
+          v-if="!creating && current && current.userCount === 0 && !hasChild"
+          type="button"
+          variant="danger"
+          @click="remove"
+          >{{ t('org-departments.remove') }}</Button
+        >
+        <Button
+          v-if="!creating && current"
+          type="button"
+          variant="ghost"
+          @click="startCreate(current.id)"
+        >
+          {{ t('org-departments.child') }}
+        </Button>
+        <Button type="submit" form="department-form">{{
+          creating ? t('org-departments.create') : t('org-departments.save')
+        }}</Button>
+      </template>
     </Sheet>
   </ListPage>
 </template>

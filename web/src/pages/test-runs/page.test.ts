@@ -60,8 +60,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function ownedForm(element: Element) {
+  const control = element as HTMLButtonElement
+  return control.form instanceof HTMLFormElement ? control.form : element.closest('form')
+}
+
 async function submit(wrapper: Awaited<ReturnType<typeof mountApp>>, testid: string) {
-  const form = wrapper.get(`[data-testid="${testid}"]`).element.closest('form')
+  const form = ownedForm(wrapper.get(`[data-testid="${testid}"]`).element)
   expect(form).toBeInstanceOf(HTMLFormElement)
   await new DOMWrapper(form as HTMLFormElement).trigger('submit')
   await flushPromises()

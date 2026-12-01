@@ -101,6 +101,15 @@ async function click(wrapper: Awaited<ReturnType<typeof mountApp>>, text: string
   await flushPromises()
 }
 
+async function clickFoot(wrapper: Awaited<ReturnType<typeof mountApp>>, text: string) {
+  const button = wrapper
+    .findAll('[data-overlay] .overlay-foot button')
+    .find((item) => item.text() === text)
+  expect(button, text).toBeTruthy()
+  await button!.trigger('click')
+  await flushPromises()
+}
+
 afterEach(() => {
   vi.unstubAllGlobals()
 })
@@ -128,28 +137,28 @@ describe('bug page', () => {
     expect(wrapper.get('a[href="/projects/shop/cases/C-1"]').text()).toBe('C-1')
     expect(wrapper.text()).toContain('提了缺陷')
 
-    await click(wrapper, '编辑')
+    await click(wrapper, '编辑缺陷')
     await wrapper.get('[data-testid="bug-title"]').setValue('改过')
-    await click(wrapper, '保存')
+    await clickFoot(wrapper, '保存')
 
     await click(wrapper, '指派')
     await wrapper.get('[data-testid="assign-person"]').setValue(`user:${member.userId}`)
-    await click(wrapper, '保存')
+    await clickFoot(wrapper, '指派')
 
     await click(wrapper, '解决')
     await wrapper.get('[data-testid="resolve-kind"]').setValue('duplicate')
     await flushPromises()
     expect(wrapper.text()).toContain('重复的缺陷')
     await wrapper.get('[data-testid="resolve-kind"]').setValue('fixed')
-    await click(wrapper, '保存')
+    await clickFoot(wrapper, '解决')
 
     await click(wrapper, '关闭')
-    expect(wrapper.text()).toContain('确认关闭')
-    await click(wrapper, '确认关闭')
+    expect(wrapper.text()).toContain('关闭后表示已经验证。如果问题还在，可以再激活。')
+    await clickFoot(wrapper, '关闭')
 
     await click(wrapper, '重新激活')
     await wrapper.get('[data-testid="reactivate-reason"]').setValue('又出现了')
-    await click(wrapper, '保存')
+    await clickFoot(wrapper, '重新激活')
 
     await wrapper.get('[data-testid="comment-body"]').setValue('看过了')
     await click(wrapper, '发送')
@@ -161,6 +170,11 @@ describe('bug page', () => {
     expect(bodies.some((body) => body.includes('fixed'))).toBe(true)
     expect(bodies.some((body) => body.includes('又出现了'))).toBe(true)
     expect(bodies.some((body) => body.includes('bug:BUG-1') && body.includes('看过了'))).toBe(true)
-    expect(wrapper.text()).toContain('已更新')
+    expect(wrapper.text()).toContain('已保存')
+    expect(wrapper.text()).toContain('已指派')
+    expect(wrapper.text()).toContain('已解决')
+    expect(wrapper.text()).toContain('已关闭')
+    expect(wrapper.text()).toContain('已重新激活')
+    expect(wrapper.text()).toContain('已评论')
   })
 })

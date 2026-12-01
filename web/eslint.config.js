@@ -23,6 +23,18 @@ export default defineConfig(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/consistent-type-imports': 'error',
       'no-console': ['error', { allow: ['warn', 'error'] }],
+      'no-restricted-globals': [
+        'error',
+        { name: 'confirm', message: 'Use confirm() from @/lib/confirm.' },
+        { name: 'alert', message: 'Do not use alert().' },
+        { name: 'prompt', message: 'Do not use prompt().' },
+      ],
+      'no-restricted-properties': [
+        'error',
+        { object: 'window', property: 'confirm', message: 'Use confirm() from @/lib/confirm.' },
+        { object: 'window', property: 'alert', message: 'Do not use alert().' },
+        { object: 'window', property: 'prompt', message: 'Do not use prompt().' },
+      ],
     },
   },
   {

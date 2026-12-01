@@ -18,6 +18,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canWork } from '@/lib/phases'
 
 const pageSize = 20
@@ -29,7 +30,6 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
 const error = ref<unknown>(null)
-const saved = ref(false)
 const showCreate = ref(false)
 const searchText = ref(queryText(route.query.q))
 const picked = ref<string[]>([])
@@ -142,7 +142,6 @@ function clearList() {
 
 function openCreate() {
   error.value = null
-  saved.value = false
   form.name = ''
   form.party = ''
   form.contact = ''
@@ -187,7 +186,7 @@ async function createDependency() {
       }),
     )
     showCreate.value = false
-    saved.value = true
+    succeeded(translate('dependencies.created'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -213,45 +212,38 @@ async function createDependency() {
         <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
           t('dependencies.search')
         }}</Button>
-        <span class="w-36">
-          <Select
-            :model-value="queryText(route.query.kind)"
-            data-testid="filter-kind"
-            @update:model-value="setQuery({ kind: $event || undefined })"
-          >
-            <option value="">{{ t('dependencies.kind') }}</option>
-            <option v-for="kind in kinds" :key="kind" :value="kind">
-              {{ t(`dependencies.kindValue.${kind}`) }}
-            </option>
-          </Select>
-        </span>
-        <span class="w-36">
-          <Select
-            :model-value="queryText(route.query.status)"
-            data-testid="filter-status"
-            @update:model-value="setQuery({ status: $event || undefined })"
-          >
-            <option value="">{{ t('dependencies.status') }}</option>
-            <option v-for="status in statuses" :key="status" :value="status">
-              {{ t(`dependencies.statusValue.${status}`) }}
-            </option>
-          </Select>
-        </span>
-        <span class="w-36">
-          <Select
-            :model-value="queryText(route.query.owner)"
-            data-testid="filter-owner"
-            @update:model-value="setQuery({ owner: $event || undefined })"
-          >
-            <option value="">{{ t('dependencies.owner') }}</option>
-            <option v-for="person in people" :key="person.userId" :value="person.userId">
-              {{ person.name }}
-            </option>
-          </Select>
-        </span>
+        <Select
+          :model-value="queryText(route.query.kind)"
+          data-testid="filter-kind"
+          @update:model-value="setQuery({ kind: $event || undefined })"
+        >
+          <option value="">{{ t('dependencies.kind') }}</option>
+          <option v-for="kind in kinds" :key="kind" :value="kind">
+            {{ t(`dependencies.kindValue.${kind}`) }}
+          </option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.status)"
+          data-testid="filter-status"
+          @update:model-value="setQuery({ status: $event || undefined })"
+        >
+          <option value="">{{ t('dependencies.status') }}</option>
+          <option v-for="status in statuses" :key="status" :value="status">
+            {{ t(`dependencies.statusValue.${status}`) }}
+          </option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.owner)"
+          data-testid="filter-owner"
+          @update:model-value="setQuery({ owner: $event || undefined })"
+        >
+          <option value="">{{ t('dependencies.owner') }}</option>
+          <option v-for="person in people" :key="person.userId" :value="person.userId">
+            {{ person.name }}
+          </option>
+        </Select>
       </FilterBar>
     </template>
-    <Alert v-if="saved">{{ t('dependencies.saved') }}</Alert>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
@@ -322,7 +314,12 @@ async function createDependency() {
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('dependencies.create')" @close="showCreate = false">
-    <form class="grid gap-4" data-testid="dep-form" @submit.prevent="createDependency">
+    <form
+      id="create-dependency"
+      class="grid gap-4"
+      data-testid="dep-form"
+      @submit.prevent="createDependency"
+    >
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('dependencies.name') }}</Label>
       <Input v-model="form.name" required data-testid="dep-name" />
@@ -369,7 +366,14 @@ async function createDependency() {
         />
         {{ item.code }} {{ item.name }}
       </label>
-      <Button type="submit" data-testid="dep-save">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showCreate = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="create-dependency" data-testid="dep-save">{{
+        t('dependencies.create')
+      }}</Button>
+    </template>
   </Sheet>
 </template>

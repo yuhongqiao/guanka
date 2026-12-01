@@ -261,7 +261,7 @@ describe('version plan changes', () => {
     await card?.get('[data-testid="plan-history"]').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('排期后移'))
 
-    const edit = card?.findAll('button').find((item) => item.text() === '编辑')
+    const edit = card?.findAll('button').find((item) => item.text() === '编辑版本')
     await edit?.trigger('click')
     await wrapper.get('#version-reason').setValue('')
     const save = wrapper.findAll('button').find((item) => item.text() === '保存')

@@ -17,7 +17,9 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canAttach } from '@/lib/phases'
 
 const kinds = ['payment', 'invoice', 'hardware', 'system', 'data', 'other'] as const
@@ -29,7 +31,6 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project ?? ''))
 const dependencyId = computed(() => String(route.params.dependencyId ?? ''))
 const error = ref<unknown>(null)
-const saved = ref(false)
 const showEdit = ref(false)
 const showDone = ref(false)
 const showSkip = ref(false)
@@ -160,13 +161,11 @@ function toggleCode(code: string) {
 function openEdit() {
   if (!item.value) return
   error.value = null
-  saved.value = false
   fillForm(item.value)
   showEdit.value = true
 }
 
 async function refresh() {
-  saved.value = true
   await invalidateProject(project.value)
   await refetch()
 }
@@ -177,7 +176,12 @@ function closeReveal() {
 }
 
 async function revealSecret(id: string) {
-  if (!window.confirm(String(t('dependency.confirmReveal')))) return
+  const ok = await confirm({
+    title: String(t('dependency.confirmTitle')),
+    body: String(t('dependency.confirmBody')),
+    action: String(t('dependency.reveal')),
+  })
+  if (!ok) return
   error.value = null
   try {
     const shown = await call(
@@ -187,6 +191,7 @@ async function revealSecret(id: string) {
     )
     revealed.value = shown.secret ?? shown.fileName ?? ''
     revealOpen.value = true
+    succeeded(String(t('done.shown')))
   } catch (err) {
     error.value = err
   }
@@ -217,6 +222,7 @@ async function save() {
       }),
     )
     showEdit.value = false
+    succeeded(String(t('actions.saved')))
     await refresh()
   } catch (err) {
     error.value = err
@@ -235,6 +241,7 @@ async function markDone() {
     )
     showDone.value = false
     verifyNote.value = ''
+    succeeded(String(t('dependency.done')))
     await refresh()
   } catch (err) {
     error.value = err
@@ -253,6 +260,7 @@ async function markSkipped() {
     )
     showSkip.value = false
     skipReason.value = ''
+    succeeded(String(t('dependency.skipped')))
     await refresh()
   } catch (err) {
     error.value = err
@@ -269,6 +277,7 @@ async function sendComment() {
       }),
     )
     comment.value = ''
+    succeeded(String(t('done.commented')))
     await refresh()
   } catch (err) {
     error.value = err
@@ -292,6 +301,7 @@ async function reportBlocker() {
     )
     showBlocker.value = false
     blockerSummary.value = ''
+    succeeded(String(t('blockers.reported')))
     await refresh()
   } catch (err) {
     error.value = err
@@ -335,7 +345,6 @@ async function reportBlocker() {
           {{ t('dependency.skip') }}
         </Button>
       </template>
-      <Alert v-if="saved">{{ t('dependency.saved') }}</Alert>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <div class="space-y-4">
         <section>
@@ -455,7 +464,12 @@ async function reportBlocker() {
   </AsyncState>
 
   <Sheet :open="showEdit" :title="t('dependency.edit')" @close="showEdit = false">
-    <form class="grid gap-4" data-testid="dep-edit-form" @submit.prevent="save">
+    <form
+      id="edit-dependency"
+      class="grid gap-4"
+      data-testid="dep-edit-form"
+      @submit.prevent="save"
+    >
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('dependencies.name') }}</Label>
       <Input v-model="form.name" required data-testid="dep-name" />
@@ -500,30 +514,45 @@ async function reportBlocker() {
         />
         {{ req.code }} {{ req.name }}
       </label>
-      <Button type="submit">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showEdit = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="edit-dependency">{{ t('actions.save') }}</Button>
+    </template>
   </Sheet>
 
   <Dialog :open="showDone" :title="t('dependency.done')" @close="showDone = false">
-    <form class="grid gap-3" @submit.prevent="markDone">
+    <form id="dep-done" class="grid gap-3" @submit.prevent="markDone">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('dependency.verify') }}</Label>
       <Textarea v-model="verifyNote" required data-testid="dep-verify" />
-      <Button type="submit">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showDone = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="dep-done">{{ t('dependency.done') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showSkip" :title="t('dependency.skip')" @close="showSkip = false">
-    <form class="grid gap-3" @submit.prevent="markSkipped">
+    <form id="dep-skip" class="grid gap-3" @submit.prevent="markSkipped">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('dependency.reason') }}</Label>
       <Textarea v-model="skipReason" required data-testid="dep-reason" />
-      <Button type="submit">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showSkip = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="dep-skip">{{ t('dependency.skip') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showBlocker" :title="t('dependency.blocker')" @close="showBlocker = false">
-    <form class="grid gap-3" @submit.prevent="reportBlocker">
+    <form id="dep-blocker" class="grid gap-3" @submit.prevent="reportBlocker">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <p v-if="(item?.requirements.length ?? 0) === 0" class="text-sm text-muted">
         {{ t('dependency.noRequirements') }}
@@ -533,15 +562,22 @@ async function reportBlocker() {
         <Input v-model="blockerSummary" required data-testid="dep-blocker-summary" />
         <Label>{{ t('dependency.waiting') }}</Label>
         <Input v-model="blockerWaiting" />
-        <Button type="submit">{{ t('actions.save') }}</Button>
       </template>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showBlocker = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="dep-blocker" :disabled="(item?.requirements.length ?? 0) === 0">{{
+        t('dependency.blocker')
+      }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="revealOpen" :title="t('dependency.reveal')" @close="closeReveal">
     <p class="font-mono text-sm" data-testid="dep-secret">{{ revealed }}</p>
-    <Button class="mt-4" type="button" variant="ghost" @click="closeReveal">{{
-      t('actions.close')
-    }}</Button>
+    <template #footer>
+      <Button type="button" variant="ghost" @click="closeReveal">{{ t('actions.close') }}</Button>
+    </template>
   </Dialog>
 </template>

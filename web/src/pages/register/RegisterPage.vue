@@ -9,6 +9,7 @@ import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import { errorText, fieldMessage } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 const { t } = useI18n()
 const router = useRouter()
@@ -49,6 +50,7 @@ async function submit() {
       }),
     )
     client.setQueryData(['me'], user)
+    succeeded(translate('done.signedUp'))
     await router.push('/projects')
   } catch (err) {
     error.value = err

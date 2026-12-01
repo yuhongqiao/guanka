@@ -17,7 +17,9 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 const results = ['pass', 'fail', 'blocked', 'skipped'] as const
 const severities = ['1', '2', '3', '4'] as const
@@ -28,7 +30,6 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project ?? ''))
 const code = computed(() => String(route.params.run ?? ''))
 const error = ref<unknown>(null)
-const saved = ref(false)
 const showAdd = ref(false)
 const showEdit = ref(false)
 const draft = ref('')
@@ -164,7 +165,6 @@ async function saveResult() {
   const filing = draft.value === 'fail' && fileBug.value
   if (filing && bugSeverity.value === '') return
   error.value = null
-  saved.value = false
   const caseCode = current.value.case
   try {
     await call(
@@ -183,7 +183,7 @@ async function saveResult() {
         },
       }),
     )
-    saved.value = true
+    succeeded(String(t('actions.saved')))
     await invalidateProject(project.value)
     const index = visible.value.findIndex((item) => item.case === caseCode)
     const next = visible.value[index + 1]
@@ -214,7 +214,7 @@ async function fileSavedBug() {
       }),
     )
     showBug.value = false
-    saved.value = true
+    succeeded(String(t('test-run.filed')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -222,7 +222,12 @@ async function fileSavedBug() {
 }
 
 async function complete() {
-  if (!window.confirm(String(t('test-run.confirmComplete')))) return
+  const ok = await confirm({
+    title: String(t('test-run.confirmTitle')),
+    body: String(t('test-run.confirmBody')),
+    action: String(t('test-run.complete')),
+  })
+  if (!ok) return
   error.value = null
   try {
     await call(
@@ -230,7 +235,7 @@ async function complete() {
         params: { path: { project: project.value, run: code.value } },
       }),
     )
-    saved.value = true
+    succeeded(String(t('test-run.marked')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -254,7 +259,7 @@ async function addCases() {
     showAdd.value = false
     addForm.cases = ''
     addForm.requirement = ''
-    saved.value = true
+    succeeded(String(t('test-run.addedCases')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -286,7 +291,7 @@ async function saveRun() {
       }),
     )
     showEdit.value = false
-    saved.value = true
+    succeeded(String(t('actions.saved')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -325,7 +330,6 @@ async function saveRun() {
         }}</Button>
         <Button v-if="can('complete')" @click="complete">{{ t('test-run.complete') }}</Button>
       </template>
-      <Alert v-if="saved">{{ t('test-run.saved') }}</Alert>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <EmptyState v-if="run.cases.length === 0">
         <p>{{ t('test-run.empty') }}</p>
@@ -443,7 +447,7 @@ async function saveRun() {
   </AsyncState>
 
   <Dialog :open="showBug" :title="t('test-run.fileBug')" @close="closeBug">
-    <form class="grid gap-4" @submit.prevent="confirmBug">
+    <form id="file-bug" class="grid gap-4" @submit.prevent="confirmBug">
       <fieldset data-testid="bug-severity">
         <legend class="text-sm font-medium">{{ t('test-run.severity') }}</legend>
         <div class="mt-2 grid gap-2">
@@ -454,14 +458,21 @@ async function saveRun() {
           </label>
         </div>
       </fieldset>
-      <Button type="submit" data-testid="confirm-bug" :disabled="bugSeverity === ''">{{
-        t('test-run.fileBug')
-      }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="closeBug">{{ t('actions.cancel') }}</Button>
+      <Button
+        type="submit"
+        form="file-bug"
+        data-testid="confirm-bug"
+        :disabled="bugSeverity === ''"
+        >{{ t('test-run.fileBug') }}</Button
+      >
+    </template>
   </Dialog>
 
   <Sheet :open="showAdd" :title="t('test-run.add')" @close="showAdd = false">
-    <form class="grid gap-4" @submit.prevent="addCases">
+    <form id="add-cases" class="grid gap-4" @submit.prevent="addCases">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('test-run.requirement') }}</Label>
       <Select v-model="addForm.requirement" data-testid="add-requirement">
@@ -476,12 +487,17 @@ async function saveRun() {
         data-testid="add-cases"
         :placeholder="t('test-run.casesHint')"
       />
-      <Button type="submit">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showAdd = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="add-cases">{{ t('test-run.add') }}</Button>
+    </template>
   </Sheet>
 
   <Sheet :open="showEdit" :title="t('test-run.edit')" @close="showEdit = false">
-    <form class="grid gap-4" @submit.prevent="saveRun">
+    <form id="edit-run" class="grid gap-4" @submit.prevent="saveRun">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('test-run.name') }}</Label>
       <Input v-model="editForm.name" required data-testid="run-name" />
@@ -496,7 +512,12 @@ async function saveRun() {
       <Input v-model="editForm.startsOn" type="date" />
       <Label>{{ t('test-run.endsOn') }}</Label>
       <Input v-model="editForm.endsOn" type="date" />
-      <Button type="submit">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showEdit = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="edit-run">{{ t('actions.save') }}</Button>
+    </template>
   </Sheet>
 </template>

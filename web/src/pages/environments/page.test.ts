@@ -155,9 +155,6 @@ describe('environments page', () => {
 
   it('masks a secret until confirm, then records the passed requirements', async () => {
     const bodies: string[] = []
-    let allow = false
-    const confirm = vi.fn(() => allow)
-    vi.stubGlobal('confirm', confirm)
     stubFetch((url, init) => {
       if ((init?.method === 'POST' || init?.method === 'PUT') && typeof init.body === 'string') {
         bodies.push(init.body)
@@ -176,10 +173,11 @@ describe('environments page', () => {
     expect(wrapper.text()).not.toContain('north-test-password')
 
     await wrapper.get('[data-testid="env-reveal"]').trigger('click')
-    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('会留下查看记录'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('会留下查看记录。'))
     expect(wrapper.text()).not.toContain('north-test-password')
-    allow = true
+    await wrapper.get('[data-testid="confirm-cancel"]').trigger('click')
     await wrapper.get('[data-testid="env-reveal"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
     await flushPromises()
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="env-secret"]').text()).toContain('north-test-password'),

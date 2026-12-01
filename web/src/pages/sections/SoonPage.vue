@@ -9,6 +9,6 @@ const route = useRoute()
 <template>
   <section class="p-6">
     <h1 class="text-xl font-semibold">{{ t(String(route.meta.title ?? 'states.empty')) }}</h1>
-    <p class="mt-3 text-neutral-500">{{ t('states.empty') }}</p>
+    <p class="mt-3 text-neutral-500">{{ t('states.building') }}</p>
   </section>
 </template>

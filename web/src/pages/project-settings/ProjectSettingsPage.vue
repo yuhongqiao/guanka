@@ -17,7 +17,9 @@ import Tabs from '@/components/ui/tabs.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { downloadRepoTemplate } from '@/lib/template-download'
+import { confirm } from '@/lib/confirm'
 import { errorText, fieldMessage } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { PHASES } from '@/lib/phases'
 
 const route = useRoute()
@@ -158,28 +160,44 @@ function usedAt(value: string | undefined): string {
   return showWhen(value, new Date(), translate('time.yesterday'))
 }
 
-function confirmDiscardToken(): boolean {
+async function confirmDiscardToken(): Promise<boolean> {
   if (!createdToken.value) return true
-  if (!window.confirm(translate('project-settings.confirmCloseToken'))) return false
+  const ok = await confirm({
+    title: translate('project-settings.closeTokenTitle'),
+    body: translate('project-settings.closeTokenBody'),
+    action: translate('actions.close'),
+    danger: true,
+  })
+  if (!ok) return false
   createdToken.value = ''
   createdMcp.value = ''
   copiedWhat.value = ''
   return true
 }
 
-function confirmDiscardWebhook(): boolean {
+async function confirmDiscardWebhook(): Promise<boolean> {
   if (!webhookOnce.value) return true
-  if (!window.confirm(translate('project-settings.confirmCloseWebhook'))) return false
+  const ok = await confirm({
+    title: translate('project-settings.closeWebhookTitle'),
+    body: translate('project-settings.closeWebhookBody'),
+    action: translate('actions.close'),
+    danger: true,
+  })
+  if (!ok) return false
   webhookOnce.value = ''
   return true
 }
 
-onBeforeRouteLeave(() => confirmDiscardToken() && confirmDiscardWebhook())
-onBeforeRouteUpdate((to) => {
+onBeforeRouteLeave(async () => {
+  if (!(await confirmDiscardToken())) return false
+  return confirmDiscardWebhook()
+})
+onBeforeRouteUpdate(async (to) => {
   if (!createdToken.value && !webhookOnce.value) return true
   const nextTab = typeof to.query.tab === 'string' ? to.query.tab : 'general'
   if (String(to.params.project ?? '') === project.value && nextTab === tab.value) return true
-  return confirmDiscardToken() && confirmDiscardWebhook()
+  if (!(await confirmDiscardToken())) return false
+  return confirmDiscardWebhook()
 })
 const humans = computed(() =>
   (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
@@ -271,6 +289,7 @@ async function saveRepo() {
     repoCredential.value = ''
     rotateWebhook.value = false
     if (saved.webhookSecret) webhookOnce.value = saved.webhookSecret
+    succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -285,6 +304,7 @@ async function syncNow() {
         params: { path: { project: project.value } },
       }),
     )
+    succeeded(translate('project-settings.synced'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -312,6 +332,7 @@ async function saveMethodology() {
         },
       }),
     )
+    succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -336,6 +357,7 @@ async function saveName() {
         body: { name: name.value },
       }),
     )
+    succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -369,6 +391,7 @@ async function addMember() {
       }),
     )
     email.value = ''
+    succeeded(translate('done.added'))
     await invalidateProject(project.value)
   } catch (err) {
     missingAccount.value = err instanceof ApiError && err.code === 'NOT_FOUND'
@@ -391,6 +414,7 @@ async function updateMember(id: string, nextRole: string, status: string) {
       project: project.value,
       roles: { ...memberBase.value.roles, [id]: nextRole },
     }
+    succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
     if (previous !== undefined) memberRole[id] = previous
@@ -421,6 +445,7 @@ async function savePhase(phase: string) {
         },
       }),
     )
+    succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -442,6 +467,7 @@ async function createAgent() {
     guide.value =
       agentKind.value === 'codex' || agentKind.value === 'claude' ? agentKind.value : 'other'
     agentName.value = ''
+    succeeded(translate('project-settings.agentAdded'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -499,7 +525,13 @@ async function copyText(value: string, key: string) {
 }
 
 async function revoke(id: string) {
-  if (!window.confirm(translate('project-settings.confirmRevoke'))) return
+  const ok = await confirm({
+    title: translate('project-settings.revokeTitle'),
+    body: translate('project-settings.revokeBody'),
+    action: translate('actions.revoke'),
+    danger: true,
+  })
+  if (!ok) return
   error.value = null
   try {
     await call(
@@ -507,6 +539,7 @@ async function revoke(id: string) {
         params: { path: { project: project.value, agentId: id } },
       }),
     )
+    succeeded(translate('project-settings.revoked'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -698,7 +731,7 @@ async function revoke(id: string) {
               <option value="manager">{{ t('role.manager') }}</option>
             </Select>
           </div>
-          <Button type="submit">{{ t('actions.create') }}</Button>
+          <Button type="submit">{{ t('project-settings.addAgent') }}</Button>
         </form>
         <p class="text-sm text-muted">{{ t('project-settings.revokePermanent') }}</p>
         <ul class="divide-y rounded-lg border bg-white">
@@ -882,11 +915,11 @@ async function revoke(id: string) {
           copiedWhat === 'words' ? t('project-settings.copied') : t('project-settings.copyWords')
         }}</Button
       >
-      <div class="mt-4 flex justify-end">
-        <Button variant="ghost" type="button" @click="confirmDiscardToken">{{
+      <template #footer>
+        <Button variant="danger" type="button" @click="confirmDiscardToken">{{
           t('actions.close')
         }}</Button>
-      </div>
+      </template>
     </Dialog>
     <Dialog
       :open="webhookOpen"
@@ -897,11 +930,11 @@ async function revoke(id: string) {
       <Button class="mt-3" type="button" @click="copyText(webhookOnce, 'webhook')">{{
         copiedWhat === 'webhook' ? t('project-settings.copied') : t('project-settings.copy')
       }}</Button>
-      <div class="mt-4 flex justify-end">
-        <Button variant="ghost" type="button" @click="confirmDiscardWebhook">{{
+      <template #footer>
+        <Button variant="danger" type="button" @click="confirmDiscardWebhook">{{
           t('actions.close')
         }}</Button>
-      </div>
+      </template>
     </Dialog>
   </SettingsPage>
 </template>

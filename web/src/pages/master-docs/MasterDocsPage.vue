@@ -17,7 +17,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
-import { notify } from '@/lib/toast'
+import { notify, succeeded } from '@/lib/toast'
 import ReqTree from './ReqTree.vue'
 
 type Doc = components['schemas']['MasterDocView']
@@ -180,6 +180,7 @@ async function submitUpload() {
   formError.value = null
   busy.value = true
   try {
+    let version = ''
     if (file.value) {
       const body = new FormData()
       body.set('file', file.value)
@@ -192,15 +193,19 @@ async function submitUpload() {
         body,
       })
       if (!response.ok) await readError(response)
+      const payload = (await response.json().catch(() => null)) as { version?: number } | null
+      version = payload?.version ? String(payload.version) : ''
     } else {
-      await call(
+      const doc = await call(
         api.POST('/api/projects/{project}/master-docs/{kind}', {
           params: { path: { project: project.value, kind: tab.value } },
           body: { note: note.value.trim(), body: markdown.value, requirements: linked.value },
         }),
       )
+      version = doc.version ? String(doc.version) : ''
     }
     uploadOpen.value = false
+    succeeded(version ? translate('master-docs.uploaded', { version }) : translate('done.uploaded'))
     await refetch()
   } catch (err) {
     formError.value = err
@@ -253,11 +258,11 @@ function compareQuery(item: Doc) {
   <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
     <WorkbenchPage v-if="page" :title="t('master-docs.title')">
       <template #actions>
-        <Label for="baseline-select">{{ t('master-docs.view') }}</Label>
         <Select
           id="baseline-select"
           data-testid="baseline-select"
-          class="w-56"
+          :aria-label="t('master-docs.view')"
+          style="width: 14rem"
           :model-value="page.baseline?.id ?? ''"
           @update:model-value="setBaseline"
         >
@@ -469,7 +474,12 @@ function compareQuery(item: Doc) {
     </WorkbenchPage>
   </AsyncState>
   <Sheet :open="uploadOpen" :title="t('master-docs.upload')" @close="uploadOpen = false">
-    <form data-testid="upload-form" class="grid gap-3" @submit.prevent="submitUpload">
+    <form
+      id="upload-master"
+      data-testid="upload-form"
+      class="grid gap-3"
+      @submit.prevent="submitUpload"
+    >
       <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
       <Label for="master-note">{{ t('master-docs.note') }}</Label>
       <Input id="master-note" v-model="note" />
@@ -499,24 +509,40 @@ function compareQuery(item: Doc) {
           {{ item.code }} {{ item.name }}
         </label>
       </fieldset>
-      <Button type="submit" data-testid="upload-submit" :disabled="!uploadReady">
-        {{ t('master-docs.submit') }}
-      </Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="uploadOpen = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button
+        type="submit"
+        form="upload-master"
+        data-testid="upload-submit"
+        :disabled="!uploadReady"
+      >
+        {{ t('master-docs.upload') }}
+      </Button>
+    </template>
   </Sheet>
   <Dialog :open="baselineOpen" :title="t('master-docs.baseline')" @close="baselineOpen = false">
-    <form class="grid gap-3" @submit.prevent="createBaseline">
+    <form id="create-baseline" class="grid gap-3" @submit.prevent="createBaseline">
       <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
       <Label for="baseline-name">{{ t('master-docs.baselineName') }}</Label>
       <Input id="baseline-name" v-model="baselineName" data-testid="baseline-name" />
+    </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="baselineOpen = false">{{
+        t('actions.cancel')
+      }}</Button>
       <Button
         type="submit"
+        form="create-baseline"
         data-testid="baseline-submit"
         :disabled="!baselineReady"
         :pending="busy"
       >
         {{ t('master-docs.baseline') }}
       </Button>
-    </form>
+    </template>
   </Dialog>
 </template>

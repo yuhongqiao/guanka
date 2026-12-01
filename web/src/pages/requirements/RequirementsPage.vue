@@ -16,6 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { PHASES, canWork } from '@/lib/phases'
 
 const route = useRoute()
@@ -124,6 +125,7 @@ async function move() {
     )
     showMove.value = false
     selected.value = []
+    succeeded(translate('done.moved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -224,7 +226,7 @@ async function download() {
       @retry="refetch()"
     >
       <template #empty>
-        <p>{{ t('states.empty') }}</p>
+        <p>{{ t('requirements.empty') }}</p>
         <RouterLink v-if="worker" class="go-person" :to="`/projects/${project}`">{{
           t('board.register')
         }}</RouterLink>
@@ -283,7 +285,7 @@ async function download() {
       </div>
     </AsyncState>
     <Dialog :open="showMove" :title="t('requirements.move')" @close="showMove = false">
-      <form class="space-y-3" @submit.prevent="move">
+      <form id="move-requirements" class="space-y-3" @submit.prevent="move">
         <Label for="move-version">{{ t('requirements.version') }}</Label>
         <Select id="move-version" v-model="target">
           <option value="">{{ t('requirements.pool') }}</option>
@@ -291,8 +293,13 @@ async function download() {
             {{ item.code }}
           </option>
         </Select>
-        <Button type="submit">{{ t('requirements.move') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="showMove = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="move-requirements">{{ t('requirements.move') }}</Button>
+      </template>
     </Dialog>
   </ListPage>
 </template>

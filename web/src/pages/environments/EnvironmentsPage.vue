@@ -17,7 +17,9 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 
 const purposes = ['development', 'test', 'acceptance', 'production'] as const
@@ -229,7 +231,9 @@ async function saveEnvironment() {
         }),
       )
     }
+    const wasEdit = editingId.value !== ''
     envOpen.value = false
+    succeeded(wasEdit ? translate('actions.saved') : translate('environments.created'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -292,6 +296,7 @@ async function createCredential() {
       }),
     )
     closeCredential()
+    succeeded(translate('environments.credentialCreated'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -322,6 +327,7 @@ async function saveGrants() {
       }),
     )
     grantOpen.value = false
+    succeeded(translate('environments.granted'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -337,7 +343,12 @@ function closeReveal() {
 }
 
 async function reveal(id: string) {
-  if (!window.confirm(String(t('environments.confirmReveal')))) return
+  const ok = await confirm({
+    title: String(t('environments.confirmTitle')),
+    body: String(t('environments.confirmBody')),
+    action: String(t('environments.reveal')),
+  })
+  if (!ok) return
   error.value = null
   try {
     const shown = await call(
@@ -350,6 +361,7 @@ async function reveal(id: string) {
     revealedFile.value = shown.file ?? ''
     revealedFileName.value = shown.fileName ?? ''
     revealOpen.value = true
+    succeeded(String(t('done.shown')))
   } catch (err) {
     error.value = err
   }
@@ -406,6 +418,7 @@ async function recordDeployment() {
       }),
     )
     deployOpen.value = false
+    succeeded(translate('environments.recorded'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -568,7 +581,12 @@ async function recordDeployment() {
       :title="editingId ? t('environments.edit') : t('environments.create')"
       @close="envOpen = false"
     >
-      <form class="grid gap-3" data-testid="env-form" @submit.prevent="saveEnvironment">
+      <form
+        id="env-form"
+        class="grid gap-3"
+        data-testid="env-form"
+        @submit.prevent="saveEnvironment"
+      >
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Label for="env-name">{{ t('environments.name') }}</Label>
         <Input id="env-name" v-model="envForm.name" required data-testid="env-name" />
@@ -591,12 +609,24 @@ async function recordDeployment() {
             {{ person.name }}
           </option>
         </Select>
-        <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="envOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="env-form">{{
+          editingId ? t('actions.save') : t('environments.create')
+        }}</Button>
+      </template>
     </Sheet>
 
     <Sheet :open="credOpen" :title="t('environments.createCredential')" @close="closeCredential">
-      <form class="grid gap-3" data-testid="cred-form" @submit.prevent="createCredential">
+      <form
+        id="cred-form"
+        class="grid gap-3"
+        data-testid="cred-form"
+        @submit.prevent="createCredential"
+      >
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Label for="cred-name">{{ t('environments.name') }}</Label>
         <Input id="cred-name" v-model="cred.name" required data-testid="cred-name" />
@@ -633,12 +663,22 @@ async function recordDeployment() {
         <p class="text-xs text-muted">{{ t('environments.secretHint') }}</p>
         <Label for="cred-file">{{ t('environments.file') }}</Label>
         <input id="cred-file" type="file" data-testid="cred-file" @change="onFile" />
-        <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="closeCredential">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="cred-form">{{ t('environments.createCredential') }}</Button>
+      </template>
     </Sheet>
 
     <Sheet :open="grantOpen" :title="t('environments.grant')" @close="grantOpen = false">
-      <form class="grid gap-3" data-testid="grant-form" @submit.prevent="saveGrants">
+      <form
+        id="grant-form"
+        class="grid gap-3"
+        data-testid="grant-form"
+        @submit.prevent="saveGrants"
+      >
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <label v-for="person in people" :key="person.id" class="flex items-center gap-2 text-sm">
           <input
@@ -650,12 +690,22 @@ async function recordDeployment() {
           {{ person.name }}
         </label>
         <p v-if="people.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
-        <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="grantOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="grant-form">{{ t('environments.grant') }}</Button>
+      </template>
     </Sheet>
 
     <Sheet :open="deployOpen" :title="t('environments.record')" @close="deployOpen = false">
-      <form class="grid gap-3" data-testid="deploy-form" @submit.prevent="recordDeployment">
+      <form
+        id="deploy-form"
+        class="grid gap-3"
+        data-testid="deploy-form"
+        @submit.prevent="recordDeployment"
+      >
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Label for="deploy-env">{{ t('environments.environment') }}</Label>
         <Select id="deploy-env" v-model="deploy.environmentId" data-testid="deploy-env">
@@ -699,8 +749,13 @@ async function recordDeployment() {
           />
           {{ item.code }} {{ item.name }}
         </label>
-        <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="deployOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="deploy-form">{{ t('environments.record') }}</Button>
+      </template>
     </Sheet>
 
     <Dialog :open="revealOpen" :title="t('environments.revealed')" @close="closeReveal">
@@ -712,14 +767,14 @@ async function recordDeployment() {
         data-testid="env-secret"
         >{{ revealedSecret }}</pre>
       <p v-else-if="revealedFileName" class="mt-3 text-sm">{{ revealedFileName }}</p>
-      <div class="mt-4 flex gap-2">
-        <Button v-if="revealedFile" type="button" @click="downloadRevealed">{{
-          t('environments.download')
-        }}</Button>
+      <template #footer>
         <Button type="button" variant="ghost" data-testid="env-reveal-close" @click="closeReveal">{{
           t('actions.close')
         }}</Button>
-      </div>
+        <Button v-if="revealedFile" type="button" @click="downloadRevealed">{{
+          t('environments.download')
+        }}</Button>
+      </template>
     </Dialog>
   </div>
 </template>

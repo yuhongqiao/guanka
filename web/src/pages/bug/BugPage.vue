@@ -17,6 +17,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 type Member = components['schemas']['Member']
 
@@ -27,7 +28,6 @@ const queryClient = useQueryClient()
 const project = computed(() => String(route.params.project ?? ''))
 const code = computed(() => String(route.params.bugId ?? ''))
 const error = ref<unknown>(null)
-const note = ref('')
 const comment = ref('')
 const assignTo = ref('')
 const resolution = ref('fixed')
@@ -141,7 +141,6 @@ function actionText(action: string) {
 }
 
 async function refresh() {
-  note.value = translate('bug.done')
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bug', code.value] })
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
   await queryClient.invalidateQueries({
@@ -187,6 +186,7 @@ async function saveEdit() {
       }),
     )
     showEdit.value = false
+    succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -204,6 +204,7 @@ async function saveAssign() {
       }),
     )
     showAssign.value = false
+    succeeded(translate('done.assigned'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -225,6 +226,7 @@ async function saveResolve() {
       }),
     )
     showResolve.value = false
+    succeeded(translate('bug.resolved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -242,6 +244,7 @@ async function saveClose() {
       }),
     )
     showClose.value = false
+    succeeded(translate('done.closed'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -260,6 +263,7 @@ async function saveReactivate() {
     )
     showReactivate.value = false
     reason.value = ''
+    succeeded(translate('bug.reactivated'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -276,6 +280,7 @@ async function sendComment() {
       }),
     )
     comment.value = ''
+    succeeded(translate('done.commented'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -305,7 +310,6 @@ async function sendComment() {
           {{ t('bug.reactivate') }}
         </Button>
       </template>
-      <p v-if="note" role="status" class="mb-3 text-sm text-muted">{{ note }}</p>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <div class="space-y-4">
         <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
@@ -490,8 +494,13 @@ async function sendComment() {
       </Select>
       <Label>{{ t('bug.task') }}<Input v-model="edit.task" /></Label>
       <Label>{{ t('bug.due') }}<Input v-model="edit.dueOn" type="date" /></Label>
-      <Button @click="saveEdit">{{ t('bug.save') }}</Button>
     </div>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showEdit = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button @click="saveEdit">{{ t('bug.save') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showAssign" :title="t('bug.assign')" @close="showAssign = false">
@@ -506,7 +515,12 @@ async function sendComment() {
         {{ member.name }}
       </option>
     </Select>
-    <Button class="mt-3" @click="saveAssign">{{ t('bug.save') }}</Button>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showAssign = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button @click="saveAssign">{{ t('bug.assign') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showResolve" :title="t('bug.resolve')" @close="showResolve = false">
@@ -532,13 +546,23 @@ async function sendComment() {
       {{ t('bug.duplicate') }}
       <Input v-model="duplicateOf" />
     </Label>
-    <Button class="mt-3" @click="saveResolve">{{ t('bug.save') }}</Button>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showResolve = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button @click="saveResolve">{{ t('bug.resolve') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showClose" :title="t('bug.close')" @close="showClose = false">
     <p class="text-sm">{{ t('bug.closeHint') }}</p>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Button class="mt-3" @click="saveClose">{{ t('bug.confirmClose') }}</Button>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showClose = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button variant="danger" @click="saveClose">{{ t('bug.close') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showReactivate" :title="t('bug.reactivate')" @close="showReactivate = false">
@@ -547,6 +571,11 @@ async function sendComment() {
       {{ t('bug.reason') }}
       <Input v-model="reason" data-testid="reactivate-reason" />
     </Label>
-    <Button class="mt-3" @click="saveReactivate">{{ t('bug.save') }}</Button>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showReactivate = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button @click="saveReactivate">{{ t('bug.reactivate') }}</Button>
+    </template>
   </Dialog>
 </template>

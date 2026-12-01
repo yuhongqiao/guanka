@@ -43,7 +43,7 @@ describe('project activity page', () => {
       return json({ items: [], total: 0 })
     })
     const wrapper = await mountApp('/projects/shop/activity')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('还没有内容'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还没有动态。项目里的操作会记在这里。'))
     expect(wrapper.text()).toContain('需求')
     expect(wrapper.text()).toContain('缺陷')
     await wrapper.get('select').setValue('u1')

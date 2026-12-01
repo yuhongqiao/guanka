@@ -9,7 +9,9 @@ describe('blockers page', () => {
       return json({ items: [], total: 0 })
     })
     const empty = await mountApp('/projects/shop/blockers')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    await vi.waitFor(() =>
+      expect(empty.text()).toContain('还没有阻塞。卡住的时候登记一条，写清在等谁。'),
+    )
     expect(empty.text()).toContain('登记阻塞')
     empty.unmount()
 

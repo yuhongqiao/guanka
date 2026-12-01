@@ -13,6 +13,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText, fieldMessage } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { PHASES } from '@/lib/phases'
 
 const sections = ['general', 'access', 'gates', 'mail', 'oidc', 'signup'] as const
@@ -53,7 +54,6 @@ const oidcDomains = ref('')
 const autoCreate = ref(false)
 const allowSignup = ref(false)
 const signupDomains = ref('')
-const notice = ref('')
 const formError = ref<unknown>(null)
 const pending = ref('')
 
@@ -105,7 +105,6 @@ watch(
 )
 
 function setSection(next: Section) {
-  notice.value = ''
   formError.value = null
   void router.replace({ query: { section: next } })
 }
@@ -122,12 +121,11 @@ function field(location: string) {
 }
 
 async function run(name: string, action: () => Promise<void>) {
-  notice.value = ''
   formError.value = null
   pending.value = name
   try {
     await action()
-    notice.value = translate('actions.saved')
+    succeeded(translate('actions.saved'))
   } catch (err) {
     formError.value = err
   } finally {
@@ -192,12 +190,11 @@ function saveMail() {
 }
 
 async function sendTest() {
-  notice.value = ''
   formError.value = null
   pending.value = 'test'
   try {
     await call(api.POST('/api/admin/settings/mail/test', { body: { to: recipient.value } }))
-    notice.value = translate('admin-settings.sent')
+    succeeded(translate('admin-settings.sent'))
   } catch (err) {
     formError.value = err
   } finally {
@@ -260,7 +257,6 @@ function saveSignup() {
       @retry="loaded.refetch()"
     >
       <Alert v-if="formError" role="alert">{{ errorText(translate, formError) }}</Alert>
-      <p v-if="notice" role="status">{{ notice }}</p>
       <form
         v-if="data && section === 'general'"
         class="space-y-3 rounded-lg border border-line bg-white p-4"

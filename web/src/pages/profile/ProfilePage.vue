@@ -10,6 +10,7 @@ import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 const { t } = useI18n()
 const client = useQueryClient()
@@ -23,7 +24,6 @@ const emailNotify = ref(true)
 const oldPassword = ref('')
 const nextPassword = ref('')
 const confirmPassword = ref('')
-const notice = ref('')
 const formError = ref('')
 
 const profile = useQuery({
@@ -54,7 +54,6 @@ watch(
 
 async function save() {
   formError.value = ''
-  notice.value = ''
   try {
     const saved = await call(
       api.PATCH('/api/me', {
@@ -67,7 +66,7 @@ async function save() {
       }),
     )
     client.setQueryData(['profile'], saved)
-    notice.value = translate('profile.saved')
+    succeeded(translate('profile.saved'))
   } catch (err) {
     formError.value = errorText(translate, err)
   }
@@ -75,7 +74,6 @@ async function save() {
 
 async function changePassword() {
   formError.value = ''
-  notice.value = ''
   const required =
     profile.data.value?.mustChangePassword === true ||
     (profile.error.value instanceof ApiError &&
@@ -95,7 +93,7 @@ async function changePassword() {
     confirmPassword.value = ''
     await client.invalidateQueries({ queryKey: ['me'] })
     await client.invalidateQueries({ queryKey: ['profile'] })
-    notice.value = translate('profile.changed')
+    succeeded(translate('profile.changed'))
     if (required) await router.replace('/my')
     else if (route.hash === '#password') await router.replace({ name: 'profile' })
   } catch (err) {
@@ -154,7 +152,6 @@ async function changePassword() {
       <Input v-model="confirmPassword" name="confirm-password" type="password" required />
       <Button type="submit">{{ t('profile.change') }}</Button>
     </form>
-    <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="formError" role="alert">{{ formError }}</p>
   </SettingsPage>
 </template>

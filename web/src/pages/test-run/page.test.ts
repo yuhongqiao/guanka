@@ -96,8 +96,13 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function ownedForm(element: Element) {
+  const control = element as HTMLButtonElement
+  return control.form instanceof HTMLFormElement ? control.form : element.closest('form')
+}
+
 async function submit(wrapper: Awaited<ReturnType<typeof mountApp>>, testid: string) {
-  const form = wrapper.get(`[data-testid="${testid}"]`).element.closest('form')
+  const form = ownedForm(wrapper.get(`[data-testid="${testid}"]`).element)
   expect(form).toBeInstanceOf(HTMLFormElement)
   await new DOMWrapper(form as HTMLFormElement).trigger('submit')
   await flushPromises()
@@ -186,7 +191,6 @@ describe('test run page', () => {
   })
 
   it('adds cases and completes the run after a confirm', async () => {
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
     stubFetch((url, init) => {
       if (url.pathname.endsWith('/test-runs/TR-1') && (!init?.method || init.method === 'GET')) {
         return json({ ...run, allowedActions: ['edit', 'add', 'record', 'complete'] })
@@ -203,6 +207,7 @@ describe('test run page', () => {
 
     const done = wrapper.findAll('button').find((button) => button.text() === '标为已完成')
     await done?.trigger('click')
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
     await flushPromises()
 
     const fetchMock = vi.mocked(fetch)

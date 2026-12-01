@@ -71,7 +71,7 @@ describe('dependency page', () => {
     expect(wrapper.text()).toContain('逾期 4 天')
     expect(wrapper.get('[data-testid="dep-overdue"]').classes()).toContain('text-danger')
     expect(wrapper.text()).not.toContain('显示')
-    const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑')
+    const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑外部依赖')
     await edit?.trigger('click')
     await wrapper.get('[data-testid="dep-agreed"]').setValue('2026-12-01')
     await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
@@ -107,8 +107,6 @@ describe('dependency page', () => {
   })
 
   it('shows a dependency secret only after confirm', async () => {
-    let allow = false
-    vi.stubGlobal('confirm', () => allow)
     stubFetch((url, init) => {
       if (url.pathname.endsWith('/reveal')) {
         return json({
@@ -132,9 +130,11 @@ describe('dependency page', () => {
     await vi.waitFor(() => expect(wrapper.get('[data-testid="dep-reveal"]').text()).toBe('显示'))
     expect(wrapper.text()).not.toContain('north-test-password')
     await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('会留下查看记录。'))
     expect(wrapper.text()).not.toContain('north-test-password')
-    allow = true
+    await wrapper.get('[data-testid="confirm-cancel"]').trigger('click')
     await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
     await flushPromises()
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="dep-secret"]').text()).toContain('north-test-password'),

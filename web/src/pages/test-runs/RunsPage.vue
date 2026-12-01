@@ -17,6 +17,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canWork } from '@/lib/phases'
 
 const pageSize = 50
@@ -139,6 +140,7 @@ async function createRun() {
       }),
     )
     showCreate.value = false
+    succeeded(translate('test-runs.created'))
     await invalidateProject(project.value)
     await router.push(`/projects/${project.value}/test-runs/${created.code}`)
   } catch (err) {
@@ -163,18 +165,16 @@ async function createRun() {
         <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
           t('test-runs.search')
         }}</Button>
-        <span class="w-36">
-          <Select
-            :model-value="queryText(route.query.version)"
-            data-testid="filter-version"
-            @update:model-value="setQuery({ version: $event || undefined })"
-          >
-            <option value="">{{ t('test-runs.version') }}</option>
-            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-        </span>
+        <Select
+          :model-value="queryText(route.query.version)"
+          data-testid="filter-version"
+          @update:model-value="setQuery({ version: $event || undefined })"
+        >
+          <option value="">{{ t('test-runs.version') }}</option>
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
         <span class="w-32">
           <Select
             :model-value="queryText(route.query.status)"
@@ -255,7 +255,7 @@ async function createRun() {
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('test-runs.create')" @close="showCreate = false">
-    <form class="grid gap-4" @submit.prevent="createRun">
+    <form id="create-run" class="grid gap-4" @submit.prevent="createRun">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('test-runs.name') }}</Label>
       <Input v-model="form.name" required data-testid="run-name" />
@@ -277,7 +277,14 @@ async function createRun() {
       <Input v-model="form.startsOn" type="date" />
       <Label>{{ t('test-runs.endsOn') }}</Label>
       <Input v-model="form.endsOn" type="date" />
-      <Button type="submit" data-testid="run-save">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showCreate = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="create-run" data-testid="run-save">{{
+        t('test-runs.create')
+      }}</Button>
+    </template>
   </Sheet>
 </template>

@@ -8,6 +8,7 @@ import type { components } from '@/api/schema'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -20,6 +21,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText, fieldMessage } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 type Project = components['schemas']['Project']
 type PortfolioRow = components['schemas']['PortfolioRow']
@@ -181,6 +183,23 @@ function setFilter(key: string, value: string) {
   void router.replace({ query })
 }
 
+const filtersOn = computed(
+  () =>
+    Boolean(stringQuery('status')) ||
+    Boolean(stringQuery('departmentId')) ||
+    Boolean(stringQuery('ownerId')) ||
+    Boolean(stringQuery('health')) ||
+    Boolean(stringQuery('q')),
+)
+
+function clearFilters() {
+  const query = { ...route.query }
+  for (const key of ['status', 'departmentId', 'ownerId', 'health', 'q', 'offset']) {
+    delete query[key]
+  }
+  void router.replace({ query })
+}
+
 function sortBy(key: string) {
   const query = { ...route.query }
   const desc = query.sort === key && query.order !== 'desc'
@@ -305,7 +324,9 @@ async function save(confirmed = false) {
         }),
       )
     }
+    const wasEdit = editingCode.value !== ''
     closeSheets()
+    succeeded(wasEdit ? translate('actions.saved') : translate('projects.created'))
     await client.invalidateQueries({ queryKey: ['projects'] })
     await client.invalidateQueries({ queryKey: ['portfolio'] })
   } catch (err) {
@@ -376,11 +397,10 @@ function whenText(value: string | undefined) {
       <Button v-if="canCreate" @click="openCreate">{{ t('projects.create') }}</Button>
     </template>
     <template #filters>
-      <div class="flex flex-wrap items-center gap-2">
+      <FilterBar :clearable="filtersOn" @clear="clearFilters">
         <Select
           :model-value="stringQuery('status')"
           :aria-label="t('projects.filterStatus')"
-          class="w-36"
           @update:model-value="setFilter('status', $event)"
         >
           <option value="">{{ t('projects.filterAll') }}</option>
@@ -392,7 +412,6 @@ function whenText(value: string | undefined) {
           <Select
             :model-value="stringQuery('departmentId')"
             :aria-label="t('projects.filterDepartment')"
-            class="w-40"
             @update:model-value="setFilter('departmentId', $event)"
           >
             <option value="">{{ t('projects.filterAll') }}</option>
@@ -403,7 +422,6 @@ function whenText(value: string | undefined) {
           <Select
             :model-value="stringQuery('ownerId')"
             :aria-label="t('projects.filterOwner')"
-            class="w-40"
             @update:model-value="setFilter('ownerId', $event)"
           >
             <option value="">{{ t('projects.filterAll') }}</option>
@@ -414,7 +432,6 @@ function whenText(value: string | undefined) {
           <Select
             :model-value="stringQuery('health')"
             :aria-label="t('projects.filterHealth')"
-            class="w-32"
             @update:model-value="setFilter('health', $event)"
           >
             <option value="">{{ t('projects.filterAll') }}</option>
@@ -426,13 +443,12 @@ function whenText(value: string | undefined) {
           <Input
             id="portfolio-q"
             :model-value="stringQuery('q')"
-            class="w-52"
             :placeholder="t('projects.filterQuery')"
             :aria-label="t('projects.filterQuery')"
             @change="setFilter('q', ($event.target as HTMLInputElement).value)"
           />
         </template>
-      </div>
+      </FilterBar>
     </template>
     <AsyncState :pending="pending" :error="loadError" @retry="refetch()">
       <div v-if="view === 'overview'" class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -677,7 +693,7 @@ function whenText(value: string | undefined) {
       :title="editingCode ? t('projects.edit') : t('projects.create')"
       @close="closeSheets"
     >
-      <form class="grid gap-3" @submit.prevent="save(false)">
+      <form id="project-form" class="grid gap-3" @submit.prevent="save(false)">
         <div>
           <Label for="project-code">{{ t('projects.code') }}</Label>
           <Input v-if="!editingCode" id="project-code" v-model="code" class="mt-1" required />
@@ -737,17 +753,24 @@ function whenText(value: string | undefined) {
           </Select>
         </div>
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Button type="submit" :disabled="saving">
+      </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="closeSheets">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="project-form" :disabled="saving">
           {{ editingCode ? t('actions.save') : t('projects.create') }}
         </Button>
-      </form>
+      </template>
     </Sheet>
     <Dialog :open="confirming" :title="t('projects.confirmStatus')" @close="confirming = false">
       <p>{{ t('projects.confirmStatusBody', { status: projectStatus(status) }) }}</p>
-      <div class="mt-4 flex gap-2">
+      <template #footer>
+        <Button variant="ghost" type="button" @click="confirming = false">{{
+          t('actions.cancel')
+        }}</Button>
         <Button :disabled="saving" @click="save(true)">{{ t('actions.save') }}</Button>
-        <Button variant="ghost" @click="confirming = false">{{ t('actions.cancel') }}</Button>
-      </div>
+      </template>
     </Dialog>
   </ListPage>
 </template>

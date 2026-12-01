@@ -126,7 +126,7 @@ const canMore = computed(
       @retry="activity.refetch()"
     >
       <EmptyState v-if="(activity.data.value?.items.length ?? 0) === 0">
-        <p>{{ t('states.empty') }}</p>
+        <p>{{ t('project-activity.empty') }}</p>
       </EmptyState>
       <ul v-else class="space-y-2">
         <li v-for="item in activity.data.value?.items ?? []" :key="item.id">

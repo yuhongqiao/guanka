@@ -314,10 +314,6 @@ describe('project settings page', () => {
 
   it('shows a new token once, then revokes the agent', async () => {
     const calls: { method: string; path: string; body: string }[] = []
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
     stubFetch((url, init) => {
       calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
       if (url.pathname === '/api/projects/shop/agents' && init?.method === 'POST') {
@@ -347,11 +343,13 @@ describe('project settings page', () => {
 
     const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
     await close?.trigger('click')
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="token-value"]').exists()).toBe(false)
 
     const revoke = wrapper.findAll('button').find((button) => button.text() === '吊销')
     await revoke?.trigger('click')
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
     await flushPromises()
     expect(
       calls.some(
@@ -468,10 +466,6 @@ describe('repository settings', () => {
   })
 
   it('saves the binding, shows the webhook secret once, and syncs', async () => {
-    vi.stubGlobal(
-      'confirm',
-      vi.fn(() => true),
-    )
     const calls: { method: string; path: string; body: string }[] = []
     stubFetch((url, init) => {
       calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
@@ -499,6 +493,7 @@ describe('repository settings', () => {
 
     const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
     await close?.trigger('click')
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="webhook-secret"]').exists()).toBe(false)
 

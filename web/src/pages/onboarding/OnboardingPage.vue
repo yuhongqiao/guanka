@@ -17,6 +17,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { downloadRepoTemplate } from '@/lib/template-download'
 
 const route = useRoute()
@@ -141,6 +142,7 @@ async function sendBackfill() {
     )
     selected.value = []
     sheetOpen.value = false
+    succeeded(translate('onboarding.recorded'))
     await invalidateProject(code.value)
   } catch (err) {
     error.value = err
@@ -159,6 +161,7 @@ async function sendFinish() {
         params: { path: { project: code.value } },
       }),
     )
+    succeeded(translate('onboarding.finished'))
     await invalidateProject(code.value)
     await client.invalidateQueries({ queryKey: ['projects'] })
   } catch (err) {
@@ -282,7 +285,7 @@ async function download() {
   </AsyncState>
 
   <Sheet :open="sheetOpen" :title="t('onboarding.backfillTitle')" @close="sheetOpen = false">
-    <form class="grid gap-4" @submit.prevent="askBackfill">
+    <form id="backfill-form" class="grid gap-4" @submit.prevent="askBackfill">
       <div v-for="item in picked" :key="item.key" class="grid gap-2">
         <p class="text-sm font-medium">{{ item.requirement }} · {{ t(`phase.${item.phase}`) }}</p>
         <Label :for="`backfill-date-${item.requirement}-${item.phase}`">{{
@@ -308,10 +311,15 @@ async function download() {
       </div>
       <Alert v-if="formError">{{ formError }}</Alert>
       <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
+    </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="sheetOpen = false">{{
+        t('actions.cancel')
+      }}</Button>
       <Button type="button" data-testid="backfill-submit" :disabled="saving" @click="askBackfill">
         {{ t('onboarding.confirmBackfill') }}
       </Button>
-    </form>
+    </template>
   </Sheet>
 
   <Dialog
@@ -320,12 +328,14 @@ async function download() {
     @close="confirmBackfill = false"
   >
     <p>{{ t('onboarding.confirmBackfillBody') }}</p>
-    <div class="mt-4 flex gap-2">
+    <template #footer>
+      <Button variant="ghost" type="button" @click="confirmBackfill = false">{{
+        t('actions.cancel')
+      }}</Button>
       <Button data-testid="backfill-confirm" :disabled="saving" @click="sendBackfill">
-        {{ t('actions.confirm') }}
+        {{ t('onboarding.confirmBackfill') }}
       </Button>
-      <Button variant="ghost" @click="confirmBackfill = false">{{ t('actions.cancel') }}</Button>
-    </div>
+    </template>
   </Dialog>
 
   <Dialog
@@ -334,11 +344,13 @@ async function download() {
     @close="confirmFinish = false"
   >
     <p>{{ t('onboarding.confirmFinishBody') }}</p>
-    <div class="mt-4 flex gap-2">
+    <template #footer>
+      <Button variant="ghost" type="button" @click="confirmFinish = false">{{
+        t('actions.cancel')
+      }}</Button>
       <Button data-testid="finish-confirm" :disabled="saving" @click="sendFinish">
-        {{ t('actions.confirm') }}
+        {{ t('onboarding.confirmFinish') }}
       </Button>
-      <Button variant="ghost" @click="confirmFinish = false">{{ t('actions.cancel') }}</Button>
-    </div>
+    </template>
   </Dialog>
 </template>

@@ -3,7 +3,8 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     title: '外部依赖',
-    create: '新建',
+    create: '新建外部依赖',
+    created: '已新建外部依赖',
     search: '搜索',
     kind: '类型',
     status: '状态',
@@ -42,7 +43,8 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Dependencies',
-    create: 'New',
+    create: 'New dependency',
+    created: 'Dependency created',
     search: 'Search',
     kind: 'Type',
     status: 'Status',

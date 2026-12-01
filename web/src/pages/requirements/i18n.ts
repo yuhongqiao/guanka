@@ -12,6 +12,7 @@ const messages: LocaleMessages = {
     move: '移到版本',
     tasks: '任务数',
     updated: '更新时间',
+    empty: '还没有需求。登记一条，它就会出现在这里。',
   },
   en: {
     title: 'Requirements',
@@ -24,6 +25,7 @@ const messages: LocaleMessages = {
     move: 'Move to a version',
     tasks: 'Tasks',
     updated: 'Updated',
+    empty: 'No requirements yet. Register one and it shows up here.',
   },
 }
 

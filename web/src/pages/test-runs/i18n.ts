@@ -4,6 +4,7 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '测试单',
     create: '建测试单',
+    created: '已建测试单',
     empty: '还没有测试单',
     code: '编号',
     name: '名称',
@@ -28,6 +29,7 @@ const messages: LocaleMessages = {
   en: {
     title: 'Test runs',
     create: 'New test run',
+    created: 'Test run created',
     empty: 'No test runs yet',
     code: 'Code',
     name: 'Name',

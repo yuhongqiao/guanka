@@ -90,7 +90,7 @@ describe('users page', () => {
       return json({ items: [], total: 0 })
     })
     const empty = await mountApp('/org/users')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有用户。添加一个人，就能进项目。'))
     expect(empty.text()).toContain('添加用户')
     empty.unmount()
 
@@ -272,7 +272,7 @@ describe('users page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('实验室'))
     expect(wrapper.text()).toContain('门店')
     expect(wrapper.text()).toContain('必须修改密码')
-    await clickText(wrapper, '编辑')
+    await clickText(wrapper, '编辑用户')
     await vi.waitFor(() => wrapper.get('input[name="edit-name"]'))
     expect(wrapper.get('input[name="edit-name"]').element.closest('form')?.textContent).toContain(
       '部门',

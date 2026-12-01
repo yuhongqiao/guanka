@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -14,6 +15,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { suggestPassword } from '@/lib/password'
 
 const { t } = useI18n()
@@ -149,6 +151,7 @@ async function createUser() {
       email: created.email,
       password,
     }
+    succeeded(translate('org-users.added'))
     await refresh()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -164,6 +167,7 @@ async function submitBatch() {
       }),
     )
     batchLines.value = report.items
+    succeeded(translate('org-users.batched'))
     await refresh()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -185,68 +189,52 @@ async function readFile(event: Event) {
       <Button @click="openAdd">{{ t('org-users.add') }}</Button>
     </template>
     <template #filters>
-      <form class="directory-bar" @submit.prevent>
-        <label class="field field-search">
-          <span>{{ t('org-users.search') }}</span>
-          <Input
-            :model-value="q"
-            name="q"
-            :placeholder="t('org-users.search')"
-            :aria-label="t('org-users.search')"
-            @update:model-value="write({ q: String($event), page: '1' })"
-          />
-        </label>
-        <label class="field">
-          <span>{{ t('org-users.department') }}</span>
-          <select
-            :aria-label="t('org-users.department')"
-            :value="departmentId"
-            @change="write({ departmentId: ($event.target as HTMLSelectElement).value, page: '1' })"
-          >
-            <option value="">{{ t('org-users.anyDepartment') }}</option>
-            <option
-              v-for="item in departments.data.value?.items ?? []"
-              :key="item.id"
-              :value="item.id"
-            >
-              {{ item.name }}
-            </option>
-          </select>
-        </label>
-        <label class="field">
-          <span>{{ t('org-users.role') }}</span>
-          <select
-            :aria-label="t('org-users.role')"
-            :value="role"
-            @change="write({ role: ($event.target as HTMLSelectElement).value, page: '1' })"
-          >
-            <option value="">{{ t('org-users.anyRole') }}</option>
-            <option value="admin">{{ t('org-users.admin') }}</option>
-            <option value="manager">{{ t('org-users.manager') }}</option>
-            <option value="user">{{ t('org-users.user') }}</option>
-          </select>
-        </label>
-        <label class="field">
-          <span>{{ t('org-users.status') }}</span>
-          <select
-            :aria-label="t('org-users.status')"
-            :value="status"
-            @change="write({ status: ($event.target as HTMLSelectElement).value, page: '1' })"
-          >
-            <option value="">{{ t('org-users.anyStatus') }}</option>
-            <option value="active">{{ t('org-users.active') }}</option>
-            <option value="disabled">{{ t('org-users.disabled') }}</option>
-            <option value="locked">{{ t('org-users.locked') }}</option>
-          </select>
-        </label>
-        <Button
-          v-if="filtered"
-          type="button"
-          variant="ghost"
-          @click="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
-          >{{ t('org-users.clear') }}</Button
+      <FilterBar
+        :clearable="filtered"
+        @clear="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
+      >
+        <Input
+          :model-value="q"
+          name="q"
+          :placeholder="t('org-users.search')"
+          :aria-label="t('org-users.search')"
+          @update:model-value="write({ q: String($event), page: '1' })"
+        />
+        <select
+          :aria-label="t('org-users.department')"
+          :value="departmentId"
+          @change="write({ departmentId: ($event.target as HTMLSelectElement).value, page: '1' })"
         >
-      </form>
+          <option value="">{{ t('org-users.anyDepartment') }}</option>
+          <option
+            v-for="item in departments.data.value?.items ?? []"
+            :key="item.id"
+            :value="item.id"
+          >
+            {{ item.name }}
+          </option>
+        </select>
+        <select
+          :aria-label="t('org-users.role')"
+          :value="role"
+          @change="write({ role: ($event.target as HTMLSelectElement).value, page: '1' })"
+        >
+          <option value="">{{ t('org-users.anyRole') }}</option>
+          <option value="admin">{{ t('org-users.admin') }}</option>
+          <option value="manager">{{ t('org-users.manager') }}</option>
+          <option value="user">{{ t('org-users.user') }}</option>
+        </select>
+        <select
+          :aria-label="t('org-users.status')"
+          :value="status"
+          @change="write({ status: ($event.target as HTMLSelectElement).value, page: '1' })"
+        >
+          <option value="">{{ t('org-users.anyStatus') }}</option>
+          <option value="active">{{ t('org-users.active') }}</option>
+          <option value="disabled">{{ t('org-users.disabled') }}</option>
+          <option value="locked">{{ t('org-users.locked') }}</option>
+        </select>
+      </FilterBar>
     </template>
     <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     <AsyncState
@@ -256,7 +244,7 @@ async function readFile(event: Event) {
       @retry="users.refetch()"
     >
       <template #empty>
-        <p>{{ t('states.empty') }}</p>
+        <p>{{ t('org-users.empty') }}</p>
         <Button v-if="canManage" @click="openAdd">{{ t('org-users.add') }}</Button>
       </template>
       <div class="person-list rounded-2xl border">
@@ -326,16 +314,11 @@ async function readFile(event: Event) {
             copied ? t('org-users.copied') : t('org-users.copyPassword')
           }}</Button>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <RouterLink class="go-person" :to="`/org/users/${handed.id}`">{{
-            t('org-users.openPerson')
-          }}</RouterLink>
-          <Button type="button" variant="ghost" @click="adding = false">{{
-            t('org-users.done')
-          }}</Button>
-        </div>
+        <RouterLink class="go-person" :to="`/org/users/${handed.id}`">{{
+          t('org-users.openPerson')
+        }}</RouterLink>
       </div>
-      <form v-else class="grid gap-3" @submit.prevent="createUser">
+      <form v-else id="add-user" class="grid gap-3" @submit.prevent="createUser">
         <label class="field">
           <span>{{ t('org-users.name') }}</span>
           <Input v-model="draft.name" name="name" required />
@@ -383,11 +366,21 @@ async function readFile(event: Event) {
             <option value="admin">{{ t('org-users.admin') }}</option>
           </select>
         </label>
-        <Button type="submit">{{ t('org-users.submit') }}</Button>
       </form>
+      <template #footer>
+        <Button v-if="handed" type="button" @click="adding = false">{{
+          t('org-users.done')
+        }}</Button>
+        <template v-else>
+          <Button variant="ghost" type="button" @click="adding = false">{{
+            t('actions.cancel')
+          }}</Button>
+          <Button type="submit" form="add-user">{{ t('org-users.add') }}</Button>
+        </template>
+      </template>
     </Sheet>
     <Dialog :open="batching" :title="t('org-users.batch')" @close="batching = false">
-      <form class="grid gap-3" @submit.prevent="submitBatch">
+      <form id="batch-users" class="grid gap-3" @submit.prevent="submitBatch">
         <div class="field">
           <span>{{ t('org-users.password') }}</span>
           <div class="secret-row">
@@ -406,7 +399,6 @@ async function readFile(event: Event) {
           <span>{{ t('org-users.file') }}</span>
           <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
         </label>
-        <Button type="submit">{{ t('org-users.submit') }}</Button>
         <ul class="space-y-1 text-sm">
           <li v-for="line in batchLines" :key="line.line">
             {{
@@ -417,6 +409,12 @@ async function readFile(event: Event) {
           </li>
         </ul>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="batching = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="batch-users">{{ t('org-users.batch') }}</Button>
+      </template>
     </Dialog>
   </ListPage>
 </template>

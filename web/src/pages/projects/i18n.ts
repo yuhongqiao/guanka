@@ -4,7 +4,8 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '项目',
     create: '新建项目',
-    edit: '编辑',
+    created: '已新建项目',
+    edit: '编辑项目',
     code: '编码',
     name: '名称',
     template: '模板',
@@ -66,7 +67,8 @@ const messages: LocaleMessages = {
   en: {
     title: 'Projects',
     create: 'New project',
-    edit: 'Edit',
+    created: 'Project created',
+    edit: 'Edit project',
     code: 'Code',
     name: 'Name',
     template: 'Template',

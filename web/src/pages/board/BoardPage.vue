@@ -23,6 +23,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { PHASES, canWork } from '@/lib/phases'
 
 const route = useRoute()
@@ -269,6 +270,7 @@ async function register() {
     name.value = ''
     bodyText.value = ''
     acceptance.value = ''
+    succeeded(translate('done.registered', { code: created.code }))
     await invalidateProject(code.value)
     await router.push(`/projects/${code.value}/requirements/${created.code}`)
   } catch (err) {
@@ -299,6 +301,7 @@ async function requestReview() {
       }),
     )
     showReview.value = false
+    succeeded(translate('requirement.asked'))
     await invalidateProject(code.value)
     await router.push(`/projects/${code.value}/reviews/${review.id}`)
   } catch (err) {
@@ -319,13 +322,11 @@ async function requestReview() {
       <template #actions>
         <label class="flex items-center gap-2 text-sm text-muted">
           <span class="shrink-0">{{ t('board.switchVersion') }}</span>
-          <span class="w-28">
-            <Select :model-value="board?.version?.code ?? ''" @update:model-value="setVersion">
-              <option v-for="item in board?.versions ?? []" :key="item.id" :value="item.code">
-                {{ versionOption(item) }}
-              </option>
-            </Select>
-          </span>
+          <Select :model-value="board?.version?.code ?? ''" @update:model-value="setVersion">
+            <option v-for="item in board?.versions ?? []" :key="item.id" :value="item.code">
+              {{ versionOption(item) }}
+            </option>
+          </Select>
         </label>
         <Button v-if="canWork(projectInfo?.myRole)" variant="ghost" @click="showReview = true">
           {{ t('board.request') }}
@@ -484,7 +485,7 @@ async function requestReview() {
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('board.blockers') }}</h2>
           <p v-if="board.blockers.length === 0" class="mt-2 text-sm text-muted">
-            {{ t('states.empty') }}
+            {{ t('board.emptyBlockers') }}
           </p>
           <ul v-else class="mt-3 space-y-2 text-sm">
             <li v-for="item in board.blockers" :key="item.id">
@@ -496,7 +497,7 @@ async function requestReview() {
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('board.dependencies') }}</h2>
           <p v-if="(board.dependencies ?? []).length === 0" class="mt-2 text-sm text-muted">
-            {{ t('states.empty') }}
+            {{ t('board.emptyDependencies') }}
           </p>
           <ul v-else class="mt-3 space-y-2 text-sm">
             <li v-for="item in board.dependencies" :key="item.id">
@@ -547,7 +548,7 @@ async function requestReview() {
     </WorkbenchPage>
   </AsyncState>
   <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
-    <form class="space-y-3" @submit.prevent="register">
+    <form id="register-requirement" class="space-y-3" @submit.prevent="register">
       <Label for="req-name">{{ t('board.name') }}</Label>
       <Input id="req-name" v-model="name" required />
       <Label for="req-priority">{{ t('priority.label') }}</Label>
@@ -561,11 +562,16 @@ async function requestReview() {
       <Label for="board-acceptance">{{ t('requirement.acceptance') }}</Label>
       <Textarea id="board-acceptance" v-model="acceptance" rows="3" />
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Button type="submit">{{ t('actions.create') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showCreate = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="register-requirement">{{ t('board.register') }}</Button>
+    </template>
   </Dialog>
   <Dialog :open="showReview" :title="t('board.request')" @close="showReview = false">
-    <form class="space-y-3" @submit.prevent="requestReview">
+    <form id="request-board-review" class="space-y-3" @submit.prevent="requestReview">
       <p v-if="openVersionTasks.length" class="text-sm">{{ t('board.versionTasks') }}</p>
       <ul class="text-sm">
         <li v-for="task in openVersionTasks" :key="task.id">{{ task.ref }} {{ task.name }}</li>
@@ -577,7 +583,12 @@ async function requestReview() {
       <Label for="self-check">{{ t('board.selfCheck') }}</Label>
       <Textarea id="self-check" v-model="selfCheck" rows="3" />
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Button type="submit">{{ t('board.request') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showReview = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="request-board-review">{{ t('board.request') }}</Button>
+    </template>
   </Dialog>
 </template>

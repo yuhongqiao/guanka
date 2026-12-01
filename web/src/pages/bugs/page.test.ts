@@ -1,5 +1,6 @@
-import { flushPromises } from '@vue/test-utils'
+import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearToasts, toasts } from '@/lib/toast'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -81,6 +82,7 @@ async function requestText(call: unknown[]) {
 }
 
 afterEach(() => {
+  clearToasts()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -117,9 +119,11 @@ describe('bugs page', () => {
 
     await wrapper.get('[data-testid="filter-status"]').setValue('active')
     await flushPromises()
-    await wrapper.get('[data-testid="bug-search"]').setValue('收银台')
-    const search = wrapper.findAll('button').find((button) => button.text() === '搜索')
-    await search?.trigger('click')
+    const search = wrapper.get('[data-testid="bug-search"]')
+    await search.setValue('收银台')
+    const searchForm = search.element.closest('form')
+    expect(searchForm).toBeInstanceOf(HTMLFormElement)
+    await new DOMWrapper(searchForm as HTMLFormElement).trigger('submit')
     await flushPromises()
     const mine = wrapper.findAll('button').find((button) => button.text() === '指派给我')
     await mine?.trigger('click')
@@ -146,7 +150,8 @@ describe('bugs page', () => {
     await wrapper.get('[data-testid="bug-title"]').setValue('打不开')
     await wrapper.get('[data-testid="bug-save"]').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('已记下')
+    expect(toasts.value.some((item) => item.text === '已保存')).toBe(true)
+    clearToasts()
     const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(bodies.some((body) => body.includes('打不开'))).toBe(true)
 

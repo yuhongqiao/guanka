@@ -18,6 +18,7 @@ import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canWork } from '@/lib/phases'
 
 type Requirement = components['schemas']['Requirement']
@@ -122,6 +123,7 @@ async function register() {
       }),
     )
     showCreate.value = false
+    succeeded(translate('done.registered', { code: created.code }))
     name.value = ''
     body.value = ''
     acceptance.value = ''
@@ -144,6 +146,7 @@ async function plan() {
     )
     showPlan.value = false
     selected.value = []
+    succeeded(translate('backlog.planned'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -159,6 +162,7 @@ async function rank(code: string, index: number) {
         body: { index },
       }),
     )
+    succeeded(translate('done.moved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -180,6 +184,7 @@ async function savePoints(item: Requirement, raw: string) {
         body: raw === '' ? { clearPoints: true } : { storyPoints: Number(raw) },
       }),
     )
+    succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -289,7 +294,7 @@ async function savePoints(item: Requirement, raw: string) {
       </div>
     </AsyncState>
     <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
-      <form class="space-y-3" @submit.prevent="register">
+      <form id="pool-register" class="space-y-3" @submit.prevent="register">
         <Label for="pool-name">{{ t('board.name') }}</Label>
         <Input id="pool-name" v-model="name" required />
         <Label for="pool-priority">{{ t('priority.label') }}</Label>
@@ -331,11 +336,16 @@ async function savePoints(item: Requirement, raw: string) {
         </Select>
         <Label for="pool-raised">{{ t('requirement.raisedBy') }}</Label>
         <Input id="pool-raised" v-model="raisedBy" />
-        <Button type="submit">{{ t('actions.create') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="showCreate = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="pool-register">{{ t('board.register') }}</Button>
+      </template>
     </Dialog>
     <Dialog :open="showPlan" :title="t('backlog.plan')" @close="showPlan = false">
-      <form class="space-y-3" @submit.prevent="plan">
+      <form id="pool-plan" class="space-y-3" @submit.prevent="plan">
         <Label for="pool-version">{{ t('requirements.version') }}</Label>
         <Select id="pool-version" v-model="target" required>
           <option value="" disabled>{{ t('requirements.all') }}</option>
@@ -343,8 +353,13 @@ async function savePoints(item: Requirement, raw: string) {
             {{ item.code }}
           </option>
         </Select>
-        <Button type="submit">{{ t('backlog.plan') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="showPlan = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="pool-plan">{{ t('backlog.plan') }}</Button>
+      </template>
     </Dialog>
   </ListPage>
 </template>

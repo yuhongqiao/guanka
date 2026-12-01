@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
-import { api, call } from '@/api/client'
+import { api, call, postKeepalive } from '@/api/client'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -16,7 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
-import { defer } from '@/lib/toast'
+import { defer, succeeded } from '@/lib/toast'
 
 const route = useRoute()
 const queryClient = useQueryClient()
@@ -104,6 +104,7 @@ async function savePlan() {
         },
       }),
     )
+    succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -127,6 +128,7 @@ async function logEffort() {
     effort.hours = ''
     effort.remaining = ''
     effort.note = ''
+    succeeded(translate('task.logged'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -148,6 +150,7 @@ async function assign() {
       }),
     )
     showAssign.value = false
+    succeeded(translate('done.assigned'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -180,6 +183,15 @@ async function act(action: 'claim' | 'release' | 'complete') {
       evidence.value = ''
     }
     optimistic.value = ''
+    succeeded(
+      translate(
+        action === 'claim'
+          ? 'done.claimed'
+          : action === 'release'
+            ? 'done.released'
+            : 'done.completed',
+      ),
+    )
     await refresh()
   } catch (err) {
     optimistic.value = ''
@@ -194,16 +206,22 @@ async function cancel() {
   showCancel.value = false
   reason.value = ''
   optimistic.value = 'cancelled'
+  const path = `/api/projects/${project.value}/tasks/${taskId.value}/cancel`
+  const payload = { rowVersion: version, reason: why }
   defer(String(t('task.cancelled')), {
     restore: () => {
       optimistic.value = ''
     },
-    commit: async () => {
+    commit: async (keepalive) => {
+      if (keepalive) {
+        await postKeepalive(path, payload)
+        return
+      }
       try {
         await call(
           api.POST('/api/projects/{project}/tasks/{taskId}/cancel', {
             params: { path: { project: project.value, taskId: taskId.value } },
-            body: { rowVersion: version, reason: why },
+            body: payload,
           }),
         )
         optimistic.value = ''
@@ -321,7 +339,7 @@ async function cancel() {
   </AsyncState>
 
   <Dialog :open="showAssign" :title="t('task.assign')" @close="showAssign = false">
-    <form class="grid gap-3" @submit.prevent="assign">
+    <form id="assign-task" class="grid gap-3" @submit.prevent="assign">
       <Select v-model="assignee">
         <option value="">{{ t('tasks.unassigned') }}</option>
         <option
@@ -332,15 +350,25 @@ async function cancel() {
           {{ member.name }}
         </option>
       </Select>
-      <Button type="submit">{{ t('task.assign') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showAssign = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="assign-task">{{ t('task.assign') }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showCancel" :title="t('task.cancel')" @close="showCancel = false">
-    <form class="grid gap-3" @submit.prevent="cancel">
+    <form id="cancel-task" class="grid gap-3" @submit.prevent="cancel">
       <Label for="cancel-reason">{{ t('task.reason') }}</Label>
       <Textarea id="cancel-reason" v-model="reason" />
-      <Button type="submit">{{ t('actions.cancel') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showCancel = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="cancel-task">{{ t('task.cancel') }}</Button>
+    </template>
   </Dialog>
 </template>

@@ -53,7 +53,7 @@ describe('company activity', () => {
       return json({ items: [], total: 0 })
     })
     const empty = await mountApp('/org/activity')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    await vi.waitFor(() => expect(empty.text()).toContain('还没有动态。组织里的操作会记在这里。'))
     empty.unmount()
 
     install((url) => {

@@ -1,3 +1,4 @@
+import type { QueryClient } from '@tanstack/vue-query'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
@@ -47,13 +48,15 @@ describe('requirement page', () => {
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
     await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    expect(page.get('[data-stamp="pass"]').attributes('data-motion')).toBe('still')
+    expect(page.find('[data-testid="pass-ripple"]').exists()).toBe(false)
     expect(page.get('.req-body').html()).toContain('<strong>退货</strong>')
     expect(page.get('.req-body').text()).not.toContain('#')
     expect(page.findAll('.req-acceptance li').map((item) => item.text())).toEqual([
       '退货成功',
       '库存回滚',
     ])
-    const edit = page.findAll('button').find((button) => button.text() === '编辑')
+    const edit = page.findAll('button').find((button) => button.text() === '编辑需求')
     await edit?.trigger('click')
     await vi.waitFor(() =>
       expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('# 顾客可以退货'),
@@ -65,6 +68,34 @@ describe('requirement page', () => {
     expect(page.get('[data-testid="req-deployed"]').text()).toContain('11-26')
     const body = page.get('#req-body')
     expect(body.attributes('disabled')).toBeDefined()
+  })
+
+  it('stamps a phase when it changes to passed', async () => {
+    let status = 'in_progress'
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/requirements/REQ-001')) {
+        return json({
+          ...requirement,
+          phases: [{ phase: 'requirement', status, rowVersion: 1, allowedActions: [] }],
+        })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    expect(page.find('[data-stamp="pass"]').exists()).toBe(false)
+    status = 'passed'
+    const client = page.vm.$.appContext.provides.VUE_QUERY_CLIENT as QueryClient
+    await client.invalidateQueries({ queryKey: ['projects', 'shop', 'requirement', 'REQ-001'] })
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(page.get('[data-stamp="pass"]').attributes('data-motion')).toBe('pop'),
+    )
+    expect(page.find('[data-testid="pass-ripple"]').exists()).toBe(true)
+    page.unmount()
   })
 })
 
@@ -187,7 +218,7 @@ describe('requirement page operations', () => {
     })
     const wrapper = await mountApp('/projects/shop/requirements/REQ-001')
     await vi.waitFor(() => expect(wrapper.text()).toContain('退货'))
-    const edit = wrapper.findAll('button').find((button) => button.text() === '编辑')
+    const edit = wrapper.findAll('button').find((button) => button.text() === '编辑需求')
     await edit?.trigger('click')
     await vi.waitFor(() => wrapper.get('#req-name'))
 
@@ -206,12 +237,12 @@ describe('requirement page operations', () => {
     await click(wrapper, '跳过')
     await vi.waitFor(() => wrapper.get('#reason'))
     await wrapper.get('#reason').setValue('这阶段不做')
-    await click(wrapper, '确认')
+    await wrapper.get('#reason-form').trigger('submit')
     await flushPromises()
     await click(wrapper, '强制放行')
     await vi.waitFor(() => wrapper.get('#reason'))
     await wrapper.get('#reason').setValue('先做原型')
-    await click(wrapper, '确认')
+    await wrapper.get('#reason-form').trigger('submit')
     await flushPromises()
 
     await click(wrapper, '阻塞')
@@ -243,7 +274,7 @@ describe('requirement page operations', () => {
     await click(wrapper, '取消')
     await vi.waitFor(() => wrapper.get('#reason'))
     await wrapper.get('#reason').setValue('不做了')
-    await click(wrapper, '确认')
+    await wrapper.get('#reason-form').trigger('submit')
     await flushPromises()
 
     await wrapper.get('#comment').setValue('请补充退货时限')

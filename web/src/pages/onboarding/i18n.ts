@@ -22,10 +22,12 @@ const messages: LocaleMessages = {
     evidence: '依据',
     needBoth: '每个阶段都要填实际通过日期和依据。',
     confirmBackfill: '确认补录',
+    recorded: '已补录',
     confirmBackfillBody: '这些阶段会记成已通过，通过日期用你填的那天，不是今天。每条会写一条决策。',
     download: '下载仓库模板',
     finish: '结束接入',
     confirmFinish: '结束接入',
+    finished: '已结束接入',
     confirmFinishBody: '结束后不能再补录。已经补录的阶段保持通过。',
     instructions: `把下面这段交给 AI。令牌放在环境变量 GUANKA_TOKEN 里，不要写进仓库。
 
@@ -61,11 +63,13 @@ MCP：{mcp}
     evidence: 'Evidence',
     needBoth: 'Each phase needs the actual pass date and the evidence.',
     confirmBackfill: 'Confirm',
+    recorded: 'Phases recorded',
     confirmBackfillBody:
       'These phases are marked passed on the dates you enter, not today. Each one writes a decision.',
     download: 'Download the repository template',
     finish: 'End onboarding',
     confirmFinish: 'End onboarding',
+    finished: 'Onboarding ended',
     confirmFinishBody:
       'After this you cannot record past phases. Phases already recorded stay passed.',
     instructions: `Give this to the AI. Put the token in the GUANKA_TOKEN environment variable. Do not commit the token.

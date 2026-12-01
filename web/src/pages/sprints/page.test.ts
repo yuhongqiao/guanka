@@ -54,8 +54,8 @@ describe('sprints page', () => {
     await open?.trigger('click')
     await vi.waitFor(() => wrapper.get('input[name="name"]'))
     await wrapper.get('input[name="name"]').setValue('第二周')
-    const create = wrapper.findAll('button').find((button) => button.text() === '新建')
-    await create?.trigger('click')
+    const create = wrapper.find('button[form="create-sprint"]')
+    await create.trigger('click')
     await flushPromises()
     const fetchMock = vi.mocked(fetch)
     expect(

@@ -22,10 +22,12 @@ import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 import { canWork } from '@/lib/phases'
 
 const route = useRoute()
+const phasePlay = ref(new Set<string>())
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
@@ -101,6 +103,19 @@ const {
         params: { path: { project: project.value, req: req.value } },
       }),
     ),
+})
+
+watch(detail, (next, prev) => {
+  if (!next || !prev || next.code !== prev.code) {
+    phasePlay.value = new Set()
+    return
+  }
+  const play = new Set<string>()
+  for (const phase of next.phases) {
+    const before = prev.phases.find((item) => item.phase === phase.phase)
+    if (before && before.status !== 'passed' && phase.status === 'passed') play.add(phase.phase)
+  }
+  phasePlay.value = play
 })
 
 watch(
@@ -307,6 +322,7 @@ async function save() {
       }),
     )
     editing.value = false
+    succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -330,6 +346,7 @@ async function requestReview() {
       }),
     )
     reviewOpen.value = false
+    succeeded(translate('requirement.asked'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -350,6 +367,7 @@ async function start(phase: string, rowVersion: number) {
         body: { rowVersion },
       }),
     )
+    succeeded(translate('requirement.started'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -394,6 +412,15 @@ async function confirmReason() {
       )
     }
     reasonOpen.value = false
+    succeeded(
+      translate(
+        action.kind === 'cancel'
+          ? 'task.cancelled'
+          : action.kind === 'skip'
+            ? 'requirement.skipped'
+            : 'requirement.forced',
+      ),
+    )
     await refresh()
   } catch (err) {
     reasonError.value = errorText(translate, err)
@@ -415,6 +442,7 @@ async function createTask(phase: string) {
     )
     taskName[phase] = ''
     doneWhen[phase] = ''
+    succeeded(translate('requirement.taskMade'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -445,6 +473,15 @@ async function taskAction(id: string, action: 'claim' | 'release' | 'complete') 
       )
       evidence[id] = ''
     }
+    succeeded(
+      translate(
+        action === 'claim'
+          ? 'done.claimed'
+          : action === 'release'
+            ? 'done.released'
+            : 'done.completed',
+      ),
+    )
     await refresh()
   } catch (err) {
     error.value = err
@@ -467,6 +504,7 @@ async function reportBlocker() {
     summary.value = ''
     waiting.value = ''
     blockerOpen.value = false
+    succeeded(translate('blockers.reported'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -481,6 +519,7 @@ async function clearBlocker(id: string) {
         params: { path: { project: project.value, blockerId: id } },
       }),
     )
+    succeeded(translate('requirement.cleared'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -497,6 +536,7 @@ async function moveRequirement() {
       }),
     )
     moveOpen.value = false
+    succeeded(translate('requirement.moved'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -544,6 +584,7 @@ async function addChild() {
     childName.value = ''
     childDocs.value = []
     childNone.value = false
+    succeeded(translate('done.registered', { code: created.code }))
     await refresh()
   } catch (err) {
     error.value = err
@@ -560,6 +601,7 @@ async function addComment() {
       }),
     )
     comment.value = ''
+    succeeded(translate('done.added'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -623,7 +665,12 @@ async function addComment() {
         <ol class="steps">
           <li v-for="phase in detail.phases" :key="phase.phase">
             <div class="step" :class="{ 'step-on': phase.phase === currentPhaseRow?.phase }">
-              <StatusMark :status="phase.status" :label="t(`phase.${phase.phase}`)" />
+              <StatusMark
+                :status="phase.status"
+                :label="t(`phase.${phase.phase}`)"
+                stamp
+                :play="phasePlay.has(phase.phase)"
+              />
               <p v-if="phase.blockerSummary" class="mt-1 text-xs text-danger">
                 {{ phase.blockerSummary }}
               </p>
@@ -778,7 +825,7 @@ async function addComment() {
               required
               @update:model-value="doneWhen[phase.phase] = $event"
             />
-            <Button type="submit">{{ t('actions.create') }}</Button>
+            <Button type="submit">{{ t('requirement.createTask') }}</Button>
           </form>
           <ul class="mt-3 space-y-2 text-sm">
             <li
@@ -857,7 +904,7 @@ async function addComment() {
             </RouterLink>
           </li>
           <li v-if="(reviews?.items.length ?? 0) === 0" class="text-muted">
-            {{ t('states.empty') }}
+            {{ t('requirement.emptyReviews') }}
           </li>
         </ul>
       </div>
@@ -903,7 +950,7 @@ async function addComment() {
           <p class="whitespace-pre-wrap">{{ revision.body }}</p>
         </article>
         <p v-if="detail.revisions.length === 0" class="text-sm text-muted">
-          {{ t('states.empty') }}
+          {{ t('requirement.emptyHistory') }}
         </p>
       </div>
       <Alert v-if="error" class="mt-3">{{ errorText(translate, error) }}</Alert>
@@ -957,7 +1004,7 @@ async function addComment() {
       </template>
     </DetailPage>
     <Sheet :open="editing" :title="t('requirement.edit')" @close="editing = false">
-      <form v-if="detail" class="grid gap-3" @submit.prevent="save">
+      <form v-if="detail" id="edit-requirement" class="grid gap-3" @submit.prevent="save">
         <Label for="req-name">{{ t('board.name') }}</Label>
         <Input id="req-name" v-model="name" />
         <Label for="req-priority">{{ t('priority.label') }}</Label>
@@ -1007,29 +1054,44 @@ async function addComment() {
         <Label for="req-confirmed-at">{{ t('requirement.confirmedAt') }}</Label>
         <Input id="req-confirmed-at" v-model="confirmedAt" type="date" />
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Button type="submit">{{ t('actions.save') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="editing = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="edit-requirement">{{ t('actions.save') }}</Button>
+      </template>
     </Sheet>
-    <Dialog :open="blockerOpen" :title="t('requirement.blocker')" @close="blockerOpen = false">
-      <form class="space-y-3" @submit.prevent="reportBlocker">
+    <Dialog :open="blockerOpen" :title="t('blockers.report')" @close="blockerOpen = false">
+      <form id="report-requirement-blocker" class="space-y-3" @submit.prevent="reportBlocker">
         <Label for="block-summary">{{ t('requirement.summary') }}</Label>
         <Input id="block-summary" v-model="summary" />
         <Label for="block-wait">{{ t('requirement.waiting') }}</Label>
         <Input id="block-wait" v-model="waiting" />
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Button type="submit">{{ t('actions.add') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="blockerOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="report-requirement-blocker">{{ t('blockers.report') }}</Button>
+      </template>
     </Dialog>
     <Dialog :open="reviewOpen" :title="t('requirement.request')" @close="reviewOpen = false">
-      <form class="space-y-3" @submit.prevent="requestReview">
+      <form id="request-review" class="space-y-3" @submit.prevent="requestReview">
         <Label for="req-self-check">{{ t('board.selfCheck') }}</Label>
         <Textarea id="req-self-check" v-model="selfCheck" rows="3" />
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Button type="submit">{{ t('requirement.request') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="reviewOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="request-review">{{ t('requirement.request') }}</Button>
+      </template>
     </Dialog>
     <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
-      <form class="space-y-3" @submit.prevent="moveRequirement">
+      <form id="move-requirement" class="space-y-3" @submit.prevent="moveRequirement">
         <Label for="move-version">{{ t('requirements.version') }}</Label>
         <Select id="move-version" v-model="moveTarget">
           <option value="">{{ t('requirement.backToPool') }}</option>
@@ -1037,13 +1099,31 @@ async function addComment() {
             {{ item.code }}
           </option>
         </Select>
-        <Button type="submit">{{ t('requirement.move') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="moveOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="move-requirement">{{ t('requirement.move') }}</Button>
+      </template>
     </Dialog>
     <ReasonDialog
       v-model:open="reasonOpen"
       v-model:reason="reason"
-      :title="t('requirement.reason')"
+      :title="
+        pendingAction?.kind === 'cancel'
+          ? t('task.cancel')
+          : pendingAction?.kind === 'skip'
+            ? t('actions.skip')
+            : t('actions.forceStart')
+      "
+      :action="
+        pendingAction?.kind === 'cancel'
+          ? t('task.cancel')
+          : pendingAction?.kind === 'skip'
+            ? t('actions.skip')
+            : t('actions.forceStart')
+      "
       :error="reasonError"
       @confirm="confirmReason"
     />

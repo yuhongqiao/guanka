@@ -51,8 +51,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function ownedForm(element: Element) {
+  const control = element as HTMLButtonElement
+  return control.form instanceof HTMLFormElement ? control.form : element.closest('form')
+}
+
 async function submit(wrapper: Awaited<ReturnType<typeof mountApp>>, testid: string) {
-  const form = wrapper.get(`[data-testid="${testid}"]`).element.closest('form')
+  const form = ownedForm(wrapper.get(`[data-testid="${testid}"]`).element)
   expect(form).toBeInstanceOf(HTMLFormElement)
   await new DOMWrapper(form as HTMLFormElement).trigger('submit')
   await flushPromises()
@@ -89,7 +94,7 @@ describe('case page', () => {
     expect(wrapper.text()).toContain('BUG-1')
     expect(wrapper.find('input[name="result"]').exists()).toBe(false)
 
-    const edit = wrapper.findAll('button').find((button) => button.text() === '编辑')
+    const edit = wrapper.findAll('button').find((button) => button.text() === '编辑用例')
     await edit?.trigger('click')
     await wrapper.get('[data-testid="case-title"]').setValue('改过')
     await submit(wrapper, 'case-save')

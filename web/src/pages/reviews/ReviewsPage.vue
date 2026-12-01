@@ -55,7 +55,7 @@ function setView(next: string) {
       @retry="refetch()"
     >
       <template #empty>
-        <p>{{ t('states.empty') }}</p>
+        <p>{{ t('reviews.empty') }}</p>
         <RouterLink class="go-person" :to="`/projects/${project}`">{{
           t('board.request')
         }}</RouterLink>

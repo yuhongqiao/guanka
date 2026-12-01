@@ -170,7 +170,7 @@ describe('projects page', () => {
     expect(wrapper.html()).toContain('有未关闭的 1 级缺陷')
     expect(wrapper.html()).toContain('在等外部依赖（未逾期）')
     expect(wrapper.html()).toContain('外部依赖快到期')
-    await clickText(wrapper, '编辑')
+    await clickText(wrapper, '编辑项目')
     await vi.waitFor(() => wrapper.get('#project-status'))
     await fill(wrapper, 'project-status', 'paused')
     await submitProject(wrapper)

@@ -15,6 +15,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -81,6 +82,7 @@ async function create() {
     startsOn.value = ''
     endsOn.value = ''
     creating.value = false
+    succeeded(translate('sprints.created'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -95,7 +97,7 @@ async function create() {
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <Sheet :open="creating" :title="t('sprints.create')" @close="creating = false">
-      <form class="grid gap-3" @submit.prevent="create">
+      <form id="create-sprint" class="grid gap-3" @submit.prevent="create">
         <div>
           <Label for="sprint-version">{{ t('sprints.version') }}</Label>
           <Select id="sprint-version" v-model="version" name="version" class="mt-1">
@@ -121,8 +123,13 @@ async function create() {
           <Label for="sprint-end">{{ t('sprints.end') }}</Label>
           <Input id="sprint-end" v-model="endsOn" name="ends" type="date" class="mt-1" />
         </div>
-        <Button type="button" @click="create">{{ t('actions.create') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="creating = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="create-sprint">{{ t('sprints.create') }}</Button>
+      </template>
     </Sheet>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="(sprints?.items.length ?? 0) === 0">
@@ -130,28 +137,43 @@ async function create() {
         <Button v-if="manager" @click="creating = true">{{ t('sprints.create') }}</Button>
       </EmptyState>
       <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">
-        <h2 class="text-sm font-medium text-neutral-500">{{ versionCode }}</h2>
-        <RouterLink
-          v-for="item in items"
-          :key="item.id"
-          class="person-row"
-          :to="`/projects/${project}/sprints/${item.id}`"
-        >
-          <span>
-            <span class="font-medium">{{ item.code }} {{ item.name }}</span>
-            <span class="mt-1 block text-sm text-neutral-500">
-              {{ item.goal || item.startsOn + ' – ' + item.endsOn }}
-            </span>
-          </span>
-          <span class="text-sm text-neutral-500">{{ item.startsOn }} – {{ item.endsOn }}</span>
-          <span class="text-sm">{{ t(`sprints.${item.status}`) }}</span>
-          <span class="text-sm">{{
-            t('sprints.progress', { done: item.done, total: item.total })
-          }}</span>
-          <span class="text-sm text-neutral-500">{{
-            t('sprints.hours', { hours: item.estimateHours })
-          }}</span>
-        </RouterLink>
+        <h2 class="text-sm font-medium text-muted">{{ versionCode }}</h2>
+        <div class="overflow-x-auto rounded-lg border border-line bg-white">
+          <table class="w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="p-2">{{ t('sprints.colName') }}</th>
+                <th class="p-2">{{ t('sprints.dates') }}</th>
+                <th class="p-2">{{ t('sprints.status') }}</th>
+                <th class="p-2">{{ t('sprints.colProgress') }}</th>
+                <th class="p-2">{{ t('sprints.colHours') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in items" :key="item.id" class="border-b">
+                <td class="p-2">
+                  <RouterLink
+                    class="font-medium text-primary"
+                    :to="`/projects/${project}/sprints/${item.id}`"
+                  >
+                    {{ item.code }} {{ item.name }}
+                  </RouterLink>
+                  <p v-if="item.goal" class="text-muted">{{ item.goal }}</p>
+                </td>
+                <td class="p-2">{{ item.startsOn }} – {{ item.endsOn }}</td>
+                <td class="p-2">
+                  <span class="status" :data-status="item.status">{{
+                    t(`sprints.${item.status}`)
+                  }}</span>
+                </td>
+                <td class="p-2">
+                  {{ t('sprints.progress', { done: item.done, total: item.total }) }}
+                </td>
+                <td class="p-2">{{ t('sprints.hours', { hours: item.estimateHours }) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </AsyncState>
   </ListPage>

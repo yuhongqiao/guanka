@@ -14,6 +14,7 @@ import Button from '@/components/ui/button.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 const kinds = ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks', 'claimable'] as const
 type Kind = (typeof kinds)[number]
@@ -91,6 +92,7 @@ async function claim(item: WorkRow) {
         params: { path: { project: item.project, taskId: item.id } },
       }),
     )
+    succeeded(translate('done.claimed'))
     await queryClient.invalidateQueries({ queryKey: ['my'] })
   } catch (err) {
     claimed.value = claimed.value.filter((id) => id !== item.id)

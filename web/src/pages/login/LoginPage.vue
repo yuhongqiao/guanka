@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import { succeeded } from '@/lib/toast'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -43,6 +44,7 @@ async function submit() {
       api.POST('/api/auth/login', { body: { email: email.value, password: password.value } }),
     )
     client.setQueryData(['me'], user)
+    succeeded(translate('done.loggedIn'))
     if (user.mustChangePassword) {
       await router.push({ name: 'profile', hash: '#password' })
       return

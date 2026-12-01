@@ -100,6 +100,9 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
       :empty="(feed.data.value?.items.length ?? 0) === 0"
       @retry="feed.refetch()"
     >
+      <template #empty>
+        <p>{{ t('org-activity.empty') }}</p>
+      </template>
       <ul class="space-y-2 text-sm">
         <li v-for="item in feed.data.value?.items ?? []" :key="item.id">
           <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />

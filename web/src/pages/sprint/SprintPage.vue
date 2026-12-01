@@ -14,7 +14,7 @@ import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import { errorText } from '@/lib/errors'
-import { notify } from '@/lib/toast'
+import { notify, succeeded } from '@/lib/toast'
 
 const route = useRoute()
 const router = useRouter()
@@ -112,6 +112,27 @@ const openWork = computed(() =>
       : item.status === 'not_started' || item.status === 'in_progress',
   ),
 )
+const asideRows = computed(() => {
+  const row = sprint.value
+  if (!row) return []
+  const rows: { label: string; value: string }[] = []
+  if (row.version) rows.push({ label: String(t('sprints.version')), value: row.version })
+  if (row.startsOn || row.endsOn) {
+    rows.push({ label: String(t('sprints.dates')), value: `${row.startsOn} – ${row.endsOn}` })
+  }
+  if (row.status) {
+    rows.push({ label: String(t('sprints.status')), value: String(t(`sprints.${row.status}`)) })
+  }
+  if (row.goal) rows.push({ label: String(t('sprints.goal')), value: row.goal })
+  if (plan.value) {
+    rows.push({ label: String(t('sprints.colHours')), value: String(plan.value.estimateHours) })
+  }
+  const people = plan.value?.people ?? []
+  if (people.length > 0) {
+    rows.push({ label: String(t('sprint.people')), value: people.join('、') })
+  }
+  return rows
+})
 
 watch(sprint, (value) => {
   if (!value) return
@@ -154,6 +175,9 @@ async function changeItems(into: boolean) {
     )
     picked.value = []
     await invalidateProject(project.value)
+    if (into && (tasks.length > 0 || bugs.length > 0)) {
+      succeeded(String(t('sprint.added')))
+    }
     if (!into && (tasks.length > 0 || bugs.length > 0)) {
       notify(String(t('sprint.removed')), {
         undo: async () => {
@@ -186,6 +210,7 @@ async function start() {
         body: { rowVersion: sprint.value.rowVersion },
       }),
     )
+    succeeded(String(t('sprint.started')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -206,6 +231,7 @@ async function close() {
       }),
     )
     showClose.value = false
+    succeeded(String(t('sprint.closedDone')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -229,7 +255,7 @@ async function saveNotes() {
       }),
     )
     await invalidateProject(project.value)
-    notify(String(t('actions.saved')))
+    succeeded(String(t('actions.saved')))
   } catch (err) {
     error.value = err
   }
@@ -246,6 +272,7 @@ async function toTasks() {
       }),
     )
     await invalidateProject(project.value)
+    succeeded(String(t('sprint.turned')))
   } catch (err) {
     error.value = err
   }
@@ -266,6 +293,7 @@ async function requestReview(requirement: string, phase: string) {
         },
       }),
     )
+    succeeded(String(t('sprint.asked')))
     await router.push(`/projects/${project.value}/reviews/${created.id}`)
   } catch (err) {
     error.value = err
@@ -309,11 +337,6 @@ const line = computed(() => {
     >
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ sprint.code }} {{ sprint.name }}</h1>
-        <p class="mt-1 text-sm text-muted">
-          {{ sprint.version }} · {{ sprint.startsOn }} – {{ sprint.endsOn }} ·
-          {{ t(`sprints.${sprint.status}`) }}
-        </p>
-        <p v-if="sprint.goal" class="mt-1 text-sm">{{ sprint.goal }}</p>
       </template>
       <template v-if="manager" #actions>
         <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
@@ -331,48 +354,22 @@ const line = computed(() => {
       <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
 
       <div v-if="tab === 'plan'" class="space-y-3">
-        <p class="text-sm text-muted">
-          {{ t('sprint.hours', { hours: plan?.estimateHours ?? 0 }) }}
-          · {{ t('sprint.people') }}：{{ plan?.people.join('、') || t('sprint.none') }}
-        </p>
         <p v-if="closed" class="text-sm text-muted">{{ t('sprint.readonly') }}</p>
         <div class="grid gap-4 md:grid-cols-2">
-          <div>
-            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.unscheduled') }}</h2>
-            <label
-              v-for="item in plan?.unscheduled ?? []"
-              :key="item.id"
-              class="mb-2 flex items-center gap-2 text-sm"
-            >
-              <input
-                type="checkbox"
-                :name="`add-${item.id}`"
-                :disabled="closed"
-                :checked="picked.includes(item.id)"
-                @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
-              />
-              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-              ·
-              <span class="status status-compact" :data-status="item.status">
-                <StatusIcon :status="item.status" />
-                {{ statusText(item.kind, item.status) }}
-              </span>
-            </label>
-            <Button v-if="!closed" type="button" @click="changeItems(true)">{{
-              t('sprint.add')
-            }}</Button>
-          </div>
-          <div>
-            <h2 class="mb-2 text-sm font-medium">{{ t('sprint.scheduled') }}</h2>
-            <TransitionGroup name="row" tag="div">
+          <section class="flex flex-col rounded-lg border border-line bg-white">
+            <header class="flex items-center justify-between border-b border-line px-4 py-3">
+              <h2 class="text-sm font-medium">{{ t('sprint.unscheduled') }}</h2>
+              <span class="text-sm text-muted">{{ plan?.unscheduled.length ?? 0 }}</span>
+            </header>
+            <div class="flex-1 px-4 py-3">
               <label
-                v-for="item in plan?.scheduled ?? []"
+                v-for="item in plan?.unscheduled ?? []"
                 :key="item.id"
-                class="row-item mb-2 flex items-center gap-2 text-sm"
+                class="mb-2 flex items-center gap-2 text-sm"
               >
                 <input
                   type="checkbox"
-                  :name="`remove-${item.id}`"
+                  :name="`add-${item.id}`"
                   :disabled="closed"
                   :checked="picked.includes(item.id)"
                   @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
@@ -384,11 +381,43 @@ const line = computed(() => {
                   {{ statusText(item.kind, item.status) }}
                 </span>
               </label>
-            </TransitionGroup>
-            <Button v-if="!closed" type="button" @click="changeItems(false)">{{
-              t('sprint.remove')
-            }}</Button>
-          </div>
+            </div>
+            <footer v-if="!closed" class="border-t border-line px-4 py-3">
+              <Button type="button" @click="changeItems(true)">{{ t('sprint.add') }}</Button>
+            </footer>
+          </section>
+          <section class="flex flex-col rounded-lg border border-line bg-white">
+            <header class="flex items-center justify-between border-b border-line px-4 py-3">
+              <h2 class="text-sm font-medium">{{ t('sprint.scheduled') }}</h2>
+              <span class="text-sm text-muted">{{ plan?.scheduled.length ?? 0 }}</span>
+            </header>
+            <div class="flex-1 px-4 py-3">
+              <TransitionGroup name="row" tag="div">
+                <label
+                  v-for="item in plan?.scheduled ?? []"
+                  :key="item.id"
+                  class="row-item mb-2 flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    :name="`remove-${item.id}`"
+                    :disabled="closed"
+                    :checked="picked.includes(item.id)"
+                    @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
+                  />
+                  <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+                  ·
+                  <span class="status status-compact" :data-status="item.status">
+                    <StatusIcon :status="item.status" />
+                    {{ statusText(item.kind, item.status) }}
+                  </span>
+                </label>
+              </TransitionGroup>
+            </div>
+            <footer v-if="!closed" class="border-t border-line px-4 py-3">
+              <Button type="button" @click="changeItems(false)">{{ t('sprint.remove') }}</Button>
+            </footer>
+          </section>
         </div>
       </div>
 
@@ -524,6 +553,14 @@ const line = computed(() => {
           <Button type="button" variant="ghost" @click="toTasks">{{ t('sprint.toTasks') }}</Button>
         </div>
       </form>
+      <template v-if="asideRows.length" #aside>
+        <dl class="space-y-3 py-3 text-sm">
+          <div v-for="row in asideRows" :key="row.label">
+            <dt class="text-muted">{{ row.label }}</dt>
+            <dd>{{ row.value }}</dd>
+          </div>
+        </dl>
+      </template>
     </DetailPage>
   </AsyncState>
   <Dialog :open="showClose" :title="t('sprint.closeTitle')" @close="showClose = false">
@@ -541,6 +578,11 @@ const line = computed(() => {
       <input v-model="move" type="radio" name="move" value="unscheduled" />
       {{ t('sprint.toBacklog') }}
     </label>
-    <Button type="button" @click="close">{{ t('sprint.confirmClose') }}</Button>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showClose = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="button" @click="close">{{ t('sprint.close') }}</Button>
+    </template>
   </Dialog>
 </template>

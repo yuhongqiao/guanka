@@ -14,6 +14,7 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canEditDoc } from '@/lib/phases'
 
 const route = useRoute()
@@ -105,6 +106,7 @@ async function save() {
       }),
     )
     editing.value = false
+    succeeded(translate('actions.saved'))
     await queryClient.invalidateQueries({
       queryKey: ['projects', project.value, 'doc', docId.value],
     })
@@ -186,17 +188,14 @@ async function compare() {
     </DetailPage>
   </AsyncState>
   <Sheet :open="editing" :title="t('doc.edit')" @close="editing = false">
-    <form class="grid gap-3" @submit.prevent="save">
+    <form id="edit-doc" class="grid gap-3" @submit.prevent="save">
       <Label for="edit-path">{{ t('doc.path') }}</Label>
       <Input id="edit-path" v-model="draft.path" required />
       <Label for="edit-title">{{ t('doc.title') }}</Label>
       <Input id="edit-title" v-model="draft.title" required />
       <Label for="edit-body">{{ t('doc.body') }}</Label>
       <Textarea id="edit-body" v-model="draft.body" rows="12" />
-      <div class="flex gap-2">
-        <Button type="button" variant="ghost" @click="preview">{{ t('doc.preview') }}</Button>
-        <Button type="submit">{{ t('actions.save') }}</Button>
-      </div>
+      <Button type="button" variant="ghost" @click="preview">{{ t('doc.preview') }}</Button>
       <!-- The server strips scripts before this HTML is returned. -->
       <!-- eslint-disable vue/no-v-html -->
       <div
@@ -206,6 +205,12 @@ async function compare() {
       />
       <!-- eslint-enable vue/no-v-html -->
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="editing = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="edit-doc">{{ t('actions.save') }}</Button>
+    </template>
   </Sheet>
 </template>
 

@@ -7,6 +7,7 @@ const messages: LocaleMessages = {
     agent: '按 AI',
     object: '按对象',
     anyone: '全部',
+    empty: '还没有动态。项目里的操作会记在这里。',
   },
   en: {
     title: 'Activity',
@@ -14,6 +15,7 @@ const messages: LocaleMessages = {
     agent: 'AI',
     object: 'Object',
     anyone: 'Anyone',
+    empty: 'No activity yet. Actions in this project show up here.',
   },
 }
 

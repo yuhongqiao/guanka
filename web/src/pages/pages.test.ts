@@ -187,10 +187,15 @@ describe('page states', () => {
   })
 
   it('shows the same three states for users, versions and reviews', async () => {
+    const emptyCopy: Record<string, string> = {
+      '/org/users': '还没有用户。添加一个人，就能进项目。',
+      '/projects/shop/versions': '还没有版本。建一个版本，再往里面排工作。',
+      '/projects/shop/reviews': '需求做完一关后在这里申请验收，验收人都通过就过关。',
+    }
     for (const path of ['/org/users', '/projects/shop/versions', '/projects/shop/reviews']) {
       stubFetch((url) => pageFor(url, 'empty'))
       const empty = await mountApp(path)
-      await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+      await vi.waitFor(() => expect(empty.text()).toContain(emptyCopy[path] ?? ''))
       empty.unmount()
 
       stubFetch((url) => pageFor(url, 'error'))
@@ -250,8 +255,6 @@ describe('review and navigation', () => {
 
   it('does not default a vote, blocks javascript links, and confirms before sending', async () => {
     stubFetch(reviewFetch)
-    const confirm = vi.fn(() => false)
-    vi.stubGlobal('confirm', confirm)
     const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
     await vi.waitFor(() => expect(wrapper.text()).toContain('阶段验收'))
     expect(wrapper.text()).toContain('待审')
@@ -275,7 +278,8 @@ describe('review and navigation', () => {
       .find((form) => form.find('input[name="conclusion"]').exists())
     await vote?.trigger('submit')
     await flushPromises()
-    expect(confirm).toHaveBeenCalled()
+    expect(wrapper.text()).toContain('提交后不能修改。')
+    expect(wrapper.find('[data-testid="confirm-cancel"]').exists()).toBe(true)
     const fetchMock = vi.mocked(fetch)
     const voted = fetchMock.mock.calls.some((call) => {
       const url = String(call[0] instanceof Request ? call[0].url : call[0])

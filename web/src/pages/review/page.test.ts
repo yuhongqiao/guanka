@@ -1,4 +1,6 @@
+import { DOMWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearToasts, toasts } from '@/lib/toast'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -42,6 +44,7 @@ function shell(url: URL) {
 }
 
 afterEach(() => {
+  clearToasts()
   vi.unstubAllGlobals()
 })
 
@@ -99,5 +102,64 @@ describe('review master documents', () => {
     expect(approved.get('a[href*="kind=design"]').attributes('href')).toContain('version=2')
     expect(approved.text()).toContain('测试方案 —')
     updated.unmount()
+  })
+})
+
+describe('review vote stamp', () => {
+  const gate = {
+    ...review,
+    phase: 'requirement',
+    allowedActions: ['vote'],
+    criteria: [] as string[],
+    items: [
+      {
+        requirement: 'REQ-001',
+        name: '退货',
+        links: [],
+        masterDocHint: review.items[0]?.masterDocHint,
+      },
+    ],
+  }
+
+  function page(status: string) {
+    stubFetch((url, init) => {
+      if (init?.method === 'POST' && url.pathname.endsWith('/votes')) {
+        return json({ ...gate, status })
+      }
+      if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) return json(gate)
+      return shell(url)
+    })
+  }
+
+  async function vote() {
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('提交'))
+    const choice = wrapper.get('input[name="conclusion"][value="pass"]')
+    await choice.setValue(true)
+    const form = choice.element.closest('form')
+    expect(form).toBeInstanceOf(HTMLFormElement)
+    await new DOMWrapper(form as HTMLFormElement).trigger('submit')
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="confirm-action"]').exists()).toBe(true),
+    )
+    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    return wrapper
+  }
+
+  it('stamps the toast when the vote passes the gate', async () => {
+    page('passed')
+    const wrapper = await vote()
+    await vi.waitFor(() => expect(toasts.value.some((item) => item.stamp)).toBe(true))
+    expect(toasts.value.find((item) => item.stamp)?.text).toBe('已通过：REQ-001 需求关')
+    expect(wrapper.find('[data-stamp="pass"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('does not stamp a vote that leaves the review open', async () => {
+    page('pending')
+    const wrapper = await vote()
+    await vi.waitFor(() => expect(toasts.value.some((item) => item.text === '已投票')).toBe(true))
+    expect(toasts.value.some((item) => item.stamp)).toBe(false)
+    wrapper.unmount()
   })
 })

@@ -13,6 +13,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { suggestPassword } from '@/lib/password'
 
 const route = useRoute()
@@ -24,7 +25,6 @@ const projectCode = ref('')
 const role = ref('developer')
 const password = ref('')
 const formError = ref('')
-const notice = ref('')
 const editing = ref(false)
 const resetNotice = ref('')
 const resetPassword = ref('')
@@ -99,7 +99,6 @@ async function refreshPerson() {
 
 async function saveProfile() {
   formError.value = ''
-  notice.value = ''
   try {
     await call(
       api.PATCH('/api/users/{userId}', {
@@ -113,7 +112,7 @@ async function saveProfile() {
         },
       }),
     )
-    notice.value = translate('org-users.saved')
+    succeeded(translate('org-users.saved'))
     editing.value = false
     await refreshPerson()
   } catch (err) {
@@ -123,7 +122,6 @@ async function saveProfile() {
 
 async function setStatus(next: string) {
   formError.value = ''
-  notice.value = ''
   try {
     await call(
       api.PATCH('/api/users/{userId}', {
@@ -132,7 +130,7 @@ async function setStatus(next: string) {
       }),
     )
     disableOpen.value = false
-    notice.value = translate(next === 'active' ? 'org-users.restored' : 'org-users.disabledDone')
+    succeeded(translate(next === 'active' ? 'org-users.restored' : 'org-users.disabledDone'))
     await refreshPerson()
   } catch (err) {
     disableOpen.value = false
@@ -142,7 +140,6 @@ async function setStatus(next: string) {
 
 async function unlock() {
   formError.value = ''
-  notice.value = ''
   try {
     await call(
       api.PATCH('/api/users/{userId}', {
@@ -150,7 +147,7 @@ async function unlock() {
         body: { unlock: true },
       }),
     )
-    notice.value = translate('org-users.unlocked')
+    succeeded(translate('org-users.unlocked'))
     await refreshPerson()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -159,7 +156,6 @@ async function unlock() {
 
 async function addProject() {
   formError.value = ''
-  notice.value = ''
   const account = person.data.value
   if (!account || !projectCode.value) return
   try {
@@ -170,7 +166,7 @@ async function addProject() {
       }),
     )
     projectCode.value = ''
-    notice.value = translate('org-users.joined')
+    succeeded(translate('org-users.joined'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -179,7 +175,6 @@ async function addProject() {
 
 async function saveMember(item: { id: string; code: string; role: string; status: string }) {
   formError.value = ''
-  notice.value = ''
   try {
     await call(
       api.PATCH('/api/projects/{project}/members/{memberId}', {
@@ -187,7 +182,7 @@ async function saveMember(item: { id: string; code: string; role: string; status
         body: { role: memberRole[item.id] || item.role, status: item.status },
       }),
     )
-    notice.value = translate('org-users.saved')
+    succeeded(translate('org-users.saved'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -206,6 +201,7 @@ async function confirmLeave() {
       }),
     )
     leaving.value = null
+    succeeded(translate('org-users.removed'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
     leaving.value = null
@@ -222,6 +218,7 @@ async function returnMember(item: { id: string; code: string; role: string }) {
         body: { role: memberRole[item.id] || item.role, status: 'active' },
       }),
     )
+    succeeded(translate('org-users.restored'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -242,6 +239,7 @@ async function reset() {
     password.value = ''
     resetPassword.value = next
     resetNotice.value = translate('org-users.resetHint')
+    succeeded(translate('org-users.resetHint'))
     await refreshPerson()
   } catch (err) {
     formError.value = errorText(translate, err)
@@ -326,7 +324,6 @@ async function reset() {
       <p v-if="person.data.value.mustChangePassword" class="banner banner-warn">
         {{ t('org-users.mustChange') }}
       </p>
-      <p v-if="notice" class="banner" role="status">{{ notice }}</p>
       <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
 
       <section class="rounded-lg border border-line bg-white p-5">
@@ -417,7 +414,7 @@ async function reset() {
   </AsyncState>
 
   <Sheet :open="editing" :title="t('org-users.edit')" @close="editing = false">
-    <form class="grid gap-4" @submit.prevent="saveProfile">
+    <form id="edit-user" class="grid gap-4" @submit.prevent="saveProfile">
       <div class="field-grid">
         <label class="field">
           <span>{{ t('org-users.name') }}</span>
@@ -462,29 +459,39 @@ async function reset() {
           </select>
         </label>
       </div>
-      <Button type="submit">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="editing = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="edit-user">{{ t('actions.save') }}</Button>
+    </template>
   </Sheet>
 
   <Dialog :open="resetOpen" :title="t('org-users.reset')" @close="resetOpen = false">
-    <form v-if="!resetNotice" class="space-y-2" @submit.prevent="reset">
+    <form v-if="!resetNotice" id="reset-password-form" class="space-y-2" @submit.prevent="reset">
       <p class="text-sm text-muted">{{ t('org-users.passwordHint') }}</p>
       <Label for="reset-password">{{ t('org-users.password') }}</Label>
       <Input id="reset-password" v-model="password" name="reset-password" required />
-      <div class="flex gap-2">
-        <Button type="button" variant="ghost" @click="password = suggestPassword()">{{
-          t('org-users.suggest')
-        }}</Button>
-        <Button type="submit">{{ t('org-users.reset') }}</Button>
-      </div>
+      <Button type="button" variant="ghost" @click="password = suggestPassword()">{{
+        t('org-users.suggest')
+      }}</Button>
     </form>
     <div v-else class="space-y-2" role="status">
       <p>{{ resetNotice }}</p>
       <p class="font-mono text-base">{{ resetPassword }}</p>
-      <Button type="button" variant="ghost" @click="resetOpen = false">{{
+    </div>
+    <template #footer>
+      <Button v-if="resetNotice" type="button" @click="resetOpen = false">{{
         t('org-users.done')
       }}</Button>
-    </div>
+      <template v-else>
+        <Button variant="ghost" type="button" @click="resetOpen = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="reset-password-form">{{ t('org-users.reset') }}</Button>
+      </template>
+    </template>
   </Dialog>
 
   <Dialog
@@ -493,12 +500,14 @@ async function reset() {
     @close="disableOpen = false"
   >
     <p>{{ t('org-users.disableHint') }}</p>
-    <div class="mt-4 flex justify-end gap-2">
+    <template #footer>
       <Button type="button" variant="ghost" @click="disableOpen = false">{{
         t('actions.cancel')
       }}</Button>
-      <Button type="button" @click="setStatus('disabled')">{{ t('org-users.disable') }}</Button>
-    </div>
+      <Button type="button" variant="danger" @click="setStatus('disabled')">{{
+        t('org-users.disable')
+      }}</Button>
+    </template>
   </Dialog>
 
   <Dialog
@@ -512,11 +521,13 @@ async function reset() {
     @close="leaving = null"
   >
     <p>{{ t('org-users.removeHint') }}</p>
-    <div class="mt-4 flex justify-end gap-2">
+    <template #footer>
       <Button type="button" variant="ghost" @click="leaving = null">{{
         t('actions.cancel')
       }}</Button>
-      <Button type="button" @click="confirmLeave">{{ t('org-users.removeProject') }}</Button>
-    </div>
+      <Button type="button" variant="danger" @click="confirmLeave">{{
+        t('org-users.removeProject')
+      }}</Button>
+    </template>
   </Dialog>
 </template>

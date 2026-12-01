@@ -53,7 +53,9 @@ describe('requirements page', () => {
   it('lists requirements and downloads the csv', async () => {
     stubFetch((url) => page(url, 'empty'))
     const empty = await mountApp('/projects/shop/requirements')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有内容'))
+    await vi.waitFor(() =>
+      expect(empty.text()).toContain('还没有需求。登记一条，它就会出现在这里。'),
+    )
     empty.unmount()
 
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:requirements')

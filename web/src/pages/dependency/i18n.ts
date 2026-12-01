@@ -2,9 +2,12 @@ import type { LocaleMessages } from '@/i18n'
 
 const messages: LocaleMessages = {
   'zh-CN': {
-    edit: '编辑',
+    edit: '编辑外部依赖',
+    confirmTitle: '查看这条凭据？',
+    confirmBody: '会留下查看记录。',
     done: '已完成',
     skip: '不做',
+    skipped: '已标为不做',
     blocker: '登记阻塞',
     needed: '需要对方提供什么',
     progress: '已经做了什么',
@@ -31,9 +34,12 @@ const messages: LocaleMessages = {
     noPassword: '联系方式里不要写账号和密码。',
   },
   en: {
-    edit: 'Edit',
+    edit: 'Edit dependency',
+    confirmTitle: 'Show this credential?',
+    confirmBody: 'This leaves a view record.',
     done: 'Done',
     skip: 'Will not do',
+    skipped: 'Marked as will not do',
     blocker: 'Report blocker',
     needed: 'What they need to provide',
     progress: 'What is already done',

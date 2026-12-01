@@ -16,6 +16,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 
 type Step = { action: string; expected: string }
 
@@ -26,7 +27,6 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project ?? ''))
 const code = computed(() => String(route.params.case ?? ''))
 const error = ref<unknown>(null)
-const saved = ref(false)
 const showEdit = ref(false)
 const form = reactive({
   title: '',
@@ -92,7 +92,6 @@ function resultLabel(value: string) {
 
 function openEdit() {
   error.value = null
-  saved.value = false
   if (!item.value) return
   form.title = item.value.title
   form.requirement = item.value.requirement
@@ -125,7 +124,7 @@ async function save() {
       }),
     )
     showEdit.value = false
-    saved.value = true
+    succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
@@ -181,7 +180,6 @@ async function save() {
           </div>
         </dl>
       </template>
-      <Alert v-if="saved">{{ t('case.saved') }}</Alert>
       <section class="space-y-2">
         <h2 class="text-base font-semibold">{{ t('case.precondition') }}</h2>
         <p class="whitespace-pre-wrap text-sm">{{ item.precondition || t('case.none') }}</p>
@@ -252,7 +250,7 @@ async function save() {
   </AsyncState>
 
   <Sheet :open="showEdit" :title="t('case.edit')" @close="showEdit = false">
-    <form class="grid gap-4" @submit.prevent="save">
+    <form id="edit-case" class="grid gap-4" @submit.prevent="save">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('nav.cases') }}</Label>
       <Input v-model="form.title" required data-testid="case-title" />
@@ -297,7 +295,14 @@ async function save() {
       <Button type="button" variant="ghost" @click="steps.push({ action: '', expected: '' })">{{
         t('case.addStep')
       }}</Button>
-      <Button type="submit" data-testid="case-save">{{ t('actions.save') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showEdit = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="edit-case" data-testid="case-save">{{
+        t('actions.save')
+      }}</Button>
+    </template>
   </Sheet>
 </template>

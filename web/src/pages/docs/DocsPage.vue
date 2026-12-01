@@ -15,6 +15,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canEditDoc } from '@/lib/phases'
 
 const route = useRoute()
@@ -136,6 +137,7 @@ async function create() {
     form.title = ''
     form.body = ''
     creating.value = false
+    succeeded(translate('docs.created'))
     await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'docs'] })
     await router.push(`/projects/${project.value}/docs/${doc.id}`)
   } catch (err) {
@@ -271,15 +273,20 @@ async function create() {
       </section>
     </div>
     <Sheet :open="creating" :title="t('docs.create')" @close="creating = false">
-      <form class="grid gap-3" @submit.prevent="create">
+      <form id="create-doc" class="grid gap-3" @submit.prevent="create">
         <Label for="doc-path">{{ t('docs.path') }}</Label>
         <Input id="doc-path" v-model="form.path" required />
         <Label for="doc-title">{{ t('docs.name') }}</Label>
         <Input id="doc-title" v-model="form.title" required />
         <Label for="doc-body">{{ t('docs.body') }}</Label>
         <Textarea id="doc-body" v-model="form.body" rows="8" />
-        <Button type="submit">{{ t('docs.create') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="creating = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="create-doc">{{ t('docs.create') }}</Button>
+      </template>
     </Sheet>
   </ListPage>
 </template>

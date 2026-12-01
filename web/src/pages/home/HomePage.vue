@@ -2,6 +2,7 @@
 import { useQuery } from '@tanstack/vue-query'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
+import AsyncState from '@/components/AsyncState.vue'
 
 // Example page: server state always goes through TanStack Query and the typed client.
 const { t } = useI18n()
@@ -15,7 +16,9 @@ const { data, error, isPending } = useQuery({
   <section class="mx-auto max-w-3xl p-6">
     <h1 class="text-2xl font-semibold">{{ t('home.title') }}</h1>
     <p class="mt-1 text-sm text-neutral-500">{{ t('home.subtitle') }}</p>
-    <p v-if="isPending" class="mt-6">{{ t('home.loading') }}</p>
+    <div v-if="isPending" class="mt-6">
+      <AsyncState :pending="true" :error="null" />
+    </div>
     <p v-else-if="error" class="mt-6 text-red-600">
       {{ t('home.failed', { message: error.message }) }}
     </p>

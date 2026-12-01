@@ -17,6 +17,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { PHASES, canWork } from '@/lib/phases'
 
 const columns = ['not_started', 'in_progress', 'pending_review', 'passed'] as const
@@ -243,6 +244,7 @@ async function createTask() {
         )
     freshId.value = created.id
     showCreate.value = false
+    succeeded(translate('tasks.created'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -304,6 +306,7 @@ async function runImport(commit: boolean) {
       showImport.value = false
       preview.value = []
       importText.value = ''
+      succeeded(translate('tasks.imported'))
       await refresh()
     }
   } catch (err) {
@@ -369,6 +372,15 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       )
       completeID.value = ''
     }
+    succeeded(
+      translate(
+        action === 'claim'
+          ? 'done.claimed'
+          : action === 'release'
+            ? 'done.released'
+            : 'done.completed',
+      ),
+    )
     await refresh()
   } catch (err) {
     error.value = err
@@ -548,7 +560,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
   </ListPage>
 
   <Dialog :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">
-    <form class="grid gap-3" @submit.prevent="createTask">
+    <form id="create-task" class="grid gap-3" @submit.prevent="createTask">
       <Label for="task-version">{{ t('tasks.version') }}</Label>
       <Select id="task-version" v-model="draft.version">
         <option value="">{{ t('tasks.all') }}</option>
@@ -592,10 +604,15 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       <Input id="task-estimate" v-model="draft.estimate" />
       <Label for="task-due">{{ t('tasks.due') }}</Label>
       <Input id="task-due" v-model="draft.due" type="date" />
-      <Button type="submit" :disabled="!draft.requirement && !draft.version">{{
-        t('actions.create')
-      }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showCreate = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="create-task" :disabled="!draft.requirement && !draft.version">{{
+        t('tasks.create')
+      }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
@@ -603,12 +620,6 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       <p class="text-sm text-muted">{{ t('tasks.columns') }}</p>
       <Textarea v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
       <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
-      <div class="flex gap-2">
-        <Button type="button" @click="runImport(false)">{{ t('tasks.preview') }}</Button>
-        <Button type="button" :disabled="!canCommit" @click="runImport(true)">{{
-          t('tasks.confirm')
-        }}</Button>
-      </div>
     </form>
     <ul v-if="preview.length" class="mt-4 space-y-1 text-sm">
       <li v-for="line in preview" :key="line.line">
@@ -616,12 +627,28 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         {{ line.ok ? t('tasks.importOk') : reasonText(line.reason || '') }}
       </li>
     </ul>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="showImport = false">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="button" variant="ghost" @click="runImport(false)">{{
+        t('tasks.preview')
+      }}</Button>
+      <Button type="button" :disabled="!canCommit" @click="runImport(true)">{{
+        t('tasks.confirm')
+      }}</Button>
+    </template>
   </Dialog>
 
   <Dialog :open="completeID !== ''" :title="t('tasks.evidenceTitle')" @close="completeID = ''">
-    <form class="grid gap-3" @submit.prevent="act(completeID, 'complete')">
+    <form id="task-evidence" class="grid gap-3" @submit.prevent="act(completeID, 'complete')">
       <Textarea v-model="evidence" />
-      <Button type="submit">{{ t('actions.complete') }}</Button>
     </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="completeID = ''">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button type="submit" form="task-evidence">{{ t('actions.complete') }}</Button>
+    </template>
   </Dialog>
 </template>

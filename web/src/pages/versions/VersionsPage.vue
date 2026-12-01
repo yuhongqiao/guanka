@@ -13,7 +13,9 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { PHASES } from '@/lib/phases'
 import type { components } from '@/api/schema'
 
@@ -94,9 +96,11 @@ async function create() {
         },
       }),
     )
+    const made = draftCode.value
     draftCode.value = ''
     draftScope.value = ''
     creating.value = false
+    succeeded(translate('versions.created', { code: made }))
     await invalidateProject(code.value)
   } catch (err) {
     error.value = err
@@ -104,12 +108,16 @@ async function create() {
 }
 
 async function save(item: Version, status = item.status) {
-  if (
-    status === 'closed' &&
-    item.status !== 'closed' &&
-    !window.confirm(translate('versions.confirmClose'))
-  )
-    return
+  const closing = status === 'closed' && item.status !== 'closed'
+  if (closing) {
+    const ok = await confirm({
+      title: translate('versions.confirmTitle', { code: item.code }),
+      body: translate('versions.confirmBody'),
+      action: translate('actions.close'),
+      danger: true,
+    })
+    if (!ok) return
+  }
   error.value = null
   const planned: Record<string, string> = {}
   for (const phase of PHASES) planned[phase] = dates[phase] ?? ''
@@ -126,6 +134,9 @@ async function save(item: Version, status = item.status) {
       }),
     )
     editing.value = ''
+    succeeded(
+      closing ? translate('versions.closedDone', { code: item.code }) : translate('actions.saved'),
+    )
     await invalidateProject(code.value)
   } catch (err) {
     error.value = err
@@ -139,7 +150,7 @@ async function save(item: Version, status = item.status) {
       <Button v-if="manager" @click="creating = true">{{ t('versions.create') }}</Button>
     </template>
     <Sheet :open="creating" :title="t('versions.create')" @close="creating = false">
-      <form class="grid gap-3" @submit.prevent="create">
+      <form id="create-version" class="grid gap-3" @submit.prevent="create">
         <div>
           <Label for="version-code">{{ t('versions.code') }}</Label>
           <Input id="version-code" v-model="draftCode" class="mt-1" required />
@@ -148,11 +159,16 @@ async function save(item: Version, status = item.status) {
           <Label for="version-scope">{{ t('versions.scope') }}</Label>
           <Textarea id="version-scope" v-model="draftScope" class="mt-1" rows="2" />
         </div>
-        <Button type="submit">{{ t('versions.create') }}</Button>
       </form>
+      <template #footer>
+        <Button variant="ghost" type="button" @click="creating = false">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button type="submit" form="create-version">{{ t('versions.create') }}</Button>
+      </template>
     </Sheet>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Sheet :open="editingItem != null" :title="editingItem?.code ?? ''" @close="editing = ''">
+    <Sheet :open="editingItem != null" :title="t('versions.edit')" @close="editing = ''">
       <div v-if="editingItem" class="grid gap-3">
         <Label :for="`scope-${editingItem.code}`">{{ t('versions.scope') }}</Label>
         <Textarea :id="`scope-${editingItem.code}`" v-model="scope" rows="3" />
@@ -166,19 +182,23 @@ async function save(item: Version, status = item.status) {
         <Label for="version-reason">{{ t('versions.reason') }}</Label>
         <Textarea id="version-reason" v-model="reason" rows="2" />
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <div class="flex gap-2">
-          <Button @click="save(editingItem)">{{ t('actions.save') }}</Button>
-          <Button
-            v-if="editingItem.status === 'open'"
-            variant="ghost"
-            @click="save(editingItem, 'closed')"
-            >{{ t('actions.close') }}</Button
-          >
-          <Button v-else variant="ghost" @click="save(editingItem, 'open')">{{
-            t('actions.reopen')
-          }}</Button>
-        </div>
       </div>
+      <template v-if="editingItem" #footer>
+        <Button variant="ghost" type="button" @click="editing = ''">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button
+          v-if="editingItem.status === 'open'"
+          variant="danger"
+          type="button"
+          @click="save(editingItem, 'closed')"
+          >{{ t('actions.close') }}</Button
+        >
+        <Button v-else variant="ghost" type="button" @click="save(editingItem, 'open')">{{
+          t('actions.reopen')
+        }}</Button>
+        <Button type="button" @click="save(editingItem)">{{ t('actions.save') }}</Button>
+      </template>
     </Sheet>
     <Sheet :open="historyCode !== ''" :title="t('versions.history')" @close="historyCode = ''">
       <AsyncState
@@ -210,7 +230,7 @@ async function save(item: Version, status = item.status) {
       @retry="refetch()"
     >
       <template #empty>
-        <p>{{ t('states.empty') }}</p>
+        <p>{{ t('versions.empty') }}</p>
         <Button v-if="manager" @click="creating = true">{{ t('versions.create') }}</Button>
       </template>
       <article
