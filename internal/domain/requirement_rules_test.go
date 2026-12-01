@@ -59,7 +59,7 @@ func TestRequirementRelationAndSource(t *testing.T) {
 	if _, ok := ParseRequirementRelation("fork"); ok {
 		t.Fatal("an unknown relation was accepted")
 	}
-	if !RequirementSourceOK("chat") || !RequirementSourceOK("") {
+	if !RequirementSourceOK("chat") || !RequirementSourceOK("import") || !RequirementSourceOK("") {
 		t.Fatal("known sources were rejected")
 	}
 	if RequirementSourceOK("screenshot") {

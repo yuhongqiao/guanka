@@ -76,7 +76,7 @@ func ParseRequirementRelation(value string) (RequirementRelation, bool) {
 // RequirementSource is where a requirement was raised. Empty means not filled in.
 func RequirementSourceOK(value string) bool {
 	switch value {
-	case "", "contract", "meeting", "chat", "email", "verbal", "other":
+	case "", "contract", "meeting", "chat", "email", "verbal", "other", "import":
 		return true
 	default:
 		return false
