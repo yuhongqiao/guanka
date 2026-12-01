@@ -50,6 +50,7 @@ const list = {
       phases: phases.map((phase) => ({
         phase: phase.phase,
         status: phase.phase === 'requirement' ? 'passed' : 'not_started',
+        ...(phase.phase === 'requirement' ? { passedOn: '2026-11-20' } : {}),
       })),
       doneTasks: 1,
       evidence: ['完成依据'],
@@ -171,6 +172,7 @@ describe('delivery page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/delivery')
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    expect(wrapper.text()).toContain('2026-11-20')
     expect(wrapper.text()).toContain('结账')
     expect(wrapper.text()).toContain('基线 2026-12-01')
     expect(wrapper.text()).toContain('100%')

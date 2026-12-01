@@ -26,6 +26,7 @@ describe('shell', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('工作台'))
     expect(wrapper.text()).toContain('项目')
     expect(wrapper.text()).toContain('看板')
+    expect(wrapper.text()).not.toContain('接入')
     expect(wrapper.text()).not.toContain('组织')
     expect(wrapper.find('a[href="/notifications"]').exists()).toBe(false)
     expect(wrapper.find('[aria-label="通知"]').exists()).toBe(false)

@@ -322,6 +322,7 @@ async function savePoints(item: Requirement, raw: string) {
           <option value="email">{{ t('requirement.sourceEmail') }}</option>
           <option value="verbal">{{ t('requirement.sourceVerbal') }}</option>
           <option value="other">{{ t('requirement.sourceOther') }}</option>
+          <option value="import">{{ t('requirement.sourceImport') }}</option>
         </Select>
         <Label for="pool-raised">{{ t('requirement.raisedBy') }}</Label>
         <Input id="pool-raised" v-model="raisedBy" />

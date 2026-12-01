@@ -115,6 +115,9 @@ const projectGroups = computed<Group[]>(() => {
       id: 'plan',
       label: t('nav.groupPlan'),
       items: [
+        ...((projects.value?.items ?? []).find((item) => item.code === code)?.onboarding
+          ? [link('onboarding', `/projects/${code}/onboarding`, 'onboarding')]
+          : []),
         link('backlog', `/projects/${code}/backlog`, 'backlog'),
         link('requirements', `/projects/${code}/requirements`, 'requirements'),
         link('versions', `/projects/${code}/versions`, 'versions'),

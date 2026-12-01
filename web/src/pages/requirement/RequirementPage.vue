@@ -947,6 +947,7 @@ async function addComment() {
           <option value="email">{{ t('requirement.sourceEmail') }}</option>
           <option value="verbal">{{ t('requirement.sourceVerbal') }}</option>
           <option value="other">{{ t('requirement.sourceOther') }}</option>
+          <option value="import">{{ t('requirement.sourceImport') }}</option>
         </Select>
         <Label for="req-raised">{{ t('requirement.raisedBy') }}</Label>
         <Input id="req-raised" v-model="raisedBy" />

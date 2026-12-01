@@ -16,6 +16,7 @@ import Select from '@/components/ui/select.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { downloadRepoTemplate } from '@/lib/template-download'
 import { errorText, fieldMessage } from '@/lib/errors'
 import { PHASES } from '@/lib/phases'
 
@@ -317,6 +318,15 @@ async function saveMethodology() {
   }
 }
 
+async function downloadTemplate() {
+  error.value = null
+  try {
+    await downloadRepoTemplate(project.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
 async function saveName() {
   error.value = null
   try {
@@ -535,6 +545,14 @@ async function revoke(id: string) {
         <Label for="project-name">{{ t('projects.name') }}</Label>
         <Input id="project-name" v-model="name" :disabled="!manager" />
         <Button v-if="manager" type="submit">{{ t('actions.save') }}</Button>
+        <div class="flex flex-wrap items-center gap-3">
+          <Button type="button" data-testid="template-download" @click="downloadTemplate">
+            {{ t('project-settings.downloadTemplate') }}
+          </Button>
+          <RouterLink v-if="info?.onboarding" :to="`/projects/${project}/onboarding`">
+            {{ t('project-settings.continueOnboarding') }}
+          </RouterLink>
+        </div>
       </form>
       <div v-else-if="tab === 'members'" class="space-y-4">
         <form v-if="manager" class="flex flex-wrap items-center gap-2" @submit.prevent="addMember">

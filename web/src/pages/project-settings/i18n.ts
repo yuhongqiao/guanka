@@ -72,6 +72,8 @@ const messages: LocaleMessages = {
     webhookGithub: 'GitHub',
     webhookGitea: 'Gitea',
     webhookGitlab: 'GitLab',
+    downloadTemplate: '下载仓库模板',
+    continueOnboarding: '继续接入',
   },
   en: {
     nav: 'Settings',
@@ -146,6 +148,8 @@ const messages: LocaleMessages = {
     webhookGithub: 'GitHub',
     webhookGitea: 'Gitea',
     webhookGitlab: 'GitLab',
+    downloadTemplate: 'Download the repository template',
+    continueOnboarding: 'Continue onboarding',
   },
 }
 

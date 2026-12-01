@@ -176,7 +176,7 @@ function settings(
   if (url.pathname === '/api/projects/shop' && (init?.method ?? 'GET') === 'GET') {
     if (mode === 'hang') return new Promise<Response>(() => {})
     if (mode === 'error') return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
-    return json(project)
+    return json({ ...project, onboarding: true })
   }
   if (url.pathname === '/api/projects/shop/members' && (init?.method ?? 'GET') === 'GET') {
     return json({ items: mode === 'empty' ? [] : [ada, paused], total: mode === 'empty' ? 0 : 2 })
@@ -222,6 +222,8 @@ describe('project settings page', () => {
       expect(data.get('#project-name').element).toHaveProperty('value', '门店'),
     )
     expect(data.text()).toContain('项目设置')
+    expect(data.text()).toContain('下载仓库模板')
+    expect(data.text()).toContain('继续接入')
     data.unmount()
   })
 

@@ -9,6 +9,7 @@ import AsyncState from '@/components/AsyncState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import Checkbox from '@/components/ui/checkbox.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
@@ -62,6 +63,10 @@ const portfolio = useQuery({
   enabled: computed(() => view.value === 'overview'),
   queryFn: () => call(api.GET('/api/portfolio', { params: { query: portfolioParams() } })),
 })
+const templates = useQuery({
+  queryKey: ['templates'],
+  queryFn: () => call(api.GET('/api/templates')),
+})
 const departments = useQuery({
   queryKey: ['departments'],
   queryFn: async () => {
@@ -103,6 +108,14 @@ const total = computed(() =>
 )
 const hasNext = computed(() => offset.value + pageSize < (portfolio.data.value?.total ?? 0))
 const departmentItems = computed(() => departments.data.value?.items ?? [])
+const templateOptions = computed(() => {
+  const items = templates.data.value?.items ?? []
+  if (items.length === 0) return [{ id: 'zh-CN', name: String(t('projects.templateZh')) }]
+  return items.map((item) => ({
+    id: item.id,
+    name: item.id === 'zh-CN' ? String(t('projects.templateZh')) : item.name,
+  }))
+})
 const userItems = computed(() => users.data.value?.items ?? [])
 
 const creating = ref(false)
@@ -115,6 +128,8 @@ const startsOn = ref('')
 const endsOn = ref('')
 const summary = ref('')
 const status = ref('active')
+const templateId = ref('zh-CN')
+const onboarding = ref(false)
 const error = ref<unknown>(null)
 const saving = ref(false)
 const confirming = ref(false)
@@ -211,6 +226,8 @@ function resetForm() {
   startsOn.value = ''
   endsOn.value = ''
   summary.value = ''
+  templateId.value = 'zh-CN'
+  onboarding.value = false
   status.value = 'active'
   originalStatus.value = 'active'
   error.value = null
@@ -280,6 +297,8 @@ async function save(confirmed = false) {
             ...(departmentId.value ? { departmentId: departmentId.value } : {}),
             ...(startsOn.value ? { startsOn: startsOn.value } : {}),
             ...(endsOn.value ? { endsOn: endsOn.value } : {}),
+            template: templateId.value || 'zh-CN',
+            onboarding: onboarding.value,
           },
         }),
       )
@@ -660,6 +679,22 @@ function whenText(value: string | undefined) {
           <Input id="project-name" v-model="name" class="mt-1" required />
           <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
         </div>
+        <div v-if="!editingCode">
+          <Label for="project-template">{{ t('projects.template') }}</Label>
+          <Select id="project-template" v-model="templateId" class="mt-1">
+            <option v-for="item in templateOptions" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </Select>
+        </div>
+        <label v-if="!editingCode" class="flex items-center gap-2 text-sm" for="project-onboarding">
+          <Checkbox
+            id="project-onboarding"
+            :checked="onboarding"
+            @change="onboarding = ($event.target as HTMLInputElement).checked"
+          />
+          {{ t('projects.onboarding') }}
+        </label>
         <div>
           <Label for="project-department">{{ t('projects.department') }}</Label>
           <Select id="project-department" v-model="departmentId" class="mt-1">

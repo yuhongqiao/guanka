@@ -8,6 +8,7 @@ const icons: Record<string, string[]> = {
   projects: ['M3 7h6l2 2h10v10H3z'],
   board: ['M4 4h5v16H4z', 'M10 4h5v10h-5z', 'M16 4h4v7h-4z'],
   backlog: ['M9 6h11', 'M9 12h11', 'M9 18h11', 'M4 6h.01', 'M4 12h.01', 'M4 18h.01'],
+  onboarding: ['M4 4h10v16H4z', 'M14 12h6', 'M17 9l3 3-3 3'],
   requirements: ['M7 3h7l5 5v13H7z', 'M14 3v5h5', 'M9 13h6', 'M9 17h4'],
   versions: ['M12 3 4 7l8 4 8-4z', 'M4 12l8 4 8-4', 'M4 17l8 4 8-4'],
   sprints: ['M5 5h14v14H5z', 'M5 9h14', 'M9 3v4', 'M15 3v4'],

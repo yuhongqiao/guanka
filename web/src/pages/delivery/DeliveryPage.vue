@@ -75,6 +75,10 @@ function phaseStatus(item: DeliveryItem, phase: string) {
   return item.phases.find((row) => row.phase === phase)?.status ?? 'not_started'
 }
 
+function phasePassedOn(item: DeliveryItem, phase: string) {
+  return item.phases.find((row) => row.phase === phase)?.passedOn ?? ''
+}
+
 function rate(item: DeliveryItem) {
   return item.passed + item.failed > 0 ? `${item.passRate}%` : translate('delivery.noRate')
 }
@@ -214,6 +218,7 @@ function retry() {
                   <p v-for="phase in PHASES" :key="phase">
                     {{ statusMark(phaseStatus(item, phase)) }} {{ t(`phase.${phase}`) }}
                     {{ t(`status.${phaseStatus(item, phase)}`) }}
+                    {{ phasePassedOn(item, phase) }}
                   </p>
                 </td>
                 <td class="p-3">

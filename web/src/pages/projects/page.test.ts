@@ -120,6 +120,37 @@ describe('projects page', () => {
       startsOn: '2026-02-01',
       endsOn: '2026-03-01',
       summary: '静室结账',
+      template: 'zh-CN',
+      onboarding: false,
+    })
+    wrapper.unmount()
+  })
+
+  it('sends the template and opens onboarding when the box is checked', async () => {
+    const calls: { method: string; path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/templates')
+        return json({ items: [{ id: 'zh-CN', name: '中文', directory: 'zh' }], total: 1 })
+      if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
+      if (url.pathname === '/api/projects') return json(shop)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
+    await clickText(wrapper, '新建项目')
+    await vi.waitFor(() => wrapper.get('#project-template'))
+    expect(wrapper.get('#project-template').text()).toContain('中文')
+    await fill(wrapper, 'project-code', 'shop')
+    await fill(wrapper, 'project-name', '门店收银')
+    await wrapper.get('#project-onboarding').setValue(true)
+    await submitProject(wrapper)
+    const created = calls.find((item) => item.method === 'POST' && item.path === '/api/projects')
+    expect(JSON.parse(created?.body ?? '{}')).toMatchObject({
+      code: 'shop',
+      template: 'zh-CN',
+      onboarding: true,
     })
     wrapper.unmount()
   })
