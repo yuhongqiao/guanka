@@ -61,6 +61,7 @@ const list = {
       passRate: 100,
       openBugs: 1,
       deployments: [{ environment: '测试环境', purpose: 'test', at: '2026-12-01 08:00' }],
+      backfill: '',
       boundaries: [
         {
           kind: 'dependency',
@@ -68,6 +69,23 @@ const list = {
           deadline: '2026-12-31',
         },
       ],
+    },
+    {
+      code: 'REQ-002',
+      name: '退货',
+      class: 'in_progress',
+      phases: phases.map((phase) => ({ phase: phase.phase, status: 'not_started' })),
+      doneTasks: 0,
+      backfill: '补录：2026-11-22，代码已在仓库',
+      evidence: [],
+      links: [],
+      caseCount: 0,
+      passed: 0,
+      failed: 0,
+      passRate: 0,
+      openBugs: 0,
+      deployments: [],
+      boundaries: [],
     },
   ],
 }
@@ -174,6 +192,8 @@ describe('delivery page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
     expect(wrapper.text()).toContain('2026-11-20')
     expect(wrapper.text()).toContain('结账')
+    expect(wrapper.text()).toContain('完成的任务 1')
+    expect(wrapper.text()).toContain('补录：2026-11-22，代码已在仓库')
     expect(wrapper.text()).toContain('基线 2026-12-01')
     expect(wrapper.text()).toContain('100%')
     expect(wrapper.text()).toContain('测试环境')

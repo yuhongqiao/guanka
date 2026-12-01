@@ -222,7 +222,8 @@ function retry() {
                   </p>
                 </td>
                 <td class="p-3">
-                  <p>{{ t('delivery.doneTasks', { count: item.doneTasks }) }}</p>
+                  <p v-if="item.backfill">{{ item.backfill }}</p>
+                  <p v-else>{{ t('delivery.doneTasks', { count: item.doneTasks }) }}</p>
                   <p
                     v-for="(line, index) in item.evidence"
                     :key="index"

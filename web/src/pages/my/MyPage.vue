@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
+import { errorText } from '@/lib/errors'
 
-const kinds = ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks'] as const
+const kinds = ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks', 'claimable'] as const
 type Kind = (typeof kinds)[number]
 type WorkRow = {
   kind: string
@@ -27,6 +30,8 @@ type WorkRow = {
 const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
+const queryClient = useQueryClient()
+const claimError = ref<unknown>(null)
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 
 const kind = computed<Kind>(() => {
@@ -52,11 +57,33 @@ const desk = useQuery({
     ),
 })
 
-const zeros = { tasks: 0, bugs: 0, reviews: 0, cases: 0, blockers: 0, agentTasks: 0 }
+const zeros = {
+  tasks: 0,
+  bugs: 0,
+  reviews: 0,
+  cases: 0,
+  blockers: 0,
+  agentTasks: 0,
+  claimable: 0,
+}
 const counts = computed(() => desk.data.value?.counts ?? zeros)
 const groups = computed(() => desk.data.value?.groups ?? [])
 const projects = computed(() => desk.data.value?.projects ?? [])
 const activity = computed(() => desk.data.value?.activity ?? [])
+
+async function claim(item: WorkRow) {
+  claimError.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/tasks/{taskId}/claim', {
+        params: { path: { project: item.project, taskId: item.id } },
+      }),
+    )
+    await queryClient.invalidateQueries({ queryKey: ['my'] })
+  } catch (err) {
+    claimError.value = err
+  }
+}
 
 function selectKind(next: Kind) {
   const query = { ...route.query }
@@ -83,7 +110,7 @@ function href(item: WorkRow) {
 }
 
 function statusText(item: WorkRow) {
-  if (item.kind === 'task' || item.kind === 'agentTask') {
+  if (item.kind === 'task' || item.kind === 'agentTask' || item.kind === 'claimable') {
     const key = `taskStatus.${item.status}`
     return te(key) ? t(key) : item.status
   }
@@ -147,6 +174,7 @@ function phrase(action: string, label: string) {
       {{ t('my.sprintOnly') }}
     </label>
     <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
+      <Alert v-if="claimError" class="mb-3">{{ errorText(translate, claimError) }}</Alert>
       <p v-if="groups.length === 0" class="empty-next">{{ t('my.empty') }}</p>
       <template v-else>
         <section v-for="group in groups" :key="group.project" class="mb-6">
@@ -165,6 +193,13 @@ function phrase(action: string, label: string) {
                 <span :class="item.overdue ? 'text-danger' : 'text-muted'">{{
                   showDate(item.dueOn) || t('states.none')
                 }}</span>
+                <Button
+                  v-if="item.kind === 'claimable'"
+                  type="button"
+                  data-testid="claim-task"
+                  @click="claim(item)"
+                  >{{ t('my.claim') }}</Button
+                >
               </div>
             </li>
           </ul>

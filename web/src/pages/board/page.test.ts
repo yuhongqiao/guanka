@@ -165,7 +165,50 @@ describe('board page', () => {
     expect(data.get('[data-testid="pending-reviews"]').attributes('href')).toContain('mine=1')
     expect(data.text()).toContain('规范问题 2')
     expect(data.find('a[href="/projects/shop/docs"]').exists()).toBe(true)
+    expect(data.text()).toContain('阻塞 0 · 另有外部依赖 1')
+    expect(data.find('a[href="/projects/shop/dependencies?open=1"]').exists()).toBe(true)
     data.unmount()
+  })
+
+  it('counts a dependency linked from an open blocker only once', async () => {
+    const linked = [
+      '00000000-0000-0000-0000-000000000071',
+      '00000000-0000-0000-0000-000000000072',
+      '00000000-0000-0000-0000-000000000073',
+      '00000000-0000-0000-0000-000000000074',
+    ]
+    const counted = {
+      ...board,
+      blockers: linked.map((id, index) => ({
+        id: `00000000-0000-0000-0000-00000000008${index}`,
+        summary: `阻塞 ${index + 1}`,
+        waitingOn: '对方',
+        status: 'open',
+        startedOn: '2026-11-20',
+        requirements: ['REQ-001'],
+        dependencyId: id,
+      })),
+      dependencies: [
+        ...linked.map((id, index) => ({
+          ...board.dependencies[0],
+          id,
+          name: `依赖 ${index + 1}`,
+        })),
+        { ...board.dependencies[0], id: '00000000-0000-0000-0000-000000000075', name: '没人挡住' },
+      ],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json(counted)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('阻塞 4 · 另有外部依赖 1'))
+    expect(wrapper.text()).not.toContain('阻塞 4 · 另有外部依赖 5')
+    const card = wrapper.find('a[href="/projects/shop/dependencies?open=1"]')
+    expect(card.exists()).toBe(true)
+    expect(card.text()).toContain('5')
+    expect(card.text()).not.toContain('9')
+    wrapper.unmount()
   })
 
   it('registers a requirement without empty filler fields', async () => {

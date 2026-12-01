@@ -24,6 +24,26 @@ const pendingCase = {
   allowedActions: ['record'],
 }
 
+const skippedCase = {
+  case: 'C-3',
+  title: '能打印',
+  requirement: 'REQ-001',
+  result: 'skipped',
+  actual: '这版不测打印',
+  steps: [{ action: '点打印', expected: '出纸' }],
+  allowedActions: ['record'],
+}
+
+const blockedCase = {
+  case: 'C-4',
+  title: '能对账',
+  requirement: 'REQ-001',
+  result: 'blocked',
+  actual: '对账接口没开',
+  steps: [{ action: '点对账', expected: '对上' }],
+  allowedActions: ['record'],
+}
+
 const run = {
   id: 't1',
   code: 'TR-1',
@@ -41,7 +61,7 @@ const run = {
   pending: 1,
   passRate: 0,
   allowedActions: ['edit', 'add', 'record'],
-  cases: [runCase, pendingCase],
+  cases: [runCase, pendingCase, skippedCase, blockedCase],
   updatedAt: '2026-11-30T00:00:00Z',
 }
 
@@ -117,6 +137,10 @@ describe('test run page', () => {
     expect(wrapper.find('input[name="result"]:checked').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('标为已完成')
     expect(wrapper.text()).toContain('0% · 跳过 0 · 未执行 1')
+    const cases = wrapper.get('[data-testid="run-cases"]')
+    expect(cases.text()).toContain('这版不测打印')
+    expect(cases.text()).toContain('对账接口没开')
+    expect(cases.text()).not.toContain('按钮没反应')
 
     await wrapper.get('[data-testid="file-saved"]').trigger('click')
     await flushPromises()

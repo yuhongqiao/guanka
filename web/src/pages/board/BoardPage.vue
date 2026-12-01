@@ -136,6 +136,14 @@ const openTasks = computed(() =>
     0,
   ),
 )
+const openBlockers = computed(() => board.value?.blockers?.length ?? 0)
+const extraDependencies = computed(() => {
+  const linked = new Set(
+    (board.value?.blockers ?? []).flatMap((item) => (item.dependencyId ? [item.dependencyId] : [])),
+  )
+  return (board.value?.dependencies ?? []).filter((item) => !linked.has(item.id)).length
+})
+const blockCount = computed(() => openBlockers.value + extraDependencies.value)
 const passedRelease = computed(
   () =>
     (board.value?.requirements ?? []).filter(
@@ -334,8 +342,9 @@ async function requestReview() {
           :to="{ path: `/projects/${code}/dependencies`, query: { open: '1' } }"
         >
           <span class="metric-label">{{ t('board.blocks') }}</span>
-          <span class="metric-value">{{
-            (board.blockers?.length ?? 0) + (board.dependencies?.length ?? 0)
+          <span class="metric-value">{{ blockCount }}</span>
+          <span class="metric-note">{{
+            t('board.blockNote', { blockers: openBlockers, dependencies: extraDependencies })
           }}</span>
         </RouterLink>
       </template>

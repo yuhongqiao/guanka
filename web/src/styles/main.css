@@ -611,6 +611,12 @@ summary::-webkit-details-marker {
   font-size: var(--text-meta);
 }
 
+.metric-note {
+  display: block;
+  color: var(--color-muted);
+  font-size: var(--text-meta);
+}
+
 .steps {
   display: flex;
   gap: 0;

@@ -346,7 +346,14 @@ async function saveRun() {
                 :class="item.case === current?.case ? 'bg-canvas font-medium' : ''"
                 @click="pick(item.case)"
               >
-                <span>{{ item.case }} {{ item.title }}</span>
+                <span
+                  >{{ item.case }} {{ item.title }}
+                  <span
+                    v-if="(item.result === 'skipped' || item.result === 'blocked') && item.actual"
+                    class="text-muted"
+                    >{{ item.actual }}</span
+                  ></span
+                >
                 <span class="pill" :data-tone="item.result">{{ resultLabel(item.result) }}</span>
               </button>
             </li>

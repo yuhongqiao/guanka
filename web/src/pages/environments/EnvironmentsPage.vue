@@ -60,6 +60,7 @@ const deploy = reactive({
   commit: '',
   result: 'success',
   note: '',
+  deployedAt: '',
   requirements: [] as string[],
 })
 
@@ -376,6 +377,7 @@ function openDeploy() {
   deploy.commit = ''
   deploy.result = 'success'
   deploy.note = ''
+  deploy.deployedAt = ''
   deployOpen.value = true
 }
 
@@ -398,6 +400,7 @@ async function recordDeployment() {
           requirements: [...deploy.requirements],
           ...(deploy.version ? { version: deploy.version } : {}),
           ...(deploy.note ? { note: deploy.note } : {}),
+          ...(deploy.deployedAt ? { deployedAt: deploy.deployedAt } : {}),
         },
       }),
     )
@@ -661,6 +664,14 @@ async function recordDeployment() {
         </Select>
         <Label for="deploy-commit">{{ t('environments.commit') }}</Label>
         <Input id="deploy-commit" v-model="deploy.commit" required data-testid="deploy-commit" />
+        <Label for="deploy-at">{{ t('environments.when') }}</Label>
+        <Input
+          id="deploy-at"
+          v-model="deploy.deployedAt"
+          type="datetime-local"
+          data-testid="deploy-at"
+        />
+        <p class="text-xs text-muted">{{ t('environments.whenHint') }}</p>
         <Label for="deploy-result">{{ t('environments.result') }}</Label>
         <Select id="deploy-result" v-model="deploy.result">
           <option v-for="item in results" :key="item" :value="item">

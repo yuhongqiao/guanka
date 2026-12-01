@@ -202,10 +202,24 @@ describe('environments page', () => {
       requirements: string[]
       result: string
       environmentId: string
+      deployedAt?: string
     }
     expect(sent.requirements).toEqual(['REQ-001'])
     expect(sent.result).toBe('success')
     expect(sent.environmentId).toBe(environment.id)
+    expect(sent.deployedAt).toBeUndefined()
+
+    await wrapper.get('[data-testid="env-deploy"]').trigger('click')
+    await vi.waitFor(() => wrapper.get('[data-testid="deploy-at"]'))
+    await wrapper.get('[data-testid="deploy-commit"]').setValue('ghi9012')
+    await wrapper.get('[data-testid="deploy-at"]').setValue('2026-11-27T09:30')
+    await wrapper.get('[data-testid="deploy-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('ghi9012'))).toBe(true))
+    const timed = JSON.parse(bodies.find((body) => body.includes('ghi9012')) ?? '{}') as {
+      deployedAt?: string
+    }
+    expect(timed.deployedAt).toBe('2026-11-27T09:30')
 
     await wrapper.get('[data-testid="env-grant"]').trigger('click')
     await wrapper.get(`[data-testid="grant-${person.userId}"]`).setValue(true)

@@ -19,7 +19,15 @@ const later = { ...task, id: '00000000-0000-0000-0000-000000000102', code: 'T2',
 
 function desk(items: (typeof task)[]) {
   return {
-    counts: { tasks: items.length, bugs: 0, reviews: 1, cases: 0, blockers: 0, agentTasks: 0 },
+    counts: {
+      tasks: items.length,
+      bugs: 0,
+      reviews: 1,
+      cases: 0,
+      blockers: 0,
+      agentTasks: 0,
+      claimable: 1,
+    },
     groups: items.length ? [{ project: 'shop', projectName: '门店', items }] : [],
     projects: [
       {
@@ -117,5 +125,54 @@ describe('workbench', () => {
       localStorage.clear()
       i18n.global.locale.value = 'zh-CN'
     }
+  })
+
+  it('lists a task that can be claimed and claims it', async () => {
+    const open = {
+      kind: 'claimable',
+      id: '00000000-0000-0000-0000-000000000103',
+      code: 'T9',
+      title: '待认领',
+      project: 'shop',
+      projectName: '门店',
+      status: 'not_started',
+      dueOn: '',
+      overdue: false,
+      ref: '',
+    }
+    const seen: string[] = []
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname.endsWith('/claim')) return json({ id: open.id, status: 'in_progress' })
+      if (url.pathname === '/api/my') {
+        seen.push(url.search)
+        if (url.searchParams.get('kind') === 'claimable') {
+          return json({
+            ...desk([]),
+            groups: [{ project: 'shop', projectName: '门店', items: [open] }],
+          })
+        }
+        return json(desk([]))
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('可认领'))
+    const card = wrapper.findAll('button').find((button) => button.text().includes('可认领'))
+    expect(card).toBeTruthy()
+    await card!.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('待认领'))
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    await wrapper.get('[data-testid="claim-task"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(seen.some((item) => item.includes('kind=claimable'))).toBe(true))
+    const urls = vi
+      .mocked(fetch)
+      .mock.calls.map((call) => String(call[0] instanceof Request ? call[0].url : call[0]))
+    expect(
+      urls.some((url) => url.includes('/tasks/00000000-0000-0000-0000-000000000103/claim')),
+    ).toBe(true)
+    wrapper.unmount()
   })
 })

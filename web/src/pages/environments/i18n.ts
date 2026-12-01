@@ -41,6 +41,8 @@ const messages: LocaleMessages = {
     file: '文件',
     download: '下载',
     time: '时间',
+    when: '发生时间',
+    whenHint: '不填就是现在。没有时区的时间按服务器时区理解，不能晚于现在。',
     environment: '环境',
     purposes: { development: '开发', test: '测试', acceptance: '验收', production: '生产' },
     results: { success: '成功', failed: '失败', rolled_back: '已回滚' },
@@ -88,6 +90,9 @@ const messages: LocaleMessages = {
     file: 'File',
     download: 'Download',
     time: 'Time',
+    when: 'When it happened',
+    whenHint:
+      'Leave this empty to use now. A time without a zone is read in the server timezone and cannot be later than now.',
     environment: 'Environment',
     purposes: {
       development: 'Development',
