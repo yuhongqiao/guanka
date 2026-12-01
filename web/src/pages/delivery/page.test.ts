@@ -195,6 +195,7 @@ describe('delivery page', () => {
     expect(wrapper.text()).toContain('完成的任务 1')
     expect(wrapper.text()).toContain('补录：2026-11-22，代码已在仓库')
     expect(wrapper.text()).toContain('基线 2026-12-01')
+    expect(wrapper.get('[data-testid="delivery-baseline"]').text()).toContain('先打基线')
     expect(wrapper.text()).toContain('100%')
     expect(wrapper.text()).toContain('测试环境')
     expect(wrapper.text()).toContain('测试商户号')
@@ -217,6 +218,30 @@ describe('delivery page', () => {
       .mocked(fetch)
       .mock.calls.map((call) => String(call[0] instanceof Request ? call[0].url : call[0]))
     expect(files.some((url) => url.includes('format=csv'))).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('shows the delivery baseline name and date', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/delivery') && url.searchParams.get('format') !== 'html') {
+        return json({
+          ...list,
+          baseline: {
+            id: 'b2',
+            name: 'v1.1',
+            at: '2026-12-05T00:00:00Z',
+            docs: [{ kind: 'design', version: 2 }],
+          },
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/delivery')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="delivery-baseline"]').text()).toContain(
+        '交付基线：v1.1（2026-12-05）',
+      ),
+    )
     wrapper.unmount()
   })
 })

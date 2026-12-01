@@ -26,6 +26,10 @@ const messages: LocaleMessages = {
     confirmVote: '提交后不能修改，确定提交这张票？',
     confirmWithdraw: '确定撤回这次验收？',
     export: '导出验收单',
+    hintUpdated: '{kind} v{from}→v{to} 已更新',
+    hintMissing: '声明影响{kind}，但登记后还没有提交新版本',
+    compare: '对比',
+    approvedDocs: '批准时的主文档',
   },
   en: {
     title: 'Phase review',
@@ -52,6 +56,11 @@ const messages: LocaleMessages = {
     confirmVote: 'You cannot change this vote later. Submit it?',
     confirmWithdraw: 'Withdraw this review?',
     export: 'Export acceptance form',
+    hintUpdated: '{kind} v{from}→v{to} updated',
+    hintMissing:
+      '{kind} was marked as affected, and no new version was submitted after it was registered',
+    compare: 'Compare',
+    approvedDocs: 'Approved master documents',
   },
 }
 

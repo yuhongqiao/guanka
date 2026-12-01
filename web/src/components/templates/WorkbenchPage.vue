@@ -10,6 +10,9 @@ defineProps<{ title: string }>()
         <slot name="actions" />
       </div>
     </header>
+    <div v-if="$slots.tabs" class="mb-4">
+      <slot name="tabs" />
+    </div>
     <div v-if="$slots.metrics" class="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <slot name="metrics" />
     </div>

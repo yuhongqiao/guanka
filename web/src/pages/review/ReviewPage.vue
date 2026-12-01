@@ -185,6 +185,52 @@ async function withdraw() {
                   <span v-else>{{ link }}</span>
                 </li>
               </ul>
+              <p
+                v-if="item.masterDocHint"
+                class="text-sm"
+                :class="item.masterDocHint.state === 'updated' ? 'text-success' : 'text-danger'"
+                data-testid="master-doc-hint"
+              >
+                <template v-if="item.masterDocHint.state === 'updated'">
+                  {{
+                    t('review.hintUpdated', {
+                      kind: t(`master-docs.kind.${item.masterDocHint.kind}`),
+                      from: item.masterDocHint.from,
+                      to: item.masterDocHint.to,
+                    })
+                  }}
+                  <RouterLink
+                    v-if="item.masterDocHint.from >= 1 && item.masterDocHint.to >= 1"
+                    class="ml-1 underline"
+                    :to="`/projects/${project}/master-docs/compare?kind=${item.masterDocHint.kind}&leftVersion=${item.masterDocHint.from}&rightVersion=${item.masterDocHint.to}`"
+                  >
+                    {{ t('review.compare') }}
+                  </RouterLink>
+                </template>
+                <template v-else>
+                  {{
+                    t('review.hintMissing', {
+                      kind: t(`master-docs.kind.${item.masterDocHint.kind}`),
+                    })
+                  }}
+                </template>
+              </p>
+            </li>
+          </ul>
+        </section>
+        <section v-if="(review.approvedDocs ?? []).length" data-testid="approved-docs">
+          <h2 class="font-medium">{{ t('review.approvedDocs') }}</h2>
+          <ul class="mt-2 space-y-1 text-sm">
+            <li v-for="doc in review.approvedDocs" :key="doc.kind">
+              <RouterLink
+                v-if="doc.version > 0"
+                class="underline"
+                :to="`/projects/${project}/master-docs?kind=${doc.kind}&version=${doc.version}`"
+              >
+                {{ t(`master-docs.kind.${doc.kind}`) }}
+                {{ t('master-docs.version', { version: doc.version }) }}
+              </RouterLink>
+              <span v-else>{{ t(`master-docs.kind.${doc.kind}`) }} —</span>
             </li>
           </ul>
         </section>

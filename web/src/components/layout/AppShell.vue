@@ -146,6 +146,7 @@ const projectGroups = computed<Group[]>(() => {
       id: 'library',
       label: t('nav.groupLibrary'),
       items: [
+        link('masterDocs', `/projects/${code}/master-docs`, 'master'),
         link('docs', `/projects/${code}/docs`, 'docs'),
         link('dependencies', `/projects/${code}/dependencies`, 'dependencies'),
         link('environments', `/projects/${code}/environments`, 'environments'),

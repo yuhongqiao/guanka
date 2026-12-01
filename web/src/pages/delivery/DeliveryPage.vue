@@ -8,6 +8,7 @@ import AsyncState from '@/components/AsyncState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import { showDate } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { safeHref } from '@/lib/href'
 import { PHASES, statusMark } from '@/lib/phases'
@@ -157,6 +158,17 @@ function retry() {
       <div v-else-if="list" class="space-y-4">
         <p v-if="list.scope" class="text-sm">
           <span class="text-muted">{{ t('delivery.scope') }}</span> {{ list.scope }}
+        </p>
+        <p v-if="list.baseline" data-testid="delivery-baseline" class="text-sm">
+          {{
+            t('delivery.deliveryBaseline', {
+              name: list.baseline.name,
+              date: showDate(list.baseline.at),
+            })
+          }}
+        </p>
+        <p v-else data-testid="delivery-baseline" class="text-sm text-muted">
+          {{ t('delivery.needBaseline') }}
         </p>
         <div class="flex flex-wrap gap-6">
           <p>

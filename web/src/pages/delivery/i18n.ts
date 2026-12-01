@@ -23,6 +23,8 @@ const messages: LocaleMessages = {
     bugs: '未关闭缺陷 {count}',
     noRate: '—',
     scope: '范围',
+    deliveryBaseline: '交付基线：{name}（{date}）',
+    needBaseline: '先打基线',
   },
   en: {
     title: 'Delivery list',
@@ -46,6 +48,8 @@ const messages: LocaleMessages = {
     bugs: 'Open bugs {count}',
     noRate: '—',
     scope: 'Scope',
+    deliveryBaseline: 'Delivery baseline: {name} ({date})',
+    needBaseline: 'Take a baseline first',
   },
 }
 

@@ -275,4 +275,52 @@ describe('requirement page operations', () => {
     expect(hit('/comments')?.body).toContain('请补充退货时限')
     wrapper.unmount()
   })
+
+  it('requires an affected master document before registering a change', async () => {
+    const bodies: { path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST' || init?.method === 'PATCH') {
+        bodies.push({ path: url.pathname, body: posted(init) })
+      }
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+        return json({ ...requirement, code: 'REQ-003', name: '退货变更' })
+      }
+      return url.pathname.endsWith('/requirements/REQ-001')
+        ? json(requirement)
+        : workPage(url, init)
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('影响的主文档'))
+    expect(page.text()).toContain('不影响')
+    expect(page.text()).toContain('必须选择影响的主文档')
+    const submit = page.findAll('button').find((item) => item.text() === '登记补充需求')
+    expect(submit?.attributes('disabled')).toBeDefined()
+    await page.get('input[name="child-name"]').setValue('退货变更')
+    const relation = page
+      .get('input[name="child-name"]')
+      .element.closest('form')
+      ?.querySelector('select')
+    if (relation) {
+      relation.value = 'change'
+      relation.dispatchEvent(new Event('change'))
+    }
+    expect(submit?.attributes('disabled')).toBeDefined()
+    const none = page.get('[data-testid="affected-docs"]').findAll('input[type="checkbox"]').at(-1)
+    await none?.setValue(true)
+    expect(
+      page
+        .findAll('button')
+        .find((item) => item.text() === '登记补充需求')
+        ?.attributes('disabled'),
+    ).toBeUndefined()
+    await page
+      .get('input[name="child-name"]')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const patched = bodies.find((item) => item.path.endsWith('/requirements/REQ-003'))
+    expect(patched?.body).toContain('"affectedDocs":["none"]')
+    expect(patched?.body).toContain('"relation":"change"')
+    page.unmount()
+  })
 })

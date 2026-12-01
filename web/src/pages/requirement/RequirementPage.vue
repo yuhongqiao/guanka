@@ -52,6 +52,9 @@ const tab = ref('summary')
 const moveTarget = ref('')
 const childName = ref('')
 const childRelation = ref('supplement')
+const childDocs = ref<string[]>([])
+const childNone = ref(false)
+const docKinds = ['requirements', 'prototype', 'design', 'test_plan'] as const
 const comment = ref('')
 const commentLimit = ref(50)
 const summary = ref('')
@@ -215,6 +218,9 @@ const links = computed(() =>
   ),
 )
 const worker = computed(() => canWork(projectInfo.value?.myRole))
+const childReady = computed(
+  () => childName.value.trim() !== '' && (childNone.value || childDocs.value.length > 0),
+)
 const { data: files } = useQuery({
   queryKey: computed(() => ['attachments', project.value, 'requirement', detail.value?.id ?? '']),
   enabled: computed(() => Boolean(detail.value?.id)),
@@ -496,7 +502,20 @@ async function moveRequirement() {
   }
 }
 
+function toggleChildNone(checked: boolean) {
+  childNone.value = checked
+  if (checked) childDocs.value = []
+}
+
+function toggleChildDoc(kind: string, checked: boolean) {
+  if (checked) childNone.value = false
+  childDocs.value = checked
+    ? [...childDocs.value, kind]
+    : childDocs.value.filter((item) => item !== kind)
+}
+
 async function addChild() {
+  if (!childReady.value) return
   error.value = null
   try {
     const created = await call(
@@ -517,10 +536,13 @@ async function addChild() {
         body: {
           related: req.value,
           relation: childRelation.value,
+          affectedDocs: childNone.value ? ['none'] : [...childDocs.value],
         },
       }),
     )
     childName.value = ''
+    childDocs.value = []
+    childNone.value = false
     await refresh()
   } catch (err) {
     error.value = err
@@ -672,7 +694,29 @@ async function addComment() {
               <option value="supplement">{{ t('requirement.supplement') }}</option>
               <option value="change">{{ t('requirement.change') }}</option>
             </Select>
-            <Button type="submit">{{ t('requirement.addChild') }}</Button>
+            <fieldset data-testid="affected-docs" class="grid gap-1 text-sm">
+              <legend>{{ t('requirement.affected') }}</legend>
+              <label v-for="kind in docKinds" :key="kind" class="flex items-center gap-2">
+                <input
+                  class="accent-primary"
+                  type="checkbox"
+                  :checked="childDocs.includes(kind)"
+                  @change="toggleChildDoc(kind, ($event.target as HTMLInputElement).checked)"
+                />
+                {{ t(`master-docs.kind.${kind}`) }}
+              </label>
+              <label class="flex items-center gap-2">
+                <input
+                  class="accent-primary"
+                  type="checkbox"
+                  :checked="childNone"
+                  @change="toggleChildNone(($event.target as HTMLInputElement).checked)"
+                />
+                {{ t('requirement.affectedNone') }}
+              </label>
+              <p class="text-xs text-muted">{{ t('requirement.affectedRequired') }}</p>
+            </fieldset>
+            <Button type="submit" :disabled="!childReady">{{ t('requirement.addChild') }}</Button>
           </form>
         </section>
         <section>
