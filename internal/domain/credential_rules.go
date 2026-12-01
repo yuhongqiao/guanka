@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strings"
+	"time"
+)
 
 // Environment, deployment, and credential rules are 模块设计 §20.3.
 
@@ -100,6 +103,14 @@ func CanManageEnvironment(role Role, agent bool) *Violation {
 // CanRecordDeployment is §20.3. A manager, a developer, a tester, or their AI may record a release.
 func CanRecordDeployment(role Role, agent bool) *Violation {
 	return Allow(role, agent, false, ActionWorkTask)
+}
+
+// DeploymentTime refuses a release whose occurrence is later than now. The same instant is allowed.
+func DeploymentTime(when, now time.Time) *Violation {
+	if when.After(now) {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "a release cannot be recorded later than now"}
+	}
+	return nil
 }
 
 // CanManageCredential is §20.3. Creating, editing, and granting a secret is project management.

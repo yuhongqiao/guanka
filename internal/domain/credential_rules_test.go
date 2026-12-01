@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestEnvironmentAndCredentialRules(t *testing.T) {
 	t.Run("purpose and result", func(t *testing.T) {
@@ -88,6 +91,20 @@ func TestDefaultDeploymentRequirements(t *testing.T) {
 	}
 	if v := DeploymentRequirements([]string{"REQ-001"}, map[string]bool{"REQ-001": true}, false); v != nil {
 		t.Fatalf("in the project: %v", v)
+	}
+}
+
+func TestDeploymentTime(t *testing.T) {
+	loc := time.FixedZone("CST", 8*3600)
+	now := time.Date(2026, 12, 1, 12, 59, 0, 0, loc)
+	if DeploymentTime(now, now) != nil {
+		t.Fatal("the same instant is allowed")
+	}
+	if DeploymentTime(now.Add(-time.Minute), now) != nil {
+		t.Fatal("a past instant is allowed")
+	}
+	if got := codeOf(DeploymentTime(now.Add(time.Second), now)); got != CodeStatusNotAllowed {
+		t.Fatalf("future = %s", got)
 	}
 }
 
