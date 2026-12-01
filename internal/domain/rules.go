@@ -28,6 +28,15 @@ const (
 	CodeOnboardingClosed       RuleCode = "ONBOARDING_CLOSED"         // REQ-027: backfill ends when onboarding ends
 	CodeNoteRequired           RuleCode = "NOTE_REQUIRED"             // REQ-031: a master document version needs a note
 	CodeZipRejected            RuleCode = "ZIP_REJECTED"              // REQ-031: a prototype zip failed the safety checks
+	CodeOIDCStateInvalid       RuleCode = "OIDC_STATE_INVALID"        // REQ-022: the browser session does not match this callback
+	CodeOIDCNonceInvalid       RuleCode = "OIDC_NONCE_INVALID"        // REQ-022: the identity token was not issued for this login
+	CodeOIDCTokenInvalid       RuleCode = "OIDC_TOKEN_INVALID"        // REQ-022: the identity token or the provider was rejected
+	CodeOIDCDomainDenied       RuleCode = "OIDC_DOMAIN_DENIED"        // REQ-022: the email domain is not allowed to use single sign-on
+	CodeOIDCUserUnknown        RuleCode = "OIDC_USER_UNKNOWN"         // REQ-022: no account uses this email and auto-create is off
+	CodeOIDCAccountDisabled    RuleCode = "OIDC_ACCOUNT_DISABLED"     // REQ-022: the matched account is not active
+	CodeOIDCNotConfigured      RuleCode = "OIDC_NOT_CONFIGURED"       // REQ-022: single sign-on is not set up
+	CodeSMTPFailed             RuleCode = "SMTP_FAILED"               // REQ-022: the mail server refused the message
+	CodeSignupDomainDenied     RuleCode = "SIGNUP_DOMAIN_DENIED"      // REQ-022: the email domain is not allowed to register
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is
@@ -42,5 +51,10 @@ func (v *Violation) Error() string { return string(v.Code) + ": " + v.Message }
 // IsPermission reports whether the violation is about who may act (HTTP 403) rather
 // than about the current state (HTTP 409).
 func (v *Violation) IsPermission() bool {
-	return v.Code == CodeForbidden || v.Code == CodeNotAnApprover
+	switch v.Code {
+	case CodeForbidden, CodeNotAnApprover, CodeOIDCDomainDenied, CodeOIDCUserUnknown, CodeOIDCAccountDisabled, CodeSignupDomainDenied:
+		return true
+	default:
+		return false
+	}
 }
