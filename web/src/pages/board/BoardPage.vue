@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import CountText from '@/components/CountText.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import PhaseMark from '@/components/templates/PhaseMark.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
 import StatusMark from '@/components/StatusMark.vue'
@@ -151,6 +153,27 @@ const passedRelease = computed(
     ).length,
 )
 const requirementTotal = computed(() => board.value?.requirements?.length ?? 0)
+const stampPlay = ref(new Set<string>())
+watch(board, (next, prev) => {
+  if (!next || !prev) return
+  const play = new Set<string>()
+  for (const gate of next.gates) {
+    const before = prev.gates.find((item) => item.phase === gate.phase)
+    if (before && before.status !== 'passed' && gate.status === 'passed') {
+      play.add(`gate:${gate.phase}`)
+    }
+  }
+  for (const row of next.requirements) {
+    const old = prev.requirements.find((item) => item.code === row.code)
+    if (!old) continue
+    row.phases.forEach((status, index) => {
+      if (old.phases[index] !== 'passed' && status === 'passed') {
+        play.add(`cell:${row.code}:${PHASES[index]}`)
+      }
+    })
+  }
+  stampPlay.value = play
+})
 const currentGate = computed(() =>
   board.value?.gates.find((item) => item.phase === board.value?.currentPhase),
 )
@@ -286,12 +309,12 @@ async function requestReview() {
 
 <template>
   <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-    <div v-if="!board?.version" class="empty-next">
+    <EmptyState v-if="!board?.version">
       <p>{{ t('board.noVersion') }}</p>
       <RouterLink class="go-person" :to="`/projects/${code}/versions`">{{
         t('board.createVersion')
       }}</RouterLink>
-    </div>
+    </EmptyState>
     <WorkbenchPage v-else :title="projectInfo?.name || code">
       <template #actions>
         <label class="flex items-center gap-2 text-sm text-muted">
@@ -314,7 +337,9 @@ async function requestReview() {
       <template #metrics>
         <RouterLink class="metric" :to="`/projects/${code}/requirements`">
           <span class="metric-label">{{ t('board.progress') }}</span>
-          <span class="metric-value">{{ passedRelease }}/{{ requirementTotal }}</span>
+          <span class="metric-value"
+            ><CountText :value="passedRelease" />/<CountText :value="requirementTotal"
+          /></span>
         </RouterLink>
         <button type="button" class="metric" @click="currentGate && setGate(currentGate.phase)">
           <span class="metric-label">{{ t('board.phaseNow') }}</span>
@@ -327,22 +352,22 @@ async function requestReview() {
           :to="{ path: `/projects/${code}/reviews`, query: { mine: '1' } }"
         >
           <span class="metric-label">{{ t('board.pending') }}</span>
-          <span class="metric-value">{{ board.pendingMine ?? 0 }}</span>
+          <span class="metric-value"><CountText :value="board.pendingMine ?? 0" /></span>
         </RouterLink>
         <RouterLink class="metric" :to="`/projects/${code}/tasks`">
           <span class="metric-label">{{ t('board.openTasks') }}</span>
-          <span class="metric-value">{{ openTasks }}</span>
+          <span class="metric-value"><CountText :value="openTasks" /></span>
         </RouterLink>
         <RouterLink class="metric" :to="{ path: `/projects/${code}/bugs`, query: { open: '1' } }">
           <span class="metric-label">{{ t('board.severe') }}</span>
-          <span class="metric-value">{{ severe }}</span>
+          <span class="metric-value"><CountText :value="severe" /></span>
         </RouterLink>
         <RouterLink
           class="metric"
           :to="{ path: `/projects/${code}/dependencies`, query: { open: '1' } }"
         >
           <span class="metric-label">{{ t('board.blocks') }}</span>
-          <span class="metric-value">{{ blockCount }}</span>
+          <span class="metric-value"><CountText :value="blockCount" /></span>
           <span class="metric-note">{{
             t('board.blockNote', { blockers: openBlockers, dependencies: extraDependencies })
           }}</span>
@@ -361,7 +386,12 @@ async function requestReview() {
             :data-testid="`gate-${item.phase}`"
             @click="setGate(item.phase)"
           >
-            <StatusMark :status="item.status" :label="t(`phase.${item.phase}`)" />
+            <StatusMark
+              :status="item.status"
+              :label="t(`phase.${item.phase}`)"
+              stamp
+              :play="stampPlay.has(`gate:${item.phase}`)"
+            />
             <p class="mt-1 text-xs text-muted">
               <span v-if="item.passedOn">{{
                 t('board.passedOn', { date: showDate(item.passedOn) })
@@ -394,12 +424,12 @@ async function requestReview() {
           {{ t('board.stuck') }}
         </label>
       </div>
-      <div v-if="board.requirements.length === 0" class="empty-next">
+      <EmptyState v-if="board.requirements.length === 0">
         <p>{{ t('board.firstRequirement') }}</p>
         <Button v-if="canWork(projectInfo?.myRole)" @click="showCreate = true">{{
           t('board.register')
         }}</Button>
-      </div>
+      </EmptyState>
       <div v-else class="overflow-x-auto rounded-lg border border-line bg-white">
         <table class="w-full text-sm">
           <thead>
@@ -425,14 +455,19 @@ async function requestReview() {
                 class="p-2 text-center"
                 :data-testid="`cell-${row.code}-${PHASES[index]}`"
               >
-                <PhaseMark :status="status" :label="t(`phase.${PHASES[index]}`)" />
+                <PhaseMark
+                  :status="status"
+                  :label="t(`phase.${PHASES[index]}`)"
+                  stamp
+                  :play="stampPlay.has(`cell:${row.code}:${PHASES[index]}`)"
+                />
               </td>
               <td class="p-2">
                 <span
                   class="inline-block h-1.5 w-16 overflow-hidden rounded bg-canvas align-middle"
                 >
                   <span
-                    class="block h-full bg-primary"
+                    class="bar-fill block h-full bg-primary"
                     :style="{
                       width: row.taskTotal ? `${(row.taskDone / row.taskTotal) * 100}%` : '0%',
                     }"

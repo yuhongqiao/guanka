@@ -8,6 +8,7 @@ import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -297,10 +298,10 @@ function retry() {
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="pending" :error="failed" @retry="retry()">
       <template v-if="view === 'list'">
-        <div v-if="rows.length === 0" class="empty-next">
+        <EmptyState v-if="rows.length === 0">
           <p>{{ t('cases.empty') }}</p>
           <Button v-if="worker" @click="openCreate">{{ t('cases.create') }}</Button>
-        </div>
+        </EmptyState>
         <div v-else class="overflow-x-auto" data-testid="case-list">
           <table class="w-full text-sm">
             <thead>
@@ -339,9 +340,9 @@ function retry() {
         </div>
       </template>
       <template v-else>
-        <div v-if="coverageRows.length === 0" class="empty-next">
+        <EmptyState v-if="coverageRows.length === 0">
           <p>{{ t('cases.coverageEmpty') }}</p>
-        </div>
+        </EmptyState>
         <div v-else class="overflow-x-auto" data-testid="coverage-list">
           <table class="w-full text-sm">
             <thead>

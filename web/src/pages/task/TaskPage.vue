@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -15,6 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { defer } from '@/lib/toast'
 
 const route = useRoute()
 const queryClient = useQueryClient()
@@ -28,6 +30,7 @@ const showAssign = ref(false)
 const showCancel = ref(false)
 const assignee = ref('')
 const reason = ref('')
+const optimistic = ref('')
 const effort = reactive({ hours: '', spentOn: '', remaining: '', note: '' })
 const plan = reactive({ priority: '3', due: '', estimate: '' })
 
@@ -153,6 +156,7 @@ async function assign() {
 
 async function act(action: 'claim' | 'release' | 'complete') {
   error.value = null
+  if (action === 'claim') optimistic.value = 'in_progress'
   try {
     if (action === 'claim') {
       await call(
@@ -175,27 +179,41 @@ async function act(action: 'claim' | 'release' | 'complete') {
       )
       evidence.value = ''
     }
+    optimistic.value = ''
     await refresh()
   } catch (err) {
+    optimistic.value = ''
     error.value = err
   }
 }
 
 async function cancel() {
   error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/tasks/{taskId}/cancel', {
-        params: { path: { project: project.value, taskId: taskId.value } },
-        body: { rowVersion: task.value?.rowVersion ?? 0, reason: reason.value },
-      }),
-    )
-    showCancel.value = false
-    reason.value = ''
-    await refresh()
-  } catch (err) {
-    error.value = err
-  }
+  const version = task.value?.rowVersion ?? 0
+  const why = reason.value
+  showCancel.value = false
+  reason.value = ''
+  optimistic.value = 'cancelled'
+  defer(String(t('task.cancelled')), {
+    restore: () => {
+      optimistic.value = ''
+    },
+    commit: async () => {
+      try {
+        await call(
+          api.POST('/api/projects/{project}/tasks/{taskId}/cancel', {
+            params: { path: { project: project.value, taskId: taskId.value } },
+            body: { rowVersion: version, reason: why },
+          }),
+        )
+        optimistic.value = ''
+        await refresh()
+      } catch (err) {
+        optimistic.value = ''
+        error.value = err
+      }
+    },
+  })
 }
 </script>
 
@@ -206,16 +224,21 @@ async function cancel() {
         <h1 class="text-xl font-semibold text-ink">{{ task.code }} {{ task.name }}</h1>
       </template>
       <template #actions>
-        <Button v-if="allows('claim')" @click="act('claim')">{{ t('actions.claim') }}</Button>
+        <Button v-if="allows('claim') && optimistic !== 'in_progress'" @click="act('claim')">{{
+          t('actions.claim')
+        }}</Button>
         <Button v-if="allows('release')" variant="ghost" @click="act('release')">{{
           t('actions.release')
         }}</Button>
         <Button v-if="allows('assign')" variant="ghost" @click="showAssign = true">{{
           t('task.assign')
         }}</Button>
-        <Button v-if="allows('cancel')" variant="ghost" @click="showCancel = true">{{
-          t('actions.cancel')
-        }}</Button>
+        <Button
+          v-if="allows('cancel') && optimistic !== 'cancelled'"
+          variant="ghost"
+          @click="showCancel = true"
+          >{{ t('actions.cancel') }}</Button
+        >
       </template>
       <div class="space-y-4">
         <p class="whitespace-pre-wrap text-sm">{{ task.doneWhen }}</p>
@@ -261,7 +284,10 @@ async function cancel() {
       <template #aside>
         <div class="space-y-3 py-3 text-sm">
           <p>
-            {{ t(`taskStatus.${task.status}`) }}
+            <span class="status" :data-status="optimistic || task.status">
+              <StatusIcon :status="optimistic || task.status" />
+              {{ t(`taskStatus.${optimistic || task.status}`) }}
+            </span>
             <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
           </p>
           <p>{{ task.requirement || task.version }} · {{ t(`phase.${task.phase}`) }}</p>

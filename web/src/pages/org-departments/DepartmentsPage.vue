@@ -147,6 +147,10 @@ async function remove() {
       :empty="flat.length === 0"
       @retry="departments.refetch()"
     >
+      <template #empty>
+        <p>{{ t('states.empty') }}</p>
+        <Button v-if="canManage" @click="startCreate()">{{ t('org-departments.create') }}</Button>
+      </template>
       <ul class="max-w-sm space-y-1 text-sm">
         <li v-for="row in flat" :key="row.item.id">
           <button

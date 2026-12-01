@@ -6,6 +6,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import AsyncState from '@/components/AsyncState.vue'
+import CountText from '@/components/CountText.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -436,34 +438,42 @@ function whenText(value: string | undefined) {
       <div v-if="view === 'overview'" class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <button type="button" class="metric" @click="applyMetric('active')">
           <span class="metric-label">{{ t('projects.metricActive') }}</span>
-          <span class="metric-value">{{ portfolio.data.value?.activeProjects ?? 0 }}</span>
+          <span class="metric-value"
+            ><CountText :value="portfolio.data.value?.activeProjects ?? 0"
+          /></span>
         </button>
         <button type="button" class="metric" @click="applyMetric('red')">
           <span class="metric-label">{{ t('projects.metricRed') }}</span>
-          <span class="metric-value">{{ portfolio.data.value?.redProjects ?? 0 }}</span>
+          <span class="metric-value"
+            ><CountText :value="portfolio.data.value?.redProjects ?? 0"
+          /></span>
         </button>
         <button type="button" class="metric" @click="applyMetric('pending')">
           <span class="metric-label">{{ t('projects.metricPending') }}</span>
-          <span class="metric-value">{{ portfolio.data.value?.pendingReviews ?? 0 }}</span>
+          <span class="metric-value"
+            ><CountText :value="portfolio.data.value?.pendingReviews ?? 0"
+          /></span>
         </button>
         <button type="button" class="metric" @click="applyMetric('severe')">
           <span class="metric-label">{{ t('projects.metricSevere') }}</span>
-          <span class="metric-value">{{ portfolio.data.value?.severeBugs ?? 0 }}</span>
+          <span class="metric-value"
+            ><CountText :value="portfolio.data.value?.severeBugs ?? 0"
+          /></span>
         </button>
       </div>
-      <div
+      <EmptyState
         v-if="
           (view === 'overview'
             ? (portfolio.data.value?.items.length ?? 0)
             : (projects.data.value?.items.length ?? 0)) === 0
         "
-        class="empty-next"
       >
         <p>{{ view === 'overview' ? t('projects.overviewEmpty') : t('projects.empty') }}</p>
         <p v-if="!stringQuery('status') && !stringQuery('health') && !stringQuery('q')">
           {{ canCreate ? t('projects.emptyAdmin') : t('projects.emptyUser') }}
         </p>
-      </div>
+        <Button v-if="canCreate" @click="openCreate">{{ t('projects.create') }}</Button>
+      </EmptyState>
       <div
         v-else-if="view === 'overview'"
         class="overflow-x-auto rounded-lg border border-line bg-white"

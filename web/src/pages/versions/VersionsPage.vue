@@ -209,6 +209,10 @@ async function save(item: Version, status = item.status) {
       :empty="!versions?.items.length"
       @retry="refetch()"
     >
+      <template #empty>
+        <p>{{ t('states.empty') }}</p>
+        <Button v-if="manager" @click="creating = true">{{ t('versions.create') }}</Button>
+      </template>
       <article
         v-for="item in versions?.items ?? []"
         :key="item.id"

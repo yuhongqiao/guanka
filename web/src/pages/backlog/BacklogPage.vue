@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import type { components } from '@/api/schema'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -197,7 +198,10 @@ async function savePoints(item: Requirement, raw: string) {
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <p v-if="items.length === 0" class="empty-next">{{ t('backlog.empty') }}</p>
+      <EmptyState v-if="items.length === 0">
+        <p>{{ t('backlog.empty') }}</p>
+        <Button v-if="worker" @click="showCreate = true">{{ t('board.register') }}</Button>
+      </EmptyState>
       <div v-else class="overflow-x-auto rounded-lg border bg-white">
         <table class="w-full text-sm">
           <thead>
@@ -219,6 +223,7 @@ async function savePoints(item: Requirement, raw: string) {
               v-for="(item, index) in items"
               :key="item.code"
               class="border-b"
+              :class="{ 'is-dragging': dragging === item.code }"
               draggable="true"
               @dragstart="dragging = item.code"
               @dragover.prevent

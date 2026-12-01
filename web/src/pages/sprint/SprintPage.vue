@@ -7,12 +7,14 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import { errorText } from '@/lib/errors'
+import { notify } from '@/lib/toast'
 
 const route = useRoute()
 const router = useRouter()
@@ -136,20 +138,39 @@ function chosen(items: { id: string; kind: string }[], kind: string) {
 async function changeItems(into: boolean) {
   error.value = null
   const source = into ? (plan.value?.unscheduled ?? []) : (plan.value?.scheduled ?? [])
+  const tasks = chosen(source, 'task')
+  const bugs = chosen(source, 'bug')
   try {
     await call(
       api.POST('/api/projects/{project}/sprints/{sprintId}/items', {
         params: { path: { project: project.value, sprintId: sprintId.value } },
         body: {
-          addTasks: into ? chosen(source, 'task') : [],
-          addBugs: into ? chosen(source, 'bug') : [],
-          removeTasks: into ? [] : chosen(source, 'task'),
-          removeBugs: into ? [] : chosen(source, 'bug'),
+          addTasks: into ? tasks : [],
+          addBugs: into ? bugs : [],
+          removeTasks: into ? [] : tasks,
+          removeBugs: into ? [] : bugs,
         },
       }),
     )
     picked.value = []
     await invalidateProject(project.value)
+    if (!into && (tasks.length > 0 || bugs.length > 0)) {
+      notify(String(t('sprint.removed')), {
+        undo: async () => {
+          try {
+            await call(
+              api.POST('/api/projects/{project}/sprints/{sprintId}/items', {
+                params: { path: { project: project.value, sprintId: sprintId.value } },
+                body: { addTasks: tasks, addBugs: bugs, removeTasks: [], removeBugs: [] },
+              }),
+            )
+            await invalidateProject(project.value)
+          } catch (err) {
+            error.value = err
+          }
+        },
+      })
+    }
   } catch (err) {
     error.value = err
   }
@@ -208,6 +229,7 @@ async function saveNotes() {
       }),
     )
     await invalidateProject(project.value)
+    notify(String(t('actions.saved')))
   } catch (err) {
     error.value = err
   }
@@ -330,7 +352,11 @@ const line = computed(() => {
                 @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
               />
               <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-              · {{ statusText(item.kind, item.status) }}
+              ·
+              <span class="status status-compact" :data-status="item.status">
+                <StatusIcon :status="item.status" />
+                {{ statusText(item.kind, item.status) }}
+              </span>
             </label>
             <Button v-if="!closed" type="button" @click="changeItems(true)">{{
               t('sprint.add')
@@ -338,21 +364,27 @@ const line = computed(() => {
           </div>
           <div>
             <h2 class="mb-2 text-sm font-medium">{{ t('sprint.scheduled') }}</h2>
-            <label
-              v-for="item in plan?.scheduled ?? []"
-              :key="item.id"
-              class="mb-2 flex items-center gap-2 text-sm"
-            >
-              <input
-                type="checkbox"
-                :name="`remove-${item.id}`"
-                :disabled="closed"
-                :checked="picked.includes(item.id)"
-                @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
-              />
-              <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
-              · {{ statusText(item.kind, item.status) }}
-            </label>
+            <TransitionGroup name="row" tag="div">
+              <label
+                v-for="item in plan?.scheduled ?? []"
+                :key="item.id"
+                class="row-item mb-2 flex items-center gap-2 text-sm"
+              >
+                <input
+                  type="checkbox"
+                  :name="`remove-${item.id}`"
+                  :disabled="closed"
+                  :checked="picked.includes(item.id)"
+                  @change="toggle(item.id, ($event.target as HTMLInputElement).checked)"
+                />
+                <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
+                ·
+                <span class="status status-compact" :data-status="item.status">
+                  <StatusIcon :status="item.status" />
+                  {{ statusText(item.kind, item.status) }}
+                </span>
+              </label>
+            </TransitionGroup>
             <Button v-if="!closed" type="button" @click="changeItems(false)">{{
               t('sprint.remove')
             }}</Button>

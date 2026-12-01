@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -13,6 +14,7 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { defer } from '@/lib/toast'
 
 const route = useRoute()
 const { t } = useI18n()
@@ -49,6 +51,10 @@ const decisions = useQuery({
     ),
 })
 
+const hiding = ref<string[]>([])
+const blockerItems = computed(() =>
+  (blockers.data.value?.items ?? []).filter((item) => !hiding.value.includes(item.id)),
+)
 const pending = computed(() => blockers.isPending.value || decisions.isPending.value)
 const loadError = computed(() => blockers.error.value ?? decisions.error.value)
 
@@ -81,16 +87,25 @@ async function report() {
 async function clear(id: string) {
   if (!window.confirm(String(t('blockers.clear')))) return
   formError.value = ''
-  try {
-    await call(
-      api.POST('/api/projects/{project}/blockers/{blockerId}/clear', {
-        params: { path: { project: project.value, blockerId: id } },
-      }),
-    )
-    await invalidateProject(project.value)
-  } catch (err) {
-    formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
-  }
+  hiding.value = [...hiding.value, id]
+  defer(String(t('blockers.cleared')), {
+    restore: () => {
+      hiding.value = hiding.value.filter((item) => item !== id)
+    },
+    commit: async () => {
+      try {
+        await call(
+          api.POST('/api/projects/{project}/blockers/{blockerId}/clear', {
+            params: { path: { project: project.value, blockerId: id } },
+          }),
+        )
+        await invalidateProject(project.value)
+      } catch (err) {
+        hiding.value = hiding.value.filter((item) => item !== id)
+        formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
+      }
+    },
+  })
 }
 
 async function addDecision() {
@@ -143,12 +158,13 @@ async function addDecision() {
       "
     >
       <div v-show="view === 'blockers'">
-        <p v-if="(blockers.data.value?.items.length ?? 0) === 0" class="empty-next">
-          {{ t('states.empty') }}
-        </p>
+        <EmptyState v-if="blockerItems.length === 0">
+          <p>{{ t('states.empty') }}</p>
+          <Button @click="reporting = true">{{ t('blockers.report') }}</Button>
+        </EmptyState>
         <ul v-else class="space-y-3">
           <li
-            v-for="item in blockers.data.value?.items ?? []"
+            v-for="item in blockerItems"
             :key="item.id"
             class="rounded-lg border border-line bg-white p-3"
           >
@@ -166,9 +182,10 @@ async function addDecision() {
         </ul>
       </div>
       <div v-show="view === 'decisions'">
-        <p v-if="(decisions.data.value?.items.length ?? 0) === 0" class="empty-next">
-          {{ t('states.empty') }}
-        </p>
+        <EmptyState v-if="(decisions.data.value?.items.length ?? 0) === 0">
+          <p>{{ t('states.empty') }}</p>
+          <Button @click="deciding = true">{{ t('blockers.add') }}</Button>
+        </EmptyState>
         <ul v-else class="space-y-3">
           <li v-for="item in decisions.data.value?.items ?? []" :key="item.id">
             <p class="font-medium">{{ item.summary }}</p>

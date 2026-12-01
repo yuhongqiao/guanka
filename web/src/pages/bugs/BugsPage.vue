@@ -8,6 +8,8 @@ import type { components } from '@/api/schema'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
@@ -548,10 +550,10 @@ async function runResolve() {
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <div v-if="rows.length === 0" class="empty-next">
+      <EmptyState v-if="rows.length === 0">
         <p>{{ t('bugs.empty') }}</p>
         <Button @click="openCreate">{{ t('bugs.create') }}</Button>
-      </div>
+      </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">
         <table class="w-full text-sm">
           <thead>
@@ -569,7 +571,12 @@ async function runResolve() {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in rows" :key="item.id" class="border-b">
+            <tr
+              v-for="item in rows"
+              :key="item.id"
+              class="border-b"
+              :class="{ 'row-fresh': item.id === created?.id }"
+            >
               <td class="p-2">
                 <input
                   type="checkbox"
@@ -589,7 +596,12 @@ async function runResolve() {
                 {{ t(`bugs.severityLevel.${item.severity}`) }}
               </td>
               <td class="p-2">{{ item.priority }}</td>
-              <td class="p-2">{{ t(`bugs.statusValue.${item.status}`) }}</td>
+              <td class="p-2">
+                <span class="status" :data-status="item.status">
+                  <StatusIcon :status="item.status" />
+                  {{ t(`bugs.statusValue.${item.status}`) }}
+                </span>
+              </td>
               <td class="p-2">{{ item.assigneeName }}</td>
               <td class="p-2">{{ item.reporterName }}</td>
               <td class="p-2">

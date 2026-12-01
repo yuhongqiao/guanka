@@ -54,6 +54,12 @@ function setView(next: string) {
       :empty="!reviews?.items.length"
       @retry="refetch()"
     >
+      <template #empty>
+        <p>{{ t('states.empty') }}</p>
+        <RouterLink class="go-person" :to="`/projects/${project}`">{{
+          t('board.request')
+        }}</RouterLink>
+      </template>
       <ul class="divide-y rounded-lg border border-line bg-white">
         <li v-for="item in reviews?.items ?? []" :key="item.id">
           <RouterLink class="block px-4 py-3" :to="`/projects/${project}/reviews/${item.id}`">

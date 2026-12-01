@@ -223,6 +223,12 @@ async function download() {
       :empty="items.length === 0"
       @retry="refetch()"
     >
+      <template #empty>
+        <p>{{ t('states.empty') }}</p>
+        <RouterLink v-if="worker" class="go-person" :to="`/projects/${project}`">{{
+          t('board.register')
+        }}</RouterLink>
+      </template>
       <div class="overflow-x-auto rounded-lg border bg-white">
         <table class="w-full text-sm">
           <thead>

@@ -17,6 +17,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { notify } from '@/lib/toast'
 import ReqTree from './ReqTree.vue'
 
 type Doc = components['schemas']['MasterDocView']
@@ -222,6 +223,7 @@ async function createBaseline() {
     baselineOpen.value = false
     baselineName.value = ''
     await refetch()
+    notify(String(t('master-docs.baselined')), { stamp: true })
   } catch (err) {
     formError.value = err
   } finally {
@@ -507,7 +509,12 @@ function compareQuery(item: Doc) {
       <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
       <Label for="baseline-name">{{ t('master-docs.baselineName') }}</Label>
       <Input id="baseline-name" v-model="baselineName" data-testid="baseline-name" />
-      <Button type="submit" data-testid="baseline-submit" :disabled="!baselineReady">
+      <Button
+        type="submit"
+        data-testid="baseline-submit"
+        :disabled="!baselineReady"
+        :pending="busy"
+      >
         {{ t('master-docs.baseline') }}
       </Button>
     </form>

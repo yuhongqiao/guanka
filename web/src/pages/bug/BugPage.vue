@@ -7,6 +7,7 @@ import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
@@ -353,7 +354,12 @@ async function sendComment() {
         <dl class="space-y-2 py-3 text-sm">
           <div>
             <dt class="text-muted">{{ t('bug.status') }}</dt>
-            <dd>{{ t(`bug.statusValue.${bug.status}`) }}</dd>
+            <dd>
+              <span class="status" :data-status="bug.status">
+                <StatusIcon :status="bug.status" />
+                {{ t(`bug.statusValue.${bug.status}`) }}
+              </span>
+            </dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.severity') }}</dt>

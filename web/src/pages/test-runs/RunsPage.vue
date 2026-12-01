@@ -8,6 +8,8 @@ import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -189,10 +191,10 @@ async function createRun() {
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <div v-if="rows.length === 0" class="empty-next">
+      <EmptyState v-if="rows.length === 0">
         <p>{{ t('test-runs.empty') }}</p>
         <Button v-if="worker" @click="openCreate">{{ t('test-runs.create') }}</Button>
-      </div>
+      </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="run-list">
         <table class="w-full text-sm">
           <thead>
@@ -223,7 +225,12 @@ async function createRun() {
                 {{ item.startsOn || t('test-runs.noRate') }} –
                 {{ item.endsOn || t('test-runs.noRate') }}
               </td>
-              <td class="p-2">{{ t(`test-runs.statusValue.${item.status}`) }}</td>
+              <td class="p-2">
+                <span class="status" :data-status="item.status">
+                  <StatusIcon :status="item.status" />
+                  {{ t(`test-runs.statusValue.${item.status}`) }}
+                </span>
+              </td>
               <td class="p-2">{{ item.executed }}/{{ item.total }}</td>
               <td class="p-2">{{ rateText(item) }}</td>
             </tr>

@@ -8,6 +8,7 @@ import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -253,10 +254,10 @@ async function createDependency() {
     <Alert v-if="saved">{{ t('dependencies.saved') }}</Alert>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <div v-if="rows.length === 0" class="empty-next">
+      <EmptyState v-if="rows.length === 0">
         <p>{{ t('dependencies.empty') }}</p>
         <Button v-if="worker" @click="openCreate">{{ t('dependencies.create') }}</Button>
-      </div>
+      </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="dependency-list">
         <table class="w-full text-sm">
           <thead>

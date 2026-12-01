@@ -7,6 +7,8 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -304,7 +306,12 @@ async function saveRun() {
       <template #title>
         <h1 class="text-xl font-semibold">{{ run.code }} {{ run.name }}</h1>
         <p class="mt-1 text-sm text-muted">
-          {{ run.version }} · {{ t(`test-run.statusValue.${run.status}`) }} ·
+          {{ run.version }} ·
+          <span class="status status-compact" :data-status="run.status">
+            <StatusIcon :status="run.status" />
+            {{ t(`test-run.statusValue.${run.status}`) }}
+          </span>
+          ·
           {{ t('test-run.progress') }} {{ run.executed }}/{{ run.total }} ·
           {{ t('test-run.passRate') }} {{ rateText(run) }}
         </p>
@@ -320,10 +327,10 @@ async function saveRun() {
       </template>
       <Alert v-if="saved">{{ t('test-run.saved') }}</Alert>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <div v-if="run.cases.length === 0" class="empty-next">
+      <EmptyState v-if="run.cases.length === 0">
         <p>{{ t('test-run.empty') }}</p>
         <Button v-if="can('add')" @click="showAdd = true">{{ t('test-run.add') }}</Button>
-      </div>
+      </EmptyState>
       <div v-else class="grid gap-4 lg:grid-cols-[16rem_1fr]">
         <div>
           <Label>{{ t('test-run.filter') }}</Label>

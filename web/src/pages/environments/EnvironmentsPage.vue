@@ -7,6 +7,7 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -426,7 +427,12 @@ async function recordDeployment() {
       </div>
     </header>
     <AsyncState :pending="pending" :error="failed" @retry="retry">
-      <p v-if="rows.length === 0" class="text-sm text-muted">{{ t('environments.empty') }}</p>
+      <EmptyState v-if="rows.length === 0">
+        <p>{{ t('environments.empty') }}</p>
+        <Button v-if="manager" data-testid="env-create-empty" @click="openCreate">{{
+          t('environments.create')
+        }}</Button>
+      </EmptyState>
       <div v-else class="grid gap-4 md:grid-cols-2">
         <article
           v-for="env in rows"

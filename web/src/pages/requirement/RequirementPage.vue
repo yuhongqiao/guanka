@@ -9,6 +9,7 @@ import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import ReasonDialog from '@/components/ReasonDialog.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -789,7 +790,11 @@ async function addComment() {
                 <RouterLink :to="`/projects/${project}/tasks/${task.id}`"
                   >{{ task.code }} {{ task.name }}</RouterLink
                 >
-                · {{ t(`taskStatus.${task.status}`) }}
+                ·
+                <span class="status status-compact" :data-status="task.status">
+                  <StatusIcon :status="task.status" />
+                  {{ t(`taskStatus.${task.status}`) }}
+                </span>
                 <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
               </p>
               <p class="text-muted">

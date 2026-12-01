@@ -15,6 +15,7 @@ const messages: LocaleMessages = {
     plan: '优先级和工期',
     evidence: '完成依据',
     cancel: '取消任务',
+    cancelled: '已取消任务',
     reason: '理由',
   },
   en: {
@@ -31,6 +32,7 @@ const messages: LocaleMessages = {
     plan: 'Priority and schedule',
     evidence: 'Evidence',
     cancel: 'Cancel task',
+    cancelled: 'Task cancelled',
     reason: 'Reason',
   },
 }

@@ -131,7 +131,7 @@ async function submit() {
           required
         />
       </div>
-      <Button class="w-full" type="submit" :disabled="pending">{{ t('register.submit') }}</Button>
+      <Button class="w-full" type="submit" :pending="pending">{{ t('register.submit') }}</Button>
       <p class="text-sm text-muted">
         {{ t('register.hasAccount') }}
         <RouterLink to="/login">{{ t('register.signIn') }}</RouterLink>

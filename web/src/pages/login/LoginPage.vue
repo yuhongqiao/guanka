@@ -89,7 +89,7 @@ async function submit() {
           {{ fieldMessage(translate, error, 'body.password') }}
         </p>
       </div>
-      <Button class="w-full" type="submit" :disabled="pending">{{ t('login.submit') }}</Button>
+      <Button class="w-full" type="submit" :pending="pending">{{ t('login.submit') }}</Button>
       <p v-if="allowSignup" class="text-sm text-muted">
         {{ t('login.noAccount') }}
         <RouterLink to="/register">{{ t('login.register') }}</RouterLink>

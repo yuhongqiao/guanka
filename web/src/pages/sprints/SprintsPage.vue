@@ -7,6 +7,7 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -124,7 +125,10 @@ async function create() {
       </form>
     </Sheet>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <p v-if="(sprints?.items.length ?? 0) === 0">{{ t('sprints.empty') }}</p>
+      <EmptyState v-if="(sprints?.items.length ?? 0) === 0">
+        <p>{{ t('sprints.empty') }}</p>
+        <Button v-if="manager" @click="creating = true">{{ t('sprints.create') }}</Button>
+      </EmptyState>
       <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">
         <h2 class="text-sm font-medium text-neutral-500">{{ versionCode }}</h2>
         <RouterLink

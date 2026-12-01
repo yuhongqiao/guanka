@@ -7,6 +7,8 @@ import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -28,6 +30,7 @@ const error = ref<unknown>(null)
 const hint = ref('')
 const view = ref<'list' | 'board'>(route.query.view === 'board' ? 'board' : 'list')
 const showCreate = ref(false)
+const freshId = ref('')
 const showImport = ref(false)
 const importText = ref('')
 const preview = ref<ImportLine[]>([])
@@ -225,21 +228,20 @@ async function createTask() {
   error.value = null
   try {
     const body = taskBody()
-    if (draft.requirement) {
-      await call(
-        api.POST('/api/projects/{project}/requirements/{req}/tasks', {
-          params: { path: { project: project.value, req: draft.requirement } },
-          body,
-        }),
-      )
-    } else {
-      await call(
-        api.POST('/api/projects/{project}/versions/{version}/tasks', {
-          params: { path: { project: project.value, version: draft.version } },
-          body,
-        }),
-      )
-    }
+    const created = draft.requirement
+      ? await call(
+          api.POST('/api/projects/{project}/requirements/{req}/tasks', {
+            params: { path: { project: project.value, req: draft.requirement } },
+            body,
+          }),
+        )
+      : await call(
+          api.POST('/api/projects/{project}/versions/{version}/tasks', {
+            params: { path: { project: project.value, version: draft.version } },
+            body,
+          }),
+        )
+    freshId.value = created.id
     showCreate.value = false
     await refresh()
   } catch (err) {
@@ -463,9 +465,10 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       {{ t('tasks.pickVersion') }}
     </p>
     <AsyncState :pending="isPending" :error="loadError" :empty="false" @retry="refetch()">
-      <p v-if="view === 'list' && items.length === 0" class="empty-next">
-        {{ t('tasks.empty') }}
-      </p>
+      <EmptyState v-if="view === 'list' && items.length === 0">
+        <p>{{ t('tasks.empty') }}</p>
+        <Button v-if="worker" @click="openCreate">{{ t('tasks.create') }}</Button>
+      </EmptyState>
       <div v-else-if="view === 'list'" class="overflow-x-auto rounded-lg border bg-white">
         <table class="w-full text-sm">
           <thead>
@@ -483,7 +486,12 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="task in items" :key="task.id" class="border-b">
+            <tr
+              v-for="task in items"
+              :key="task.id"
+              class="border-b"
+              :class="{ 'row-fresh': task.id === freshId }"
+            >
               <td class="p-2 whitespace-nowrap">
                 <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`">
                   {{ task.code }} {{ task.name }}
@@ -493,7 +501,12 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               <td class="p-2">{{ task.requirement || task.version }}</td>
               <td class="p-2">{{ t(`phase.${task.phase}`) }}</td>
               <td class="p-2">{{ task.assigneeName || t('tasks.unassigned') }}</td>
-              <td class="p-2">{{ t(`taskStatus.${task.status}`) }}</td>
+              <td class="p-2">
+                <span class="status" :data-status="task.status">
+                  <StatusIcon :status="task.status" />
+                  {{ t(`taskStatus.${task.status}`) }}
+                </span>
+              </td>
               <td class="p-2">{{ task.priority }}</td>
               <td class="p-2">{{ task.dueOn || '—' }}</td>
               <td class="p-2">{{ hours(task.estimateHours) }}</td>
@@ -516,6 +529,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
             v-for="task in columnItems(status)"
             :key="task.id"
             class="mb-2 cursor-grab rounded-lg border bg-white p-2 text-sm"
+            :class="{ 'is-dragging': dragging === task.id, 'row-fresh': task.id === freshId }"
             :draggable="status !== 'passed'"
             @dragstart="dragStart($event, task.id)"
           >

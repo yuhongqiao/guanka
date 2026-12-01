@@ -5,6 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import CountText from '@/components/CountText.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -32,6 +35,7 @@ const route = useRoute()
 const router = useRouter()
 const queryClient = useQueryClient()
 const claimError = ref<unknown>(null)
+const claimed = ref<string[]>([])
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 
 const kind = computed<Kind>(() => {
@@ -67,12 +71,20 @@ const zeros = {
   claimable: 0,
 }
 const counts = computed(() => desk.data.value?.counts ?? zeros)
-const groups = computed(() => desk.data.value?.groups ?? [])
+const groups = computed(() =>
+  (desk.data.value?.groups ?? [])
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !claimed.value.includes(item.id)),
+    }))
+    .filter((group) => group.items.length > 0),
+)
 const projects = computed(() => desk.data.value?.projects ?? [])
 const activity = computed(() => desk.data.value?.activity ?? [])
 
 async function claim(item: WorkRow) {
   claimError.value = null
+  claimed.value = [...claimed.value, item.id]
   try {
     await call(
       api.POST('/api/projects/{project}/tasks/{taskId}/claim', {
@@ -81,8 +93,13 @@ async function claim(item: WorkRow) {
     )
     await queryClient.invalidateQueries({ queryKey: ['my'] })
   } catch (err) {
+    claimed.value = claimed.value.filter((id) => id !== item.id)
     claimError.value = err
   }
+}
+
+function showsIcon(kind: string) {
+  return kind === 'task' || kind === 'bug' || kind === 'agentTask' || kind === 'claimable'
 }
 
 function selectKind(next: Kind) {
@@ -166,7 +183,7 @@ function phrase(action: string, label: string) {
         @click="selectKind(item)"
       >
         <span class="metric-label">{{ t(`my.${item}`) }}</span>
-        <span class="metric-value">{{ counts[item] }}</span>
+        <span class="metric-value"><CountText :value="counts[item]" /></span>
       </button>
     </template>
     <label v-if="kind === 'tasks'" class="mb-3 flex items-center gap-2 text-sm">
@@ -175,7 +192,9 @@ function phrase(action: string, label: string) {
     </label>
     <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
       <Alert v-if="claimError" class="mb-3">{{ errorText(translate, claimError) }}</Alert>
-      <p v-if="groups.length === 0" class="empty-next">{{ t('my.empty') }}</p>
+      <EmptyState v-if="groups.length === 0">
+        <p>{{ t('my.empty') }}</p>
+      </EmptyState>
       <template v-else>
         <section v-for="group in groups" :key="group.project" class="mb-6">
           <h2 class="mb-2 text-sm font-medium text-ink">{{ group.projectName }}</h2>
@@ -189,7 +208,10 @@ function phrase(action: string, label: string) {
                   item.title
                 }}</RouterLink>
                 <span class="text-muted">{{ item.projectName }}</span>
-                <span>{{ statusText(item) }}</span>
+                <span class="status status-compact" :data-status="item.status">
+                  <StatusIcon v-if="showsIcon(item.kind)" :status="item.status" />
+                  {{ statusText(item) }}
+                </span>
                 <span :class="item.overdue ? 'text-danger' : 'text-muted'">{{
                   showDate(item.dueOn) || t('states.none')
                 }}</span>

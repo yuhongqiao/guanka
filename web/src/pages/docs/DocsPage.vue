@@ -6,6 +6,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -154,9 +155,10 @@ async function create() {
         <section class="rounded-lg border border-line bg-white p-2">
           <h2 class="px-2 py-1 text-xs font-semibold text-muted">{{ t('docs.online') }}</h2>
           <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
-            <p v-if="(docs?.items.length ?? 0) === 0" class="empty-next m-2">
-              {{ t('docs.empty') }}
-            </p>
+            <EmptyState v-if="(docs?.items.length ?? 0) === 0" class="m-2">
+              <p>{{ t('docs.empty') }}</p>
+              <Button v-if="editor" @click="creating = true">{{ t('docs.create') }}</Button>
+            </EmptyState>
             <div v-for="[dir, items] in groups" :key="dir || 'root'" class="px-2 py-2">
               <h3 class="px-2 text-xs font-semibold text-muted">
                 {{ dir || t('docs.root') }}
@@ -179,10 +181,12 @@ async function create() {
           <h2 class="px-2 py-1 text-xs font-semibold text-muted">{{ t('docs.repo') }}</h2>
           <AsyncState :pending="repoPending" :error="repoError" @retry="refetchRepo">
             <p v-if="repoDocs?.bound" class="px-2 py-1 text-xs text-muted">{{ syncLine() }}</p>
-            <p v-if="!repoDocs?.bound" class="empty-next m-2">{{ t('docs.repoEmpty') }}</p>
-            <p v-else-if="repoItems.length === 0" class="empty-next m-2">
-              {{ t('docs.repoNone') }}
-            </p>
+            <EmptyState v-if="!repoDocs?.bound" class="m-2">
+              <p>{{ t('docs.repoEmpty') }}</p>
+            </EmptyState>
+            <EmptyState v-else-if="repoItems.length === 0" class="m-2">
+              <p>{{ t('docs.repoNone') }}</p>
+            </EmptyState>
             <div v-for="[dir, items] in repoGroups" :key="dir || 'repo-root'" class="px-2 py-2">
               <h3 class="px-2 text-xs font-semibold text-muted">
                 {{ dir || t('docs.root') }}

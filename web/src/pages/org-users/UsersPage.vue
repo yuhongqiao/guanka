@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -254,10 +255,20 @@ async function readFile(event: Event) {
       :empty="!filtered && (users.data.value?.items.length ?? 0) === 0"
       @retry="users.refetch()"
     >
+      <template #empty>
+        <p>{{ t('states.empty') }}</p>
+        <Button v-if="canManage" @click="openAdd">{{ t('org-users.add') }}</Button>
+      </template>
       <div class="person-list rounded-2xl border">
-        <p v-if="filtered && (users.data.value?.items.length ?? 0) === 0" class="empty-next m-4">
-          {{ t('org-users.noMatch') }}
-        </p>
+        <EmptyState v-if="filtered && (users.data.value?.items.length ?? 0) === 0" class="m-4">
+          <p>{{ t('org-users.noMatch') }}</p>
+          <Button
+            type="button"
+            variant="ghost"
+            @click="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
+            >{{ t('org-users.clear') }}</Button
+          >
+        </EmptyState>
         <RouterLink
           v-for="item in filtered && (users.data.value?.items.length ?? 0) === 0
             ? []

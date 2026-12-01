@@ -281,6 +281,7 @@ describe('master documents page', () => {
     expect(
       posts.some((item) => item.path.endsWith('/baselines') && item.body.includes('v1.1')),
     ).toBe(true)
+    await vi.waitFor(() => expect(page.find('[data-stamp="pass"]').exists()).toBe(true))
 
     page.unmount()
     const older = await mountApp('/projects/shop/master-docs?kind=requirements&version=1')

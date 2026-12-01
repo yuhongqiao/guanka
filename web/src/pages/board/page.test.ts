@@ -167,6 +167,12 @@ describe('board page', () => {
     expect(data.find('a[href="/projects/shop/docs"]').exists()).toBe(true)
     expect(data.text()).toContain('阻塞 0 · 另有外部依赖 1')
     expect(data.find('a[href="/projects/shop/dependencies?open=1"]').exists()).toBe(true)
+    expect(data.get('[data-testid="gate-requirement"]').find('[data-stamp="pass"]').exists()).toBe(
+      false,
+    )
+    expect(
+      data.get('[data-testid="cell-REQ-001-requirement"]').find('[data-stamp="pass"]').exists(),
+    ).toBe(false)
     data.unmount()
   })
 
@@ -285,5 +291,35 @@ describe('board page', () => {
     expect(sent.items?.[0]?.requirement).toBe('REQ-001')
     expect(sent.items?.[0]?.links).toEqual(['https://example.com/req'])
     wrapper.unmount()
+  })
+
+  it('stamps only a passed gate and its matrix cell', async () => {
+    const passed = {
+      ...board,
+      gates: gates.map((item) =>
+        item.phase === 'requirement' ? { ...item, status: 'passed' } : item,
+      ),
+      requirements: [{ ...board.requirements[0], phases: ['passed', ...phases.slice(1)] }],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json(passed)
+      return page(url, init, 'data')
+    })
+    const data = await mountApp('/projects/shop')
+    await vi.waitFor(() =>
+      expect(
+        data.get('[data-testid="gate-requirement"]').find('[data-stamp="pass"]').exists(),
+      ).toBe(true),
+    )
+    expect(
+      data.get('[data-testid="cell-REQ-001-requirement"]').find('[data-stamp="pass"]').exists(),
+    ).toBe(true)
+    expect(data.get('[data-testid="gate-prototype"]').find('[data-stamp="pass"]').exists()).toBe(
+      false,
+    )
+    expect(
+      data.get('[data-testid="cell-REQ-001-prototype"]').find('[data-stamp="pass"]').exists(),
+    ).toBe(false)
+    data.unmount()
   })
 })

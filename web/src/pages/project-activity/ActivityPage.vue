@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
@@ -124,7 +125,9 @@ const canMore = computed(
       :error="activity.error.value"
       @retry="activity.refetch()"
     >
-      <p v-if="(activity.data.value?.items.length ?? 0) === 0">{{ t('states.empty') }}</p>
+      <EmptyState v-if="(activity.data.value?.items.length ?? 0) === 0">
+        <p>{{ t('states.empty') }}</p>
+      </EmptyState>
       <ul v-else class="space-y-2">
         <li v-for="item in activity.data.value?.items ?? []" :key="item.id">
           <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
