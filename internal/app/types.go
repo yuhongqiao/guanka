@@ -113,7 +113,9 @@ type WorkGroup struct {
 	Items       []WorkItem `json:"items"`
 }
 
-// DeskCounts is the six workbench cards. Tasks follow the sprint filter; the others do not.
+// DeskCounts is the workbench cards. Tasks follow the sprint filter.
+// Claimable is always the active sprint and is not part of a project's to-do total.
+// The other counts stay complete.
 type DeskCounts struct {
 	Tasks      int `json:"tasks"`
 	Bugs       int `json:"bugs"`
@@ -121,6 +123,7 @@ type DeskCounts struct {
 	Cases      int `json:"cases"`
 	Blockers   int `json:"blockers"`
 	AgentTasks int `json:"agentTasks"`
+	Claimable  int `json:"claimable"`
 }
 
 // Desk is the workbench: counts, the selected list grouped by project, my projects, and recent activity.
@@ -237,12 +240,15 @@ type Delivery struct {
 }
 
 // DeliveryItem is one requirement on the delivery list.
+// Backfill is set when the development phase was recorded as already passed and the requirement has no tasks.
+// It replaces the task count on the page, the HTML, and the CSV. A requirement that has tasks keeps the task count.
 type DeliveryItem struct {
 	Code        string             `json:"code"`
 	Name        string             `json:"name"`
 	Class       string             `json:"class"`
 	Phases      []DeliveryPhase    `json:"phases"`
 	DoneTasks   int                `json:"doneTasks"`
+	Backfill    string             `json:"backfill,omitempty"`
 	Evidence    []string           `json:"evidence"`
 	Links       []string           `json:"links"`
 	CaseCount   int                `json:"caseCount"`

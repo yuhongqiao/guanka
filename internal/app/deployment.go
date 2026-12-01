@@ -43,12 +43,14 @@ type RequirementDeployment struct {
 
 // DeploymentInput records a release. A nil Requirements list uses the version's development-passed requirements.
 // An empty list records none. Version may be empty; a closed version is still accepted.
+// DeployedAt is when the release happened. Empty means now. It cannot be later than now.
 type DeploymentInput struct {
 	EnvironmentID uuid.UUID
 	Version       string
 	Commit        string
 	Result        string
 	Note          string
+	DeployedAt    string
 	Requirements  []string
 }
 
@@ -94,7 +96,7 @@ func (s *Service) ListDeployments(ctx context.Context, actor Actor, project stri
 		if err != nil {
 			return err
 		}
-		items := deploymentsFrom(rows)
+		items := s.deploymentsFrom(rows)
 		if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
 			return err
 		}
@@ -136,6 +138,7 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 	if in.EnvironmentID == uuid.Nil {
 		return Deployment{}, invalid("body.environmentId", "choose an environment")
 	}
+	var when time.Time
 	var out Deployment
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
@@ -147,6 +150,10 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 		}
 		if v := domain.CanRecordDeployment(m.Role, m.Agent); v != nil {
 			return v
+		}
+		when, err = s.deploymentWhen(in.DeployedAt)
+		if err != nil {
+			return err
 		}
 		env, err := q.LockEnvironment(ctx, storedb.LockEnvironmentParams{ID: in.EnvironmentID, ProjectID: m.Project.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -167,7 +174,6 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 		if err != nil {
 			return err
 		}
-		when := s.Now()
 		row, err := q.InsertDeployment(ctx, storedb.InsertDeploymentParams{
 			ProjectID: m.Project.ID, EnvironmentID: env.ID, VersionID: versionID, CommitRef: commit, DeployedAt: when,
 			ActorKind: string(actor.Kind), ActorUserID: userID, ActorAgentID: agentID, Result: result, Note: note,
@@ -212,7 +218,7 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 		out = Deployment{
 			ID: row.ID, EnvironmentID: env.ID, Environment: env.Name, Purpose: env.Purpose,
 			Version: versionCode, Commit: commit, Result: result, Note: note,
-			DeployedAt: when.UTC().Format(time.RFC3339), ActorKind: string(actor.Kind), ActorName: name,
+			DeployedAt: s.zonedTime(when), ActorKind: string(actor.Kind), ActorName: name,
 			Requirements: requirementBriefs(reqs),
 		}
 		return nil
@@ -229,7 +235,7 @@ func (s *Service) RequirementDeployments(ctx context.Context, q *storedb.Queries
 	out := make([]RequirementDeployment, 0, len(rows))
 	for _, row := range rows {
 		out = append(out, RequirementDeployment{
-			Environment: row.EnvironmentName, DeployedAt: row.DeployedAt.UTC().Format(time.RFC3339), Commit: row.CommitRef,
+			Environment: row.EnvironmentName, DeployedAt: s.zonedTime(row.DeployedAt), Commit: row.CommitRef,
 		})
 	}
 	return out, nil
@@ -244,7 +250,7 @@ func (s *Service) BoardDeployments(ctx context.Context, q *storedb.Queries, proj
 	if len(rows) > 10 {
 		rows = rows[:10]
 	}
-	items := deploymentsFrom(rows)
+	items := s.deploymentsFrom(rows)
 	if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
 		return nil, err
 	}
@@ -258,7 +264,7 @@ func (s *Service) ProductionDeployments(ctx context.Context, q *storedb.Queries,
 	if err != nil {
 		return nil, err
 	}
-	items := deploymentsFrom(rows)
+	items := s.deploymentsFrom(rows)
 	if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
 		return nil, err
 	}
@@ -349,17 +355,60 @@ func (s *Service) attachDeploymentRequirements(ctx context.Context, q *storedb.Q
 	return nil
 }
 
-func deploymentsFrom(rows []storedb.ListDeploymentsRow) []Deployment {
+func (s *Service) deploymentsFrom(rows []storedb.ListDeploymentsRow) []Deployment {
 	items := make([]Deployment, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, Deployment{
 			ID: row.ID, EnvironmentID: row.EnvironmentID, Environment: row.EnvironmentName, Purpose: row.EnvironmentPurpose,
 			Version: row.VersionCode, Commit: row.CommitRef, Result: row.Result, Note: row.Note,
-			DeployedAt: row.DeployedAt.UTC().Format(time.RFC3339), ActorKind: row.ActorKind, ActorName: row.ActorName,
+			DeployedAt: s.zonedTime(row.DeployedAt), ActorKind: row.ActorKind, ActorName: row.ActorName,
 			Requirements: []DeploymentRequirement{},
 		})
 	}
 	return items
+}
+
+// deploymentWhen reads when a release happened. Empty means now.
+// A zone-less value is read in the service timezone. A later time is refused.
+func (s *Service) deploymentWhen(raw string) (time.Time, error) {
+	now := s.Now()
+	raw = trim(raw)
+	if raw == "" {
+		return now, nil
+	}
+	when, err := parseDeploymentTime(raw, now.Location())
+	if err != nil {
+		return time.Time{}, invalid("body.deployedAt", "use a date or an RFC3339 time")
+	}
+	if v := domain.DeploymentTime(when, now); v != nil {
+		return time.Time{}, v
+	}
+	return when, nil
+}
+
+func parseDeploymentTime(raw string, loc *time.Location) (time.Time, error) {
+	if when, err := time.Parse(time.RFC3339, raw); err == nil {
+		return when, nil
+	}
+	if when, err := time.Parse(time.RFC3339Nano, raw); err == nil {
+		return when, nil
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
+		if when, err := time.ParseInLocation(layout, raw, loc); err == nil {
+			return when, nil
+		}
+	}
+	return time.Time{}, errors.New("bad time")
+}
+
+// zonedTime is an absolute instant written in the service timezone.
+func (s *Service) zonedTime(when time.Time) string {
+	return when.In(s.Now().Location()).Format(time.RFC3339)
+}
+
+// clockText is a wall clock in the service timezone, without a zone suffix.
+func (s *Service) clockText(when time.Time) string {
+	return when.In(s.Now().Location()).Format("2006-01-02 15:04")
 }
 
 func requirementBriefs(reqs []storedb.Requirement) []DeploymentRequirement {

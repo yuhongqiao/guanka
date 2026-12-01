@@ -85,7 +85,7 @@ func (s *Service) ListEnvironments(ctx context.Context, actor Actor, project str
 		}
 		items := make([]Environment, 0, len(rows))
 		for _, row := range rows {
-			item := environmentFrom(row.ID, row.Name, row.Purpose, row.Url, row.Note, row.DeployedVersionCode, row.DeployedCommit, row.OwnerName, row.OwnerID, row.Version, byEnv[row.ID], last[row.ID], m)
+			item := environmentFrom(row.ID, row.Name, row.Purpose, row.Url, row.Note, row.DeployedVersionCode, row.DeployedCommit, row.OwnerName, row.OwnerID, row.Version, byEnv[row.ID], last[row.ID], m, s.Now().Location())
 			items = append(items, item)
 		}
 		out = Page[Environment]{Items: items, Total: len(items)}
@@ -235,7 +235,7 @@ func (s *Service) environmentByID(ctx context.Context, q *storedb.Queries, m mem
 			break
 		}
 	}
-	return environmentFrom(row.ID, row.Name, row.Purpose, row.Url, row.Note, row.DeployedVersionCode, row.DeployedCommit, row.OwnerName, row.OwnerID, row.Version, creds, last, m), nil
+	return environmentFrom(row.ID, row.Name, row.Purpose, row.Url, row.Note, row.DeployedVersionCode, row.DeployedCommit, row.OwnerName, row.OwnerID, row.Version, creds, last, m, s.Now().Location()), nil
 }
 
 type environmentDraft struct {
@@ -262,7 +262,7 @@ func cleanEnvironment(name, purpose, url, note string) (environmentDraft, error)
 	return draft, nil
 }
 
-func environmentFrom(id uuid.UUID, name, purpose, url, note, versionCode, commit, ownerName string, ownerID *uuid.UUID, version int32, creds []Credential, last storedb.ListLatestDeploymentsRow, m membership) Environment {
+func environmentFrom(id uuid.UUID, name, purpose, url, note, versionCode, commit, ownerName string, ownerID *uuid.UUID, version int32, creds []Credential, last storedb.ListLatestDeploymentsRow, m membership, loc *time.Location) Environment {
 	if creds == nil {
 		creds = []Credential{}
 	}
@@ -272,7 +272,7 @@ func environmentFrom(id uuid.UUID, name, purpose, url, note, versionCode, commit
 		Credentials: creds, RowVersion: int(version), AllowedActions: environmentActions(m),
 	}
 	if last.EnvironmentID == id && !last.DeployedAt.IsZero() {
-		item.LastDeployedAt = last.DeployedAt.UTC().Format(time.RFC3339)
+		item.LastDeployedAt = last.DeployedAt.In(loc).Format(time.RFC3339)
 		item.LastResult = last.Result
 	}
 	return item

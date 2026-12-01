@@ -153,13 +153,14 @@ func (s *Service) versionForRead(ctx context.Context, q *storedb.Queries, actor 
 }
 
 type deliveryReq struct {
-	id       uuid.UUID
-	code     string
-	name     string
-	number   int32
-	statuses map[domain.Phase]domain.Status
-	notes    map[domain.Phase]string
-	passedOn map[domain.Phase]string
+	id         uuid.UUID
+	code       string
+	name       string
+	number     int32
+	statuses   map[domain.Phase]domain.Status
+	notes      map[domain.Phase]string
+	passedOn   map[domain.Phase]string
+	backfilled map[domain.Phase]bool
 }
 
 func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m membership, row storedb.Version, view Version) (Delivery, error) {
@@ -176,6 +177,7 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			item = &deliveryReq{
 				id: phase.RequirementID, code: phase.RequirementCode, name: phase.RequirementName, number: phase.RequirementNumber,
 				statuses: map[domain.Phase]domain.Status{}, notes: map[domain.Phase]string{}, passedOn: map[domain.Phase]string{},
+				backfilled: map[domain.Phase]bool{},
 			}
 			byID[phase.RequirementID] = item
 			order = append(order, phase.RequirementID)
@@ -183,6 +185,7 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 		item.statuses[domain.Phase(phase.Phase)] = domain.Status(phase.Status)
 		item.notes[domain.Phase(phase.Phase)] = phase.Note
 		item.passedOn[domain.Phase(phase.Phase)] = s.passedDay(phase.Status, phase.PassedAt, phase.UpdatedAt)
+		item.backfilled[domain.Phase(phase.Phase)] = phase.Backfilled
 	}
 	for i := 1; i < len(order); i++ {
 		id := order[i]
@@ -199,12 +202,17 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 	}
 	evidence := map[uuid.UUID][]string{}
 	done := map[uuid.UUID]int{}
+	anyTask := map[uuid.UUID]int{}
 	links := map[uuid.UUID][]string{}
 	for _, task := range tasks {
-		if task.RequirementID == nil || !domain.TaskCountsAsDone(domain.TaskStatus(task.Status)) {
+		if task.RequirementID == nil {
 			continue
 		}
 		id := *task.RequirementID
+		anyTask[id]++
+		if !domain.TaskCountsAsDone(domain.TaskStatus(task.Status)) {
+			continue
+		}
 		done[id]++
 		links[id] = mergeLinks(links[id], findLinks(task.Evidence))
 		if text := clipText(task.Evidence, 500); text != "" {
@@ -272,7 +280,7 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 	for _, deploy := range deploys {
 		deployed[deploy.RequirementID] = append(deployed[deploy.RequirementID], DeliveryDeploy{
 			Environment: deploy.EnvironmentName, Purpose: deploy.Purpose,
-			At: deploy.DeployedAt.UTC().Format("2006-01-02 15:04"),
+			At: s.clockText(deploy.DeployedAt),
 		})
 	}
 	items := make([]DeliveryItem, 0, len(order))
@@ -305,9 +313,13 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			}
 		}
 		passed, failed, cases := requirementResults(graph, row.ID, id)
+		backfill := ""
+		if req.backfilled[domain.PhaseDevelopment] && req.statuses[domain.PhaseDevelopment] == domain.StatusPassed && anyTask[id] == 0 {
+			backfill = backfillText(req.passedOn[domain.PhaseDevelopment], req.notes[domain.PhaseDevelopment])
+		}
 		items = append(items, DeliveryItem{
 			Code: req.code, Name: req.name, Class: class, Phases: phaseRows,
-			DoneTasks: done[id], Evidence: listOf(evidence[id]), Links: listOf(links[id]),
+			DoneTasks: done[id], Backfill: backfill, Evidence: listOf(evidence[id]), Links: listOf(links[id]),
 			CaseCount: cases, Passed: passed, Failed: failed, PassRate: domain.PassRate(passed, failed),
 			OpenBugs:    openBugCount(graph, id),
 			Deployments: listOf(deployed[id]),
@@ -388,7 +400,7 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 		}
 		rows = append(rows, render.DeliveryRow{
 			Code: item.Code, Name: item.Name, Class: classLabel(item.Class), Phases: phases,
-			DoneTasks: item.DoneTasks, Evidence: strings.Join(item.Evidence, "；"), Links: item.Links,
+			DoneTasks: item.DoneTasks, Built: item.Backfill, Evidence: strings.Join(item.Evidence, "；"), Links: item.Links,
 			CaseCount: item.CaseCount, Rate: rate, OpenBugs: item.OpenBugs,
 			Deployments: strings.Join(deploys, "；"), Boundaries: strings.Join(bounds, "；"),
 		})
@@ -419,6 +431,21 @@ func reviewDocument(project storedb.Project, view Review) render.ReviewDoc {
 		Project: project.Code, ProjectName: project.Name, Version: view.Version, Phase: phaseLabel(domain.Phase(view.Phase)),
 		SelfCheck: view.SelfCheck, Issues: view.Issues, Deadline: view.Deadline,
 		Items: items, Criteria: view.Criteria, Votes: votes,
+	}
+}
+
+func backfillText(day, evidence string) string {
+	day = trim(day)
+	evidence = trim(evidence)
+	switch {
+	case day != "" && evidence != "":
+		return "补录：" + day + "，" + evidence
+	case day != "":
+		return "补录：" + day
+	case evidence != "":
+		return "补录：" + evidence
+	default:
+		return "补录"
 	}
 }
 
