@@ -13,7 +13,7 @@ import (
 func registerEnvTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "record_deployment",
-		Description: "Record a release. environment is the environment uuid. result is success, failed, or rolled_back. Omit requirements to include the version's development-passed requirements. An empty list includes none. version may be empty. A closed version is still accepted.",
+		Description: "Record a release. environment is the environment uuid. result is success, failed, or rolled_back. Omit requirements to include the version's development-passed requirements. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
 	}, recordDeployment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_test_credential",
@@ -27,6 +27,7 @@ type recordDeploymentIn struct {
 	Commit       string   `json:"commit" jsonschema:"commit id or package name"`
 	Result       string   `json:"result" jsonschema:"success, failed, or rolled_back"`
 	Note         string   `json:"note,omitempty"`
+	DeployedAt   string   `json:"deployedAt,omitempty" jsonschema:"when it happened; omit for now; a date or RFC3339 time; a time without a zone is read in the server timezone; cannot be later than now"`
 	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes; omit for the development-passed default"`
 }
 
@@ -42,7 +43,8 @@ func recordDeployment(ctx context.Context, _ *sdkmcp.CallToolRequest, in recordD
 		}}})
 	}
 	row, err := who.svc.RecordDeployment(ctx, who.actor, who.project, app.DeploymentInput{
-		EnvironmentID: id, Version: in.Version, Commit: in.Commit, Result: in.Result, Note: in.Note, Requirements: in.Requirements,
+		EnvironmentID: id, Version: in.Version, Commit: in.Commit, Result: in.Result, Note: in.Note,
+		DeployedAt: in.DeployedAt, Requirements: in.Requirements,
 	})
 	return nil, row, done(ctx, who, err)
 }

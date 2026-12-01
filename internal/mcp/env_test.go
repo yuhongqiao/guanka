@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -24,6 +25,8 @@ func TestAgentRecordsAReleaseAndReadsATestSecret(t *testing.T) {
 	}
 	svc.SetBox(box)
 	svc.SetFiles(t.TempDir(), 1<<20)
+	loc := time.FixedZone("CST", 8*3600)
+	svc.SetNow(func() time.Time { return time.Date(2026, 12, 1, 12, 59, 0, 0, loc) })
 	ctx := context.Background()
 	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
@@ -63,10 +66,17 @@ func TestAgentRecordsAReleaseAndReadsATestSecret(t *testing.T) {
 	t.Cleanup(func() { _ = session.Close() })
 
 	recorded, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "record_deployment", Arguments: map[string]any{
-		"environment": env.ID.String(), "version": "v1.0", "commit": "abc1234", "result": "success", "requirements": []string{"REQ-001"},
+		"environment": env.ID.String(), "version": "v1.0", "commit": "abc1234", "result": "success",
+		"requirements": []string{"REQ-001"}, "deployedAt": "2026-11-27T09:30",
 	}})
-	if err != nil || recorded.IsError || !structuredContains(t, recorded.StructuredContent, "abc1234") {
+	if err != nil || recorded.IsError || !structuredContains(t, recorded.StructuredContent, "abc1234") || !structuredContains(t, recorded.StructuredContent, "2026-11-27T09:30:00+08:00") {
 		t.Fatalf("record %v %s", err, toolText(recorded))
+	}
+	future, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "record_deployment", Arguments: map[string]any{
+		"environment": env.ID.String(), "version": "v1.0", "commit": "later", "result": "success", "deployedAt": "2099-01-01T00:00",
+	}})
+	if err != nil || future == nil || !future.IsError {
+		t.Fatalf("future release %v %s", err, toolText(future))
 	}
 	secretText := "north-test-password"
 	cred, err := svc.CreateCredential(ctx, who, "shop", app.CredentialInput{
