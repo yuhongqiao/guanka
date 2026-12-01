@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +44,9 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 		t.Fatalf("migrate down: %v", err)
 	}
 	left := tableNames(t, pool)
-	left = slices.DeleteFunc(left, func(name string) bool { return name == "goose_db_version" })
+	left = slices.DeleteFunc(left, func(name string) bool {
+		return name == "goose_db_version" || strings.HasPrefix(name, "river_")
+	})
 	if len(left) != 0 {
 		t.Fatalf("tables after down: %v", left)
 	}

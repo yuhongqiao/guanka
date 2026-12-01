@@ -1,6 +1,7 @@
 // Package storetest opens a migrated database schema that belongs to one test.
 // DATABASE_URL_TEST must point at PostgreSQL. Each call creates a schema, migrates
 // it, and drops it when the test ends, so tests cannot see each other's rows.
+// River's tables are created too, the same way the server migrates them at startup.
 package storetest
 
 import (
@@ -14,10 +15,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"guanka/internal/jobs"
 	"guanka/internal/store"
 )
 
-// Pool returns a pool whose search_path is a fresh schema with the M1 tables.
+// Pool returns a pool whose search_path is a fresh schema with the application tables and River's job tables.
 // The test fails if DATABASE_URL_TEST is unset: a skipped database test would
 // let make check pass without ever running the migration.
 func Pool(t *testing.T) *pgxpool.Pool {
@@ -58,6 +60,14 @@ func Pool(t *testing.T) *pgxpool.Pool {
 		}
 		closeConn(t, admin)
 		t.Fatalf("migrate test schema: %v", err)
+	}
+	if err := jobs.Migrate(ctx, pool); err != nil {
+		pool.Close()
+		if derr := dropSchema(admin, schema); derr != nil {
+			t.Errorf("drop schema %s: %v", schema, derr)
+		}
+		closeConn(t, admin)
+		t.Fatalf("migrate river: %v", err)
 	}
 
 	t.Cleanup(func() {

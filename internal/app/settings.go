@@ -85,15 +85,16 @@ type MailInput struct {
 
 // OIDCSettings is the single sign-on client, without the secret.
 type OIDCSettings struct {
-	Enabled         bool     `json:"enabled"`
-	Issuer          string   `json:"issuer"`
-	ClientID        string   `json:"clientId"`
-	ClientSecretSet bool     `json:"clientSecretSet"`
-	ButtonText      string   `json:"buttonText"`
-	EmailDomains    []string `json:"emailDomains"`
-	AutoCreate      bool     `json:"autoCreate"`
-	CallbackURL     string   `json:"callbackUrl"`
-	Saved           bool     `json:"saved"`
+	Enabled          bool     `json:"enabled"`
+	Issuer           string   `json:"issuer"`
+	ClientID         string   `json:"clientId"`
+	ClientSecretSet  bool     `json:"clientSecretSet"`
+	SecretUnreadable bool     `json:"secretUnreadable"`
+	ButtonText       string   `json:"buttonText"`
+	EmailDomains     []string `json:"emailDomains"`
+	AutoCreate       bool     `json:"autoCreate"`
+	CallbackURL      string   `json:"callbackUrl"`
+	Saved            bool     `json:"saved"`
 }
 
 // OIDCInput is a saved single sign-on client. An empty ClientSecret keeps the stored one.
@@ -259,7 +260,7 @@ func (s *Service) AuthOptions(ctx context.Context) (AuthOptions, error) {
 		if err != nil {
 			return err
 		}
-		out.OIDCEnabled = oidc.ready()
+		out.OIDCEnabled = s.oidcLoginEnabled(oidc)
 		out.OIDCButtonText = oidc.ButtonText
 		return nil
 	})

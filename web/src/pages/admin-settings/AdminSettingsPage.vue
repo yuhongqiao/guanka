@@ -390,7 +390,10 @@ function saveSignup() {
           type="password"
           autocomplete="new-password"
         />
-        <p v-if="data.oidc.clientSecretSet" class="text-sm text-muted">
+        <p v-if="data.oidc.secretUnreadable" class="text-sm text-danger">
+          {{ t('admin-settings.secretUnreadable') }}
+        </p>
+        <p v-else-if="data.oidc.clientSecretSet" class="text-sm text-muted">
           {{ t('admin-settings.secretSet') }}
         </p>
         <Label for="oidc-button">{{ t('admin-settings.buttonText') }}</Label>

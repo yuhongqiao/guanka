@@ -2607,11 +2607,14 @@ components:
           type: string
         saved:
           type: boolean
+        secretUnreadable:
+          type: boolean
       required:
         - enabled
         - issuer
         - clientId
         - clientSecretSet
+        - secretUnreadable
         - buttonText
         - emailDomains
         - autoCreate

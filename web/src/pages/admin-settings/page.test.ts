@@ -25,6 +25,7 @@ const filled = {
     issuer: 'https://idp.example',
     clientId: 'shop-client',
     clientSecretSet: true,
+    secretUnreadable: false,
     buttonText: '用门店账号登录',
     emailDomains: ['shop.example'],
     autoCreate: false,
@@ -64,6 +65,7 @@ const empty = {
     issuer: '',
     clientId: '',
     clientSecretSet: false,
+    secretUnreadable: false,
     buttonText: '',
     emailDomains: [],
     autoCreate: false,
@@ -245,6 +247,21 @@ describe('admin settings', () => {
       ),
     ).toBe(true)
     data.unmount()
+  })
+
+  it('asks for the client secret again when the stored one cannot be opened', async () => {
+    install({ ...filled, oidc: { ...filled.oidc, secretUnreadable: true } })
+    const wrapper = await mountApp('/admin/settings?section=oidc')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('密钥需要重新填写'))
+    expect(wrapper.text()).not.toContain('已设置。留空表示不改。')
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    install({ ...filled, oidc: { ...filled.oidc, secretUnreadable: true } })
+    const english = await mountApp('/admin/settings?section=oidc')
+    await vi.waitFor(() => expect(english.text()).toContain('The secret needs to be entered again'))
+    english.unmount()
   })
 
   it('keeps the registration switch locked when the environment forces it open', async () => {

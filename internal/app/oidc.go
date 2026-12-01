@@ -169,6 +169,11 @@ func (s *Service) FinishOIDC(ctx context.Context, sealed, code, state, ip string
 			if err != nil {
 				return err
 			}
+		} else if row.MustChangePassword {
+			if err := s.voidInitialPassword(ctx, q, row); err != nil {
+				return err
+			}
+			row.MustChangePassword = false
 		}
 		opened, err := s.openSession(ctx, q, row)
 		if err != nil {
@@ -188,11 +193,7 @@ func (s *Service) insertOIDCUser(ctx context.Context, q *storedb.Queries, identi
 	if utf8.RuneCountInString(name) > 80 {
 		name = string([]rune(name)[:80])
 	}
-	buf := make([]byte, 32)
-	if _, err := rand.Read(buf); err != nil {
-		return uuid.Nil, err
-	}
-	hash, err := HashPassword(base64.RawURLEncoding.EncodeToString(buf))
+	hash, err := randomPasswordHash()
 	if err != nil {
 		return uuid.Nil, err
 	}
@@ -264,10 +265,50 @@ func loadOIDC(ctx context.Context, q *storedb.Queries) (oidcStored, bool, error)
 func oidcView(s *Service, stored oidcStored, saved bool) OIDCSettings {
 	return OIDCSettings{
 		Enabled: stored.Enabled, Issuer: stored.Issuer, ClientID: stored.ClientID,
-		ClientSecretSet: stored.ClientSecret != "", ButtonText: stored.ButtonText,
-		EmailDomains: nonNil(stored.EmailDomains), AutoCreate: stored.AutoCreate,
+		ClientSecretSet: stored.ClientSecret != "", SecretUnreadable: s.secretUnreadable(stored.ClientSecret),
+		ButtonText: stored.ButtonText, EmailDomains: nonNil(stored.EmailDomains), AutoCreate: stored.AutoCreate,
 		CallbackURL: s.oidcCallbackURL(), Saved: saved,
 	}
+}
+
+// oidcLoginEnabled is true only when the stored client can actually sign someone in.
+// A secret sealed with another APP_SECRET stays in the database, but the login page hides the button.
+func (s *Service) oidcLoginEnabled(stored oidcStored) bool {
+	return stored.ready() && !s.secretUnreadable(stored.ClientSecret)
+}
+
+func (s *Service) secretUnreadable(sealed string) bool {
+	if sealed == "" {
+		return false
+	}
+	_, err := s.openSecret(sealed)
+	return err != nil
+}
+
+// voidInitialPassword replaces an administrator's initial password and clears the change-password flag.
+// The random value is only hashed; the activity records why, never the password.
+func (s *Service) voidInitialPassword(ctx context.Context, q *storedb.Queries, row storedb.User) error {
+	hash, err := randomPasswordHash()
+	if err != nil {
+		return err
+	}
+	if err := q.SetUserPassword(ctx, storedb.SetUserPasswordParams{
+		ID: row.ID, PasswordHash: hash, MustChangePassword: false,
+	}); err != nil {
+		return err
+	}
+	return s.record(ctx, q, System(SourceWeb), ActivityInput{
+		Action: "user.password_voided", ObjectType: "user", ObjectID: &row.ID, Label: row.Email,
+		Detail: map[string]any{"reason": "oidc"},
+	})
+}
+
+func randomPasswordHash() (string, error) {
+	buf := make([]byte, 32)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	return HashPassword(base64.RawURLEncoding.EncodeToString(buf))
 }
 
 func (s *Service) sealPending(pending oidcPending) (string, error) {

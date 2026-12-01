@@ -78,7 +78,7 @@ func (s *Service) jobStats(ctx context.Context) (int, int, int, []JobFailure, er
 	}
 	rows, err := s.pool.Query(ctx, `
 		SELECT id::text, kind,
-			left(coalesce(errors->-1->>'error', ''), 200),
+			left(coalesce(errors[array_length(errors, 1)]->>'error', ''), 200),
 			coalesce(finalized_at, created_at)
 		FROM river_job
 		WHERE state = 'discarded'

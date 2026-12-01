@@ -12,6 +12,7 @@ import (
 
 	"guanka/internal/app"
 	"guanka/internal/config"
+	"guanka/internal/jobs"
 	"guanka/internal/secret"
 	"guanka/internal/store/storetest"
 )
@@ -77,6 +78,40 @@ func TestAdminSettingsMailAndSystem(t *testing.T) {
 	}
 	if serve(handler, apiJSON(http.MethodGet, "/api/admin/system", "", member)).Code != http.StatusForbidden {
 		t.Fatal("member saw system info")
+	}
+}
+
+func TestSystemReportsDiscardedJob(t *testing.T) {
+	pool := storetest.Pool(t)
+	ctx := t.Context()
+	if err := jobs.Migrate(ctx, pool); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO river_job (kind, max_attempts, state, finalized_at, errors, args, metadata)
+		VALUES (
+			'repo_sync', 1, 'discarded', now(),
+			ARRAY['{"error":"first try","attempt":1}','{"error":"the remote refused","attempt":2}']::jsonb[],
+			'{}'::jsonb, '{}'::jsonb
+		)`); err != nil {
+		t.Fatal(err)
+	}
+	svc := app.New(pool)
+	box, err := secret.New(strings.Repeat("k", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetBox(box)
+	svc.SetPublicURL("http://localhost:3000")
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
+	admin := loginCookie(t, handler, "ada@example.com", "correct-horse-1", "192.0.2.85")
+	rec := serve(handler, apiJSON(http.MethodGet, "/api/admin/system", "", admin))
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, `"failed":1`) || !strings.Contains(body, `"kind":"repo_sync"`) || !strings.Contains(body, "the remote refused") || strings.Contains(body, "first try") {
+		t.Fatalf("system %d %s", rec.Code, body)
 	}
 }
 

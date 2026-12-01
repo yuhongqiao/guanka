@@ -16,6 +16,11 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"guanka/internal/app"
+	"guanka/internal/config"
+	"guanka/internal/secret"
+	"guanka/internal/store/storetest"
 )
 
 func TestOIDCLogin(t *testing.T) {
@@ -106,6 +111,98 @@ func TestOIDCLogin(t *testing.T) {
 	got = serve(handler, me)
 	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "fresh@shop.example") || strings.Contains(got.Body.String(), `"isAdmin":true`) {
 		t.Fatalf("created %d %s", got.Code, got.Body.String())
+	}
+}
+
+func TestOIDCVoidsInitialPassword(t *testing.T) {
+	fake := newFakeOIDC(t)
+	handler, _, admin := adminHandler(t)
+	createUser(t, handler, admin, "new@shop.example", "新同事")
+	stuck := loginCookie(t, handler, "new@shop.example", "correct-horse-2", "192.0.2.40")
+	blocked := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	blocked.AddCookie(stuck)
+	if rec := serve(handler, blocked); rec.Code != http.StatusForbidden || decodeError(t, rec).Code != "PASSWORD_CHANGE_REQUIRED" {
+		t.Fatalf("before oidc %d %s", rec.Code, rec.Body.String())
+	}
+	account(t, handler, admin, "kept@shop.example", "可", "user")
+	if rec := serve(handler, apiJSON(http.MethodPut, "/api/admin/settings/oidc", fmtOIDC(fake.URL(), true, false), admin)); rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+
+	cookie, state, nonce, challenge, _ := oidcStart(t, handler)
+	fake.bind("fresh-flag", challenge, nonce, "new@shop.example", "新同事", false)
+	rec := oidcCallback(t, handler, cookie, "fresh-flag", state, "192.0.2.41")
+	if rec.Code != http.StatusFound {
+		t.Fatalf("oidc %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	me := httptest.NewRequest(http.MethodGet, "/api/auth/me", nil)
+	me.AddCookie(cookieNamed(rec, "guanka_session"))
+	got := serve(handler, me)
+	if got.Code != http.StatusOK || !strings.Contains(got.Body.String(), "new@shop.example") || strings.Contains(got.Body.String(), `"mustChangePassword":true`) {
+		t.Fatalf("me %d %s", got.Code, got.Body.String())
+	}
+	req := apiJSON(http.MethodPost, "/api/auth/login", `{"email":"new@shop.example","password":"correct-horse-2"}`, nil)
+	req.RemoteAddr = "192.0.2.42:9"
+	failed := serve(handler, req)
+	if failed.Code != http.StatusUnauthorized || decodeError(t, failed).Code != "INVALID_CREDENTIALS" {
+		t.Fatalf("old password %d %s", failed.Code, failed.Body.String())
+	}
+
+	cookie, state, nonce, challenge, _ = oidcStart(t, handler)
+	fake.bind("kept", challenge, nonce, "kept@shop.example", "可", false)
+	rec = oidcCallback(t, handler, cookie, "kept", state, "192.0.2.43")
+	if rec.Code != http.StatusFound {
+		t.Fatalf("kept oidc %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	if loginCookie(t, handler, "kept@shop.example", "correct-horse-3", "192.0.2.44") == nil {
+		t.Fatal("password login after oidc")
+	}
+
+	feed := serve(handler, apiJSON(http.MethodGet, "/api/activity", "", admin))
+	if feed.Code != http.StatusOK || strings.Count(feed.Body.String(), `"action":"user.password_voided"`) != 1 || !strings.Contains(feed.Body.String(), "new@shop.example") || strings.Contains(feed.Body.String(), "correct-horse-2") {
+		t.Fatalf("activity %d %s", feed.Code, feed.Body.String())
+	}
+}
+
+func TestOIDCSecretUnreadableHidesTheButton(t *testing.T) {
+	pool := storetest.Pool(t)
+	box, err := secret.New(strings.Repeat("k", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := app.New(pool)
+	svc.SetBox(box)
+	svc.SetPublicURL("http://localhost:3000")
+	if _, err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
+	admin := loginCookie(t, handler, "ada@example.com", "correct-horse-1", "192.0.2.50")
+	fake := newFakeOIDC(t)
+	saved := serve(handler, apiJSON(http.MethodPut, "/api/admin/settings/oidc", fmtOIDC(fake.URL(), true, false), admin))
+	if saved.Code != http.StatusOK || strings.Contains(saved.Body.String(), `"secretUnreadable":true`) || strings.Contains(saved.Body.String(), "shop-secret") {
+		t.Fatalf("save %d %s", saved.Code, saved.Body.String())
+	}
+	options := serve(handler, httptest.NewRequest(http.MethodGet, "/api/auth/options", nil))
+	if options.Code != http.StatusOK || !strings.Contains(options.Body.String(), `"oidcEnabled":true`) {
+		t.Fatalf("options %d %s", options.Code, options.Body.String())
+	}
+
+	other, err := secret.New(strings.Repeat("m", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := app.New(pool)
+	second.SetBox(other)
+	second.SetPublicURL("http://localhost:3000")
+	opened := New(Deps{Service: second, Config: config.Config{PublicURL: "http://localhost:3000"}})
+	options = serve(opened, httptest.NewRequest(http.MethodGet, "/api/auth/options", nil))
+	if options.Code != http.StatusOK || !strings.Contains(options.Body.String(), `"oidcEnabled":false`) {
+		t.Fatalf("unreadable options %d %s", options.Code, options.Body.String())
+	}
+	view := serve(opened, apiJSON(http.MethodGet, "/api/admin/settings/oidc", "", admin))
+	if view.Code != http.StatusOK || !strings.Contains(view.Body.String(), `"secretUnreadable":true`) || strings.Contains(view.Body.String(), "shop-secret") {
+		t.Fatalf("unreadable settings %d %s", view.Code, view.Body.String())
 	}
 }
 

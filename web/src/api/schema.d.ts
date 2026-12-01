@@ -3279,6 +3279,7 @@ export interface components {
             enabled: boolean;
             issuer: string;
             saved: boolean;
+            secretUnreadable: boolean;
         };
         Onboarding: {
             allowedActions: string[];
