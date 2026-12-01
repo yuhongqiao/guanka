@@ -202,14 +202,16 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 	}
 	evidence := map[uuid.UUID][]string{}
 	done := map[uuid.UUID]int{}
-	anyTask := map[uuid.UUID]int{}
+	devTasks := map[uuid.UUID]int{}
 	links := map[uuid.UUID][]string{}
 	for _, task := range tasks {
 		if task.RequirementID == nil {
 			continue
 		}
 		id := *task.RequirementID
-		anyTask[id]++
+		if domain.Phase(task.Phase) == domain.PhaseDevelopment {
+			devTasks[id]++
+		}
 		if !domain.TaskCountsAsDone(domain.TaskStatus(task.Status)) {
 			continue
 		}
@@ -314,7 +316,7 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 		}
 		passed, failed, cases := requirementResults(graph, row.ID, id)
 		backfill := ""
-		if req.backfilled[domain.PhaseDevelopment] && req.statuses[domain.PhaseDevelopment] == domain.StatusPassed && anyTask[id] == 0 {
+		if req.backfilled[domain.PhaseDevelopment] && req.statuses[domain.PhaseDevelopment] == domain.StatusPassed && devTasks[id] == 0 {
 			backfill = backfillText(req.passedOn[domain.PhaseDevelopment], req.notes[domain.PhaseDevelopment])
 		}
 		items = append(items, DeliveryItem{

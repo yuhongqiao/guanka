@@ -180,6 +180,53 @@ func TestDeliveryFlow(t *testing.T) {
 		t.Fatalf("csv %d %s %s", csv.Code, csv.Header().Get("Content-Disposition"), csv.Body.String())
 	}
 
+	// Development was recorded as already passed. A testing task still shows the
+	// backfill. A development task shows the completed-task count instead.
+	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"stall","name":"夜市摊","summary":"虚构夜市","onboarding":true}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/versions", `{"code":"v1.0","scope":"夜班"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements", `{"name":"夜班结账","version":"v1.0"}`)
+	backfillPhases(t, handler, admin, "stall", "REQ-001", [][3]string{
+		{"requirement", "2026-11-20", "需求已确认"},
+		{"prototype", "2026-11-21", "原型已看过"},
+		{"design", "2026-11-21", "方案已定"},
+		{"development", "2026-11-22", "代码已在仓库"},
+	})
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements/REQ-001/tasks", `{"phase":"testing","name":"业务验收"}`)
+
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements", `{"name":"退款","version":"v1.0"}`)
+	backfillPhases(t, handler, admin, "stall", "REQ-002", [][3]string{
+		{"requirement", "2026-11-20", "需求已确认"},
+		{"prototype", "2026-11-21", "原型已看过"},
+		{"design", "2026-11-21", "方案已定"},
+	})
+	devTask := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements/REQ-002/tasks", `{"phase":"development","name":"写退款"}`))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/tasks/"+devTask+"/assign", fmt.Sprintf(`{"userId":%q}`, me))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/tasks/"+devTask+"/complete", `{"evidence":"退款功能已写完"}`)
+	backfillPhases(t, handler, admin, "stall", "REQ-002", [][3]string{
+		{"development", "2026-11-23", "退款已上线"},
+	})
+
+	raw = callOK(t, handler, admin, http.MethodGet, "/api/projects/stall/versions/v1.0/delivery", "")
+	var stall deliveryBody
+	mustJSON(t, raw, &stall)
+	night := deliveryItem(t, stall, "REQ-001")
+	wantBackfill := "补录：2026-11-22，代码已在仓库"
+	if night.Backfill != wantBackfill || night.DoneTasks != 0 {
+		t.Fatalf("testing task keeps the backfill %+v", night)
+	}
+	refund := deliveryItem(t, stall, "REQ-002")
+	if refund.Backfill != "" || refund.DoneTasks != 1 {
+		t.Fatalf("development task keeps the count %+v", refund)
+	}
+	stallHTML := serve(handler, apiJSON(http.MethodGet, "/api/projects/stall/versions/v1.0/delivery?format=html", "", admin))
+	if stallHTML.Code != http.StatusOK || !strings.Contains(stallHTML.Body.String(), wantBackfill) || !strings.Contains(stallHTML.Body.String(), "任务 1") || strings.Contains(stallHTML.Body.String(), "任务 0") || strings.Contains(stallHTML.Body.String(), "补录：2026-11-23，退款已上线") {
+		t.Fatalf("backfill html %d %s", stallHTML.Code, stallHTML.Body.String())
+	}
+	stallCSV := serve(handler, apiJSON(http.MethodGet, "/api/projects/stall/versions/v1.0/delivery?format=csv", "", admin))
+	if stallCSV.Code != http.StatusOK || !strings.Contains(stallCSV.Body.String(), wantBackfill) || strings.Contains(stallCSV.Body.String(), "补录：2026-11-23，退款已上线") {
+		t.Fatalf("backfill csv %d %s", stallCSV.Code, stallCSV.Body.String())
+	}
+
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"closed"}`)
 	callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/delivery", "")
 	expectCode(t, handler, admin, http.MethodPatch, "/api/projects/shop/versions/v1.0", `{"dates":{"requirement":"2026-12-15"},"reason":"关闭后"}`, http.StatusConflict, "PROJECT_NOT_ACTIVE")
@@ -300,6 +347,30 @@ type deliveryBodyItem = struct {
 		Kind string `json:"kind"`
 		Text string `json:"text"`
 	} `json:"boundaries"`
+}
+
+func deliveryItem(t *testing.T, list deliveryBody, code string) deliveryBodyItem {
+	t.Helper()
+	for _, item := range list.Items {
+		if item.Code == code {
+			return item
+		}
+	}
+	t.Fatalf("missing %s in %+v", code, list.Items)
+	return deliveryBodyItem{}
+}
+
+func backfillPhases(t *testing.T, handler http.Handler, cookie *http.Cookie, project, code string, phases [][3]string) {
+	t.Helper()
+	raw := callOK(t, handler, cookie, http.MethodGet, "/api/projects/"+project+"/requirements/"+code, "")
+	items := make([]string, 0, len(phases))
+	for _, phase := range phases {
+		items = append(items, fmt.Sprintf(
+			`{"requirement":%q,"phase":%q,"passedOn":%q,"evidence":%q,"rowVersion":%d}`,
+			code, phase[0], phase[1], phase[2], phaseVersion(t, raw, phase[0]),
+		))
+	}
+	callOK(t, handler, cookie, http.MethodPost, "/api/projects/"+project+"/onboarding/backfill", `{"items":[`+strings.Join(items, ",")+`]}`)
 }
 
 func deliveryAdmin(t *testing.T) (http.Handler, *http.Cookie) {

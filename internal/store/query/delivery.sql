@@ -24,7 +24,7 @@ JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = 'release' A
 WHERE r.version_id = $1;
 
 -- name: ListTaskEvidenceForVersion :many
-SELECT requirement_id, status, evidence
+SELECT requirement_id, phase, status, evidence
 FROM task
 WHERE version_id = $1 AND requirement_id IS NOT NULL
 ORDER BY number;

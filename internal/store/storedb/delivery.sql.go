@@ -183,7 +183,7 @@ func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams
 }
 
 const listTaskEvidenceForVersion = `-- name: ListTaskEvidenceForVersion :many
-SELECT requirement_id, status, evidence
+SELECT requirement_id, phase, status, evidence
 FROM task
 WHERE version_id = $1 AND requirement_id IS NOT NULL
 ORDER BY number
@@ -191,6 +191,7 @@ ORDER BY number
 
 type ListTaskEvidenceForVersionRow struct {
 	RequirementID *uuid.UUID
+	Phase         string
 	Status        string
 	Evidence      string
 }
@@ -204,7 +205,12 @@ func (q *Queries) ListTaskEvidenceForVersion(ctx context.Context, versionID uuid
 	var items []ListTaskEvidenceForVersionRow
 	for rows.Next() {
 		var i ListTaskEvidenceForVersionRow
-		if err := rows.Scan(&i.RequirementID, &i.Status, &i.Evidence); err != nil {
+		if err := rows.Scan(
+			&i.RequirementID,
+			&i.Phase,
+			&i.Status,
+			&i.Evidence,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

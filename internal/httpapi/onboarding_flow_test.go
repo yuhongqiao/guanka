@@ -103,7 +103,8 @@ func TestOnboardingFlow(t *testing.T) {
 	}
 
 	// Prototype, design and development are already passed, so the imported task
-	// has to land on a phase that still accepts work.
+	// has to land on a phase that still accepts work. A testing task does not
+	// hide the development backfill.
 	csvText := "需求编号,阶段,名称,完成标准,负责人,预计工时,截止日期\nREQ-001,测试,画收银台,能点开结账页,,,"
 	raw, err := json.Marshal(map[string]string{"version": "v1.0", "text": csvText})
 	if err != nil {
@@ -124,8 +125,8 @@ func TestOnboardingFlow(t *testing.T) {
 	}
 	var afterTask app.Delivery
 	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/delivery", ""), &afterTask)
-	if afterTask.Items[0].Backfill != "" || afterTask.Items[0].DoneTasks != 0 {
-		t.Fatalf("a task keeps the count %+v", afterTask.Items[0])
+	if afterTask.Items[0].Backfill != wantBackfill || afterTask.Items[0].DoneTasks != 0 {
+		t.Fatalf("a testing task keeps the backfill %+v", afterTask.Items[0])
 	}
 
 	var finished onboardingJSON

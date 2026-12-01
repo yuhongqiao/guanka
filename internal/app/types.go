@@ -240,8 +240,9 @@ type Delivery struct {
 }
 
 // DeliveryItem is one requirement on the delivery list.
-// Backfill is set when the development phase was recorded as already passed and the requirement has no tasks.
-// It replaces the task count on the page, the HTML, and the CSV. A requirement that has tasks keeps the task count.
+// Backfill is set when the development phase was recorded as already passed and that phase has no tasks.
+// Tasks in other phases do not count. It replaces the task count on the page, the HTML, and the CSV.
+// A requirement with a development task keeps the task count.
 type DeliveryItem struct {
 	Code        string             `json:"code"`
 	Name        string             `json:"name"`
