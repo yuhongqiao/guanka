@@ -14,7 +14,9 @@ import Sheet from '@/components/ui/sheet.vue'
 import { i18n } from '@/i18n'
 import { onAppKey } from '@/lib/keys'
 import { SKELETON_DELAY } from '@/lib/motion'
-import { clearToasts, notify, toasts, UNDO_MS } from '@/lib/toast'
+import ConfirmHost from '@/components/ConfirmHost.vue'
+import { confirm } from '@/lib/confirm'
+import { clearToasts, defer, dropDeferred, notify, toasts, UNDO_MS } from '@/lib/toast'
 
 const Host = defineComponent({
   components: { AppDialog: Dialog, AppSheet: Sheet, PassStamp },
@@ -47,6 +49,7 @@ function stubMotion(reduced: boolean) {
 
 afterEach(() => {
   clearToasts()
+  dropDeferred()
   vi.unstubAllGlobals()
   vi.useRealTimers()
 })
@@ -54,7 +57,11 @@ afterEach(() => {
 describe('reduced motion', () => {
   it('drops movement and scale from overlays and the stamp', async () => {
     stubMotion(true)
-    const wrapper = mount(Host, { props: { sheet: true, stamp: true }, attachTo: document.body })
+    const wrapper = mount(Host, {
+      props: { sheet: true, stamp: true },
+      attachTo: document.body,
+      global: { plugins: [i18n] },
+    })
     await wrapper.get('[data-testid="open"]').trigger('click')
     await nextTick()
     const dialog = document.body.querySelector('.dialog-panel')
@@ -81,13 +88,14 @@ describe('reduced motion', () => {
 describe('overlay focus', () => {
   it('returns focus to the button that opened the dialog', async () => {
     stubMotion(false)
-    const wrapper = mount(Host, { attachTo: document.body })
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
     const opener = wrapper.get('[data-testid="open"]').element as HTMLButtonElement
     opener.focus()
     opener.click()
     await nextTick()
     expect(document.body.querySelector('[data-overlay]')).not.toBeNull()
-    expect(document.activeElement).toBe(wrapper.get('[data-testid="inside"]').element)
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('关闭')
+    expect(wrapper.find('[data-testid="inside"]').exists()).toBe(true)
     document
       .querySelector('[aria-label="确认"]')
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
@@ -197,10 +205,117 @@ describe('pending button', () => {
     })
     expect(wrapper.text()).toContain('保存')
     expect(wrapper.attributes('disabled')).toBeDefined()
+    expect(wrapper.attributes('aria-busy')).toBe('true')
     expect(wrapper.find('[data-testid="button-pending"]').exists()).toBe(true)
-    const label = wrapper.get('span')
+    const label = wrapper.get('.btn-label')
     expect(label.element.className).not.toContain('hidden')
+    expect(label.text()).toBe('保存')
+    expect(wrapper.attributes('aria-labelledby')).toBe(label.attributes('id'))
+    const css = readFileSync(resolve('src/styles/main.css'), 'utf8')
+    expect(css).toContain(".btn[aria-busy='true'] .btn-label {\n  visibility: hidden;\n}")
+    expect(css).toContain('position: absolute;\n  inset: 0;')
     wrapper.unmount()
+  })
+
+  it('submits a form from a button that sits outside it', async () => {
+    const form = document.createElement('form')
+    form.id = 'outside'
+    const input = document.createElement('input')
+    input.name = 'title'
+    input.value = '退货'
+    form.append(input)
+    document.body.append(form)
+    const submitted = vi.fn((event: Event) => event.preventDefault())
+    form.addEventListener('submit', submitted)
+    const wrapper = mount(Button, {
+      props: { type: 'submit' },
+      attrs: { form: 'outside' },
+      slots: { default: '登记需求' },
+      attachTo: document.body,
+    })
+    await wrapper.trigger('click')
+    expect(submitted).toHaveBeenCalledOnce()
+    wrapper.unmount()
+    form.remove()
+  })
+})
+
+describe('experience rules', () => {
+  const css = readFileSync(resolve('src/styles/main.css'), 'utf8')
+
+  it('uses the line color as the default border', () => {
+    expect(css).toContain('border-color: var(--color-line, currentColor);')
+  })
+
+  it('stacks a metric name above its number', () => {
+    expect(css).toContain('.metric-label {\n  display: block;')
+    expect(css).toContain('.metric-value {\n  display: block;')
+    expect(css).toContain('.metric-note {\n  display: block;')
+    expect(css).toContain('font-size: var(--text-meta);')
+  })
+
+  it('keeps headings and status labels on one line', () => {
+    expect(css).toContain('th,\n.status,\n.tag {\n  white-space: nowrap;\n}')
+  })
+
+  it('places toasts under the top bar', () => {
+    expect(css).toContain('top: calc(56px + 12px);\n  right: 16px;')
+  })
+
+  it('sizes filter controls in one wrapping row', () => {
+    expect(css).toContain(
+      '.filter-bar select {\n  width: auto;\n  min-width: 8rem;\n  max-width: 14rem;\n}',
+    )
+    expect(css).toContain('width: 15rem;')
+  })
+})
+
+describe('confirm dialog', () => {
+  it('focuses cancel, treats escape as cancel, and returns focus', async () => {
+    const opener = document.createElement('button')
+    opener.textContent = '关闭版本'
+    document.body.append(opener)
+    const host = mount(ConfirmHost, { attachTo: document.body, global: { plugins: [i18n] } })
+    opener.focus()
+    const pending = confirm({
+      title: '关闭版本 v1.0？',
+      body: '关闭后不能再往这个版本里排需求。',
+      action: '关闭',
+      danger: true,
+    })
+    await nextTick()
+    await nextTick()
+    expect(host.text()).toContain('关闭版本 v1.0？')
+    expect(host.text()).toContain('关闭后不能再往这个版本里排需求。')
+    expect(document.activeElement?.textContent).toContain('取消')
+    expect(host.get('[data-testid="confirm-action"]').classes()).toContain('bg-danger')
+    document.activeElement?.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    )
+    await nextTick()
+    expect(await pending).toBe(false)
+    expect(document.activeElement).toBe(opener)
+    host.unmount()
+    opener.remove()
+  })
+})
+
+describe('deferred writes', () => {
+  it('sends a pending write once when the page hides', () => {
+    const commit = vi.fn()
+    defer('已取消任务', { commit })
+    window.dispatchEvent(new Event('pagehide'))
+    window.dispatchEvent(new Event('pagehide'))
+    expect(commit).toHaveBeenCalledTimes(1)
+    expect(commit).toHaveBeenCalledWith(true)
+  })
+
+  it('does not send a write that was undone', async () => {
+    const commit = vi.fn()
+    defer('已解除阻塞', { commit })
+    await toasts.value[0]?.undo?.()
+    window.dispatchEvent(new Event('pagehide'))
+    expect(commit).not.toHaveBeenCalled()
   })
 })
 

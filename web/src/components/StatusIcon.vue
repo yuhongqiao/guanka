@@ -7,7 +7,7 @@ import {
   CircleDot,
   CircleMinus,
   Clock,
-} from 'lucide-vue-next'
+} from '@lucide/vue'
 import { computed, type Component } from 'vue'
 
 const props = withDefaults(defineProps<{ status: string; size?: number }>(), { size: 16 })

@@ -2,6 +2,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 import { defineComponent, ref } from 'vue'
 import DetailLayout from '@/components/DetailLayout.vue'
+import { i18n } from '@/i18n'
 import Dialog from './dialog.vue'
 import Sheet from './sheet.vue'
 import Tabs from './tabs.vue'
@@ -30,7 +31,7 @@ const Host = defineComponent({
 
 describe('dialog and tabs', () => {
   it('traps the dialog as a modal and closes it with Escape', async () => {
-    const wrapper = mount(Host, { attachTo: document.body })
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
     const dialog = document.body.querySelector('[aria-label="跳过阶段"]')
     expect(dialog?.getAttribute('role')).toBe('dialog')
     expect(dialog?.getAttribute('aria-modal')).toBe('true')
@@ -41,7 +42,7 @@ describe('dialog and tabs', () => {
   })
 
   it('exposes tabs as a tablist', async () => {
-    const wrapper = mount(Host, { attachTo: document.body })
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
     expect(wrapper.find('[role="tablist"]').exists()).toBe(true)
     const tabs = wrapper.findAll('[role="tab"]')
     expect(tabs).toHaveLength(2)

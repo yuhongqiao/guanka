@@ -1,5 +1,15 @@
 @import 'tailwindcss';
 
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-line, currentColor);
+  }
+}
+
 @theme {
   --font-sans:
     ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
@@ -515,6 +525,12 @@ summary::-webkit-details-marker {
   box-shadow: none;
 }
 
+th,
+.status,
+.tag {
+  white-space: nowrap;
+}
+
 .status {
   display: inline-flex;
   align-items: center;
@@ -627,6 +643,7 @@ summary::-webkit-details-marker {
 }
 
 .metric-value {
+  display: block;
   color: var(--color-ink);
   font-size: var(--text-metric);
   font-variant-numeric: tabular-nums;
@@ -635,6 +652,7 @@ summary::-webkit-details-marker {
 }
 
 .metric-label {
+  display: block;
   color: var(--color-muted);
   font-size: var(--text-meta);
 }
@@ -1128,13 +1146,16 @@ input[type='radio'] {
   z-index: 40;
   top: 50%;
   left: 50%;
+  display: flex;
   width: 480px;
   max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 4rem);
+  flex-direction: column;
   translate: -50% -50%;
   border: 1px solid var(--color-line);
   border-radius: var(--radius-dialog);
   background: white;
-  padding: 1.5rem;
+  padding: 0;
   box-shadow: var(--shadow-overlay);
 }
 
@@ -1142,7 +1163,10 @@ input[type='radio'] {
   position: relative;
   top: auto;
   left: auto;
+  display: block;
+  max-height: none;
   translate: none;
+  padding: 1.5rem;
 }
 
 .dialog-enter-active {
@@ -1168,8 +1192,48 @@ input[type='radio'] {
   border-left: 1px solid var(--color-line);
   border-radius: 0;
   background: white;
-  padding: 1.5rem;
+  padding: 0;
   box-shadow: var(--shadow-overlay);
+}
+
+.overlay-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem 0.75rem;
+}
+
+.overlay-body {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 0.25rem 1.5rem 1.25rem;
+}
+
+.overlay-foot {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  border-top: 1px solid var(--color-line);
+  padding: 0.75rem 1.5rem;
+}
+
+.icon-close {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-control);
+  color: var(--color-muted);
+}
+
+.icon-close:hover {
+  background: var(--color-canvas);
+  color: var(--color-ink);
 }
 
 .sheet-enter-active {
@@ -1197,8 +1261,8 @@ input[type='radio'] {
 .toast-stack {
   position: fixed;
   z-index: 50;
-  top: 1rem;
-  right: 1rem;
+  top: calc(56px + 12px);
+  right: 16px;
   display: grid;
   gap: 0.5rem;
 }
@@ -1228,6 +1292,36 @@ input[type='radio'] {
   border-right-color: transparent;
   border-radius: 999px;
   animation: spin 0.7s linear infinite;
+}
+
+.btn[aria-busy='true'] .btn-label {
+  visibility: hidden;
+}
+
+.btn-spinner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.filter-bar select {
+  width: auto;
+  min-width: 8rem;
+  max-width: 14rem;
+}
+
+.filter-bar input:not([type='checkbox']):not([type='radio']):not([type='file']) {
+  width: 15rem;
+  max-width: 100%;
+}
+
+.filter-bar .filter-more select,
+.filter-bar .filter-more input {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
 }
 
 .skeleton {

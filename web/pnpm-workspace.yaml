@@ -3,3 +3,5 @@
 allowBuilds:
   esbuild: true
   vue-demi: true
+minimumReleaseAgeExclude:
+  - '@lucide/vue@1.85.0'

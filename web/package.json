@@ -19,9 +19,9 @@
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
   },
   "dependencies": {
+    "@lucide/vue": "~1.85.0",
     "@tanstack/vue-query": "^5.108.4",
     "clsx": "^2.1.1",
-    "lucide-vue-next": "^1.0.0",
     "openapi-fetch": "^0.17.0",
     "pinia": "^4.1.0",
     "reka-ui": "^2.11.0",

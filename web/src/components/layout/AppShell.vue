@@ -342,7 +342,7 @@ async function jump() {
             <span class="text-xs text-muted">{{ item.code }}</span>
           </RouterLink>
           <p v-if="filtered.length === 0" class="px-2 py-3 text-sm text-muted">
-            {{ t('states.empty') }}
+            {{ t('nav.noProject') }}
           </p>
           <RouterLink class="menu-item menu-foot" to="/projects">{{
             t('nav.allProjects')

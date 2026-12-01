@@ -1,11 +1,14 @@
 <script setup lang="ts">
+import { X } from '@lucide/vue'
 import { DialogContent, DialogOverlay, DialogRoot, DialogTitle } from 'reka-ui'
 import { toRef } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useOverlayFocus, useReducedMotion } from '@/lib/motion'
 
 const props = defineProps<{ open: boolean; title: string }>()
 const emit = defineEmits<{ close: [] }>()
 const reduced = useReducedMotion()
+const { t } = useI18n()
 useOverlayFocus(toRef(props, 'open'))
 
 function onOpen(value: boolean) {
@@ -30,9 +33,22 @@ function onOpen(value: boolean) {
         :aria-label="title"
         @keydown.esc="emit('close')"
       >
-        <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
-        <div class="mt-4 min-h-0 flex-1 overflow-auto">
+        <div class="overlay-head">
+          <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
+          <button
+            type="button"
+            class="icon-close"
+            :aria-label="t('actions.close')"
+            @click="emit('close')"
+          >
+            <X :size="18" :stroke-width="1.5" aria-hidden="true" />
+          </button>
+        </div>
+        <div class="overlay-body">
           <slot />
+        </div>
+        <div v-if="$slots.footer" class="overlay-foot">
+          <slot name="footer" />
         </div>
       </DialogContent>
     </Transition>

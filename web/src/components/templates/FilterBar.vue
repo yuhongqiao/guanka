@@ -10,7 +10,7 @@ const open = ref(false)
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-2">
+  <div class="filter-bar flex flex-wrap items-center gap-2">
     <slot />
     <div v-if="$slots.more" class="relative">
       <Button variant="ghost" type="button" @click="open = !open">{{
@@ -18,7 +18,7 @@ const open = ref(false)
       }}</Button>
       <div
         v-if="open"
-        class="absolute left-0 z-20 mt-1 grid min-w-56 gap-2 rounded-lg border border-line bg-white p-3"
+        class="filter-more absolute left-0 z-20 mt-1 grid min-w-56 gap-2 rounded-lg border border-line bg-white p-3"
       >
         <slot name="more" />
       </div>

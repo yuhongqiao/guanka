@@ -4,9 +4,11 @@ import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import ConfirmHost from '@/components/ConfirmHost.vue'
 import AppShell from '@/components/layout/AppShell.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import { onAppKey } from '@/lib/keys'
+import { succeeded } from '@/lib/toast'
 import { prefersReducedMotion } from '@/lib/motion'
 
 const localeKey = 'guanka.locale'
@@ -43,6 +45,7 @@ const { data: me } = useQuery({
 
 async function logout() {
   await call(api.POST('/api/auth/logout'))
+  succeeded(String(t('done.loggedOut')))
   client.clear()
   await router.push({ name: 'login' })
 }
@@ -93,4 +96,5 @@ onUnmounted(() => {
     </div>
   </div>
   <ToastHost />
+  <ConfirmHost />
 </template>

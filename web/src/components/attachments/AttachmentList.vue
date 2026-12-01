@@ -6,6 +6,7 @@ import { ApiError, api, call } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { errorText } from '@/lib/errors'
+import { succeeded } from '@/lib/toast'
 import { canAttach } from '@/lib/phases'
 
 const props = defineProps<{ project: string; objectType: string; objectId: string }>()
@@ -64,6 +65,7 @@ async function upload(file: File) {
         payload?.error?.message ?? response.statusText,
       )
     }
+    succeeded(translate('done.uploaded'))
     await queryClient.invalidateQueries({
       queryKey: ['attachments', props.project, props.objectType, props.objectId],
     })
@@ -99,6 +101,7 @@ async function remove(id: string) {
         params: { path: { project: props.project, attachmentId: id } },
       }),
     )
+    succeeded(translate('done.deleted'))
     await queryClient.invalidateQueries({
       queryKey: ['attachments', props.project, props.objectType, props.objectId],
     })

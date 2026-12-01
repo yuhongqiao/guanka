@@ -25,6 +25,7 @@ defineProps<{ crumbs?: { label: string; to?: string }[] }>()
         <slot />
       </div>
       <aside
+        v-if="$slots.aside"
         class="min-w-0 rounded-lg border border-line bg-white px-5 py-2"
         data-testid="detail-aside"
       >
