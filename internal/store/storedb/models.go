@@ -409,6 +409,8 @@ type Project struct {
 	DigestEnabled    bool
 	DigestAt         string
 	ReviewRemindDays int32
+	Template         string
+	Onboarding       bool
 }
 
 type Repo struct {
@@ -469,6 +471,7 @@ type RequirementPhase struct {
 	UpdatedAt       time.Time
 	StartedAt       *time.Time
 	PassedAt        *time.Time
+	Backfilled      bool
 }
 
 type RequirementRevision struct {

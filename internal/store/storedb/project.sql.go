@@ -140,7 +140,7 @@ func (q *Queries) GetHumanMemberAnyStatus(ctx context.Context, arg GetHumanMembe
 }
 
 const getProjectByCode = `-- name: GetProjectByCode :one
-SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days FROM project WHERE code = $1
+SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding FROM project WHERE code = $1
 `
 
 func (q *Queries) GetProjectByCode(ctx context.Context, code string) (Project, error) {
@@ -167,6 +167,8 @@ func (q *Queries) GetProjectByCode(ctx context.Context, code string) (Project, e
 		&i.DigestEnabled,
 		&i.DigestAt,
 		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }
@@ -268,10 +270,13 @@ func (q *Queries) InsertPhaseCriterion(ctx context.Context, arg InsertPhaseCrite
 }
 
 const insertProjectFull = `-- name: InsertProjectFull :one
-INSERT INTO project (code, name, owner_id, summary, department_id, starts_on, ends_on)
+INSERT INTO project (
+    code, name, owner_id, summary, department_id, starts_on, ends_on, template, onboarding
+)
 VALUES (
     $1, $2, $3, $4,
-    $5, $6, $7
+    $5, $6, $7,
+    $8, $9
 )
 RETURNING id
 `
@@ -284,6 +289,8 @@ type InsertProjectFullParams struct {
 	DepartmentID *uuid.UUID
 	StartsOn     *time.Time
 	EndsOn       *time.Time
+	Template     string
+	Onboarding   bool
 }
 
 func (q *Queries) InsertProjectFull(ctx context.Context, arg InsertProjectFullParams) (uuid.UUID, error) {
@@ -295,6 +302,8 @@ func (q *Queries) InsertProjectFull(ctx context.Context, arg InsertProjectFullPa
 		arg.DepartmentID,
 		arg.StartsOn,
 		arg.EndsOn,
+		arg.Template,
+		arg.Onboarding,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -559,6 +568,8 @@ SELECT
     p.summary,
     p.starts_on,
     p.ends_on,
+    p.template,
+    p.onboarding,
     u.name AS owner_name,
     coalesce(d.name, '')::text AS department_name
 FROM project p
@@ -577,6 +588,8 @@ type ListProjectsByIDsRow struct {
 	Summary        string
 	StartsOn       *time.Time
 	EndsOn         *time.Time
+	Template       string
+	Onboarding     bool
 	OwnerName      string
 	DepartmentName string
 }
@@ -600,6 +613,8 @@ func (q *Queries) ListProjectsByIDs(ctx context.Context, ids []uuid.UUID) ([]Lis
 			&i.Summary,
 			&i.StartsOn,
 			&i.EndsOn,
+			&i.Template,
+			&i.Onboarding,
 			&i.OwnerName,
 			&i.DepartmentName,
 		); err != nil {
@@ -711,7 +726,7 @@ func (q *Queries) LockPhaseConfig(ctx context.Context, arg LockPhaseConfigParams
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days FROM project WHERE id = $1 FOR UPDATE
+SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding FROM project WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -738,6 +753,8 @@ func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) (Project, error
 		&i.DigestEnabled,
 		&i.DigestAt,
 		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }
@@ -804,7 +821,7 @@ func (q *Queries) UpdateMember(ctx context.Context, arg UpdateMemberParams) (Mem
 }
 
 const updateProjectName = `-- name: UpdateProjectName :one
-UPDATE project SET name = $2 WHERE id = $1 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days
+UPDATE project SET name = $2 WHERE id = $1 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding
 `
 
 type UpdateProjectNameParams struct {
@@ -836,6 +853,8 @@ func (q *Queries) UpdateProjectName(ctx context.Context, arg UpdateProjectNamePa
 		&i.DigestEnabled,
 		&i.DigestAt,
 		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }
@@ -849,7 +868,7 @@ UPDATE project SET
     starts_on = $5,
     ends_on = $6
 WHERE id = $7
-RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days
+RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding
 `
 
 type UpdateProjectProfileParams struct {
@@ -894,6 +913,8 @@ func (q *Queries) UpdateProjectProfile(ctx context.Context, arg UpdateProjectPro
 		&i.DigestEnabled,
 		&i.DigestAt,
 		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }

@@ -1,0 +1,37 @@
+{
+  "id": "zh-CN",
+  "name": "中文",
+  "directory": "zh",
+  "phases": [
+    {
+      "phase": "requirement",
+      "passRule": "all",
+      "criteria": ["每条需求有编号和可检验的验收标准", "不做的事写明"]
+    },
+    {
+      "phase": "prototype",
+      "passRule": "all",
+      "criteria": ["每条需求都能在原型里找到对应页面", "关键流程能走通"]
+    },
+    {
+      "phase": "design",
+      "passRule": "all",
+      "criteria": ["每条需求都落到模块、接口和表", "任务能独立认领、有完成标准"]
+    },
+    {
+      "phase": "development",
+      "passRule": "all",
+      "criteria": ["任务全部完成", "自测和单元测试通过", "代码已评审"]
+    },
+    {
+      "phase": "testing",
+      "passRule": "all",
+      "criteria": ["用例按需求编号覆盖", "严重缺陷清零", "遗留问题有结论"]
+    },
+    {
+      "phase": "release",
+      "passRule": "all",
+      "criteria": ["生产部署完成并核验", "回滚方案演练过"]
+    }
+  ]
+}

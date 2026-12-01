@@ -458,7 +458,7 @@ func (q *Queries) LockReview(ctx context.Context, arg LockReviewParams) (Review,
 }
 
 const phasesForReview = `-- name: PhasesForReview :many
-SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at FROM requirement_phase WHERE pending_review_id = $1 FOR UPDATE
+SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at, backfilled FROM requirement_phase WHERE pending_review_id = $1 FOR UPDATE
 `
 
 func (q *Queries) PhasesForReview(ctx context.Context, pendingReviewID *uuid.UUID) ([]RequirementPhase, error) {
@@ -488,6 +488,7 @@ func (q *Queries) PhasesForReview(ctx context.Context, pendingReviewID *uuid.UUI
 			&i.UpdatedAt,
 			&i.StartedAt,
 			&i.PassedAt,
+			&i.Backfilled,
 		); err != nil {
 			return nil, err
 		}

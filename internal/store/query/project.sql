@@ -8,10 +8,13 @@ SELECT * FROM project WHERE id = $1 FOR UPDATE;
 UPDATE project SET name = $2 WHERE id = $1 RETURNING *;
 
 -- name: InsertProjectFull :one
-INSERT INTO project (code, name, owner_id, summary, department_id, starts_on, ends_on)
+INSERT INTO project (
+    code, name, owner_id, summary, department_id, starts_on, ends_on, template, onboarding
+)
 VALUES (
     sqlc.arg('code'), sqlc.arg('name'), sqlc.arg('owner_id'), sqlc.arg('summary'),
-    sqlc.narg('department_id'), sqlc.narg('starts_on'), sqlc.narg('ends_on')
+    sqlc.narg('department_id'), sqlc.narg('starts_on'), sqlc.narg('ends_on'),
+    sqlc.arg('template'), sqlc.arg('onboarding')
 )
 RETURNING id;
 
@@ -37,6 +40,8 @@ SELECT
     p.summary,
     p.starts_on,
     p.ends_on,
+    p.template,
+    p.onboarding,
     u.name AS owner_name,
     coalesce(d.name, '')::text AS department_name
 FROM project p

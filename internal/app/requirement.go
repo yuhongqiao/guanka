@@ -832,8 +832,12 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 				continue
 			}
 			statuses = append(statuses, domain.Status(row.Status))
-			if row.Status == string(domain.StatusPassed) && (!havePassed || row.UpdatedAt.After(passedAt)) {
-				passedAt = row.UpdatedAt
+			when := row.UpdatedAt
+			if row.PassedAt != nil && !row.PassedAt.IsZero() {
+				when = *row.PassedAt
+			}
+			if row.Status == string(domain.StatusPassed) && (!havePassed || when.After(passedAt)) {
+				passedAt = when
 				havePassed = true
 			}
 		}
@@ -845,7 +849,7 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 			}
 		}
 		if status == domain.StatusPassed && havePassed {
-			gate.PassedOn = passedAt.In(s.Now().Location()).Format("2006-01-02")
+			gate.PassedOn = s.dayText(&passedAt)
 		}
 		for _, cfg := range configs {
 			if cfg.Phase == string(phase) {

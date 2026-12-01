@@ -253,6 +253,7 @@ func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.
 			OwnerID: profile.OwnerID, OwnerName: profile.OwnerName, Status: profile.Status,
 			DepartmentID: profile.DepartmentID, DepartmentName: profile.DepartmentName,
 			Summary: profile.Summary, StartsOn: formatDate(profile.StartsOn), EndsOn: formatDate(profile.EndsOn),
+			Template: profile.Template, Onboarding: profile.Onboarding,
 			CurrentVersion: fact.version, CurrentPhase: fact.phase,
 			Health: health.Level, HealthReasons: health.Reasons,
 			MyTodoCount: todos[profile.Code], AllowedActions: manageActions(row.Role, global),

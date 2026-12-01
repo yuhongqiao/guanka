@@ -102,7 +102,7 @@ func fillRequirementMeta(content *requirementContent, in RequirementInput) error
 	if in.Source != nil {
 		source := trim(*in.Source)
 		if !domain.RequirementSourceOK(source) {
-			return invalid("body.source", "source must be contract, meeting, chat, email, verbal or other")
+			return invalid("body.source", "source must be contract, meeting, chat, email, verbal, other or import")
 		}
 		content.source = source
 	}

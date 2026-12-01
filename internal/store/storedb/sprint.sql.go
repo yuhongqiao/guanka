@@ -565,7 +565,7 @@ SET skipped_phases = $1,
     digest_at = $4,
     review_remind_days = $5
 WHERE id = $6
-RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days
+RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding
 `
 
 type UpdateMethodologyParams struct {
@@ -608,6 +608,8 @@ func (q *Queries) UpdateMethodology(ctx context.Context, arg UpdateMethodologyPa
 		&i.DigestEnabled,
 		&i.DigestAt,
 		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }

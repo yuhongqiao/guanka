@@ -159,6 +159,7 @@ type deliveryReq struct {
 	number   int32
 	statuses map[domain.Phase]domain.Status
 	notes    map[domain.Phase]string
+	passedOn map[domain.Phase]string
 }
 
 func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m membership, row storedb.Version, view Version) (Delivery, error) {
@@ -174,13 +175,14 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 		if item == nil {
 			item = &deliveryReq{
 				id: phase.RequirementID, code: phase.RequirementCode, name: phase.RequirementName, number: phase.RequirementNumber,
-				statuses: map[domain.Phase]domain.Status{}, notes: map[domain.Phase]string{},
+				statuses: map[domain.Phase]domain.Status{}, notes: map[domain.Phase]string{}, passedOn: map[domain.Phase]string{},
 			}
 			byID[phase.RequirementID] = item
 			order = append(order, phase.RequirementID)
 		}
 		item.statuses[domain.Phase(phase.Phase)] = domain.Status(phase.Status)
 		item.notes[domain.Phase(phase.Phase)] = phase.Note
+		item.passedOn[domain.Phase(phase.Phase)] = s.passedDay(phase.Status, phase.PassedAt, phase.UpdatedAt)
 	}
 	for i := 1; i < len(order); i++ {
 		id := order[i]
@@ -293,7 +295,7 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			if status == "" {
 				status = domain.StatusNotStarted
 			}
-			phaseRows = append(phaseRows, DeliveryPhase{Phase: string(phase), Status: string(status)})
+			phaseRows = append(phaseRows, DeliveryPhase{Phase: string(phase), Status: string(status), PassedOn: req.passedOn[phase]})
 			if status == domain.StatusSkipped {
 				text := phaseLabel(phase)
 				if note := trim(req.notes[phase]); note != "" {
@@ -362,7 +364,11 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 	for _, item := range view.Items {
 		phases := make([]string, 0, len(item.Phases))
 		for _, phase := range item.Phases {
-			phases = append(phases, statusLabel(phase.Status))
+			label := statusLabel(phase.Status)
+			if phase.PassedOn != "" {
+				label += " " + phase.PassedOn
+			}
+			phases = append(phases, label)
 		}
 		deploys := make([]string, 0, len(item.Deployments))
 		for _, deploy := range item.Deployments {

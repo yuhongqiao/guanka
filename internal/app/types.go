@@ -49,6 +49,8 @@ type Project struct {
 	Summary        string     `json:"summary,omitempty"`
 	StartsOn       string     `json:"startsOn,omitempty"`
 	EndsOn         string     `json:"endsOn,omitempty"`
+	Template       string     `json:"template"`
+	Onboarding     bool       `json:"onboarding"`
 	CurrentVersion string     `json:"currentVersion"`
 	CurrentPhase   string     `json:"currentPhase"`
 	Health         string     `json:"health"`
@@ -66,6 +68,7 @@ type ProjectPage struct {
 }
 
 // ProjectInput is a new project. The caller becomes the owner. Dates are YYYY-MM-DD or empty.
+// An empty Template uses the Chinese template. Onboarding opens the backfill window.
 type ProjectInput struct {
 	Code         string
 	Name         string
@@ -73,6 +76,8 @@ type ProjectInput struct {
 	DepartmentID string
 	StartsOn     string
 	EndsOn       string
+	Template     string
+	Onboarding   bool
 }
 
 // ProjectPatch changes the profile. A nil pointer leaves the field as it is.
@@ -250,9 +255,12 @@ type DeliveryItem struct {
 }
 
 // DeliveryPhase is one phase status on a delivery row.
+// PassedOn is the day it passed. A backfilled phase uses the date that was recorded,
+// not the day of the backfill. Empty when the phase has not passed.
 type DeliveryPhase struct {
-	Phase  string `json:"phase"`
-	Status string `json:"status"`
+	Phase    string `json:"phase"`
+	Status   string `json:"status"`
+	PassedOn string `json:"passedOn,omitempty"`
 }
 
 // DeliveryDeploy is the latest live deployment of a requirement to one environment.

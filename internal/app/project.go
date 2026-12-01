@@ -11,6 +11,7 @@ import (
 
 	"guanka/internal/domain"
 	"guanka/internal/store/storedb"
+	"guanka/templates"
 )
 
 // CreateProject makes the caller the project manager and writes the six default phase configs.
@@ -45,6 +46,20 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 	if dateBefore(ends, starts) {
 		return Project{}, invalid("body.endsOn", "the end date is before the start date")
 	}
+	templateID := trim(in.Template)
+	if templateID == "" {
+		templateID = templates.DefaultID
+	}
+	file, err := templates.Load(templateID)
+	if errors.Is(err, templates.ErrUnknown) {
+		return Project{}, invalid("body.template", "unknown template")
+	}
+	if err != nil {
+		return Project{}, err
+	}
+	if err := file.Validate(); err != nil {
+		return Project{}, err
+	}
 	var out Project
 	err = s.tx(ctx, map[string]string{"project_code_unique": "body.code"}, func(q *storedb.Queries) error {
 		user, err := activeUser(ctx, q, actor.UserID)
@@ -60,6 +75,7 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 		id, err := q.InsertProjectFull(ctx, storedb.InsertProjectFullParams{
 			Code: in.Code, Name: in.Name, OwnerID: user.ID, Summary: in.Summary,
 			DepartmentID: departmentID, StartsOn: starts, EndsOn: ends,
+			Template: file.ID, Onboarding: in.Onboarding,
 		})
 		if err != nil {
 			return err
@@ -71,13 +87,17 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 			return err
 		}
 		for _, phase := range domain.AllPhases() {
+			spec, ok := file.Phase(string(phase))
+			if !ok {
+				return errors.New("template is missing " + string(phase))
+			}
 			cfg, err := q.InsertPhaseConfig(ctx, storedb.InsertPhaseConfigParams{
-				ProjectID: id, Phase: string(phase), PassRule: string(domain.PassAll),
+				ProjectID: id, Phase: string(phase), PassRule: spec.PassRule,
 			})
 			if err != nil {
 				return err
 			}
-			for i, text := range defaultCriteria[phase] {
+			for i, text := range spec.Criteria {
 				if err := q.InsertPhaseCriterion(ctx, storedb.InsertPhaseCriterionParams{
 					PhaseConfigID: cfg.ID, Position: int32(i), Text: text,
 				}); err != nil {
@@ -87,6 +107,7 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &id, Action: "project.created", ObjectType: "project", ObjectID: &id, Label: in.Code,
+			Detail: map[string]any{"template": file.ID, "onboarding": in.Onboarding},
 		}); err != nil {
 			return err
 		}

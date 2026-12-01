@@ -68,6 +68,27 @@ func formatDate(day *time.Time) string {
 	return day.Format("2006-01-02")
 }
 
+// dayText is a calendar day in the service timezone. Timestamps from the database
+// are converted first, so a stored instant does not shift onto the next day.
+func (s *Service) dayText(day *time.Time) string {
+	if day == nil || day.IsZero() {
+		return ""
+	}
+	return day.In(s.Now().Location()).Format("2006-01-02")
+}
+
+// passedDay is the day a passed phase shows on the board and the delivery list.
+// A recorded pass date wins. Otherwise the day the status last changed is used.
+func (s *Service) passedDay(status string, passedAt *time.Time, updated time.Time) string {
+	if status != string(domain.StatusPassed) {
+		return ""
+	}
+	if passedAt != nil && !passedAt.IsZero() {
+		return s.dayText(passedAt)
+	}
+	return s.dayText(&updated)
+}
+
 func page(limit, offset int) (int32, int32, error) {
 	if limit == 0 {
 		limit = 50
