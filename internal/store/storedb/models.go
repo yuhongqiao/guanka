@@ -67,6 +67,29 @@ type Attachment struct {
 	UpdatedAt   time.Time
 }
 
+type Baseline struct {
+	ID                   uuid.UUID
+	ProjectID            uuid.UUID
+	VersionID            uuid.UUID
+	Name                 string
+	Trigger              string
+	ActorKind            string
+	ActorUserID          *uuid.UUID
+	ActorAgentID         *uuid.UUID
+	RequirementsSnapshot []byte
+	TestingSnapshot      []byte
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type BaselineDoc struct {
+	BaselineID    uuid.UUID
+	Kind          string
+	VersionNumber *int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type Blocker struct {
 	ID           uuid.UUID
 	ProjectID    uuid.UUID
@@ -316,6 +339,34 @@ type LintIssue struct {
 	UpdatedAt  time.Time
 }
 
+type MasterDoc struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Kind      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type MasterDocVersion struct {
+	ID               uuid.UUID
+	DocID            uuid.UUID
+	ProjectID        uuid.UUID
+	Number           int32
+	Format           string
+	Body             string
+	FileName         string
+	FileSize         int64
+	FileHash         string
+	MediaType        string
+	Note             string
+	Requirements     []string
+	SubmitterKind    string
+	SubmitterUserID  *uuid.UUID
+	SubmitterAgentID *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type Member struct {
 	ID        uuid.UUID
 	ProjectID uuid.UUID
@@ -451,6 +502,7 @@ type Requirement struct {
 	ConfirmedAt          *time.Time
 	RelatedRequirementID *uuid.UUID
 	Relation             string
+	AffectedDocs         []string
 }
 
 type RequirementPhase struct {
@@ -505,6 +557,14 @@ type ReviewItem struct {
 	ReviewID      uuid.UUID
 	RequirementID uuid.UUID
 	ArtifactLinks []byte
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type ReviewMasterVersion struct {
+	ReviewID      uuid.UUID
+	Kind          string
+	VersionNumber *int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }

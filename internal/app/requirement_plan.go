@@ -22,6 +22,7 @@ type requirementContent struct {
 	relatedID                                                             *uuid.UUID
 	sort                                                                  int32
 	relatedCode                                                           string
+	affected                                                              []string
 }
 
 func newRequirementContent(in RequirementInput) (requirementContent, error) {
@@ -95,6 +96,15 @@ func applyRequirementContent(ctx context.Context, q *storedb.Queries, projectID 
 	if (content.relatedID == nil) != (content.relation == "") {
 		return requirementContent{}, invalid("body.relation", "a supplement or a change needs the original requirement")
 	}
+	docs := row.AffectedDocs
+	if in.AffectedDocsSet {
+		docs = in.AffectedDocs
+	}
+	normalized, v := domain.NormalizeAffectedDocs(domain.RequirementRelation(content.relation), docs)
+	if v != nil {
+		return requirementContent{}, v
+	}
+	content.affected = normalized
 	return content, nil
 }
 
@@ -270,7 +280,7 @@ func requirementUpdate(row storedb.Requirement, versionID *uuid.UUID) storedb.Up
 		Body: row.Body, Acceptance: row.Acceptance, SortOrder: row.SortOrder, StoryPoints: row.StoryPoints,
 		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
 		ConfirmedAt: row.ConfirmedAt, RelatedRequirementID: row.RelatedRequirementID, Relation: row.Relation,
-		VersionID: versionID,
+		VersionID: versionID, AffectedDocs: docsOrEmpty(row.AffectedDocs),
 	}
 }
 

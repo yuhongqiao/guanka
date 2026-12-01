@@ -192,6 +192,11 @@ func (s *Service) UpdateVersion(ctx context.Context, actor Actor, project, code 
 		}); err != nil {
 			return err
 		}
+		if action == "version.closed" {
+			if err := s.maybeCloseBaseline(ctx, q, actor, m.Project.ID, locked); err != nil {
+				return err
+			}
+		}
 		out, err = s.loadVersion(ctx, q, locked, versionActions(m))
 		return err
 	})

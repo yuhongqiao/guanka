@@ -494,10 +494,21 @@ func (s *Service) finishReview(ctx context.Context, q *storedb.Queries, actor Ac
 	if err != nil {
 		return err
 	}
-	return s.record(ctx, q, actor, ActivityInput{
+	if err := s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &projectID, Action: "review.concluded", ObjectType: "review", ObjectID: &row.ID, Label: title,
 		Detail: map[string]any{"status": string(outcome), "tasks": n},
-	})
+	}); err != nil {
+		return err
+	}
+	if row.Phase == string(domain.PhaseDesign) {
+		if err := s.maybeDesignBaseline(ctx, q, actor, projectID, row.VersionID); err != nil {
+			return err
+		}
+	}
+	if outcome == domain.OutcomePassed || outcome == domain.OutcomeConditional {
+		return s.recordApprovedVersions(ctx, q, projectID, row.ID)
+	}
+	return nil
 }
 
 func (s *Service) returnPhases(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, row storedb.Review, status string) error {
@@ -605,7 +616,13 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		if links == nil {
 			links = []string{}
 		}
-		viewItems = append(viewItems, ReviewItem{Requirement: item.Code, Name: item.Name, Links: links})
+		hint, err := s.masterHint(ctx, q, m.Project.ID, storedb.Requirement{
+			Code: item.Code, CreatedAt: item.CreatedAt, AffectedDocs: item.AffectedDocs,
+		}, row.Phase)
+		if err != nil {
+			return Review{}, err
+		}
+		viewItems = append(viewItems, ReviewItem{Requirement: item.Code, Name: item.Name, Links: links, MasterDocHint: hint})
 	}
 	texts, err := q.ListCriteriaTexts(ctx, storedb.ListCriteriaTextsParams{ProjectID: m.Project.ID, Phase: row.Phase})
 	if err != nil {
@@ -684,11 +701,15 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 	if texts == nil {
 		texts = []string{}
 	}
+	approved, err := s.approvedDocs(ctx, q, row.ID)
+	if err != nil {
+		return Review{}, err
+	}
 	view := Review{
 		ID: row.ID, Version: versionCode, Phase: row.Phase, Status: row.Status, SelfCheck: row.SelfCheck,
 		Issues: row.Issues, Deadline: formatDate(row.Deadline), ApplicantName: applicant, ApplicantKind: row.ApplicantKind,
 		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts, Testing: []TestingFact{},
-		AllowedActions: actions, CreatedAt: row.CreatedAt,
+		ApprovedDocs: approved, AllowedActions: actions, CreatedAt: row.CreatedAt,
 	}
 	if row.Phase == string(domain.PhaseTesting) {
 		g, err := s.loadTestGraph(ctx, q, m.Project.ID)

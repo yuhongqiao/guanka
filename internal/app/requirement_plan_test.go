@@ -182,7 +182,9 @@ func TestAcceptanceLinesAreJudgedAndThenLocked(t *testing.T) {
 		t.Fatal(err)
 	}
 	relation := "supplement"
-	linked, err := svc.UpdateRequirement(ctx, admin, "shop", child.Code, RequirementInput{Related: &req.Code, Relation: &relation})
+	linked, err := svc.UpdateRequirement(ctx, admin, "shop", child.Code, RequirementInput{
+		Related: &req.Code, Relation: &relation, AffectedDocs: []string{"none"}, AffectedDocsSet: true,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

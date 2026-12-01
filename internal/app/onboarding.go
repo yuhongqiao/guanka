@@ -225,6 +225,14 @@ func (s *Service) Backfill(ctx context.Context, actor Actor, code string, items 
 			}); err != nil {
 				return err
 			}
+			if one.item.Phase == string(domain.PhaseDesign) {
+				req := locked[one.item.Requirement]
+				if req.row.VersionID != nil {
+					if err := s.maybeDesignBaseline(ctx, q, actor, project.ID, *req.row.VersionID); err != nil {
+						return err
+					}
+				}
+			}
 		}
 		out, err = s.onboardingView(ctx, q, m)
 		return err

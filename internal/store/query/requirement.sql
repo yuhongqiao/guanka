@@ -2,11 +2,11 @@
 INSERT INTO requirement (
     project_id, version_id, number, code, name, priority, owner_id, doc_path,
     body, acceptance, sort_order, story_points, source, raised_by, confirmed_by, confirm_via,
-    confirmed_at, related_requirement_id, relation
+    confirmed_at, related_requirement_id, relation, affected_docs
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7, $8,
     $9, $10, $11, $12, $13, $14, $15, $16,
-    $17, $18, $19
+    $17, $18, $19, $20
 )
 RETURNING *;
 
@@ -38,7 +38,8 @@ UPDATE requirement
 SET name = $2, priority = $3, owner_id = $4, doc_path = $5,
     body = $6, acceptance = $7, sort_order = $8, story_points = $9,
     source = $10, raised_by = $11, confirmed_by = $12, confirm_via = $13,
-    confirmed_at = $14, related_requirement_id = $15, relation = $16, version_id = $17
+    confirmed_at = $14, related_requirement_id = $15, relation = $16, version_id = $17,
+    affected_docs = $18
 WHERE id = $1
 RETURNING *;
 

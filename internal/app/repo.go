@@ -448,6 +448,9 @@ func (s *Service) OpenRepoFile(ctx context.Context, actor Actor, project, rawPat
 // OpenPrototype returns one file from the prototype directory. The caller has
 // already checked the preview token.
 func (s *Service) OpenPrototype(ctx context.Context, project, rawPath string) ([]byte, error) {
+	if rel, ok := strings.CutPrefix(rawPath, "m/"); ok {
+		return s.OpenMasterPreview(ctx, project, rel)
+	}
 	var repo storedb.Repo
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		row, err := q.GetProjectByCode(ctx, project)

@@ -227,16 +227,25 @@ type PhasePlan struct {
 
 // Delivery is one version's delivery list.
 type Delivery struct {
-	Project     string         `json:"project"`
-	ProjectName string         `json:"projectName"`
-	Version     string         `json:"version"`
-	Scope       string         `json:"scope"`
-	Status      string         `json:"status"`
-	Phases      []PhasePlan    `json:"phases"`
-	Released    int            `json:"released"`
-	InProgress  int            `json:"inProgress"`
-	Skipped     int            `json:"skipped"`
-	Items       []DeliveryItem `json:"items"`
+	Project     string            `json:"project"`
+	ProjectName string            `json:"projectName"`
+	Version     string            `json:"version"`
+	Scope       string            `json:"scope"`
+	Status      string            `json:"status"`
+	Phases      []PhasePlan       `json:"phases"`
+	Released    int               `json:"released"`
+	InProgress  int               `json:"inProgress"`
+	Skipped     int               `json:"skipped"`
+	Items       []DeliveryItem    `json:"items"`
+	Baseline    *DeliveryBaseline `json:"baseline"`
+}
+
+// DeliveryBaseline is the latest baseline of the version shown on the delivery list.
+type DeliveryBaseline struct {
+	ID   string      `json:"id"`
+	Name string      `json:"name"`
+	At   string      `json:"at"`
+	Docs []MasterRef `json:"docs"`
 }
 
 // DeliveryItem is one requirement on the delivery list.
@@ -320,6 +329,7 @@ type Requirement struct {
 	ConfirmedAt  string                  `json:"confirmedAt,omitempty"`
 	Related      string                  `json:"related,omitempty"`
 	Relation     string                  `json:"relation,omitempty"`
+	AffectedDocs []string                `json:"affectedDocs"`
 	CurrentPhase string                  `json:"currentPhase"`
 	BodyLocked   bool                    `json:"bodyLocked"`
 	TaskCount    int                     `json:"taskCount"`
@@ -426,6 +436,7 @@ type Review struct {
 	ApplicantKind         string        `json:"applicantKind"`
 	OwnerName             string        `json:"ownerName,omitempty"`
 	Items                 []ReviewItem  `json:"items"`
+	ApprovedDocs          []MasterRef   `json:"approvedDocs"`
 	Approvers             []Ballot      `json:"approvers"`
 	Criteria              []string      `json:"criteria"`
 	Testing               []TestingFact `json:"testing"`
@@ -436,9 +447,10 @@ type Review struct {
 
 // ReviewItem is one requirement covered by a review, with the links typed at request time.
 type ReviewItem struct {
-	Requirement string   `json:"requirement"`
-	Name        string   `json:"name"`
-	Links       []string `json:"links"`
+	Requirement   string      `json:"requirement"`
+	Name          string      `json:"name"`
+	Links         []string    `json:"links"`
+	MasterDocHint *MasterHint `json:"masterDocHint,omitempty"`
 }
 
 // Ballot is one current approver's vote, or a pending seat.

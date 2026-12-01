@@ -18,27 +18,29 @@ import (
 // DocPathSet means the caller sent DocPath. An empty path then restores the suggested path.
 // ClearOwner removes the owner. A nil OwnerID without ClearOwner leaves the owner unchanged.
 type RequirementInput struct {
-	Version        string
-	Pool           bool
-	Name           string
-	Priority       string
-	DocPath        string
-	DocPathSet     bool
-	OwnerID        *uuid.UUID
-	ClearOwner     bool
-	Body           *string
-	Acceptance     *string
-	StoryPoints    *float64
-	ClearPoints    bool
-	SortOrder      *int
-	Source         *string
-	RaisedBy       *string
-	ConfirmedBy    *string
-	ConfirmVia     *string
-	ConfirmedAt    *time.Time
-	ClearConfirmed bool
-	Related        *string
-	Relation       *string
+	Version         string
+	Pool            bool
+	Name            string
+	Priority        string
+	DocPath         string
+	DocPathSet      bool
+	OwnerID         *uuid.UUID
+	ClearOwner      bool
+	Body            *string
+	Acceptance      *string
+	StoryPoints     *float64
+	ClearPoints     bool
+	SortOrder       *int
+	Source          *string
+	RaisedBy        *string
+	ConfirmedBy     *string
+	ConfirmVia      *string
+	ConfirmedAt     *time.Time
+	ClearConfirmed  bool
+	Related         *string
+	Relation        *string
+	AffectedDocs    []string
+	AffectedDocsSet bool
 }
 
 // RequirementFilter selects requirements. Pool limits the list to the backlog.
@@ -138,6 +140,7 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 			Body: content.body, Acceptance: content.acceptance, SortOrder: sort,
 			StoryPoints: content.points, Source: content.source, RaisedBy: content.raisedBy,
 			ConfirmedBy: content.confirmedBy, ConfirmVia: content.confirmVia, ConfirmedAt: content.confirmedAt,
+			AffectedDocs: []string{},
 		})
 		if err != nil {
 			return err
@@ -172,6 +175,11 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 				Detail: map[string]any{"phase": string(phase), "default": true},
 			}); err != nil {
 				return err
+			}
+			if phase == domain.PhaseDesign && versionID != nil {
+				if err := s.maybeDesignBaseline(ctx, q, actor, m.Project.ID, *versionID); err != nil {
+					return err
+				}
 			}
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
@@ -333,6 +341,7 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 			Body: next.body, Acceptance: next.acceptance, SortOrder: next.sort, StoryPoints: next.points,
 			Source: next.source, RaisedBy: next.raisedBy, ConfirmedBy: next.confirmedBy, ConfirmVia: next.confirmVia,
 			ConfirmedAt: next.confirmedAt, RelatedRequirementID: next.relatedID, Relation: next.relation, VersionID: row.VersionID,
+			AffectedDocs: next.affected,
 		})
 		if err != nil {
 			return err
@@ -468,6 +477,11 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 			}); err != nil {
 				return err
 			}
+			if phase == string(domain.PhaseDesign) && row.VersionID != nil {
+				if err := s.maybeDesignBaseline(ctx, q, actor, m.Project.ID, *row.VersionID); err != nil {
+					return err
+				}
+			}
 		}
 		fresh, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
 		if err != nil {
@@ -492,6 +506,13 @@ func (s *Service) resolveVersion(ctx context.Context, q *storedb.Queries, projec
 		return storedb.Version{}, ErrNotFound
 	}
 	return row, err
+}
+
+func docsOrEmpty(docs []string) []string {
+	if docs == nil {
+		return []string{}
+	}
+	return docs
 }
 
 func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, full bool) (Requirement, error) {
@@ -554,7 +575,7 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		OwnerID: row.OwnerID, Version: versionCode, Phases: states,
 		Body: row.Body, BodyHTML: html, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
 		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
-		Relation: row.Relation, CurrentPhase: currentPhaseName(states),
+		Relation: row.Relation, AffectedDocs: docsOrEmpty(row.AffectedDocs), CurrentPhase: currentPhaseName(states),
 		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
 		Children:  []RequirementLink{}, Revisions: []RequirementRevision{},

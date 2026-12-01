@@ -328,9 +328,31 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			Boundaries:  listOf(bounds),
 		})
 	}
+	baseline, err := s.deliveryBaseline(ctx, q, row.ID)
+	if err != nil {
+		return Delivery{}, err
+	}
 	return Delivery{
 		Project: m.Project.Code, ProjectName: m.Project.Name, Version: view.Code, Scope: view.Scope, Status: view.Status,
 		Phases: view.Phases, Released: released, InProgress: doing, Skipped: skipped, Items: listOf(items),
+		Baseline: baseline,
+	}, nil
+}
+
+func (s *Service) deliveryBaseline(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) (*DeliveryBaseline, error) {
+	row, err := q.LatestBaselineForVersion(ctx, versionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	docs, err := q.ListBaselineDocs(ctx, row.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &DeliveryBaseline{
+		ID: row.ID.String(), Name: row.Name, At: row.CreatedAt.UTC().Format(time.RFC3339), Docs: docRefs(docs),
 	}, nil
 }
 
@@ -407,9 +429,34 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 			Deployments: strings.Join(deploys, "；"), Boundaries: strings.Join(bounds, "；"),
 		})
 	}
+	baselineName := "先打基线"
+	baselineAt := ""
+	baselineDocs := []string{"—", "—", "—", "—"}
+	hasBaseline := view.Baseline != nil
+	if hasBaseline {
+		baselineName = view.Baseline.Name
+		if len(view.Baseline.At) >= 10 {
+			baselineAt = view.Baseline.At[:10]
+		}
+		byKind := map[string]string{}
+		for _, doc := range view.Baseline.Docs {
+			if doc.Version > 0 {
+				byKind[doc.Kind] = "v" + strconv.Itoa(doc.Version)
+			}
+		}
+		baselineDocs = make([]string, 0, 4)
+		for _, kind := range domain.DocKinds() {
+			text := byKind[kind]
+			if text == "" {
+				text = "—"
+			}
+			baselineDocs = append(baselineDocs, text)
+		}
+	}
 	return render.DeliveryDoc{
 		Project: view.Project, ProjectName: view.ProjectName, Version: view.Version, Scope: view.Scope,
 		Plan: plan, Released: view.Released, InProgress: view.InProgress, Skipped: view.Skipped, Rows: rows,
+		HasBaseline: hasBaseline, BaselineName: baselineName, BaselineAt: baselineAt, BaselineDocs: baselineDocs,
 	}
 }
 
