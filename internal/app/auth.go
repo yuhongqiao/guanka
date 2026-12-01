@@ -182,6 +182,25 @@ func (s *Service) Register(ctx context.Context, name, email, password, ip string
 	if !validPassword(password) {
 		return LoginResult{}, invalid("body.password", "use at least 12 characters")
 	}
+	var open bool
+	var domains []string
+	if err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		stored, _, err := loadSignup(ctx, q)
+		if err != nil {
+			return err
+		}
+		open = domain.SignupOpen(s.signupFromEnv, stored.AllowSignup)
+		domains = stored.EmailDomains
+		return nil
+	}); err != nil {
+		return LoginResult{}, err
+	}
+	if !open {
+		return LoginResult{}, &domain.Violation{Code: domain.CodeForbidden, Message: "sign-up is closed"}
+	}
+	if !domain.EmailDomainAllowed(email, domains, true) {
+		return LoginResult{}, &domain.Violation{Code: domain.CodeSignupDomainDenied, Message: "this email domain cannot register"}
+	}
 	hash, err := HashPassword(password)
 	if err != nil {
 		return LoginResult{}, err

@@ -32,6 +32,7 @@ type Service struct {
 	publicURL     string
 	prototypeURL  string
 	appSecret     string
+	signupFromEnv bool
 }
 
 // New returns a service that uses time.Now. pool stays open for the process.
@@ -49,10 +50,13 @@ func (s *Service) SetRepoFetcher(fetch func(context.Context, gitsync.Request) (g
 	s.repoFetcher = fetch
 }
 
-// SetPublicURL is the address users open. Webhook addresses are built from it.
+// SetPublicURL is the address users open. Webhook addresses and the single sign-on callback are built from it.
 func (s *Service) SetPublicURL(raw string) {
 	s.publicURL = strings.TrimRight(strings.TrimSpace(raw), "/")
 }
+
+// SetSignupFromEnv records ALLOW_SIGNUP. True forces self-service registration on.
+func (s *Service) SetSignupFromEnv(open bool) { s.signupFromEnv = open }
 
 // SetPrototype is the separate origin that serves HTML prototypes, plus the
 // secret that signs a short-lived preview address. An empty address disables preview.

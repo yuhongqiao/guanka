@@ -360,6 +360,7 @@ func TestEmptyBootstrapIssuesOneAdmin(t *testing.T) {
 
 func TestRegisterSignsInAnOrdinaryUser(t *testing.T) {
 	svc := newTestService(t)
+	svc.SetSignupFromEnv(true)
 	ctx := context.Background()
 	if _, err := svc.Register(ctx, "", "not-an-email", "short", "10.2.0.1"); !errors.As(err, new(*ValidationError)) {
 		t.Fatalf("invalid register: %v", err)

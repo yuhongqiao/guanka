@@ -86,6 +86,7 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 		if err != nil {
 			return err
 		}
+		criteria := domain.ProjectCriteria(readGateMap(ctx, q))
 		for _, phase := range domain.AllPhases() {
 			spec, ok := file.Phase(string(phase))
 			if !ok {
@@ -97,7 +98,7 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 			if err != nil {
 				return err
 			}
-			for i, text := range spec.Criteria {
+			for i, text := range criteria[string(phase)] {
 				if err := q.InsertPhaseCriterion(ctx, storedb.InsertPhaseCriterionParams{
 					PhaseConfigID: cfg.ID, Position: int32(i), Text: text,
 				}); err != nil {
