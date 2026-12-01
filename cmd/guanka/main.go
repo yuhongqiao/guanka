@@ -147,6 +147,7 @@ func serve() error {
 	svc.SetFiles(cfg.DataDir, int64(cfg.MaxUploadMB)<<20)
 	svc.SetPublicURL(cfg.PublicURL)
 	svc.SetPrototype(cfg.PrototypeURL, cfg.AppSecret)
+	svc.SetSignupFromEnv(cfg.AllowSignup)
 	issued, err := svc.BootstrapAdmin(ctx, cfg.AdminEmail, cfg.AdminPassword)
 	if err != nil {
 		return err
