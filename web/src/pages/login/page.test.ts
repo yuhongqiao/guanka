@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { me, mountApp } from '@/test/mount'
 
 function json(body: unknown, status = 200) {
@@ -10,6 +11,8 @@ function json(body: unknown, status = 200) {
 }
 
 afterEach(() => {
+  localStorage.clear()
+  i18n.global.locale.value = 'zh-CN'
   vi.unstubAllGlobals()
 })
 
@@ -72,6 +75,40 @@ describe('login page', () => {
     )
     const open = await mountApp('/login')
     await vi.waitFor(() => expect(open.text()).toContain('注册账号'))
+    expect(open.find('a[href="/api/auth/oidc/start"]').exists()).toBe(false)
     open.unmount()
+  })
+
+  it('shows the company sign-in button and the reason a company sign-in failed', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({ allowSignup: false, oidcEnabled: true, oidcButtonText: '用门店账号登录' }),
+      ),
+    )
+    const named = await mountApp('/login')
+    await vi.waitFor(() => expect(named.text()).toContain('用门店账号登录'))
+    expect(named.find('a[href="/api/auth/oidc/start"]').exists()).toBe(true)
+    named.unmount()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: false, oidcEnabled: true, oidcButtonText: '' })),
+    )
+    const fallback = await mountApp('/login?oidc=OIDC_STATE_INVALID')
+    await vi.waitFor(() => expect(fallback.text()).toContain('用公司账号登录'))
+    expect(fallback.text()).toContain('登录状态已失效，请重新开始')
+    fallback.unmount()
+  })
+
+  it('uses the English company sign-in label', async () => {
+    localStorage.setItem('guanka.locale', 'en')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: false, oidcEnabled: true, oidcButtonText: '' })),
+    )
+    const wrapper = await mountApp('/login')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Sign in with your company account'))
+    wrapper.unmount()
   })
 })

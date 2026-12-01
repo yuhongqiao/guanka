@@ -88,6 +88,7 @@ const canViewOrg = computed(
   () =>
     props.me?.isAdmin === true || globalRole.value === 'admin' || globalRole.value === 'manager',
 )
+const canViewAdmin = computed(() => props.me?.isAdmin === true || globalRole.value === 'admin')
 const initial = computed(() => (props.me?.name ?? '?').slice(0, 1))
 
 type Item = { name: string; to: string; exact: boolean; icon: string; count?: 'bugs' | 'reviews' }
@@ -500,6 +501,40 @@ async function jump() {
               >
                 <LineIcon name="company" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.company') }}</span>
+              </RouterLink>
+            </div>
+          </template>
+        </template>
+        <template v-if="canViewAdmin">
+          <button
+            v-if="!collapsed"
+            type="button"
+            class="side-label w-[calc(100%-1rem)] text-left"
+            @click="toggleGroup('admin')"
+          >
+            {{ t('nav.admin') }}
+          </button>
+          <template v-if="collapsed || groupOpen('admin')">
+            <div class="side-row">
+              <RouterLink
+                class="side-link"
+                :class="{ 'side-link-on': isOn('/admin/settings') }"
+                to="/admin/settings"
+                :title="t('nav.adminSettings')"
+              >
+                <LineIcon name="settings" :size="18" />
+                <span v-if="!collapsed">{{ t('nav.adminSettings') }}</span>
+              </RouterLink>
+            </div>
+            <div class="side-row">
+              <RouterLink
+                class="side-link"
+                :class="{ 'side-link-on': isOn('/admin/system') }"
+                to="/admin/system"
+                :title="t('nav.adminSystem')"
+              >
+                <LineIcon name="server" :size="18" />
+                <span v-if="!collapsed">{{ t('nav.adminSystem') }}</span>
               </RouterLink>
             </div>
           </template>

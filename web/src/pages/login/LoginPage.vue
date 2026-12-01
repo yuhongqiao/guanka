@@ -20,6 +20,15 @@ const { data: options } = useQuery({
   retry: false,
 })
 const allowSignup = computed(() => options.value?.allowSignup === true)
+const oidcEnabled = computed(() => options.value?.oidcEnabled === true)
+const oidcLabel = computed(() => options.value?.oidcButtonText || t('login.sso'))
+const oidcNotice = computed(() => {
+  const code = route.query.oidc
+  if (typeof code !== 'string' || code === '') return ''
+  const key = `errors.${code}`
+  const text = String(t(key))
+  return text === key ? String(t('errors.UNKNOWN', { code })) : text
+})
 const email = ref('')
 const password = ref('')
 const error = ref<unknown>(null)
@@ -60,6 +69,7 @@ async function submit() {
       </p>
       <h1 class="text-xl font-semibold text-ink">{{ t('login.title') }}</h1>
       <p class="text-sm text-muted">{{ t('login.lead') }}</p>
+      <Alert v-if="oidcNotice">{{ oidcNotice }}</Alert>
       <Alert v-if="error && !fieldMessage(translate, error, 'body.email')">{{
         errorText(translate, error)
       }}</Alert>
@@ -90,6 +100,7 @@ async function submit() {
         </p>
       </div>
       <Button class="w-full" type="submit" :pending="pending">{{ t('login.submit') }}</Button>
+      <a v-if="oidcEnabled" class="btn text-center" href="/api/auth/oidc/start">{{ oidcLabel }}</a>
       <p v-if="allowSignup" class="text-sm text-muted">
         {{ t('login.noAccount') }}
         <RouterLink to="/register">{{ t('login.register') }}</RouterLink>

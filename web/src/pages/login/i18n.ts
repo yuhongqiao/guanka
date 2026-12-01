@@ -10,6 +10,7 @@ const messages: LocaleMessages = {
     submit: '登录',
     noAccount: '还没有账号？',
     register: '注册账号',
+    sso: '用公司账号登录',
   },
   en: {
     title: 'Sign in',
@@ -20,6 +21,7 @@ const messages: LocaleMessages = {
     submit: 'Sign in',
     noAccount: 'No account yet?',
     register: 'Create one',
+    sso: 'Sign in with your company account',
   },
 }
 

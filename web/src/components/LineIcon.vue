@@ -58,6 +58,7 @@ const icons: Record<string, Component> = {
   blockers: TriangleAlert,
   activity: Activity,
   settings: Settings,
+  server: Server,
   users: Users,
   departments: Building2,
   company: Globe,

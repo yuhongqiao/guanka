@@ -14,7 +14,6 @@ const route: RouteRecordRaw[] = [
   },
   soon('/projects/:project/reports', 'reports', 'nav.reports'),
   soon('/notifications', 'notifications', 'nav.bell'),
-  soon('/admin/settings', 'admin', 'nav.admin'),
 ]
 
 export default route
