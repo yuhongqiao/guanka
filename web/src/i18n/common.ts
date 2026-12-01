@@ -237,6 +237,8 @@ export const common = {
       add: '添加',
       confirm: '确认',
       reason: '理由',
+      undo: '撤销',
+      saved: '已保存',
     },
     states: {
       loading: '加载中…',
@@ -486,6 +488,8 @@ export const common = {
       add: 'Add',
       confirm: 'Confirm',
       reason: 'Reason',
+      undo: 'Undo',
+      saved: 'Saved',
     },
     states: {
       loading: 'Loading…',

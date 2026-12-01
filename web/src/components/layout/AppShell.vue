@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -220,9 +220,19 @@ function closeMenus() {
   if (help.value) help.value.open = false
 }
 
-function onSwitcherToggle(event: Event) {
+function onMenuToggle(event: Event) {
   const details = event.currentTarget
-  switcherOpen.value = details instanceof HTMLDetailsElement && details.open
+  if (!(details instanceof HTMLDetailsElement)) return
+  if (details === switcher.value) switcherOpen.value = details.open
+  if (details.open) {
+    void nextTick(() => {
+      details
+        .querySelector<HTMLElement>('.menu-panel input, .menu-panel button, .menu-panel a')
+        ?.focus()
+    })
+    return
+  }
+  if (details.contains(document.activeElement)) details.querySelector('summary')?.focus()
 }
 
 function onDocumentClick(event: MouseEvent) {
@@ -308,7 +318,7 @@ async function jump() {
         <span class="brand-mark" aria-hidden="true">关</span>
         <span>{{ t('app.name') }}</span>
       </RouterLink>
-      <details ref="switcher" class="menu" @toggle="onSwitcherToggle">
+      <details ref="switcher" class="menu" @toggle="onMenuToggle">
         <summary class="menu-trigger" data-testid="project-switch">
           <span class="truncate">{{ currentName }}</span>
           <LineIcon name="chevron" />
@@ -353,13 +363,13 @@ async function jump() {
       <button v-if="!props.me" type="button" class="text-sm text-muted" @click="toggleLocale">
         {{ t('app.switchLanguage') }}
       </button>
-      <details ref="help" class="menu">
+      <details ref="help" class="menu" @toggle="onMenuToggle">
         <summary class="icon-button" :aria-label="t('nav.help')">
           <LineIcon name="help" :size="18" />
         </summary>
         <div class="menu-panel right-0 w-64 p-3 text-sm text-ink">{{ t('nav.helpBody') }}</div>
       </details>
-      <details v-if="props.me" ref="account" class="menu">
+      <details v-if="props.me" ref="account" class="menu" @toggle="onMenuToggle">
         <summary class="account-trigger">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
           <span class="max-sm:hidden">{{ props.me.name }}</span>

@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { DialogContent, DialogOverlay, DialogRoot, DialogTitle } from 'reka-ui'
+import { toRef } from 'vue'
+import { useOverlayFocus, useReducedMotion } from '@/lib/motion'
 
-defineProps<{ open: boolean; title: string }>()
+const props = defineProps<{ open: boolean; title: string }>()
 const emit = defineEmits<{ close: [] }>()
+const reduced = useReducedMotion()
+useOverlayFocus(toRef(props, 'open'))
 
 function onOpen(value: boolean) {
   if (!value) emit('close')
@@ -11,19 +15,26 @@ function onOpen(value: boolean) {
 
 <template>
   <DialogRoot :open="open" @update:open="onOpen">
-    <DialogOverlay v-if="open" class="fixed inset-0 z-30 bg-ink/30" />
-    <DialogContent
-      v-if="open"
-      class="fixed inset-y-0 right-0 z-40 flex w-[560px] max-w-full flex-col border-l border-line bg-white p-6"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="title"
-      @keydown.esc="emit('close')"
-    >
-      <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
-      <div class="mt-4 min-h-0 flex-1 overflow-auto">
-        <slot />
-      </div>
-    </DialogContent>
+    <Transition :name="reduced ? 'fade' : 'mask'">
+      <DialogOverlay v-if="open" class="overlay-mask" />
+    </Transition>
+    <Transition :name="reduced ? 'fade' : 'sheet'">
+      <DialogContent
+        v-if="open"
+        class="sheet-panel"
+        :class="reduced ? 'motion-fade' : 'motion-drawer'"
+        data-overlay
+        :data-motion="reduced ? 'fade' : 'drawer'"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+        @keydown.esc="emit('close')"
+      >
+        <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
+        <div class="mt-4 min-h-0 flex-1 overflow-auto">
+          <slot />
+        </div>
+      </DialogContent>
+    </Transition>
   </DialogRoot>
 </template>

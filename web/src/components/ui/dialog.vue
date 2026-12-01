@@ -1,8 +1,12 @@
 <script setup lang="ts">
 import { DialogContent, DialogOverlay, DialogRoot, DialogTitle } from 'reka-ui'
+import { toRef } from 'vue'
+import { useOverlayFocus, useReducedMotion } from '@/lib/motion'
 
-defineProps<{ open: boolean; title: string }>()
+const props = defineProps<{ open: boolean; title: string }>()
 const emit = defineEmits<{ close: [] }>()
+const reduced = useReducedMotion()
+useOverlayFocus(toRef(props, 'open'))
 
 function onOpen(value: boolean) {
   if (!value) emit('close')
@@ -11,19 +15,26 @@ function onOpen(value: boolean) {
 
 <template>
   <DialogRoot :open="open" @update:open="onOpen">
-    <DialogOverlay v-if="open" class="fixed inset-0 z-30 bg-ink/30" />
-    <DialogContent
-      v-if="open"
-      class="fixed top-1/2 left-1/2 z-40 w-[480px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-white p-6"
-      role="dialog"
-      aria-modal="true"
-      :aria-label="title"
-      @keydown.esc="emit('close')"
-    >
-      <DialogTitle class="text-lg font-semibold tracking-tight">{{ title }}</DialogTitle>
-      <div class="mt-4">
-        <slot />
-      </div>
-    </DialogContent>
+    <Transition :name="reduced ? 'fade' : 'mask'">
+      <DialogOverlay v-if="open" class="overlay-mask" />
+    </Transition>
+    <Transition :name="reduced ? 'fade' : 'dialog'">
+      <DialogContent
+        v-if="open"
+        class="dialog-panel"
+        :class="reduced ? 'motion-fade' : 'motion-pop'"
+        data-overlay
+        :data-motion="reduced ? 'fade' : 'pop'"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="title"
+        @keydown.esc="emit('close')"
+      >
+        <DialogTitle class="text-lg font-semibold tracking-tight">{{ title }}</DialogTitle>
+        <div class="mt-4">
+          <slot />
+        </div>
+      </DialogContent>
+    </Transition>
   </DialogRoot>
 </template>

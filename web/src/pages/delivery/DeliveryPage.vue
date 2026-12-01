@@ -5,13 +5,14 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { showDate } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { safeHref } from '@/lib/href'
-import { PHASES, statusMark } from '@/lib/phases'
+import { PHASES } from '@/lib/phases'
 import type { components } from '@/api/schema'
 
 type Delivery = components['schemas']['Delivery']
@@ -228,9 +229,12 @@ function retry() {
                 </td>
                 <td class="p-3">
                   <p v-for="phase in PHASES" :key="phase">
-                    {{ statusMark(phaseStatus(item, phase)) }} {{ t(`phase.${phase}`) }}
-                    {{ t(`status.${phaseStatus(item, phase)}`) }}
-                    {{ phasePassedOn(item, phase) }}
+                    <span class="status" :data-status="phaseStatus(item, phase)">
+                      <StatusIcon :status="phaseStatus(item, phase)" />
+                      {{ t(`phase.${phase}`) }}
+                      {{ t(`status.${phaseStatus(item, phase)}`) }}
+                      {{ phasePassedOn(item, phase) }}
+                    </span>
                   </p>
                 </td>
                 <td class="p-3">

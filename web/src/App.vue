@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, watch } from 'vue'
+import { computed, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AppShell from '@/components/layout/AppShell.vue'
+import ToastHost from '@/components/ToastHost.vue'
+import { onAppKey } from '@/lib/keys'
+import { prefersReducedMotion } from '@/lib/motion'
 
 const localeKey = 'guanka.locale'
 const { t, locale } = useI18n()
@@ -43,18 +46,51 @@ async function logout() {
   client.clear()
   await router.push({ name: 'login' })
 }
+
+let motionMedia: MediaQueryList | null = null
+
+function syncMotion() {
+  document.documentElement.dataset.motion = prefersReducedMotion() ? 'reduce' : 'full'
+}
+
+onMounted(() => {
+  syncMotion()
+  if (typeof window.matchMedia === 'function') {
+    motionMedia = window.matchMedia('(prefers-reduced-motion: reduce)')
+    motionMedia.addEventListener('change', syncMotion)
+  }
+  document.addEventListener('keydown', onAppKey)
+})
+
+onUnmounted(() => {
+  motionMedia?.removeEventListener('change', syncMotion)
+  document.removeEventListener('keydown', onAppKey)
+})
 </script>
 
 <template>
   <AppShell v-if="showShell" :me="me" @logout="logout">
-    <RouterView />
+    <RouterView v-slot="{ Component }">
+      <Transition name="page">
+        <div :key="route.path" class="page-frame">
+          <component :is="Component" />
+        </div>
+      </Transition>
+    </RouterView>
   </AppShell>
   <div v-else class="public-shell">
     <button type="button" class="lang-switch" @click="toggleLocale">
       {{ t('app.switchLanguage') }}
     </button>
     <div class="public-main">
-      <RouterView />
+      <RouterView v-slot="{ Component }">
+        <Transition name="page">
+          <div :key="route.path" class="page-frame">
+            <component :is="Component" />
+          </div>
+        </Transition>
+      </RouterView>
     </div>
   </div>
+  <ToastHost />
 </template>

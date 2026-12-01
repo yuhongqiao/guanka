@@ -1,6 +1,5 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { nextTick } from 'vue'
 import ReasonDialog from '@/components/ReasonDialog.vue'
 import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
@@ -71,8 +70,7 @@ describe('page states', () => {
       url.pathname === '/api/projects' ? new Promise<Response>(() => {}) : pageFor(url, 'empty'),
     )
     const loading = await mountApp('/projects')
-    await nextTick()
-    expect(loading.text()).toContain('加载中')
+    await vi.waitFor(() => expect(loading.text()).toContain('加载中'))
     loading.unmount()
 
     stubFetch((url) => pageFor(url, 'empty'))
