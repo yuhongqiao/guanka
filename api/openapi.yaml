@@ -190,6 +190,18 @@ components:
       required:
         - allowSignup
       type: object
+    Backfill-phasesRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Item"
+          maxItems: 60
+          minItems: 1
+          type: array
+      required:
+        - items
+      type: object
     Ballot:
       additionalProperties: false
       properties:
@@ -803,10 +815,16 @@ components:
           type: string
         name:
           type: string
+        onboarding:
+          description: Open the onboarding window so passed phases can be recorded.
+          type: boolean
         startsOn:
           description: YYYY-MM-DD. Empty means none.
           type: string
         summary:
+          type: string
+        template:
+          description: Project template id. Empty uses zh-CN.
           type: string
       required:
         - code
@@ -1243,6 +1261,8 @@ components:
     DeliveryPhase:
       additionalProperties: false
       properties:
+        passedOn:
+          type: string
         phase:
           type: string
         status:
@@ -1962,6 +1982,30 @@ components:
     Item:
       additionalProperties: false
       properties:
+        evidence:
+          description: Why this phase counts as passed. At most 500 characters.
+          type: string
+        passedOn:
+          description: YYYY-MM-DD. The day the phase actually passed.
+          format: date
+          type: string
+        phase:
+          type: string
+        requirement:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - requirement
+        - phase
+        - passedOn
+        - evidence
+        - rowVersion
+      type: object
+    Item1:
+      additionalProperties: false
+      properties:
         links:
           description: Artifact links for this requirement. Omit for none.
           items:
@@ -2082,6 +2126,95 @@ components:
         version:
           description: Target version. Omit or leave empty to move back to the backlog.
           type: string
+      type: object
+    Onboarding:
+      additionalProperties: false
+      properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
+        backfilledPhases:
+          format: int64
+          type: integer
+        dependencies:
+          format: int64
+          type: integer
+        importedRequirements:
+          format: int64
+          type: integer
+        instructions:
+          type: string
+        lastSyncAt:
+          type: string
+        lastSyncOk:
+          type: boolean
+        onboarding:
+          type: boolean
+        publicUrl:
+          type: string
+        repoBound:
+          type: boolean
+        requirements:
+          items:
+            $ref: "#/components/schemas/OnboardingRequirement"
+          type: array
+        template:
+          type: string
+      required:
+        - onboarding
+        - template
+        - publicUrl
+        - instructions
+        - repoBound
+        - lastSyncOk
+        - importedRequirements
+        - backfilledPhases
+        - dependencies
+        - allowedActions
+        - requirements
+      type: object
+    OnboardingPhase:
+      additionalProperties: false
+      properties:
+        backfilled:
+          type: boolean
+        passedOn:
+          type: string
+        phase:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        status:
+          type: string
+      required:
+        - phase
+        - status
+        - rowVersion
+        - backfilled
+      type: object
+    OnboardingRequirement:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        phases:
+          items:
+            $ref: "#/components/schemas/OnboardingPhase"
+          type: array
+        source:
+          type: string
+        version:
+          type: string
+      required:
+        - code
+        - name
+        - version
+        - source
+        - phases
       type: object
     PageAIAgent:
       additionalProperties: false
@@ -2341,6 +2474,20 @@ components:
         items:
           items:
             $ref: "#/components/schemas/Task"
+          type: array
+        total:
+          format: int64
+          type: integer
+      required:
+        - items
+        - total
+      type: object
+    PageTemplateItem:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TemplateItem"
           type: array
         total:
           format: int64
@@ -2761,6 +2908,8 @@ components:
           type: integer
         name:
           type: string
+        onboarding:
+          type: boolean
         ownerId:
           type: string
         ownerName:
@@ -2771,6 +2920,8 @@ components:
           type: string
         summary:
           type: string
+        template:
+          type: string
       required:
         - id
         - code
@@ -2778,6 +2929,8 @@ components:
         - ownerId
         - ownerName
         - status
+        - template
+        - onboarding
         - currentVersion
         - currentPhase
         - health
@@ -3080,7 +3233,7 @@ components:
       properties:
         items:
           items:
-            $ref: "#/components/schemas/Item"
+            $ref: "#/components/schemas/Item1"
           type: array
         phase:
           type: string
@@ -3772,6 +3925,20 @@ components:
         priority:
           format: int64
           type: integer
+      type: object
+    TemplateItem:
+      additionalProperties: false
+      properties:
+        directory:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - directory
       type: object
     TestCase:
       additionalProperties: false
@@ -6888,6 +7055,90 @@ paths:
           description: Error
       tags:
         - projects
+  /api/projects/{project}/onboarding:
+    get:
+      description: "Progress of an existing project being brought in: repository sync, imported requirements, backfilled phases, and external dependencies. instructions is the text to give an AI. allowedActions includes backfill and finish while a person who manages the project still has the window open, and download for anyone who can view it."
+      operationId: get-onboarding
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Onboarding window
+      tags:
+        - onboarding
+  /api/projects/{project}/onboarding/backfill:
+    post:
+      description: A person who manages the project marks phases passed without a review, while onboarding is open. Each item needs the real pass date, the evidence, and rowVersion. The batch is all or nothing. An AI cannot call it. After onboarding ends the response is 409 ONBOARDING_CLOSED.
+      operationId: backfill-phases
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Backfill-phasesRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Record phases that already passed
+      tags:
+        - onboarding
+  /api/projects/{project}/onboarding/finish:
+    post:
+      description: Closes the window. Further backfill is refused. The request body is an empty object.
+      operationId: finish-onboarding
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: End onboarding
+      tags:
+        - onboarding
   /api/projects/{project}/phases:
     get:
       operationId: list-phases
@@ -7090,6 +7341,40 @@ paths:
       summary: Download a repository file
       tags:
         - repo
+  /api/projects/{project}/repo-template:
+    get:
+      description: A zip with the document directories, the board README, AGENTS.md, and .mcp.json. The token placeholder is ${GUANKA_TOKEN}. Anyone who can view the project can download it, including after onboarding ends.
+      operationId: download-repo-template
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                contentEncoding: base64
+                type: string
+          description: OK
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+            Content-Type:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Download the repository template
+      tags:
+        - onboarding
   /api/projects/{project}/repo/sync:
     post:
       description: Fetches the configured branch, indexes changed documents, and refreshes the spec check. A guest cannot call it. Nothing is synced when the project is paused.
@@ -9088,6 +9373,26 @@ paths:
           description: Error
       tags:
         - tasks
+  /api/templates:
+    get:
+      description: The installed project templates. A new project uses zh-CN when it does not name one.
+      operationId: list-templates
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageTemplateItem"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Project templates
+      tags:
+        - onboarding
   /api/users:
     get:
       operationId: list-users

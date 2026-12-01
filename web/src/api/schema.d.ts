@@ -922,6 +922,66 @@ export interface paths {
         patch: operations["update-member"];
         trace?: never;
     };
+    "/api/projects/{project}/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Onboarding window
+         * @description Progress of an existing project being brought in: repository sync, imported requirements, backfilled phases, and external dependencies. instructions is the text to give an AI. allowedActions includes backfill and finish while a person who manages the project still has the window open, and download for anyone who can view it.
+         */
+        get: operations["get-onboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/onboarding/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record phases that already passed
+         * @description A person who manages the project marks phases passed without a review, while onboarding is open. Each item needs the real pass date, the evidence, and rowVersion. The batch is all or nothing. An AI cannot call it. After onboarding ends the response is 409 ONBOARDING_CLOSED.
+         */
+        post: operations["backfill-phases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/onboarding/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End onboarding
+         * @description Closes the window. Further backfill is refused. The request body is an empty object.
+         */
+        post: operations["finish-onboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/phases": {
         parameters: {
             query?: never;
@@ -1030,6 +1090,26 @@ export interface paths {
          * @description Images other than SVG are shown inline. HTML and other files are downloads. A certificate or password file is refused.
          */
         get: operations["download-repo-doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the repository template
+         * @description A zip with the document directories, the board README, AGENTS.md, and .mcp.json. The token placeholder is ${GUANKA_TOKEN}. Anyone who can view the project can download it, including after onboarding ends.
+         */
+        get: operations["download-repo-template"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1797,6 +1877,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project templates
+         * @description The installed project templates. A new project uses zh-CN when it does not name one.
+         */
+        get: operations["list-templates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/users": {
         parameters: {
             query?: never;
@@ -1938,6 +2038,9 @@ export interface components {
         AuthOptions: {
             /** @description True only when the server was started with ALLOW_SIGNUP=true. */
             allowSignup: boolean;
+        };
+        "Backfill-phasesRequest": {
+            items: components["schemas"]["Item"][];
         };
         Ballot: {
             checks: components["schemas"]["Check"][];
@@ -2186,9 +2289,13 @@ export interface components {
             /** @description YYYY-MM-DD. Empty means none. */
             endsOn?: string;
             name: string;
+            /** @description Open the onboarding window so passed phases can be recorded. */
+            onboarding?: boolean;
             /** @description YYYY-MM-DD. Empty means none. */
             startsOn?: string;
             summary?: string;
+            /** @description Project template id. Empty uses zh-CN. */
+            template?: string;
         };
         "Create-sprintRequest": {
             endsOn?: string;
@@ -2370,6 +2477,7 @@ export interface components {
             phases: components["schemas"]["DeliveryPhase"][];
         };
         DeliveryPhase: {
+            passedOn?: string;
             phase: string;
             status: string;
         };
@@ -2669,6 +2777,19 @@ export interface components {
             status: "ok";
         };
         Item: {
+            /** @description Why this phase counts as passed. At most 500 characters. */
+            evidence: string;
+            /**
+             * Format: date
+             * @description YYYY-MM-DD. The day the phase actually passed.
+             */
+            passedOn: string;
+            phase: string;
+            requirement: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        Item1: {
             /** @description Artifact links for this requirement. Omit for none. */
             links?: string[];
             requirement: string;
@@ -2719,6 +2840,38 @@ export interface components {
             codes?: string[];
             /** @description Target version. Omit or leave empty to move back to the backlog. */
             version?: string;
+        };
+        Onboarding: {
+            allowedActions: string[];
+            /** Format: int64 */
+            backfilledPhases: number;
+            /** Format: int64 */
+            dependencies: number;
+            /** Format: int64 */
+            importedRequirements: number;
+            instructions: string;
+            lastSyncAt?: string;
+            lastSyncOk: boolean;
+            onboarding: boolean;
+            publicUrl: string;
+            repoBound: boolean;
+            requirements: components["schemas"]["OnboardingRequirement"][];
+            template: string;
+        };
+        OnboardingPhase: {
+            backfilled: boolean;
+            passedOn?: string;
+            phase: string;
+            /** Format: int64 */
+            rowVersion: number;
+            status: string;
+        };
+        OnboardingRequirement: {
+            code: string;
+            name: string;
+            phases: components["schemas"]["OnboardingPhase"][];
+            source: string;
+            version: string;
         };
         PageAIAgent: {
             items: components["schemas"]["AIAgent"][];
@@ -2812,6 +2965,11 @@ export interface components {
         };
         PageTask: {
             items: components["schemas"]["Task"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageTemplateItem: {
+            items: components["schemas"]["TemplateItem"][];
             /** Format: int64 */
             total: number;
         };
@@ -2989,11 +3147,13 @@ export interface components {
             /** Format: int64 */
             myTodoCount: number;
             name: string;
+            onboarding: boolean;
             ownerId: string;
             ownerName: string;
             startsOn?: string;
             status: string;
             summary?: string;
+            template: string;
         };
         ProjectPage: {
             allowedActions: string[];
@@ -3107,7 +3267,7 @@ export interface components {
             waitingOn?: string;
         };
         "Request-reviewRequest": {
-            items: components["schemas"]["Item"][];
+            items: components["schemas"]["Item1"][];
             phase: string;
             /** @description What the applicant checked before asking for review. */
             selfCheck?: string;
@@ -3367,6 +3527,11 @@ export interface components {
             estimateHours?: number;
             /** Format: int64 */
             priority?: number;
+        };
+        TemplateItem: {
+            directory: string;
+            id: string;
+            name: string;
         };
         TestCase: {
             allowedActions: string[];
@@ -6306,6 +6471,103 @@ export interface operations {
             };
         };
     };
+    "get-onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "backfill-phases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Backfill-phasesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "finish-onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-phases": {
         parameters: {
             query?: never;
@@ -6522,6 +6784,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-repo-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
             };
             /** @description Error */
             default: {
@@ -8535,6 +8830,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateItem"];
                 };
             };
             /** @description Error */

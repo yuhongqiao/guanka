@@ -67,6 +67,7 @@ func registerPlatform(api huma.API, deps Deps) {
 	registerAuth(api, deps)
 	registerOrg(api, deps)
 	registerProject(api, deps)
+	registerOnboarding(api, deps)
 	registerDesk(api, deps)
 	registerWork(api, deps)
 }

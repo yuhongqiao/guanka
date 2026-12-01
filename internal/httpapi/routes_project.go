@@ -32,6 +32,8 @@ func registerProject(api huma.API, deps Deps) {
 				DepartmentID string `json:"departmentId,omitempty"`
 				StartsOn     string `json:"startsOn,omitempty" doc:"YYYY-MM-DD. Empty means none."`
 				EndsOn       string `json:"endsOn,omitempty" doc:"YYYY-MM-DD. Empty means none."`
+				Template     string `json:"template,omitempty" doc:"Project template id. Empty uses zh-CN."`
+				Onboarding   bool   `json:"onboarding,omitempty" doc:"Open the onboarding window so passed phases can be recorded."`
 			}
 		}) (*body[app.Project], error) {
 			who, svc, err := actorService(ctx, deps)
@@ -41,6 +43,7 @@ func registerProject(api huma.API, deps Deps) {
 			value, err := svc.OpenProject(ctx, who, app.ProjectInput{
 				Code: in.Body.Code, Name: in.Body.Name, Summary: in.Body.Summary,
 				DepartmentID: in.Body.DepartmentID, StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn,
+				Template: in.Body.Template, Onboarding: in.Body.Onboarding,
 			})
 			return result(ctx, value, err)
 		})
