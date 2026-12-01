@@ -35,6 +35,7 @@ func ToolNames() []string {
 		"list_bugs", "report_bug", "resolve_bug",
 		"list_test_cases", "record_test_results",
 		"record_deployment", "get_test_credential",
+		"get_master_doc", "submit_master_doc", "list_baselines",
 	}
 }
 
@@ -166,6 +167,10 @@ func nextStep(code domain.RuleCode) string {
 		return "Next: only a test credential with allow AI can be read; production stays for a person on the web"
 	case domain.CodeRepoNotBound:
 		return "Next: ask a person to bind the repository in project settings"
+	case domain.CodeNoteRequired:
+		return "Next: send a note that says what changed"
+	case domain.CodeZipRejected:
+		return "Next: send a zip that contains index.html, with no links or parent paths, and within the size limit"
 	default:
 		return "Next: do not bypass the refusal. Tell the user"
 	}

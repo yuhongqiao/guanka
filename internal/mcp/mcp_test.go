@@ -33,6 +33,7 @@ func TestToolNames(t *testing.T) {
 		"list_bugs", "report_bug", "resolve_bug",
 		"list_test_cases", "record_test_results",
 		"record_deployment", "get_test_credential",
+		"get_master_doc", "submit_master_doc", "list_baselines",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v", names)

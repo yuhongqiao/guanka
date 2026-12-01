@@ -36,6 +36,7 @@ func registerTools(server *sdkmcp.Server) {
 	registerBugTools(server)
 	registerCaseTools(server)
 	registerEnvTools(server)
+	registerMasterTools(server)
 }
 
 type versionIn struct {

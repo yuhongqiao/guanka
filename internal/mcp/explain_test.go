@@ -23,6 +23,12 @@ func TestNextStepNamesTheCause(t *testing.T) {
 	if !strings.Contains(nextStep(domain.CodeResultsIncomplete), "record a result") {
 		t.Fatal(nextStep(domain.CodeResultsIncomplete))
 	}
+	if !strings.Contains(nextStep(domain.CodeNoteRequired), "note") || strings.HasSuffix(nextStep(domain.CodeNoteRequired), ".") {
+		t.Fatal(nextStep(domain.CodeNoteRequired))
+	}
+	if !strings.Contains(nextStep(domain.CodeZipRejected), "index.html") || strings.HasSuffix(nextStep(domain.CodeZipRejected), ".") {
+		t.Fatal(nextStep(domain.CodeZipRejected))
+	}
 	exists := explain(&app.AlreadyExistsError{Location: "body.code"})
 	if !strings.Contains(exists.Error(), "ALREADY_EXISTS") || !strings.Contains(exists.Error(), "Next:") {
 		t.Fatal(exists)
