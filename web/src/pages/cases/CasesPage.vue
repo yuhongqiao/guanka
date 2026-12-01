@@ -235,7 +235,7 @@ function retry() {
           data-testid="filter-requirement"
           @update:model-value="setQuery({ requirement: $event || undefined })"
         >
-          <option value="">{{ t('cases.requirement') }}</option>
+          <option value="">{{ t('cases.allRequirement') }}</option>
           <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
@@ -245,7 +245,7 @@ function retry() {
           data-testid="filter-kind"
           @update:model-value="setQuery({ kind: $event || undefined })"
         >
-          <option value="">{{ t('cases.kind') }}</option>
+          <option value="">{{ t('cases.allKind') }}</option>
           <option v-for="kind in kinds" :key="kind" :value="kind">
             {{ t(`cases.kindValue.${kind}`) }}
           </option>
@@ -255,7 +255,7 @@ function retry() {
           data-testid="filter-priority"
           @update:model-value="setQuery({ priority: $event || undefined })"
         >
-          <option value="">{{ t('cases.priority') }}</option>
+          <option value="">{{ t('cases.allPriority') }}</option>
           <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
             {{ level }}
           </option>
@@ -265,7 +265,7 @@ function retry() {
           data-testid="filter-status"
           @update:model-value="setQuery({ status: $event || undefined })"
         >
-          <option value="">{{ t('cases.status') }}</option>
+          <option value="">{{ t('cases.allStatus') }}</option>
           <option value="active">{{ t('cases.statusValue.active') }}</option>
           <option value="obsolete">{{ t('cases.statusValue.obsolete') }}</option>
         </Select>
@@ -276,7 +276,7 @@ function retry() {
           data-testid="filter-version"
           @update:model-value="setQuery({ version: $event || undefined })"
         >
-          <option value="">{{ t('cases.any') }}</option>
+          <option value="">{{ t('cases.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>

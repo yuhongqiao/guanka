@@ -8,6 +8,7 @@ import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
@@ -124,7 +125,7 @@ async function save() {
 async function remove() {
   if (!canManage.value || !selected.value) return
   const ok = await confirm({
-    title: translate('org-departments.confirm'),
+    title: translate('org-departments.confirm', { name: current.value?.name || name.value }),
     body: translate('org-departments.confirmBody'),
     action: translate('org-departments.remove'),
     danger: true,
@@ -162,27 +163,39 @@ async function remove() {
         <p>{{ t('org-departments.empty') }}</p>
         <Button v-if="canManage" @click="startCreate()">{{ t('org-departments.create') }}</Button>
       </template>
-      <ul class="max-w-sm space-y-1 text-sm">
-        <li v-for="row in flat" :key="row.item.id">
-          <button
-            type="button"
-            class="w-full rounded px-2 py-1 text-left hover:bg-canvas"
-            :style="{ paddingLeft: `${row.depth * 12 + 8}px` }"
-            :aria-current="row.item.id === selected ? 'true' : undefined"
-            @click="
-              () => {
-                creating = false
-                selected = row.item.id
-              }
-            "
-          >
-            {{ row.item.name }}
-            <span class="text-muted">{{
-              t('org-departments.people', { count: row.item.userCount })
-            }}</span>
-          </button>
-        </li>
-      </ul>
+      <div class="overflow-x-auto rounded-lg border border-line bg-white">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="p-2">{{ t('org-departments.name') }}</th>
+              <th class="p-2">{{ t('org-departments.leader') }}</th>
+              <th class="p-2">{{ t('org-departments.count') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="row in flat" :key="row.item.id" class="border-b">
+              <td class="p-2">
+                <button
+                  type="button"
+                  class="text-left"
+                  :style="{ paddingLeft: `${row.depth * 16}px` }"
+                  :aria-current="row.item.id === selected ? 'true' : undefined"
+                  @click="
+                    () => {
+                      creating = false
+                      selected = row.item.id
+                    }
+                  "
+                >
+                  {{ row.item.name }}
+                </button>
+              </td>
+              <td class="p-2">{{ row.item.leaderName || t('org-departments.none') }}</td>
+              <td class="p-2">{{ t('org-departments.people', { count: row.item.userCount }) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </AsyncState>
     <Sheet
       :open="creating || Boolean(current)"
@@ -203,7 +216,7 @@ async function remove() {
         <Label>{{ t('org-departments.name') }}</Label>
         <Input v-model="name" name="name" required />
         <Label>{{ t('org-departments.parent') }}</Label>
-        <select v-model="parentId" :aria-label="t('org-departments.parent')">
+        <Select v-model="parentId" :aria-label="t('org-departments.parent')">
           <option value="">{{ t('org-departments.none') }}</option>
           <option
             v-for="row in flat.filter((item) => item.item.id !== selected)"
@@ -212,9 +225,9 @@ async function remove() {
           >
             {{ row.item.name }}
           </option>
-        </select>
+        </Select>
         <Label>{{ t('org-departments.leader') }}</Label>
-        <select v-model="leaderId" :aria-label="t('org-departments.leader')">
+        <Select v-model="leaderId" :aria-label="t('org-departments.leader')">
           <option value="">{{ t('org-departments.none') }}</option>
           <option
             v-for="person in users.data.value?.items ?? []"
@@ -223,7 +236,7 @@ async function remove() {
           >
             {{ person.name }}
           </option>
-        </select>
+        </Select>
         <Label>{{ t('org-departments.sort') }}</Label>
         <Input v-model="sortOrder" name="sort" type="number" />
         <p v-if="formError" role="alert">{{ formError }}</p>
@@ -242,17 +255,6 @@ async function remove() {
       </form>
       <template v-if="canManage" #footer>
         <Button
-          variant="ghost"
-          type="button"
-          @click="
-            () => {
-              creating = false
-              selected = ''
-            }
-          "
-          >{{ t('actions.cancel') }}</Button
-        >
-        <Button
           v-if="!creating && current && current.userCount === 0 && !hasChild"
           type="button"
           variant="danger"
@@ -267,6 +269,17 @@ async function remove() {
         >
           {{ t('org-departments.child') }}
         </Button>
+        <Button
+          variant="ghost"
+          type="button"
+          @click="
+            () => {
+              creating = false
+              selected = ''
+            }
+          "
+          >{{ t('actions.cancel') }}</Button
+        >
         <Button type="submit" form="department-form">{{
           creating ? t('org-departments.create') : t('org-departments.save')
         }}</Button>

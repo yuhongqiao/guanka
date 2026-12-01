@@ -1,6 +1,6 @@
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = { id: 'p', code: 'shop', name: '门店', myRole: 'tester' }
 
@@ -207,7 +207,7 @@ describe('test run page', () => {
 
     const done = wrapper.findAll('button').find((button) => button.text() === '标为已完成')
     await done?.trigger('click')
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     await flushPromises()
 
     const fetchMock = vi.mocked(fetch)

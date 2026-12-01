@@ -62,7 +62,7 @@ MCP：{mcp}
     passedOn: 'Actual pass date',
     evidence: 'Evidence',
     needBoth: 'Each phase needs the actual pass date and the evidence.',
-    confirmBackfill: 'Confirm',
+    confirmBackfill: 'Record phases',
     recorded: 'Phases recorded',
     confirmBackfillBody:
       'These phases are marked passed on the dates you enter, not today. Each one writes a decision.',

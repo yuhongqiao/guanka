@@ -406,7 +406,7 @@ async function runResolve() {
             :aria-label="t('bugs.status')"
             @update:model-value="setQuery({ status: $event || undefined })"
           >
-            <option value="">{{ t('bugs.any') }}</option>
+            <option value="">{{ t('bugs.allStatus') }}</option>
             <option value="active">{{ t('bugs.statusValue.active') }}</option>
             <option value="resolved">{{ t('bugs.statusValue.resolved') }}</option>
             <option value="closed">{{ t('bugs.statusValue.closed') }}</option>
@@ -417,7 +417,7 @@ async function runResolve() {
             :aria-label="t('bugs.severity')"
             @update:model-value="setQuery({ severity: $event || undefined })"
           >
-            <option value="">{{ t('bugs.severity') }}</option>
+            <option value="">{{ t('bugs.allSeverity') }}</option>
             <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
               {{ t(`bugs.severityLevel.${level}`) }}
             </option>
@@ -429,7 +429,7 @@ async function runResolve() {
                 :aria-label="t('bugs.assignee')"
                 @update:model-value="setQuery({ assignee: $event || undefined })"
               >
-                <option value="">{{ t('bugs.assignee') }}</option>
+                <option value="">{{ t('bugs.allAssignee') }}</option>
                 <option value="me">{{ t('bugs.mine') }}</option>
                 <option v-for="member in people" :key="member.id" :value="personValue(member)">
                   {{ member.name }}
@@ -440,7 +440,7 @@ async function runResolve() {
                 :aria-label="t('bugs.priority')"
                 @update:model-value="setQuery({ priority: $event || undefined })"
               >
-                <option value="">{{ t('bugs.priority') }}</option>
+                <option value="">{{ t('bugs.allPriority') }}</option>
                 <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
                   {{ level }}
                 </option>
@@ -450,7 +450,7 @@ async function runResolve() {
                 :aria-label="t('bugs.kind')"
                 @update:model-value="setQuery({ kind: $event || undefined })"
               >
-                <option value="">{{ t('bugs.kind') }}</option>
+                <option value="">{{ t('bugs.allKind') }}</option>
                 <option
                   v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
                   :key="kind"
@@ -464,7 +464,7 @@ async function runResolve() {
                 :aria-label="t('bugs.version')"
                 @update:model-value="setQuery({ version: $event || undefined })"
               >
-                <option value="">{{ t('bugs.version') }}</option>
+                <option value="">{{ t('bugs.allVersion') }}</option>
                 <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
                   {{ item.code }}
                 </option>
@@ -474,7 +474,7 @@ async function runResolve() {
                 :aria-label="t('bugs.requirement')"
                 @update:model-value="setQuery({ requirement: $event || undefined })"
               >
-                <option value="">{{ t('bugs.requirement') }}</option>
+                <option value="">{{ t('bugs.allRequirement') }}</option>
                 <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
                   {{ item.code }}
                 </option>

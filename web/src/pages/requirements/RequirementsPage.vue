@@ -176,26 +176,26 @@ async function download() {
           :aria-label="t('requirements.search')"
         />
         <Select v-model="filters.version" name="version" class="w-36">
-          <option value="">{{ t('requirements.all') }}</option>
+          <option value="">{{ t('requirements.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
         </Select>
         <Select v-model="filters.phase" name="phase" class="w-36">
-          <option value="">{{ t('requirements.all') }}</option>
+          <option value="">{{ t('requirements.allPhase') }}</option>
           <option v-for="phase in PHASES" :key="phase" :value="phase">
             {{ t(`phase.${phase}`) }}
           </option>
         </Select>
         <template #more>
           <Select v-model="filters.priority" name="priority">
-            <option value="">{{ t('requirements.all') }}</option>
+            <option value="">{{ t('requirements.allPriority') }}</option>
             <option value="low">{{ t('priority.low') }}</option>
             <option value="medium">{{ t('priority.medium') }}</option>
             <option value="high">{{ t('priority.high') }}</option>
           </Select>
           <Select v-model="filters.ownerId" name="owner">
-            <option value="">{{ t('requirements.all') }}</option>
+            <option value="">{{ t('requirements.allOwner') }}</option>
             <option v-for="member in humans" :key="member.id" :value="member.userId">
               {{ member.name }}
             </option>

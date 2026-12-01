@@ -3,7 +3,7 @@ import { X } from '@lucide/vue'
 import { DialogContent, DialogOverlay, DialogRoot, DialogTitle } from 'reka-ui'
 import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useOverlayFocus, useReducedMotion } from '@/lib/motion'
+import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motion'
 
 const props = defineProps<{ open: boolean; title: string }>()
 const emit = defineEmits<{ close: [] }>()
@@ -13,6 +13,12 @@ useOverlayFocus(toRef(props, 'open'))
 
 function onOpen(value: boolean) {
   if (!value) emit('close')
+}
+
+function onOpenAutoFocus(event: Event) {
+  event.preventDefault()
+  const panel = event.target instanceof Element ? event.target : null
+  focusOpenOverlay(panel)
 }
 </script>
 
@@ -31,6 +37,7 @@ function onOpen(value: boolean) {
         role="dialog"
         aria-modal="true"
         :aria-label="title"
+        @open-auto-focus="onOpenAutoFocus"
         @keydown.esc="emit('close')"
       >
         <div class="overlay-head">

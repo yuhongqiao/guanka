@@ -1032,6 +1032,9 @@ async function addComment() {
           :disabled="detail.bodyLocked"
           :placeholder="t('requirement.acceptanceHint')"
         />
+        <p v-if="detail.bodyLocked" class="text-sm text-muted">
+          {{ t('requirement.lockedFields') }}
+        </p>
         <Label for="req-points">{{ t('requirement.points') }}</Label>
         <Input id="req-points" v-model="points" type="number" min="0" step="0.5" />
         <Label for="req-source">{{ t('requirement.source') }}</Label>

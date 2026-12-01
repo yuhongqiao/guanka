@@ -86,7 +86,7 @@ const canMore = computed(
             :aria-label="t('project-activity.person')"
             @change="setFilter('userId', ($event.target as HTMLSelectElement).value)"
           >
-            <option value="">{{ t('project-activity.anyone') }}</option>
+            <option value="">{{ t('project-activity.allPerson') }}</option>
             <option v-for="person in people" :key="person.id" :value="person.userId ?? ''">
               {{ person.name }}
             </option>
@@ -98,7 +98,7 @@ const canMore = computed(
             :value="String(route.query.agentId ?? '')"
             @change="setFilter('agentId', ($event.target as HTMLSelectElement).value)"
           >
-            <option value="">{{ t('project-activity.anyone') }}</option>
+            <option value="">{{ t('project-activity.allAgent') }}</option>
             <option v-for="agent in agents" :key="agent.id" :value="agent.agentId ?? ''">
               {{ agent.name }}
             </option>
@@ -110,7 +110,7 @@ const canMore = computed(
             :value="String(route.query.object ?? '')"
             @change="setFilter('object', ($event.target as HTMLSelectElement).value)"
           >
-            <option value="">{{ t('project-activity.anyone') }}</option>
+            <option value="">{{ t('project-activity.allObject') }}</option>
             <option value="requirement">{{ t('nav.requirements') }}</option>
             <option value="task">{{ t('nav.tasks') }}</option>
             <option value="blocker">{{ t('nav.blockers') }}</option>

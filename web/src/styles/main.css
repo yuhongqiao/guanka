@@ -80,6 +80,10 @@ body {
   --overlay: rgba(17, 24, 39, 0.32);
   --radius-tag: 4px;
   --radius-dialog: 10px;
+  --z-dialog: 40;
+  --z-sheet: 50;
+  --z-confirm: 60;
+  --z-toast: 70;
 }
 
 :focus-visible {
@@ -1127,8 +1131,16 @@ input[type='radio'] {
 .overlay-mask {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: var(--z-dialog);
   background: var(--overlay);
+}
+
+.overlay-mask[data-layer='sheet'] {
+  z-index: var(--z-sheet);
+}
+
+.overlay-mask[data-layer='confirm'] {
+  z-index: var(--z-confirm);
 }
 
 .mask-enter-active,
@@ -1143,7 +1155,7 @@ input[type='radio'] {
 
 .dialog-panel {
   position: fixed;
-  z-index: 40;
+  z-index: var(--z-dialog);
   top: 50%;
   left: 50%;
   display: flex;
@@ -1159,14 +1171,8 @@ input[type='radio'] {
   box-shadow: var(--shadow-overlay);
 }
 
-.dialog-panel.static {
-  position: relative;
-  top: auto;
-  left: auto;
-  display: block;
-  max-height: none;
-  translate: none;
-  padding: 1.5rem;
+.confirm-panel {
+  z-index: var(--z-confirm);
 }
 
 .dialog-enter-active {
@@ -1183,7 +1189,7 @@ input[type='radio'] {
 
 .sheet-panel {
   position: fixed;
-  z-index: 40;
+  z-index: var(--z-sheet);
   inset: 0 0 0 auto;
   display: flex;
   width: 560px;
@@ -1219,6 +1225,10 @@ input[type='radio'] {
   gap: 0.5rem;
   border-top: 1px solid var(--color-line);
   padding: 0.75rem 1.5rem;
+}
+
+.overlay-foot > .bg-danger:first-child {
+  margin-right: auto;
 }
 
 .icon-close {
@@ -1260,7 +1270,7 @@ input[type='radio'] {
 
 .toast-stack {
   position: fixed;
-  z-index: 50;
+  z-index: var(--z-toast);
   top: calc(56px + 12px);
   right: 16px;
   display: grid;
@@ -1304,6 +1314,21 @@ input[type='radio'] {
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+form select,
+.overlay-body select,
+.field select {
+  width: 100%;
+  max-width: 100%;
+}
+
+input:disabled,
+textarea:disabled,
+select:disabled {
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  cursor: not-allowed;
 }
 
 .filter-bar select {

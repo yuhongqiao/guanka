@@ -342,9 +342,9 @@ function closeReveal() {
   revealOpen.value = false
 }
 
-async function reveal(id: string) {
+async function reveal(id: string, envName: string, secretName: string) {
   const ok = await confirm({
-    title: String(t('environments.confirmTitle')),
+    title: String(t('environments.confirmTitle', { env: envName, name: secretName })),
     body: String(t('environments.confirmBody')),
     action: String(t('environments.reveal')),
   })
@@ -518,7 +518,7 @@ async function recordDeployment() {
                     v-if="secret.allowedActions.includes('reveal')"
                     variant="ghost"
                     data-testid="env-reveal"
-                    @click="reveal(secret.id)"
+                    @click="reveal(secret.id, env.name, secret.name)"
                     >{{ t('environments.reveal') }}</Button
                   >
                   <Button

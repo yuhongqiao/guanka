@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { mount, type VueWrapper } from '@vue/test-utils'
+import { DOMWrapper, mount, type VueWrapper } from '@vue/test-utils'
 import { vi } from 'vitest'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
@@ -37,6 +37,13 @@ export function stubFetch(handler: (url: URL, init?: RequestInit) => Response | 
       return handler(requestURL(input), { ...init, method, body })
     }),
   )
+}
+
+/** Confirm dialogs portal to document.body, outside the mounted wrapper. */
+export function confirmButton(id: 'confirm-cancel' | 'confirm-action') {
+  const node = document.querySelector(`[data-testid="${id}"]`)
+  if (!(node instanceof Element)) throw new Error(`missing ${id}`)
+  return new DOMWrapper(node)
 }
 
 export async function mountApp(path: string): Promise<VueWrapper> {

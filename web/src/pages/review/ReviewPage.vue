@@ -56,10 +56,19 @@ const canVote = computed(() => {
   return (review.value?.criteria ?? []).every((text) => checkResults.includes(checks[text] ?? ''))
 })
 
+function reviewSubject() {
+  const row = review.value
+  const codes = (row?.items ?? []).map((item) => item.requirement).filter(Boolean)
+  return {
+    code: codes.join('、') || row?.version || '',
+    phase: translate(`phase.${row?.phase ?? ''}`),
+  }
+}
+
 async function vote() {
   if (!canVote.value || !review.value) return
   const ok = await confirm({
-    title: translate('review.confirmVoteTitle'),
+    title: translate('review.confirmVoteTitle', reviewSubject()),
     body: translate('review.confirmVoteBody'),
     action: translate('actions.vote'),
   })
@@ -125,7 +134,7 @@ async function exportReport() {
 
 async function withdraw() {
   const ok = await confirm({
-    title: translate('review.confirmWithdrawTitle'),
+    title: translate('review.confirmWithdrawTitle', reviewSubject()),
     body: translate('review.confirmWithdrawBody'),
     action: translate('actions.withdraw'),
     danger: true,

@@ -40,7 +40,6 @@ const messages: LocaleMessages = {
     closeHint: '没做完的工作要一起移走。',
     toNext: '移到下一个迭代',
     toBacklog: '移回未排期',
-    confirmClose: '确认结束',
     readonly: '已结束的迭代不能再改计划。',
     bug: {
       active: '未解决',
@@ -87,7 +86,6 @@ const messages: LocaleMessages = {
     closeHint: 'Unfinished work has to move together.',
     toNext: 'Move to the next sprint',
     toBacklog: 'Move back to unscheduled',
-    confirmClose: 'End sprint',
     readonly: 'A closed sprint no longer changes its plan.',
     bug: {
       active: 'Open',

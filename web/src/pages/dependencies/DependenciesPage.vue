@@ -217,7 +217,7 @@ async function createDependency() {
           data-testid="filter-kind"
           @update:model-value="setQuery({ kind: $event || undefined })"
         >
-          <option value="">{{ t('dependencies.kind') }}</option>
+          <option value="">{{ t('dependencies.allKind') }}</option>
           <option v-for="kind in kinds" :key="kind" :value="kind">
             {{ t(`dependencies.kindValue.${kind}`) }}
           </option>
@@ -227,7 +227,7 @@ async function createDependency() {
           data-testid="filter-status"
           @update:model-value="setQuery({ status: $event || undefined })"
         >
-          <option value="">{{ t('dependencies.status') }}</option>
+          <option value="">{{ t('dependencies.allStatus') }}</option>
           <option v-for="status in statuses" :key="status" :value="status">
             {{ t(`dependencies.statusValue.${status}`) }}
           </option>
@@ -237,7 +237,7 @@ async function createDependency() {
           data-testid="filter-owner"
           @update:model-value="setQuery({ owner: $event || undefined })"
         >
-          <option value="">{{ t('dependencies.owner') }}</option>
+          <option value="">{{ t('dependencies.allOwner') }}</option>
           <option v-for="person in people" :key="person.userId" :value="person.userId">
             {{ person.name }}
           </option>

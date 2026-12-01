@@ -403,7 +403,7 @@ function whenText(value: string | undefined) {
           :aria-label="t('projects.filterStatus')"
           @update:model-value="setFilter('status', $event)"
         >
-          <option value="">{{ t('projects.filterAll') }}</option>
+          <option value="">{{ t('projects.allStatus') }}</option>
           <option value="active">{{ t('projects.status_active') }}</option>
           <option value="paused">{{ t('projects.status_paused') }}</option>
           <option value="closed">{{ t('projects.status_closed') }}</option>
@@ -414,7 +414,7 @@ function whenText(value: string | undefined) {
             :aria-label="t('projects.filterDepartment')"
             @update:model-value="setFilter('departmentId', $event)"
           >
-            <option value="">{{ t('projects.filterAll') }}</option>
+            <option value="">{{ t('projects.allDepartment') }}</option>
             <option v-for="item in departmentItems" :key="item.id" :value="item.id">
               {{ item.name }}
             </option>
@@ -424,7 +424,7 @@ function whenText(value: string | undefined) {
             :aria-label="t('projects.filterOwner')"
             @update:model-value="setFilter('ownerId', $event)"
           >
-            <option value="">{{ t('projects.filterAll') }}</option>
+            <option value="">{{ t('projects.allOwner') }}</option>
             <option v-for="item in userItems" :key="item.id" :value="item.id">
               {{ item.name }}
             </option>
@@ -434,7 +434,7 @@ function whenText(value: string | undefined) {
             :aria-label="t('projects.filterHealth')"
             @update:model-value="setFilter('health', $event)"
           >
-            <option value="">{{ t('projects.filterAll') }}</option>
+            <option value="">{{ t('projects.allHealth') }}</option>
             <option value="red">{{ t('projects.health_red') }}</option>
             <option value="yellow">{{ t('projects.health_yellow') }}</option>
             <option value="green">{{ t('projects.health_green') }}</option>
@@ -763,7 +763,11 @@ function whenText(value: string | undefined) {
         </Button>
       </template>
     </Sheet>
-    <Dialog :open="confirming" :title="t('projects.confirmStatus')" @close="confirming = false">
+    <Dialog
+      :open="confirming"
+      :title="t('projects.confirmStatus', { name, status: projectStatus(status) })"
+      @close="confirming = false"
+    >
       <p>{{ t('projects.confirmStatusBody', { status: projectStatus(status) }) }}</p>
       <template #footer>
         <Button variant="ghost" type="button" @click="confirming = false">{{

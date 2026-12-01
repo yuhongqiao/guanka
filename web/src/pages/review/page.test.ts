@@ -1,7 +1,7 @@
 import { DOMWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearToasts, toasts } from '@/lib/toast'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -140,9 +140,9 @@ describe('review vote stamp', () => {
     expect(form).toBeInstanceOf(HTMLFormElement)
     await new DOMWrapper(form as HTMLFormElement).trigger('submit')
     await vi.waitFor(() =>
-      expect(wrapper.find('[data-testid="confirm-action"]').exists()).toBe(true),
+      expect(document.querySelector('[data-testid="confirm-action"]')).not.toBeNull(),
     )
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     return wrapper
   }
 

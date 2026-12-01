@@ -11,6 +11,7 @@ import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
+import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
@@ -339,7 +340,7 @@ async function readFile(event: Event) {
         </div>
         <label class="field">
           <span>{{ t('org-users.department') }}</span>
-          <select v-model="draft.departmentId" :aria-label="t('org-users.department')">
+          <Select v-model="draft.departmentId" :aria-label="t('org-users.department')">
             <option value="">{{ t('org-users.noneDepartment') }}</option>
             <option
               v-for="item in departments.data.value?.items ?? []"
@@ -348,7 +349,7 @@ async function readFile(event: Event) {
             >
               {{ item.name }}
             </option>
-          </select>
+          </Select>
         </label>
         <label class="field">
           <span>{{ t('org-users.job') }}</span>
@@ -360,11 +361,11 @@ async function readFile(event: Event) {
         </label>
         <label class="field">
           <span>{{ t('org-users.role') }}</span>
-          <select v-model="draft.globalRole" :aria-label="t('org-users.role')">
+          <Select v-model="draft.globalRole" :aria-label="t('org-users.role')">
             <option value="user">{{ t('org-users.user') }}</option>
             <option value="manager">{{ t('org-users.manager') }}</option>
             <option value="admin">{{ t('org-users.admin') }}</option>
-          </select>
+          </Select>
         </label>
       </form>
       <template #footer>

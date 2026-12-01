@@ -5,14 +5,16 @@ const messages: LocaleMessages = {
     title: '全公司动态',
     project: '项目',
     person: '人',
-    any: '全部',
+    allProject: '全部项目',
+    allPerson: '全部成员',
     empty: '还没有动态。组织里的操作会记在这里。',
   },
   en: {
     title: 'Company activity',
     project: 'Project',
     person: 'Person',
-    any: 'Anyone',
+    allProject: 'All projects',
+    allPerson: 'All people',
     empty: 'No activity yet. Actions across the company show up here.',
   },
 }

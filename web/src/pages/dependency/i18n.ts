@@ -3,7 +3,7 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     edit: '编辑外部依赖',
-    confirmTitle: '查看这条凭据？',
+    confirmTitle: '查看依赖"{dep}"的凭据"{name}"？',
     confirmBody: '会留下查看记录。',
     done: '已完成',
     skip: '不做',
@@ -26,7 +26,6 @@ const messages: LocaleMessages = {
     credentials: '账号和证书',
     credentialsEmpty: '账号和证书不放在附件里。登记之后，这里只显示名称。',
     reveal: '显示',
-    confirmReveal: '会留下查看记录。确定查看？',
     noRequirements: '先关联一条需求，才能登记阻塞。',
     summary: '摘要',
     waiting: '等谁',
@@ -35,7 +34,7 @@ const messages: LocaleMessages = {
   },
   en: {
     edit: 'Edit dependency',
-    confirmTitle: 'Show this credential?',
+    confirmTitle: 'Show credential "{name}" on dependency "{dep}"?',
     confirmBody: 'This leaves a view record.',
     done: 'Done',
     skip: 'Will not do',
@@ -59,7 +58,6 @@ const messages: LocaleMessages = {
     credentialsEmpty:
       'Accounts and certificates are not attachments. After they are recorded, only the name is shown here.',
     reveal: 'Show',
-    confirmReveal: 'This leaves a view record. Show it?',
     noRequirements: 'Link a requirement before reporting a blocker.',
     summary: 'Summary',
     waiting: 'Waiting on',

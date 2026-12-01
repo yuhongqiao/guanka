@@ -431,7 +431,7 @@ async function reset() {
         </label>
         <label class="field">
           <span>{{ t('org-users.department') }}</span>
-          <select
+          <Select
             v-model="departmentId"
             name="edit-department"
             :aria-label="t('org-users.department')"
@@ -444,7 +444,7 @@ async function reset() {
             >
               {{ item.name }}
             </option>
-          </select>
+          </Select>
         </label>
         <label class="field">
           <span>{{ t('org-users.phone') }}</span>
@@ -452,11 +452,11 @@ async function reset() {
         </label>
         <label class="field">
           <span>{{ t('org-users.role') }}</span>
-          <select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
+          <Select v-model="globalRole" name="edit-role" :aria-label="t('org-users.role')">
             <option value="user">{{ t('org-users.user') }}</option>
             <option value="manager">{{ t('org-users.manager') }}</option>
             <option value="admin">{{ t('org-users.admin') }}</option>
-          </select>
+          </Select>
         </label>
       </div>
     </form>
@@ -501,11 +501,11 @@ async function reset() {
   >
     <p>{{ t('org-users.disableHint') }}</p>
     <template #footer>
-      <Button type="button" variant="ghost" @click="disableOpen = false">{{
-        t('actions.cancel')
-      }}</Button>
       <Button type="button" variant="danger" @click="setStatus('disabled')">{{
         t('org-users.disable')
+      }}</Button>
+      <Button type="button" variant="ghost" @click="disableOpen = false">{{
+        t('actions.cancel')
       }}</Button>
     </template>
   </Dialog>
@@ -522,11 +522,11 @@ async function reset() {
   >
     <p>{{ t('org-users.removeHint') }}</p>
     <template #footer>
-      <Button type="button" variant="ghost" @click="leaving = null">{{
-        t('actions.cancel')
-      }}</Button>
       <Button type="button" variant="danger" @click="confirmLeave">{{
         t('org-users.removeProject')
+      }}</Button>
+      <Button type="button" variant="ghost" @click="leaving = null">{{
+        t('actions.cancel')
       }}</Button>
     </template>
   </Dialog>

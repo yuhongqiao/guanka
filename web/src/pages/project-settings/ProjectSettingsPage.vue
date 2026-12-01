@@ -524,9 +524,9 @@ async function copyText(value: string, key: string) {
   }
 }
 
-async function revoke(id: string) {
+async function revoke(agent: { id: string; name: string }) {
   const ok = await confirm({
-    title: translate('project-settings.revokeTitle'),
+    title: translate('project-settings.revokeTitle', { name: agent.name }),
     body: translate('project-settings.revokeBody'),
     action: translate('actions.revoke'),
     danger: true,
@@ -536,7 +536,7 @@ async function revoke(id: string) {
   try {
     await call(
       api.POST('/api/projects/{project}/agents/{agentId}/revoke', {
-        params: { path: { project: project.value, agentId: id } },
+        params: { path: { project: project.value, agentId: agent.id } },
       }),
     )
     succeeded(translate('project-settings.revoked'))
@@ -755,7 +755,7 @@ async function revoke(id: string) {
                 <template v-else>{{ t('project-settings.waiting') }}</template>
               </span>
             </span>
-            <Button v-if="agent.enabled" variant="ghost" @click="revoke(agent.id)">{{
+            <Button v-if="agent.enabled" variant="ghost" @click="revoke(agent)">{{
               t('actions.revoke')
             }}</Button>
           </li>

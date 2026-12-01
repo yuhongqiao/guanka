@@ -184,9 +184,6 @@ async function save(item: Version, status = item.status) {
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       </div>
       <template v-if="editingItem" #footer>
-        <Button variant="ghost" type="button" @click="editing = ''">{{
-          t('actions.cancel')
-        }}</Button>
         <Button
           v-if="editingItem.status === 'open'"
           variant="danger"
@@ -194,8 +191,15 @@ async function save(item: Version, status = item.status) {
           @click="save(editingItem, 'closed')"
           >{{ t('actions.close') }}</Button
         >
-        <Button v-else variant="ghost" type="button" @click="save(editingItem, 'open')">{{
-          t('actions.reopen')
+        <Button
+          v-if="editingItem.status !== 'open'"
+          variant="ghost"
+          type="button"
+          @click="save(editingItem, 'open')"
+          >{{ t('actions.reopen') }}</Button
+        >
+        <Button variant="ghost" type="button" @click="editing = ''">{{
+          t('actions.cancel')
         }}</Button>
         <Button type="button" @click="save(editingItem)">{{ t('actions.save') }}</Button>
       </template>

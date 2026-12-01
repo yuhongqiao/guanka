@@ -1,5 +1,5 @@
 /// <reference types="node" />
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -19,13 +19,13 @@ import { confirm } from '@/lib/confirm'
 import { clearToasts, defer, dropDeferred, notify, toasts, UNDO_MS } from '@/lib/toast'
 
 const Host = defineComponent({
-  components: { AppDialog: Dialog, AppSheet: Sheet, PassStamp },
+  components: { AppDialog: Dialog, AppSheet: Sheet, PassStamp, ConfirmHost },
   props: {
     sheet: { type: Boolean, default: false },
     stamp: { type: Boolean, default: false },
   },
   setup() {
-    return { open: ref(false) }
+    return { open: ref(false), which: ref(''), sheetOpen: ref(false) }
   },
   template: `
     <button type="button" data-testid="open" @click="open = true">打开</button>
@@ -34,6 +34,29 @@ const Host = defineComponent({
     </AppDialog>
     <AppSheet :open="sheet" title="抽屉">内容</AppSheet>
     <PassStamp v-if="stamp" play />
+    <button type="button" data-testid="open-field" @click="which = 'field'">字段</button>
+    <button type="button" data-testid="open-action" @click="which = 'action'">动作</button>
+    <button type="button" data-testid="open-read" @click="which = 'read'">只读</button>
+    <AppDialog :open="which === 'field'" title="编辑" @close="which = ''">
+      <input name="locked" disabled />
+      <input name="first" />
+      <template #footer><button type="button" class="bg-primary">保存</button></template>
+    </AppDialog>
+    <AppDialog :open="which === 'action'" title="提交" @close="which = ''">
+      <p>没有要填的</p>
+      <template #footer>
+        <button type="button" class="bg-danger">删除</button>
+        <button type="button" class="bg-primary">保存</button>
+      </template>
+    </AppDialog>
+    <AppDialog :open="which === 'read'" title="版本历史" @close="which = ''">
+      <p>只读</p>
+    </AppDialog>
+    <button type="button" data-testid="open-sheet" @click="sheetOpen = true">编辑</button>
+    <AppSheet :open="sheetOpen" title="编辑部门" @close="sheetOpen = false">
+      <input name="dept-name" />
+    </AppSheet>
+    <ConfirmHost />
   `,
 })
 
@@ -268,10 +291,62 @@ describe('experience rules', () => {
     )
     expect(css).toContain('width: 15rem;')
   })
+
+  it('stacks dialog, sheet, confirm, and toast, and fills form selects', () => {
+    const value = (name: string) => Number(css.match(new RegExp(`${name}:\\s*(\\d+)`))?.[1])
+    const dialog = value('--z-dialog')
+    const sheet = value('--z-sheet')
+    const confirm = value('--z-confirm')
+    const toast = value('--z-toast')
+    expect(dialog).toBeLessThan(sheet)
+    expect(sheet).toBeLessThan(confirm)
+    expect(confirm).toBeLessThan(toast)
+    expect(css).toContain('z-index: var(--z-confirm);')
+    expect(css).toContain('.sheet-panel {\n  position: fixed;\n  z-index: var(--z-sheet);')
+    const formSelect = css.indexOf('form select,\n.overlay-body select,\n.field select {')
+    const filterSelect = css.indexOf('.filter-bar select {')
+    expect(formSelect).toBeGreaterThan(0)
+    expect(filterSelect).toBeGreaterThan(formSelect)
+    expect(css).toContain(
+      'input:disabled,\ntextarea:disabled,\nselect:disabled {\n  background: var(--color-canvas);\n  color: var(--color-muted);\n  cursor: not-allowed;\n}',
+    )
+    expect(css).toContain('.overlay-foot > .bg-danger:first-child {\n  margin-right: auto;\n}')
+  })
+})
+
+describe('overlay focus target', () => {
+  it('focuses the first fillable field, skipping a disabled one', async () => {
+    stubMotion(false)
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
+    await wrapper.get('[data-testid="open-field"]').trigger('click')
+    await nextTick()
+    expect(document.activeElement).toBe(document.querySelector('input[name="first"]'))
+    wrapper.unmount()
+  })
+
+  it('focuses the primary button when a form has no fillable field', async () => {
+    stubMotion(false)
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
+    await wrapper.get('[data-testid="open-action"]').trigger('click')
+    await nextTick()
+    expect(document.activeElement?.textContent).toContain('保存')
+    expect(document.activeElement?.className).toContain('bg-primary')
+    wrapper.unmount()
+  })
+
+  it('focuses close on a read-only layer', async () => {
+    stubMotion(false)
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
+    await wrapper.get('[data-testid="open-read"]').trigger('click')
+    await nextTick()
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('关闭')
+    wrapper.unmount()
+  })
 })
 
 describe('confirm dialog', () => {
   it('focuses cancel, treats escape as cancel, and returns focus', async () => {
+    stubMotion(false)
     const opener = document.createElement('button')
     opener.textContent = '关闭版本'
     document.body.append(opener)
@@ -285,18 +360,99 @@ describe('confirm dialog', () => {
     })
     await nextTick()
     await nextTick()
-    expect(host.text()).toContain('关闭版本 v1.0？')
-    expect(host.text()).toContain('关闭后不能再往这个版本里排需求。')
-    expect(document.activeElement?.textContent).toContain('取消')
-    expect(host.get('[data-testid="confirm-action"]').classes()).toContain('bg-danger')
-    document.activeElement?.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
-    )
+    expect(document.body.textContent).toContain('关闭版本 v1.0？')
+    expect(document.body.textContent).toContain('关闭后不能再往这个版本里排需求。')
+    expect(document.activeElement).toBe(document.querySelector('[data-testid="confirm-cancel"]'))
+    const action = document.querySelector('[data-testid="confirm-action"]')
+    expect(action?.className).toContain('bg-danger')
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await nextTick()
     expect(await pending).toBe(false)
+    expect(document.querySelector('[data-layer="confirm"]')).toBeNull()
     expect(document.activeElement).toBe(opener)
     host.unmount()
     opener.remove()
+  })
+
+  it('stays above an open sheet, traps focus, and leaves the sheet open on escape', async () => {
+    stubMotion(false)
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
+    await wrapper.get('[data-testid="open-sheet"]').trigger('click')
+    await nextTick()
+    expect(document.querySelector('.sheet-panel')).not.toBeNull()
+    const pending = confirm({
+      title: '删除部门"研发"？',
+      body: '删除后不能恢复。',
+      action: '删除',
+      danger: true,
+    })
+    await nextTick()
+    await nextTick()
+    const cancel = document.querySelector('[data-testid="confirm-cancel"]')
+    expect(cancel).not.toBeNull()
+    expect(document.activeElement).toBe(cancel)
+    const outside = document.createElement('button')
+    outside.textContent = '外面'
+    document.body.append(outside)
+    outside.focus()
+    expect(document.activeElement).toBe(cancel)
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await nextTick()
+    expect(await pending).toBe(false)
+    expect(document.querySelector('[data-layer="confirm"]')).toBeNull()
+    expect(document.querySelector('.sheet-panel')).not.toBeNull()
+    wrapper.unmount()
+    outside.remove()
+  })
+})
+
+function vueFiles(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = resolve(dir, entry.name)
+    if (entry.isDirectory()) return vueFiles(path)
+    return entry.name.endsWith('.vue') ? [path] : []
+  })
+}
+
+describe('filter labels and confirm titles', () => {
+  it('names the dimension on the first option of every list filter', () => {
+    const offenders: string[] = []
+    for (const file of vueFiles(resolve('src/pages'))) {
+      const source = readFileSync(file, 'utf8')
+      for (const bar of source.match(/<FilterBar[\s\S]*?<\/FilterBar>/g) ?? []) {
+        for (const line of bar.split('\n')) {
+          if (!line.includes('value=""') || !line.includes("t('")) continue
+          const key = line.match(/t\('([^']+)'\)/)?.[1] ?? ''
+          if (!/all[A-Z]|any[A-Z]/.test(key)) offenders.push(`${key} in ${file}`)
+        }
+      }
+    }
+    expect(offenders).toEqual([])
+    expect(readFileSync(resolve('src/pages/test-run/RunPage.vue'), 'utf8')).toContain(
+      "t('test-run.allResult')",
+    )
+  })
+
+  it('puts the object in each confirm title and drops unused copy', () => {
+    const titles: [string, string][] = [
+      ['src/pages/org-departments/i18n.ts', '删除部门"{name}"？'],
+      ['src/pages/versions/i18n.ts', '关闭版本 {code}？'],
+      ['src/pages/review/i18n.ts', '提交对 {code} {phase}关的验收意见？'],
+      ['src/pages/review/i18n.ts', '撤回对 {code} {phase}关的验收申请？'],
+      ['src/pages/test-run/i18n.ts', '完成测试单"{name}"？'],
+      ['src/pages/dependency/i18n.ts', '查看依赖"{dep}"的凭据"{name}"？'],
+      ['src/pages/environments/i18n.ts', '查看环境"{env}"的凭据"{name}"？'],
+      ['src/pages/project-settings/i18n.ts', '吊销代理"{name}"？'],
+      ['src/pages/project-settings/i18n.ts', '关闭刚显示的令牌？'],
+      ['src/pages/project-settings/i18n.ts', '关闭刚显示的 Webhook 密钥？'],
+      ['src/pages/projects/i18n.ts', '把项目"{name}"改成{status}？'],
+    ]
+    for (const [file, title] of titles) expect(readFileSync(resolve(file), 'utf8')).toContain(title)
+    expect(readFileSync(resolve('src/pages/bug/i18n.ts'), 'utf8')).not.toContain('confirmClose')
+    expect(readFileSync(resolve('src/pages/sprint/i18n.ts'), 'utf8')).not.toContain('confirmClose')
+    const onboarding = readFileSync(resolve('src/pages/onboarding/i18n.ts'), 'utf8')
+    expect(onboarding).toContain("confirmBackfill: 'Record phases'")
+    expect(onboarding).not.toContain("confirmBackfill: 'Confirm'")
   })
 })
 

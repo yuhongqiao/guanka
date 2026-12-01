@@ -61,7 +61,7 @@ describe('requirement page', () => {
     await vi.waitFor(() =>
       expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('# 顾客可以退货'),
     )
-    expect(page.text()).toContain('已锁定')
+    expect(page.text()).toContain('需求关已通过，正文和验收标准已锁定；要改内容，请登记补充或变更')
     expect(page.text()).toContain('REQ-002')
     expect(page.text()).toContain('旧正文')
     expect(page.get('[data-testid="req-deployed"]').text()).toContain('测试环境')

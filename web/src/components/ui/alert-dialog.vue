@@ -1,37 +1,60 @@
 <script setup lang="ts">
+import {
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogOverlay,
+  AlertDialogPortal,
+  AlertDialogRoot,
+  AlertDialogTitle,
+} from 'reka-ui'
 import { toRef } from 'vue'
-import { useOverlayFocus, useReducedMotion } from '@/lib/motion'
+import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motion'
 
 const props = defineProps<{ open: boolean; title: string }>()
-const emit = defineEmits<{ close: []; confirm: [] }>()
+const emit = defineEmits<{ close: [] }>()
 const reduced = useReducedMotion()
 useOverlayFocus(toRef(props, 'open'))
+
+function onOpen(value: boolean) {
+  if (!value) emit('close')
+}
+
+function onOpenAutoFocus(event: Event) {
+  event.preventDefault()
+  const panel = event.target instanceof Element ? event.target : null
+  focusOpenOverlay(panel)
+}
 </script>
 
 <template>
-  <Transition :name="reduced ? 'fade' : 'mask'">
-    <div
-      v-if="open"
-      class="overlay-mask z-20 grid place-items-center p-4"
-      @click.self="emit('close')"
-    >
-      <div
-        class="dialog-panel static w-full max-w-md translate-none"
+  <AlertDialogRoot :open="open" @update:open="onOpen">
+    <AlertDialogPortal to="body">
+      <AlertDialogOverlay
+        v-if="open"
+        class="overlay-mask"
+        data-layer="confirm"
+        @click="emit('close')"
+      />
+      <AlertDialogContent
+        v-if="open"
+        class="dialog-panel confirm-panel"
         :class="reduced ? 'motion-fade' : 'motion-pop'"
         data-overlay
+        data-layer="confirm"
         :data-motion="reduced ? 'fade' : 'pop'"
-        role="alertdialog"
         :aria-label="title"
-        @keydown.esc="emit('close')"
+        @open-auto-focus="onOpenAutoFocus"
       >
-        <h2 class="text-lg font-semibold">{{ title }}</h2>
-        <div class="mt-3 text-sm">
-          <slot />
+        <div class="overlay-head">
+          <AlertDialogTitle class="text-lg font-semibold">{{ title }}</AlertDialogTitle>
         </div>
-        <div class="mt-4 flex justify-end gap-2">
+        <AlertDialogDescription class="overlay-body text-sm">
+          <slot />
+        </AlertDialogDescription>
+        <div class="overlay-foot">
           <slot name="actions" />
         </div>
-      </div>
-    </div>
-  </Transition>
+      </AlertDialogContent>
+    </AlertDialogPortal>
+  </AlertDialogRoot>
 </template>

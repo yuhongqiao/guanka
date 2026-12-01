@@ -6,7 +6,9 @@ const messages: LocaleMessages = {
     person: '按人',
     agent: '按 AI',
     object: '按对象',
-    anyone: '全部',
+    allPerson: '全部成员',
+    allAgent: '全部 AI',
+    allObject: '全部对象',
     empty: '还没有动态。项目里的操作会记在这里。',
   },
   en: {
@@ -14,7 +16,9 @@ const messages: LocaleMessages = {
     person: 'Person',
     agent: 'AI',
     object: 'Object',
-    anyone: 'Anyone',
+    allPerson: 'All people',
+    allAgent: 'All AI',
+    allObject: 'All objects',
     empty: 'No activity yet. Actions in this project show up here.',
   },
 }

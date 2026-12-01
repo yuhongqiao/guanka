@@ -558,10 +558,10 @@ async function sendComment() {
     <p class="text-sm">{{ t('bug.closeHint') }}</p>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <template #footer>
+      <Button variant="danger" @click="saveClose">{{ t('bug.close') }}</Button>
       <Button variant="ghost" type="button" @click="showClose = false">{{
         t('actions.cancel')
       }}</Button>
-      <Button variant="danger" @click="saveClose">{{ t('bug.close') }}</Button>
     </template>
   </Dialog>
 

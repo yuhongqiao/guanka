@@ -2,7 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import ReasonDialog from '@/components/ReasonDialog.vue'
 import { i18n } from '@/i18n'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const emptyPage = { items: [], total: 0 }
 const project = {
@@ -278,8 +278,8 @@ describe('review and navigation', () => {
       .find((form) => form.find('input[name="conclusion"]').exists())
     await vote?.trigger('submit')
     await flushPromises()
-    expect(wrapper.text()).toContain('提交后不能修改。')
-    expect(wrapper.find('[data-testid="confirm-cancel"]').exists()).toBe(true)
+    expect(document.body.textContent).toContain('提交后不能修改。')
+    expect(confirmButton('confirm-cancel').exists()).toBe(true)
     const fetchMock = vi.mocked(fetch)
     const voted = fetchMock.mock.calls.some((call) => {
       const url = String(call[0] instanceof Request ? call[0].url : call[0])

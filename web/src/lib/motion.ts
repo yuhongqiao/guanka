@@ -26,7 +26,30 @@ export function useReducedMotion() {
   return reduced
 }
 
-const focusable = 'input, textarea, select, button, a[href]'
+const fillable =
+  '.overlay-body input:not([disabled]):not([readonly]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), .overlay-body textarea:not([disabled]):not([readonly]), .overlay-body select:not([disabled])'
+
+/** Move focus into the topmost open layer: a field, the primary button, or Close. */
+export function focusOpenOverlay(panel: Element | null | undefined) {
+  if (!panel) return
+  if (panel.getAttribute('data-layer') === 'confirm') {
+    panel.querySelector<HTMLElement>('[data-testid="confirm-cancel"]')?.focus()
+    return
+  }
+  const field = panel.querySelector<HTMLElement>(fillable)
+  if (field) {
+    field.focus()
+    return
+  }
+  const primary =
+    panel.querySelector<HTMLElement>('.overlay-foot button.bg-primary:not([disabled])') ??
+    panel.querySelector<HTMLElement>('.overlay-foot button.bg-danger:not([disabled])')
+  if (primary) {
+    primary.focus()
+    return
+  }
+  panel.querySelector<HTMLElement>('.icon-close')?.focus()
+}
 
 /** Remember the control that opened a layer, move focus in, and restore it on close. */
 export function useOverlayFocus(open: WatchSource<boolean>) {
@@ -46,8 +69,7 @@ export function useOverlayFocus(open: WatchSource<boolean>) {
       await nextTick()
       if (value) {
         const panels = document.querySelectorAll('[data-overlay]')
-        const panel = panels.item(panels.length - 1)
-        panel?.querySelector<HTMLElement>(focusable)?.focus()
+        focusOpenOverlay(panels.item(panels.length - 1))
         return
       }
       const back = opener

@@ -176,8 +176,11 @@ function closeReveal() {
 }
 
 async function revealSecret(id: string) {
+  const secret = item.value?.credentials.find((entry) => entry.id === id)
   const ok = await confirm({
-    title: String(t('dependency.confirmTitle')),
+    title: String(
+      t('dependency.confirmTitle', { dep: item.value?.name ?? '', name: secret?.name ?? '' }),
+    ),
     body: String(t('dependency.confirmBody')),
     action: String(t('dependency.reveal')),
   })

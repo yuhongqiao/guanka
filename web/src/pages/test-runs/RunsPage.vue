@@ -170,7 +170,7 @@ async function createRun() {
           data-testid="filter-version"
           @update:model-value="setQuery({ version: $event || undefined })"
         >
-          <option value="">{{ t('test-runs.version') }}</option>
+          <option value="">{{ t('test-runs.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
@@ -181,7 +181,7 @@ async function createRun() {
             data-testid="filter-status"
             @update:model-value="setQuery({ status: $event || undefined })"
           >
-            <option value="">{{ t('test-runs.status') }}</option>
+            <option value="">{{ t('test-runs.allStatus') }}</option>
             <option value="not_started">{{ t('test-runs.statusValue.not_started') }}</option>
             <option value="in_progress">{{ t('test-runs.statusValue.in_progress') }}</option>
             <option value="completed">{{ t('test-runs.statusValue.completed') }}</option>

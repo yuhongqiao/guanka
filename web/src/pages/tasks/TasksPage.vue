@@ -406,7 +406,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearFilters">
         <Select v-model="filters.sprint" name="sprint" class="w-40">
-          <option value="">{{ t('tasks.sprint') }}</option>
+          <option value="">{{ t('tasks.allSprint') }}</option>
           <option value="current">{{ t('tasks.currentSprint') }}</option>
           <option value="none">{{ t('tasks.unscheduled') }}</option>
           <option v-for="item in sprints?.items ?? []" :key="item.id" :value="item.id">
@@ -414,27 +414,27 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
           </option>
         </Select>
         <Select v-model="filters.version" name="version" class="w-32">
-          <option value="">{{ t('tasks.all') }}</option>
+          <option value="">{{ t('tasks.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
         </Select>
         <Select v-model="filters.phase" name="phase" class="w-32">
-          <option value="">{{ t('tasks.all') }}</option>
+          <option value="">{{ t('tasks.allPhase') }}</option>
           <option v-for="phase in PHASES" :key="phase" :value="phase">
             {{ t(`phase.${phase}`) }}
           </option>
         </Select>
         <template #more>
           <Select v-model="filters.requirement" name="requirement">
-            <option value="">{{ t('tasks.all') }}</option>
+            <option value="">{{ t('tasks.allRequirement') }}</option>
             <option value="none">{{ t('tasks.versionTasks') }}</option>
             <option v-for="item in requirementOptions" :key="item.id" :value="item.code">
               {{ item.code }} {{ item.name }}
             </option>
           </Select>
           <Select v-model="filters.assignee" name="assignee">
-            <option value="">{{ t('tasks.all') }}</option>
+            <option value="">{{ t('tasks.allAssignee') }}</option>
             <option value="me">{{ t('tasks.mine') }}</option>
             <option
               v-for="member in people"
@@ -445,7 +445,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
             </option>
           </Select>
           <Select v-model="filters.status" name="status">
-            <option value="">{{ t('tasks.all') }}</option>
+            <option value="">{{ t('tasks.allStatus') }}</option>
             <option
               v-for="status in [
                 'not_started',
@@ -461,11 +461,11 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
             </option>
           </Select>
           <Select v-model="filters.priority" name="priority">
-            <option value="">{{ t('tasks.all') }}</option>
+            <option value="">{{ t('tasks.allPriority') }}</option>
             <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ n }}</option>
           </Select>
           <Select v-model="filters.overdue" name="overdue">
-            <option value="">{{ t('tasks.all') }}</option>
+            <option value="">{{ t('tasks.allOverdue') }}</option>
             <option value="true">{{ t('tasks.onlyOverdue') }}</option>
           </Select>
         </template>

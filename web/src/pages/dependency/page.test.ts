@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -130,11 +130,11 @@ describe('dependency page', () => {
     await vi.waitFor(() => expect(wrapper.get('[data-testid="dep-reveal"]').text()).toBe('显示'))
     expect(wrapper.text()).not.toContain('north-test-password')
     await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('会留下查看记录。'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('会留下查看记录。'))
     expect(wrapper.text()).not.toContain('north-test-password')
-    await wrapper.get('[data-testid="confirm-cancel"]').trigger('click')
+    await confirmButton('confirm-cancel').trigger('click')
     await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     await flushPromises()
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="dep-secret"]').text()).toContain('north-test-password'),

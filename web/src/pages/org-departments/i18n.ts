@@ -3,7 +3,8 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     title: '部门',
-    empty: '还没有部门。先建一个，再把人放进去。',
+    empty: '部门按上下级列在这里，记下负责人和人数。先建一个部门。',
+    count: '人数',
     emptyMembers: '这个部门还没有人。',
     edit: '编辑部门',
     name: '名称',
@@ -16,7 +17,7 @@ const messages: LocaleMessages = {
     create: '新建部门',
     save: '保存',
     remove: '删除',
-    confirm: '删除这个部门？',
+    confirm: '删除部门"{name}"？',
     confirmBody: '删除后不能恢复。',
     created: '已新建部门',
     removed: '已删除',
@@ -24,7 +25,8 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Departments',
-    empty: 'No departments yet. Create one, then add people.',
+    empty: 'Departments are listed here, with a leader and a headcount. Create one to start.',
+    count: 'Headcount',
     emptyMembers: 'Nobody is in this department yet.',
     edit: 'Edit department',
     name: 'Name',
@@ -37,7 +39,7 @@ const messages: LocaleMessages = {
     create: 'New department',
     save: 'Save',
     remove: 'Delete',
-    confirm: 'Delete this department?',
+    confirm: 'Delete department "{name}"?',
     confirmBody: 'This cannot be undone.',
     created: 'Department created',
     removed: 'Deleted',

@@ -223,7 +223,7 @@ async function fileSavedBug() {
 
 async function complete() {
   const ok = await confirm({
-    title: String(t('test-run.confirmTitle')),
+    title: String(t('test-run.confirmTitle', { name: run.value?.name || code.value })),
     body: String(t('test-run.confirmBody')),
     action: String(t('test-run.complete')),
   })
@@ -343,7 +343,7 @@ async function saveRun() {
             data-testid="filter-result"
             @update:model-value="setResult"
           >
-            <option value="">{{ t('test-run.all') }}</option>
+            <option value="">{{ t('test-run.allResult') }}</option>
             <option value="pending">{{ t('test-run.resultValue.pending') }}</option>
             <option v-for="item in results" :key="item" :value="item">
               {{ t(`test-run.resultValue.${item}`) }}

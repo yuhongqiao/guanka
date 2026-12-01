@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AlertDialogCancel } from 'reka-ui'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import AlertDialog from '@/components/ui/alert-dialog.vue'
@@ -10,22 +11,19 @@ const open = computed(() => confirmRequest.value != null)
 </script>
 
 <template>
-  <AlertDialog
-    :open="open"
-    :title="confirmRequest?.title ?? ''"
-    @close="settleConfirm(false)"
-    @confirm="settleConfirm(true)"
-  >
-    <p>{{ confirmRequest?.body }}</p>
+  <AlertDialog :open="open" :title="confirmRequest?.title ?? ''" @close="settleConfirm(false)">
+    {{ confirmRequest?.body }}
     <template #actions>
-      <Button
-        variant="ghost"
-        type="button"
-        data-testid="confirm-cancel"
-        @click="settleConfirm(false)"
-      >
-        {{ t('actions.cancel') }}
-      </Button>
+      <AlertDialogCancel as-child>
+        <Button
+          variant="ghost"
+          type="button"
+          data-testid="confirm-cancel"
+          @click="settleConfirm(false)"
+        >
+          {{ t('actions.cancel') }}
+        </Button>
+      </AlertDialogCancel>
       <Button
         type="button"
         data-testid="confirm-action"

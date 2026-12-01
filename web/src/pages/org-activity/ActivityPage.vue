@@ -69,7 +69,7 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
             :aria-label="t('org-activity.project')"
             @change="write({ project: ($event.target as HTMLSelectElement).value })"
           >
-            <option value="">{{ t('org-activity.any') }}</option>
+            <option value="">{{ t('org-activity.allProject') }}</option>
             <option
               v-for="item in projects.data.value?.items ?? []"
               :key="item.code"
@@ -86,7 +86,7 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
             :aria-label="t('org-activity.person')"
             @change="write({ userId: ($event.target as HTMLSelectElement).value })"
           >
-            <option value="">{{ t('org-activity.any') }}</option>
+            <option value="">{{ t('org-activity.allPerson') }}</option>
             <option v-for="item in users.data.value?.items ?? []" :key="item.id" :value="item.id">
               {{ item.name }}
             </option>

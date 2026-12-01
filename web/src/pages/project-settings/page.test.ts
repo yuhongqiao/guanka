@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -343,13 +343,13 @@ describe('project settings page', () => {
 
     const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
     await close?.trigger('click')
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="token-value"]').exists()).toBe(false)
 
     const revoke = wrapper.findAll('button').find((button) => button.text() === '吊销')
     await revoke?.trigger('click')
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     await flushPromises()
     expect(
       calls.some(
@@ -493,7 +493,7 @@ describe('repository settings', () => {
 
     const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
     await close?.trigger('click')
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     await flushPromises()
     expect(wrapper.find('[data-testid="webhook-secret"]').exists()).toBe(false)
 

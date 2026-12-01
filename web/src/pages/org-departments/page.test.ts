@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { me, mountApp } from '@/test/mount'
+import { confirmButton, me, mountApp } from '@/test/mount'
 
 const otherId = '00000000-0000-0000-0000-000000000002'
 const parent = {
@@ -60,7 +60,9 @@ describe('departments page', () => {
       return json({ items: [], total: 0 })
     })
     const empty = await mountApp('/org/departments')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有部门。先建一个，再把人放进去。'))
+    await vi.waitFor(() =>
+      expect(empty.text()).toContain('部门按上下级列在这里，记下负责人和人数。先建一个部门。'),
+    )
     expect(empty.text()).toContain('新建部门')
     empty.unmount()
 
@@ -95,10 +97,13 @@ describe('departments page', () => {
     })
     const data = await mountApp('/org/departments')
     await vi.waitFor(() => expect(data.text()).toContain('研发'))
+    expect(data.text()).toContain('负责人')
+    expect(data.text()).toContain('人数')
+    expect(data.find('.bg-white table').exists()).toBe(true)
     expect(data.text()).toContain('0 人')
     expect(data.text()).toContain('1 人')
     const childButton = data.findAll('button').find((item) => item.text().includes('前端'))
-    expect(childButton?.attributes('style')).toContain('padding-left: 20px')
+    expect(childButton?.attributes('style')).toContain('padding-left: 16px')
     await childButton!.trigger('click')
     await vi.waitFor(() => expect(data.text()).toContain('bea@example.com'))
     expect(data.text()).not.toContain('删除')
@@ -156,13 +161,19 @@ describe('departments page', () => {
     expect(seen.some((call) => call.method === 'PATCH' && call.body.includes('平台'))).toBe(true)
 
     const remove = wrapper.findAll('button').find((item) => item.text() === '删除')
+    expect(
+      wrapper
+        .get('.overlay-foot')
+        .findAll('button')
+        .map((item) => item.text()),
+    ).toEqual(['删除', '新建下级部门', '取消', '保存'])
     await remove!.trigger('click')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('删除这个部门？'))
-    await wrapper.get('[data-testid="confirm-cancel"]').trigger('click')
+    await vi.waitFor(() => expect(document.body.textContent).toContain('删除部门"研发"？'))
+    await confirmButton('confirm-cancel').trigger('click')
     await flushPromises()
     expect(seen.some((call) => call.method === 'DELETE')).toBe(false)
     await remove!.trigger('click')
-    await wrapper.get('[data-testid="confirm-action"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
     await flushPromises()
     expect(seen.some((call) => call.method === 'DELETE' && call.url.includes(parent.id))).toBe(true)
     wrapper.unmount()
