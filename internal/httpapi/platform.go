@@ -89,11 +89,23 @@ func attachmentPost(method, path, contentType string) bool {
 		return false
 	}
 	project, suffix, ok := strings.Cut(rest, "/")
-	if !ok || project == "" || strings.Contains(project, "/") || suffix != "attachments" {
+	if !ok || project == "" || strings.Contains(project, "/") {
+		return false
+	}
+	if suffix != "attachments" && !masterDocUpload(suffix) {
 		return false
 	}
 	media, _, err := mime.ParseMediaType(contentType)
 	return err == nil && media == "multipart/form-data"
+}
+
+func masterDocUpload(suffix string) bool {
+	kind, tail, ok := strings.Cut(suffix, "/")
+	if !ok || kind != "master-docs" {
+		return false
+	}
+	docKind, file, ok := strings.Cut(tail, "/")
+	return ok && docKind != "" && !strings.Contains(docKind, "/") && file == "file"
 }
 
 func jsonContentType(header string) bool {

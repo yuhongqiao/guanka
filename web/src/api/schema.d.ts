@@ -378,6 +378,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/baselines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Take a manual baseline of the latest open version. Only a human project manager can do this. */
+        post: operations["create-baseline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/blockers": {
         parameters: {
             query?: never;
@@ -882,6 +899,91 @@ export interface paths {
             cookie?: never;
         };
         get: operations["lookup-code"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The master-document screen. Omit baseline for the live page. Pass a baseline id to see that snapshot. */
+        get: operations["get-master-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Compare two baselines (left and right are baseline ids, or current) or two versions of one kind (kind, leftVersion, rightVersion). */
+        get: operations["compare-master-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Submit a markdown master-document version. A file uses the upload operation. */
+        post: operations["submit-master-doc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/{kind}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send header X-Guanka-Upload: 1 and a multipart form with file, note, and requirements. A request without that header is rejected with 403 before this schema is checked. */
+        post: operations["upload-master-doc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/{kind}/versions/{number}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Download one master-document version. HTML is an attachment and is not executed on this site. Images and PDF open inline. */
+        get: operations["download-master-doc"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2051,6 +2153,21 @@ export interface components {
             name: string;
             userId: string;
         };
+        BaselineBody: {
+            /** @description Baseline name, unique in the project. */
+            name: string;
+            /** @description Version code. Omit to use the latest open version. */
+            version?: string;
+        };
+        BaselineView: {
+            actor: components["schemas"]["MasterActor"];
+            at: string;
+            docs: components["schemas"]["MasterRef"][];
+            id: string;
+            name: string;
+            trigger: string;
+            version: string;
+        };
         "Batch-usersRequest": {
             password: string;
             text: string;
@@ -2428,6 +2545,7 @@ export interface components {
             summary: string;
         };
         Delivery: {
+            baseline: components["schemas"]["DeliveryBaseline"];
             /** Format: int64 */
             inProgress: number;
             items: components["schemas"]["DeliveryItem"][];
@@ -2441,6 +2559,12 @@ export interface components {
             skipped: number;
             status: string;
             version: string;
+        };
+        DeliveryBaseline: {
+            at: string;
+            docs: components["schemas"]["MasterRef"][];
+            id: string;
+            name: string;
         };
         DeliveryBoundary: {
             deadline?: string;
@@ -2817,6 +2941,80 @@ export interface components {
             kind: string;
             path: string;
         };
+        MasterActor: {
+            kind: string;
+            name: string;
+            ownerName?: string;
+        };
+        MasterCompare: {
+            docs: components["schemas"]["MasterCompareDoc"][];
+            leftLabel: string;
+            requirements: components["schemas"]["ReqChange"][];
+            rightLabel: string;
+        };
+        MasterCompareDoc: {
+            kind: string;
+            left: components["schemas"]["MasterDocView"];
+            lines: components["schemas"]["MasterDiffLine"][];
+            right: components["schemas"]["MasterDocView"];
+        };
+        MasterDiffLine: {
+            op: string;
+            text: string;
+        };
+        MasterDocBody: {
+            /** @description Markdown source. */
+            body: string;
+            /** @description What changed. Required. */
+            note: string;
+            /** @description Requirement codes this version covers. */
+            requirements?: string[];
+        };
+        MasterDocView: {
+            body?: string;
+            createdAt: string;
+            downloadUrl?: string;
+            fileName?: string;
+            /** Format: int64 */
+            fileSize?: number;
+            format: string;
+            html?: string;
+            kind: string;
+            note: string;
+            previewUrl?: string;
+            requirements: string[];
+            submitter: components["schemas"]["MasterActor"];
+            /** Format: int64 */
+            version: number;
+        };
+        MasterHint: {
+            /** Format: int64 */
+            from: number;
+            kind: string;
+            state: string;
+            /** Format: int64 */
+            to: number;
+        };
+        MasterKindView: {
+            current: components["schemas"]["MasterDocView"];
+            history: components["schemas"]["MasterDocView"][];
+            kind: string;
+        };
+        MasterPage: {
+            allowedActions: string[];
+            baseline: components["schemas"]["BaselineView"];
+            baselines: components["schemas"]["BaselineView"][];
+            docs: components["schemas"]["MasterKindView"][];
+            prototypePreview: boolean;
+            requirements: components["schemas"]["ReqSet"];
+            testing: components["schemas"]["TestFact"][];
+            viewing: string;
+        };
+        MasterRef: {
+            kind: string;
+            /** Format: int64 */
+            version: number;
+        };
         Member: {
             agentId?: string;
             agentKind?: string;
@@ -3000,6 +3198,8 @@ export interface components {
         };
         PatchRequirementBody: {
             acceptance?: string;
+            /** @description Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none. Required when the relation is supplement or change. Omit to leave the declaration unchanged. */
+            affectedDocs?: string[];
             body?: string;
             clearConfirmed?: boolean;
             clearPoints?: boolean;
@@ -3271,6 +3471,31 @@ export interface components {
             /** @description Who or what the work is waiting on. */
             waitingOn?: string;
         };
+        ReqChange: {
+            childrenAfter: string[];
+            childrenBefore: string[];
+            code: string;
+            kind: string;
+            name: string;
+            nameAfter?: string;
+            nameBefore?: string;
+            phaseAfter?: string;
+            phaseBefore?: string;
+            statusAfter?: string;
+            statusBefore?: string;
+        };
+        ReqNode: {
+            children: components["schemas"]["ReqNode"][];
+            code: string;
+            name: string;
+            phase: string;
+            relation?: string;
+            status: string;
+        };
+        ReqSet: {
+            pool: components["schemas"]["ReqNode"][];
+            version: components["schemas"]["ReqNode"][];
+        };
         "Request-reviewRequest": {
             items: components["schemas"]["Item1"][];
             phase: string;
@@ -3281,6 +3506,7 @@ export interface components {
         };
         Requirement: {
             acceptance: string;
+            affectedDocs: string[];
             body: string;
             bodyHtml: string;
             bodyLocked: boolean;
@@ -3357,6 +3583,7 @@ export interface components {
             allowedActions: string[];
             applicantKind: string;
             applicantName: string;
+            approvedDocs: components["schemas"]["MasterRef"][];
             approvers: components["schemas"]["Ballot"][];
             /** Format: date-time */
             createdAt: string;
@@ -3375,6 +3602,7 @@ export interface components {
         };
         ReviewItem: {
             links: string[];
+            masterDocHint?: components["schemas"]["MasterHint"];
             name: string;
             requirement: string;
         };
@@ -3557,6 +3785,21 @@ export interface components {
             steps: components["schemas"]["CaseStep"][];
             title: string;
             updatedAt: string;
+        };
+        TestFact: {
+            /** Format: int64 */
+            cases: number;
+            code: string;
+            /** Format: int64 */
+            failed: number;
+            name: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            run?: string;
         };
         TestRun: {
             allowedActions: string[];
@@ -4735,6 +4978,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageRequirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaselineBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineView"];
                 };
             };
             /** @description Error */
@@ -6362,6 +6640,197 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["LookupHit"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-master-docs": {
+        parameters: {
+            query?: {
+                /** @description Baseline id. Omit for the current page. */
+                baseline?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "compare-master-docs": {
+        parameters: {
+            query?: {
+                /** @description Baseline id or current. */
+                left?: string;
+                /** @description Baseline id or current. */
+                right?: string;
+                /** @description requirements, prototype, design, or test_plan. Set with the version numbers. */
+                kind?: string;
+                /** @description Version number of kind. Set with rightVersion. */
+                leftVersion?: number;
+                rightVersion?: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterCompare"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "submit-master-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterDocBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterDocView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "upload-master-doc": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must be 1. Missing or any other value is rejected with 403. */
+                "X-Guanka-Upload": "1";
+            };
+            path: {
+                project: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The file. Any media type is accepted.
+                     */
+                    file: string;
+                    /** @description What changed. */
+                    note: string;
+                    /** @description Comma-separated requirement codes. */
+                    requirements?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterDocView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-master-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                kind: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

@@ -29,6 +29,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerDependencies(api, deps)
 	registerEnvironments(api, deps)
 	registerDelivery(api, deps)
+	registerMasterDocs(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {
@@ -327,24 +328,25 @@ func (b createRequirementBody) input() (app.RequirementInput, error) {
 }
 
 type patchRequirementBody struct {
-	Version        string   `json:"version,omitempty" doc:"Ignored. Move the requirement to change its version."`
-	Pool           bool     `json:"pool,omitempty" doc:"Ignored."`
-	Name           string   `json:"name,omitempty" doc:"New name. Omit to leave it unchanged."`
-	Priority       string   `json:"priority,omitempty" doc:"low, medium or high. Omit to leave it unchanged."`
-	DocPath        *string  `json:"docPath,omitempty" doc:"New document path. An empty string restores the suggested path. Omit to leave it unchanged."`
-	OwnerID        *string  `json:"ownerId,omitempty" doc:"New owner user id. An empty string clears the owner. Omit to leave it unchanged."`
-	Body           *string  `json:"body,omitempty"`
-	Acceptance     *string  `json:"acceptance,omitempty"`
-	StoryPoints    *float64 `json:"storyPoints,omitempty"`
-	ClearPoints    bool     `json:"clearPoints,omitempty"`
-	Source         *string  `json:"source,omitempty"`
-	RaisedBy       *string  `json:"raisedBy,omitempty"`
-	ConfirmedBy    *string  `json:"confirmedBy,omitempty"`
-	ConfirmVia     *string  `json:"confirmVia,omitempty"`
-	ConfirmedAt    *string  `json:"confirmedAt,omitempty"`
-	ClearConfirmed bool     `json:"clearConfirmed,omitempty"`
-	Related        *string  `json:"related,omitempty"`
-	Relation       *string  `json:"relation,omitempty"`
+	Version        string    `json:"version,omitempty" doc:"Ignored. Move the requirement to change its version."`
+	Pool           bool      `json:"pool,omitempty" doc:"Ignored."`
+	Name           string    `json:"name,omitempty" doc:"New name. Omit to leave it unchanged."`
+	Priority       string    `json:"priority,omitempty" doc:"low, medium or high. Omit to leave it unchanged."`
+	DocPath        *string   `json:"docPath,omitempty" doc:"New document path. An empty string restores the suggested path. Omit to leave it unchanged."`
+	OwnerID        *string   `json:"ownerId,omitempty" doc:"New owner user id. An empty string clears the owner. Omit to leave it unchanged."`
+	Body           *string   `json:"body,omitempty"`
+	Acceptance     *string   `json:"acceptance,omitempty"`
+	StoryPoints    *float64  `json:"storyPoints,omitempty"`
+	ClearPoints    bool      `json:"clearPoints,omitempty"`
+	Source         *string   `json:"source,omitempty"`
+	RaisedBy       *string   `json:"raisedBy,omitempty"`
+	ConfirmedBy    *string   `json:"confirmedBy,omitempty"`
+	ConfirmVia     *string   `json:"confirmVia,omitempty"`
+	ConfirmedAt    *string   `json:"confirmedAt,omitempty"`
+	ClearConfirmed bool      `json:"clearConfirmed,omitempty"`
+	Related        *string   `json:"related,omitempty"`
+	Relation       *string   `json:"relation,omitempty"`
+	AffectedDocs   *[]string `json:"affectedDocs,omitempty" doc:"Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none. Required when the relation is supplement or change. Omit to leave the declaration unchanged."`
 }
 
 func (b patchRequirementBody) input() (app.RequirementInput, error) {
@@ -373,6 +375,13 @@ func (b patchRequirementBody) input() (app.RequirementInput, error) {
 			}
 			out.OwnerID = owner
 		}
+	}
+	if b.AffectedDocs != nil {
+		out.AffectedDocs = *b.AffectedDocs
+		if out.AffectedDocs == nil {
+			out.AffectedDocs = []string{}
+		}
+		out.AffectedDocsSet = true
 	}
 	return out, nil
 }
