@@ -82,6 +82,31 @@ WHERE t.assignee_kind = 'human'
   )
 ORDER BY t.due_on NULLS LAST, t.created_at, t.id;
 
+-- name: ClaimableTasks :many
+-- Tasks in an active sprint with nobody assigned, in a project this person can work.
+SELECT
+    t.id,
+    t.code,
+    t.name,
+    t.status,
+    t.due_on,
+    p.code AS project_code,
+    p.name AS project_name
+FROM task t
+JOIN version v ON v.id = t.version_id
+JOIN project p ON p.id = v.project_id AND p.status = 'active'
+JOIN sprint s ON s.id = t.sprint_id AND s.status = 'active'
+JOIN member m ON m.project_id = p.id
+    AND m.kind = 'human'
+    AND m.user_id = sqlc.arg('user_id')
+    AND m.status = 'active'
+    AND m.role IN ('manager', 'developer', 'tester')
+WHERE t.assignee_kind IS NULL
+  AND t.assignee_user_id IS NULL
+  AND t.assignee_agent_id IS NULL
+  AND t.status = 'not_started'
+ORDER BY p.code, t.due_on NULLS LAST, t.created_at, t.id;
+
 -- name: MyBugs :many
 SELECT
     b.id,

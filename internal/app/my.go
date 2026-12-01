@@ -10,16 +10,16 @@ import (
 )
 
 // MyDesk is the workbench. kind selects the grouped list. sprint "current" limits tasks
-// to an active sprint; the other five counts stay complete.
+// to an active sprint. Claimable is always that sprint. The other counts stay complete.
 func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) (Desk, error) {
 	kind = trim(kind)
 	if kind == "" {
 		kind = "tasks"
 	}
 	switch kind {
-	case "tasks", "bugs", "reviews", "cases", "blockers", "agentTasks":
+	case "tasks", "bugs", "reviews", "cases", "blockers", "agentTasks", "claimable":
 	default:
-		return Desk{}, invalid("query.kind", "kind must be tasks, bugs, reviews, cases, blockers or agentTasks")
+		return Desk{}, invalid("query.kind", "kind must be tasks, bugs, reviews, cases, blockers, agentTasks or claimable")
 	}
 	sprint = trim(sprint)
 	currentOnly := false
@@ -64,10 +64,15 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) 
 		if err != nil {
 			return err
 		}
+		claimable, err := q.ClaimableTasks(ctx, &id)
+		if err != nil {
+			return err
+		}
 		today := s.Today()
 		out.Counts = DeskCounts{
 			Tasks: len(tasks), Bugs: len(bugs), Reviews: len(reviews),
 			Cases: len(cases), Blockers: len(blockers), AgentTasks: len(agents),
+			Claimable: len(claimable),
 		}
 		var items []WorkItem
 		switch kind {
@@ -81,6 +86,8 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) 
 			items = caseItems(cases, today)
 		case "blockers":
 			items = blockerItems(blockers)
+		case "claimable":
+			items = claimableItems(claimable, today)
 		default:
 			items = agentItems(agents, today)
 		}
@@ -124,6 +131,18 @@ func taskItems(rows []storedb.MyTasksRow, today time.Time) []WorkItem {
 	for _, row := range rows {
 		items = append(items, WorkItem{
 			Kind: "task", ID: row.ID.String(), Code: row.Code, Title: row.Name,
+			Project: row.ProjectCode, ProjectName: row.ProjectName, Status: row.Status,
+			DueOn: formatDate(row.DueOn), Overdue: beforeDay(row.DueOn, today),
+		})
+	}
+	return items
+}
+
+func claimableItems(rows []storedb.ClaimableTasksRow, today time.Time) []WorkItem {
+	items := make([]WorkItem, 0, len(rows))
+	for _, row := range rows {
+		items = append(items, WorkItem{
+			Kind: "claimable", ID: row.ID.String(), Code: row.Code, Title: row.Name,
 			Project: row.ProjectCode, ProjectName: row.ProjectName, Status: row.Status,
 			DueOn: formatDate(row.DueOn), Overdue: beforeDay(row.DueOn, today),
 		})

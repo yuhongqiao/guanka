@@ -12,6 +12,70 @@ import (
 	"github.com/google/uuid"
 )
 
+const claimableTasks = `-- name: ClaimableTasks :many
+SELECT
+    t.id,
+    t.code,
+    t.name,
+    t.status,
+    t.due_on,
+    p.code AS project_code,
+    p.name AS project_name
+FROM task t
+JOIN version v ON v.id = t.version_id
+JOIN project p ON p.id = v.project_id AND p.status = 'active'
+JOIN sprint s ON s.id = t.sprint_id AND s.status = 'active'
+JOIN member m ON m.project_id = p.id
+    AND m.kind = 'human'
+    AND m.user_id = $1
+    AND m.status = 'active'
+    AND m.role IN ('manager', 'developer', 'tester')
+WHERE t.assignee_kind IS NULL
+  AND t.assignee_user_id IS NULL
+  AND t.assignee_agent_id IS NULL
+  AND t.status = 'not_started'
+ORDER BY p.code, t.due_on NULLS LAST, t.created_at, t.id
+`
+
+type ClaimableTasksRow struct {
+	ID          uuid.UUID
+	Code        string
+	Name        string
+	Status      string
+	DueOn       *time.Time
+	ProjectCode string
+	ProjectName string
+}
+
+// Tasks in an active sprint with nobody assigned, in a project this person can work.
+func (q *Queries) ClaimableTasks(ctx context.Context, userID *uuid.UUID) ([]ClaimableTasksRow, error) {
+	rows, err := q.db.Query(ctx, claimableTasks, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ClaimableTasksRow
+	for rows.Next() {
+		var i ClaimableTasksRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.Status,
+			&i.DueOn,
+			&i.ProjectCode,
+			&i.ProjectName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dependencyDates = `-- name: DependencyDates :many
 SELECT project_id, agreed_on, status
 FROM dependency
