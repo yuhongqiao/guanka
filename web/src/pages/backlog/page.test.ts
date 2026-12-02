@@ -75,4 +75,58 @@ describe('backlog page', () => {
     })
     expect(ranked).toBe(true)
   })
+
+  it('asks for a reason before planning into a version that has passed the gate', async () => {
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST') {
+        bodies.push(typeof init.body === 'string' ? init.body : '')
+        return json(requirement)
+      }
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [
+            {
+              id: 'v1',
+              code: 'v1.0',
+              scope: '',
+              status: 'open',
+              phases: [],
+              requirementPassed: true,
+            },
+          ],
+          total: 1,
+        })
+      }
+      return page(url, [requirement])
+    })
+    const wrapper = await mountApp('/projects/shop/backlog')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('退货'))
+    const box = wrapper.get('input[aria-label="REQ-001"]')
+    await box.setValue(true)
+    const plan = wrapper.findAll('button').find((button) => button.text() === '排进版本')
+    await plan?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#pool-version'))
+    await wrapper.get('#pool-version').setValue('v1.0')
+    await flushPromises()
+    expect(wrapper.find('#plan-reason').exists()).toBe(true)
+    const submit = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '排进版本' && button.attributes('type') === 'submit')
+    expect(submit?.attributes('disabled')).toBeDefined()
+    await wrapper.get('#plan-reason').setValue('经理决定加入')
+    await flushPromises()
+    wrapper
+      .get('#pool-version')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const sent = JSON.parse(bodies.find((body) => body.includes('经理决定加入')) ?? '{}') as {
+      reason?: string
+      version?: string
+    }
+    expect(sent.reason).toBe('经理决定加入')
+    expect(sent.version).toBe('v1.0')
+    wrapper.unmount()
+  })
 })

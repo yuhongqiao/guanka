@@ -34,6 +34,7 @@ const showCreate = ref(false)
 const showPlan = ref(false)
 const selected = ref<string[]>([])
 const target = ref('')
+const planReason = ref('')
 const dragging = ref('')
 const name = ref('')
 const priority = ref('medium')
@@ -85,6 +86,9 @@ const humans = computed(() =>
   (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
 )
 const items = computed(() => backlog.value?.items ?? [])
+const planNeedsReason = computed(
+  () => openVersions.value.find((item) => item.code === target.value)?.requirementPassed === true,
+)
 
 function ownerName(id?: string) {
   return humans.value.find((item) => item.userId === id)?.name ?? ''
@@ -135,13 +139,23 @@ async function register() {
   }
 }
 
+function openPlan() {
+  planReason.value = ''
+  showPlan.value = true
+}
+
 async function plan() {
+  if (planNeedsReason.value && planReason.value.trim() === '') return
   error.value = null
   try {
     await call(
       api.POST('/api/projects/{project}/requirements/batch-move', {
         params: { path: { project: project.value } },
-        body: { codes: selected.value, version: target.value },
+        body: {
+          codes: selected.value,
+          version: target.value,
+          ...(planNeedsReason.value ? { reason: planReason.value.trim() } : {}),
+        },
       }),
     )
     showPlan.value = false
@@ -199,7 +213,7 @@ async function savePoints(item: Requirement, raw: string) {
     </template>
     <template v-if="worker && selected.length" #batch>
       <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
-      <Button variant="ghost" @click="showPlan = true">{{ t('backlog.plan') }}</Button>
+      <Button variant="ghost" @click="openPlan">{{ t('backlog.plan') }}</Button>
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
@@ -353,12 +367,21 @@ async function savePoints(item: Requirement, raw: string) {
             {{ item.code }}
           </option>
         </Select>
+        <template v-if="planNeedsReason">
+          <Label for="plan-reason">{{ t('scope.reason') }}</Label>
+          <Textarea id="plan-reason" v-model="planReason" rows="2" />
+        </template>
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="showPlan = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" form="pool-plan">{{ t('backlog.plan') }}</Button>
+        <Button
+          type="submit"
+          form="pool-plan"
+          :disabled="planNeedsReason && planReason.trim() === ''"
+          >{{ t('backlog.plan') }}</Button
+        >
       </template>
     </Dialog>
   </ListPage>

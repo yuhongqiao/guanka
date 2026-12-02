@@ -25,6 +25,12 @@ const messages: LocaleMessages = {
     scope: '范围',
     deliveryBaseline: '交付基线：{name}（{date}）',
     needBaseline: '先打基线',
+    removed: '本版本移出的需求',
+    leftovers: '遗留',
+    movedTo: '移到 {target}',
+    bug: '未关闭的缺陷',
+    dependency: '未完成的外部依赖',
+    removedReq: '移出的需求',
   },
   en: {
     title: 'Delivery list',
@@ -50,6 +56,12 @@ const messages: LocaleMessages = {
     scope: 'Scope',
     deliveryBaseline: 'Delivery baseline: {name} ({date})',
     needBaseline: 'Take a baseline first',
+    removed: 'Requirements moved out of this version',
+    leftovers: 'Leftovers',
+    movedTo: 'Moved to {target}',
+    bug: 'Unclosed bugs',
+    dependency: 'Unfinished external dependencies',
+    removedReq: 'Moved-out requirements',
   },
 }
 

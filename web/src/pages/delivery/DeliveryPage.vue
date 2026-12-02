@@ -166,10 +166,11 @@ function retry() {
               name: list.baseline.name,
               date: showDate(list.baseline.at),
             })
-          }}
+          }}<template v-if="list.baselineLine"> · {{ list.baselineLine }}</template>
         </p>
         <p v-else data-testid="delivery-baseline" class="text-sm text-muted">
-          {{ t('delivery.needBaseline') }}
+          {{ t('delivery.needBaseline')
+          }}<template v-if="list.baselineLine"> · {{ list.baselineLine }}</template>
         </p>
         <div class="flex flex-wrap gap-6">
           <p>
@@ -225,6 +226,10 @@ function retry() {
                     :to="`/projects/${project}/requirements/${item.code}`"
                     >{{ item.code }} {{ item.name }}</RouterLink
                   >
+                  <p v-if="item.appended" class="text-xs" :title="item.appendReason">
+                    {{ t('scope.appended')
+                    }}<template v-if="item.appendReason"> · {{ item.appendReason }}</template>
+                  </p>
                   <p class="text-xs text-muted">{{ classLabel(item.class) }}</p>
                 </td>
                 <td class="p-3">
@@ -276,6 +281,47 @@ function retry() {
             </tbody>
           </table>
         </div>
+        <section v-if="(list.removed ?? []).length > 0" data-testid="delivery-removed">
+          <h2 class="text-base font-semibold">{{ t('delivery.removed') }}</h2>
+          <ul class="mt-2 text-sm">
+            <li v-for="item in list.removed" :key="item.code">
+              {{ item.code }} {{ item.name }}
+              {{ t('delivery.movedTo', { target: item.to || t('requirements.pool') }) }}
+              {{ item.reason }} {{ showDate(item.at) }}
+            </li>
+          </ul>
+        </section>
+        <section
+          v-if="
+            (list.leftovers?.bugs?.length ?? 0) +
+              (list.leftovers?.dependencies?.length ?? 0) +
+              (list.leftovers?.removed?.length ?? 0) >
+            0
+          "
+          data-testid="delivery-leftovers"
+        >
+          <h2 class="text-base font-semibold">{{ t('delivery.leftovers') }}</h2>
+          <div class="mt-2 space-y-2 text-sm">
+            <div v-if="(list.leftovers?.bugs?.length ?? 0) > 0">
+              <p class="text-muted">{{ t('delivery.bug') }}</p>
+              <p v-for="item in list.leftovers?.bugs ?? []" :key="item.code || item.name">
+                {{ item.code }} {{ item.name }}
+              </p>
+            </div>
+            <div v-if="(list.leftovers?.dependencies?.length ?? 0) > 0">
+              <p class="text-muted">{{ t('delivery.dependency') }}</p>
+              <p v-for="item in list.leftovers?.dependencies ?? []" :key="item.name">
+                {{ item.name }}
+              </p>
+            </div>
+            <div v-if="(list.leftovers?.removed?.length ?? 0) > 0">
+              <p class="text-muted">{{ t('delivery.removedReq') }}</p>
+              <p v-for="item in list.leftovers?.removed ?? []" :key="item.code">
+                {{ item.code }} {{ item.name }}
+              </p>
+            </div>
+          </div>
+        </section>
       </div>
     </AsyncState>
   </ListPage>

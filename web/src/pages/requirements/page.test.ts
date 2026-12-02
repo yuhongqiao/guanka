@@ -74,4 +74,105 @@ describe('requirements page', () => {
     })
     expect(exported).toBe(true)
   })
+
+  it('requires a join choice, a move reason, and reports a phase that did not start', async () => {
+    const bodies: { path: string; body: string }[] = []
+    const openVersion = {
+      id: 'v1',
+      code: 'v1.0',
+      scope: '',
+      status: 'open',
+      phases: [],
+      requirementPassed: true,
+    }
+    stubFetch((url, init) => {
+      if (init?.method === 'POST') {
+        bodies.push({ path: url.pathname, body: typeof init.body === 'string' ? init.body : '' })
+      }
+      if (url.pathname.endsWith('/requirements/start-next')) {
+        return json({
+          started: [{ code: 'REQ-001' }],
+          failed: [{ code: 'REQ-404', reason: 'that requirement is not in this project' }],
+        })
+      }
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+        return json({ ...requirement, code: 'REQ-009', name: '换货' })
+      }
+      if (url.pathname.endsWith('/versions')) return json({ items: [openVersion], total: 1 })
+      return page(url, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/requirements')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const register = wrapper.findAll('button').find((button) => button.text() === '登记需求')
+    await register?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#reg-name'))
+    await wrapper.get('#reg-name').setValue('换货')
+    await wrapper.get('#reg-version').setValue('v1.0')
+    await flushPromises()
+    expect(wrapper.get('[data-testid="join-choice"]').find('input:checked').exists()).toBe(false)
+    const submit = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '登记需求' && button.attributes('type') === 'submit')
+    expect(submit?.attributes('disabled')).toBeDefined()
+    await wrapper
+      .get('#reg-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(bodies.some((item) => item.body.includes('换货'))).toBe(false)
+    const change = wrapper.get('[data-testid="join-choice"]').find('input[value="change"]')
+    await change.setValue(true)
+    await flushPromises()
+    expect(wrapper.find('#join-reason').exists()).toBe(true)
+    await wrapper.get('#join-reason').setValue('范围变了')
+    await flushPromises()
+    wrapper
+      .get('#reg-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const created = JSON.parse(bodies.find((item) => item.body.includes('换货'))?.body ?? '{}') as {
+      join?: string
+      reason?: string
+      version?: string
+    }
+    expect(created.join).toBe('change')
+    expect(created.reason).toBe('范围变了')
+    expect(created.version).toBe('v1.0')
+
+    const box = wrapper.get('input[aria-label="REQ-001"]')
+    await box.setValue(true)
+    await flushPromises()
+    const start = wrapper.findAll('button').find((button) => button.text() === '开始下一关')
+    await start?.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="start-next-failed"]').text()).toContain('REQ-404'),
+    )
+    expect(wrapper.get('[data-testid="start-next-failed"]').text()).toContain(
+      'that requirement is not in this project',
+    )
+
+    const move = wrapper.findAll('button').find((button) => button.text() === '移到版本')
+    await move?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#move-version'))
+    expect(wrapper.find('#move-reason').exists()).toBe(true)
+    const moveSubmit = wrapper
+      .findAll('button')
+      .find((button) => button.text() === '移到版本' && button.attributes('type') === 'submit')
+    expect(moveSubmit?.attributes('disabled')).toBeDefined()
+    await wrapper.get('#move-reason').setValue('先拿出去')
+    await flushPromises()
+    wrapper
+      .get('#move-version')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const moved = JSON.parse(
+      bodies.find((item) => item.path.endsWith('/batch-move'))?.body ?? '{}',
+    ) as { reason?: string; codes?: string[] }
+    expect(moved.reason).toBe('先拿出去')
+    expect(moved.codes).toEqual(['REQ-001'])
+    wrapper.unmount()
+  })
 })

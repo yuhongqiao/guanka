@@ -175,4 +175,82 @@ describe('workbench', () => {
     ).toBe(true)
     wrapper.unmount()
   })
+
+  it('opens the first card that has work and writes the review in one line', async () => {
+    const review = {
+      kind: 'review',
+      id: '00000000-0000-0000-0000-000000000301',
+      code: 'REQ-001',
+      title: 'requirement',
+      project: 'shop',
+      projectName: '门店',
+      status: 'pending',
+      dueOn: '',
+      overdue: false,
+      phase: 'requirement',
+      version: 'v1.0',
+      count: 2,
+      applicant: '林夏',
+      at: '2026-12-01T08:00:00Z',
+    }
+    const counts = {
+      tasks: 0,
+      bugs: 0,
+      reviews: 1,
+      cases: 0,
+      blockers: 0,
+      agentTasks: 0,
+      claimable: 0,
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') {
+        if (url.searchParams.get('kind') === 'reviews') {
+          return json({
+            counts,
+            groups: [{ project: 'shop', projectName: '门店', items: [review] }],
+            projects: [],
+            activity: [],
+          })
+        }
+        return json({ counts, groups: [], projects: [], activity: [] })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain('需求关验收 · v1.0 · 2 条需求 · 林夏 · 2026-12-01'),
+    )
+    expect(wrapper.text()).not.toContain('requirement')
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') {
+        if (url.searchParams.get('kind') === 'reviews') {
+          return json({
+            counts,
+            groups: [{ project: 'shop', projectName: '门店', items: [review] }],
+            projects: [],
+            activity: [],
+          })
+        }
+        return json({ counts, groups: [], projects: [], activity: [] })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const english = await mountApp('/my')
+    try {
+      await vi.waitFor(() =>
+        expect(english.text()).toContain(
+          'Requirements review · v1.0 · 2 requirements · 林夏 · 2026-12-01',
+        ),
+      )
+    } finally {
+      english.unmount()
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
+  })
 })

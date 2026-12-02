@@ -1450,6 +1450,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/requirements/start-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start each requirement's current phase when it has not started. Requirements that cannot start are listed. The others still start. */
+        post: operations["start-next-phases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/requirements/{req}": {
         parameters: {
             query?: never;
@@ -2254,6 +2271,14 @@ export interface components {
             role: string;
             status: string;
         };
+        ActiveSprint: {
+            code: string;
+            id: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            openTasks: number;
+        };
         Activity: {
             action: string;
             actorKind: string;
@@ -2374,6 +2399,8 @@ export interface components {
             versions: components["schemas"]["Version"][];
         };
         BoardRow: {
+            appendReason?: string;
+            appended: boolean;
             blocker: string;
             code: string;
             name: string;
@@ -2606,6 +2633,8 @@ export interface components {
         };
         CreateRequirementBody: {
             acceptance?: string;
+            /** @description Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none. */
+            affectedDocs?: string[];
             body?: string;
             clearConfirmed?: boolean;
             clearPoints?: boolean;
@@ -2614,6 +2643,8 @@ export interface components {
             confirmedBy?: string;
             /** @description http(s) URL or a relative path. Omit to use a suggested path. */
             docPath?: string;
+            /** @description change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides. */
+            join?: string;
             /** @description Short name */
             name: string;
             /** @description Owner user id. Omit for none. */
@@ -2623,7 +2654,11 @@ export interface components {
             /** @description low, medium or high. Defaults to medium. */
             priority?: string;
             raisedBy?: string;
+            /** @description Required when join is change. */
+            reason?: string;
+            /** @description Code of the original requirement. Send it with relation to link a supplement or a change in this same call. */
             related?: string;
+            /** @description supplement or change. Required together with related. */
             relation?: string;
             source?: string;
             /** Format: double */
@@ -2719,14 +2754,17 @@ export interface components {
         };
         Delivery: {
             baseline: components["schemas"]["DeliveryBaseline"];
+            baselineLine: string;
             /** Format: int64 */
             inProgress: number;
             items: components["schemas"]["DeliveryItem"][];
+            leftovers: components["schemas"]["DeliveryLeftover"];
             phases: components["schemas"]["PhasePlan"][];
             project: string;
             projectName: string;
             /** Format: int64 */
             released: number;
+            removed: components["schemas"]["DeliveryRemoval"][];
             scope: string;
             /** Format: int64 */
             skipped: number;
@@ -2752,6 +2790,8 @@ export interface components {
             purpose: string;
         };
         DeliveryItem: {
+            appendReason?: string;
+            appended: boolean;
             backfill?: string;
             boundaries: components["schemas"]["DeliveryBoundary"][];
             /** Format: int64 */
@@ -2774,10 +2814,27 @@ export interface components {
             passed: number;
             phases: components["schemas"]["DeliveryPhase"][];
         };
+        DeliveryLeftover: {
+            bugs: components["schemas"]["DeliveryNamed"][];
+            dependencies: components["schemas"]["DeliveryNamed"][];
+            removed: components["schemas"]["DeliveryRemoval"][];
+        };
+        DeliveryNamed: {
+            code?: string;
+            name: string;
+            status?: string;
+        };
         DeliveryPhase: {
             passedOn?: string;
             phase: string;
             status: string;
+        };
+        DeliveryRemoval: {
+            at: string;
+            code: string;
+            name: string;
+            reason: string;
+            to: string;
         };
         Department: {
             id: string;
@@ -3061,6 +3118,8 @@ export interface components {
             severity: number;
         };
         Gate: {
+            /** Format: int64 */
+            appended: number;
             approvers: string[];
             passedOn: string;
             phase: string;
@@ -3257,6 +3316,8 @@ export interface components {
         MoveBody: {
             /** @description Requirement codes. Required for a batch move. */
             codes?: string[];
+            /** @description Required when the move enters or leaves a version that has passed the requirement gate. Only a project manager can make that move. */
+            reason?: string;
             /** @description Target version. Omit or leave empty to move back to the backlog. */
             version?: string;
         };
@@ -3522,13 +3583,18 @@ export interface components {
             statuses: ("not_started" | "in_progress" | "pending_review" | "passed" | "blocked" | "skipped")[];
         };
         PlanChange: {
+            action?: string;
             changedBy: string;
             createdAt: string;
+            fromVersion?: string;
             id: string;
+            kind: string;
             newPlanned: string;
             oldPlanned: string;
             phase: string;
             reason: string;
+            requirements?: string[];
+            toVersion?: string;
         };
         Portfolio: {
             /** Format: int64 */
@@ -3747,6 +3813,9 @@ export interface components {
         Requirement: {
             acceptance: string;
             affectedDocs: string[];
+            appendReason?: string;
+            appended: boolean;
+            appendedAt?: string;
             body: string;
             bodyHtml: string;
             bodyLocked: boolean;
@@ -3764,6 +3833,7 @@ export interface components {
             name: string;
             ownerId?: string;
             phases: components["schemas"]["PhaseState"][];
+            placementNote?: string;
             priority: string;
             raisedBy: string;
             related?: string;
@@ -3938,6 +4008,18 @@ export interface components {
         "Start-sprintRequest": {
             /** Format: int64 */
             rowVersion: number;
+        };
+        StartFailure: {
+            code: string;
+            reason: string;
+        };
+        StartNextBody: {
+            /** @description Requirement codes. */
+            codes: string[];
+        };
+        StartNextResult: {
+            failed: components["schemas"]["StartFailure"][];
+            started: components["schemas"]["Requirement"][];
         };
         SystemInfo: {
             /** Format: int64 */
@@ -4198,6 +4280,7 @@ export interface components {
             status: string;
         };
         Version: {
+            activeSprints?: components["schemas"]["ActiveSprint"][];
             allowedActions: string[];
             code: string;
             id: string;
@@ -4208,6 +4291,7 @@ export interface components {
             releasedCount: number;
             /** Format: int64 */
             requirementCount: number;
+            requirementPassed: boolean;
             scope: string;
             status: string;
         };
@@ -4228,16 +4312,22 @@ export interface components {
             projectName: string;
         };
         WorkItem: {
+            applicant?: string;
+            at?: string;
             code: string;
+            /** Format: int64 */
+            count?: number;
             dueOn?: string;
             id: string;
             kind: string;
             overdue: boolean;
+            phase?: string;
             project: string;
             projectName: string;
             ref?: string;
             status: string;
             title: string;
+            version?: string;
         };
     };
     responses: never;
@@ -8233,6 +8323,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageRequirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "start-next-phases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartNextBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartNextResult"];
                 };
             };
             /** @description Error */

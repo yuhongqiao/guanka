@@ -37,6 +37,7 @@ const messages: LocaleMessages = {
     item_active: '处理中',
     item_pending: '未执行',
     item_open: '未解除',
+    reviewLine: '{phase}关验收 · {version} · {count} 条需求 · {applicant} · {time}',
   },
   en: {
     title: 'Workbench',
@@ -74,6 +75,7 @@ const messages: LocaleMessages = {
     item_active: 'Active',
     item_pending: 'Not run',
     item_open: 'Open',
+    reviewLine: '{phase} review · {version} · {count} requirements · {applicant} · {time}',
   },
 }
 

@@ -42,6 +42,9 @@ const name = ref('')
 const priority = ref('medium')
 const bodyText = ref('')
 const acceptance = ref('')
+const joinMode = ref<'' | 'change' | 'new'>('')
+const joinReason = ref('')
+const freshPlace = ref('')
 const selfCheck = ref('')
 const links = ref<Record<string, string>>({})
 
@@ -198,6 +201,33 @@ function passedOnGate(phase: string) {
   return rows.filter((row) => row.phases[index] === 'passed').length
 }
 
+const gatePassed = computed(() => board.value?.version?.requirementPassed === true)
+const freshVersions = computed(() =>
+  (board.value?.versions ?? []).filter(
+    (item) =>
+      item.status !== 'closed' &&
+      item.code !== board.value?.version?.code &&
+      item.requirementPassed !== true,
+  ),
+)
+const registerReady = computed(() => {
+  if (name.value.trim() === '') return false
+  if (!gatePassed.value) return true
+  if (joinMode.value === 'change') return joinReason.value.trim() !== ''
+  if (joinMode.value === 'new') return freshPlace.value !== ''
+  return false
+})
+
+function resetJoin() {
+  joinMode.value = ''
+  joinReason.value = ''
+  freshPlace.value = ''
+}
+
+watch(showCreate, (open) => {
+  if (open) resetJoin()
+})
+
 function daysOpen(date: string) {
   const start = new Date(`${date}T00:00:00`)
   if (Number.isNaN(start.getTime())) return 0
@@ -252,7 +282,23 @@ function setGate(phase: string) {
 }
 
 async function register() {
+  if (!registerReady.value) return
   error.value = null
+  const versionCode = board.value?.version?.code
+  const placement: { version?: string; pool?: boolean; join?: string; reason?: string } = {}
+  if (!gatePassed.value) {
+    if (versionCode) placement.version = versionCode
+  } else if (joinMode.value === 'change') {
+    placement.version = versionCode
+    placement.join = 'change'
+    placement.reason = joinReason.value.trim()
+  } else if (freshPlace.value === 'pool') {
+    placement.pool = true
+    placement.join = 'new'
+  } else {
+    placement.version = freshPlace.value
+    placement.join = 'new'
+  }
   try {
     const created = await call(
       api.POST('/api/projects/{project}/requirements', {
@@ -260,7 +306,7 @@ async function register() {
         body: {
           name: name.value,
           priority: priority.value,
-          ...(board.value?.version?.code ? { version: board.value.version.code } : {}),
+          ...placement,
           ...(bodyText.value ? { body: bodyText.value } : {}),
           ...(acceptance.value ? { acceptance: acceptance.value } : {}),
         },
@@ -270,6 +316,7 @@ async function register() {
     name.value = ''
     bodyText.value = ''
     acceptance.value = ''
+    resetJoin()
     succeeded(translate('done.registered', { code: created.code }))
     await invalidateProject(code.value)
     await router.push(`/projects/${code.value}/requirements/${created.code}`)
@@ -409,6 +456,13 @@ async function requestReview() {
                 t('board.passedCount', { done: passedOnGate(item.phase), total: requirementTotal })
               }}
             </p>
+            <p
+              v-if="item.status === 'passed' && (item.appended ?? 0) > 0"
+              class="text-xs text-muted"
+              :data-testid="`gate-appended-${item.phase}`"
+            >
+              {{ t('scope.appendedCount', { count: item.appended }) }}
+            </p>
           </button>
         </li>
       </ol>
@@ -448,6 +502,13 @@ async function requestReview() {
                 <RouterLink :to="`/projects/${code}/requirements/${row.code}`">{{
                   row.code
                 }}</RouterLink>
+                <span
+                  v-if="row.appended"
+                  class="ml-1 text-xs text-muted"
+                  :title="row.appendReason || t('scope.appended')"
+                  data-testid="appended-mark"
+                  >{{ t('scope.appended') }}</span
+                >
               </td>
               <td class="p-2">{{ row.name }}</td>
               <td
@@ -561,13 +622,40 @@ async function requestReview() {
       <Textarea id="board-body" v-model="bodyText" rows="4" />
       <Label for="board-acceptance">{{ t('requirement.acceptance') }}</Label>
       <Textarea id="board-acceptance" v-model="acceptance" rows="3" />
+      <fieldset v-if="gatePassed" data-testid="join-choice" class="space-y-2 text-sm">
+        <legend>{{ t('scope.join') }}</legend>
+        <label class="flex items-center gap-2">
+          <input v-model="joinMode" type="radio" name="join-mode" value="change" />
+          {{ t('scope.change') }}
+        </label>
+        <label class="flex items-center gap-2">
+          <input v-model="joinMode" type="radio" name="join-mode" value="new" />
+          {{ t('scope.fresh') }}
+        </label>
+      </fieldset>
+      <template v-if="gatePassed && joinMode === 'change'">
+        <Label for="join-reason">{{ t('scope.reason') }}</Label>
+        <Textarea id="join-reason" v-model="joinReason" rows="2" />
+      </template>
+      <template v-if="gatePassed && joinMode === 'new'">
+        <Label for="fresh-place">{{ t('scope.place') }}</Label>
+        <Select id="fresh-place" v-model="freshPlace">
+          <option value="">{{ t('scope.choose') }}</option>
+          <option value="pool">{{ t('scope.pool') }}</option>
+          <option v-for="item in freshVersions" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </template>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="showCreate = false">{{
         t('actions.cancel')
       }}</Button>
-      <Button type="submit" form="register-requirement">{{ t('board.register') }}</Button>
+      <Button type="submit" form="register-requirement" :disabled="!registerReady">{{
+        t('board.register')
+      }}</Button>
     </template>
   </Dialog>
   <Dialog :open="showReview" :title="t('board.request')" @close="showReview = false">

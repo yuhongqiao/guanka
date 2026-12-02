@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -29,6 +29,11 @@ type WorkRow = {
   dueOn?: string
   overdue: boolean
   ref?: string
+  phase?: string
+  version?: string
+  count?: number
+  applicant?: string
+  at?: string
 }
 
 const { t, te, locale } = useI18n()
@@ -37,10 +42,12 @@ const router = useRouter()
 const queryClient = useQueryClient()
 const claimError = ref<unknown>(null)
 const claimed = ref<string[]>([])
+const picked = ref<Kind | ''>('')
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 
 const kind = computed<Kind>(() => {
-  const value = String(route.query.kind ?? 'tasks')
+  const queryKind = typeof route.query.kind === 'string' ? route.query.kind : picked.value
+  const value = queryKind || 'tasks'
   return (kinds as readonly string[]).includes(value) ? (value as Kind) : 'tasks'
 })
 const sprint = computed(() =>
@@ -61,6 +68,16 @@ const desk = useQuery({
       }),
     ),
 })
+
+watch(
+  () => desk.data.value?.counts,
+  (totals) => {
+    if (route.query.kind || picked.value || !totals) return
+    const first = kinds.find((item) => (totals[item] ?? 0) > 0)
+    if (!first || first === 'tasks') return
+    picked.value = first
+  },
+)
 
 const zeros = {
   tasks: 0,
@@ -105,6 +122,7 @@ function showsIcon(kind: string) {
 }
 
 function selectKind(next: Kind) {
+  picked.value = next
   const query = { ...route.query }
   if (next === 'tasks') delete query.kind
   else query.kind = next
@@ -163,6 +181,18 @@ function reasonText(list: string[] | undefined) {
     .join(sep)
 }
 
+function reviewLine(item: WorkRow) {
+  const phaseKey = `phase.${item.phase ?? ''}`
+  const phaseText = te(phaseKey) ? String(t(phaseKey)) : (item.phase ?? '')
+  return t('my.reviewLine', {
+    phase: phaseText,
+    version: item.version || t('states.none'),
+    count: item.count ?? 0,
+    applicant: item.applicant || t('states.none'),
+    time: showDate(item.at) || t('states.none'),
+  })
+}
+
 function phrase(action: string, label: string) {
   if (action === 'project.status_changed') {
     const key = `my.status_${label}`
@@ -203,12 +233,20 @@ function phrase(action: string, label: string) {
           <ul class="divide-y divide-line rounded-lg border border-line bg-white">
             <li v-for="item in group.items" :key="`${item.kind}-${item.id}`" class="p-3 text-sm">
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <RouterLink class="whitespace-nowrap text-primary" :to="href(item)">{{
-                  item.code
-                }}</RouterLink>
-                <RouterLink class="font-medium text-ink" :to="href(item)">{{
-                  item.title
-                }}</RouterLink>
+                <RouterLink
+                  v-if="item.kind === 'review'"
+                  class="font-medium text-ink"
+                  :to="href(item)"
+                  >{{ reviewLine(item) }}</RouterLink
+                >
+                <template v-else>
+                  <RouterLink class="whitespace-nowrap text-primary" :to="href(item)">{{
+                    item.code
+                  }}</RouterLink>
+                  <RouterLink class="font-medium text-ink" :to="href(item)">{{
+                    item.title
+                  }}</RouterLink>
+                </template>
                 <span class="text-muted">{{ item.projectName }}</span>
                 <span class="status status-compact" :data-status="item.status">
                   <StatusIcon v-if="showsIcon(item.kind)" :status="item.status" />

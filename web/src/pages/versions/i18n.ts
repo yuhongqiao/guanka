@@ -24,6 +24,9 @@ const messages: LocaleMessages = {
     released: '已上线 {count}',
     baseline: '基线 {date}',
     historyEmpty: '还没有调整过计划',
+    scopeAdd: '加入',
+    scopeRemove: '移出',
+    endSprint: '将一起结束 {code}（未完成任务 {tasks}，未完成缺陷 {bugs}）',
   },
   en: {
     nav: 'Versions',
@@ -48,6 +51,9 @@ const messages: LocaleMessages = {
     released: 'Released {count}',
     baseline: 'Baseline {date}',
     historyEmpty: 'No plan changes yet',
+    scopeAdd: 'Added',
+    scopeRemove: 'Removed',
+    endSprint: 'Also ends {code} (unfinished tasks {tasks}, unfinished bugs {bugs})',
   },
 }
 

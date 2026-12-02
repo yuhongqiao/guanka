@@ -324,34 +324,118 @@ describe('requirement page operations', () => {
     await vi.waitFor(() => expect(page.text()).toContain('影响的主文档'))
     expect(page.text()).toContain('不影响')
     expect(page.text()).toContain('必须选择影响的主文档')
-    const submit = page.findAll('button').find((item) => item.text() === '登记补充需求')
+    expect(page.text()).toContain('放到')
+    const submit = page.findAll('button').find((item) => item.text() === '登记补充')
     expect(submit?.attributes('disabled')).toBeDefined()
     await page.get('input[name="child-name"]').setValue('退货变更')
-    const relation = page
-      .get('input[name="child-name"]')
-      .element.closest('form')
-      ?.querySelector('select')
+    const form = page.get('input[name="child-name"]').element.closest('form')
+    const relation = form?.querySelector('select')
     if (relation) {
       relation.value = 'change'
       relation.dispatchEvent(new Event('change'))
     }
-    expect(submit?.attributes('disabled')).toBeDefined()
+    await flushPromises()
+    expect(
+      page
+        .findAll('button')
+        .find((item) => item.text() === '登记变更')
+        ?.attributes('disabled'),
+    ).toBeDefined()
     const none = page.get('[data-testid="affected-docs"]').findAll('input[type="checkbox"]').at(-1)
     await none?.setValue(true)
     expect(
       page
         .findAll('button')
-        .find((item) => item.text() === '登记补充需求')
+        .find((item) => item.text() === '登记变更')
+        ?.attributes('disabled'),
+    ).toBeDefined()
+    const place = form?.querySelectorAll('select')[1]
+    if (place) {
+      place.value = 'pool'
+      place.dispatchEvent(new Event('change'))
+    }
+    await flushPromises()
+    expect(
+      page
+        .findAll('button')
+        .find((item) => item.text() === '登记变更')
         ?.attributes('disabled'),
     ).toBeUndefined()
-    await page
+    form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const created = bodies.find(
+      (item) => item.path.endsWith('/requirements') && item.body.includes('退货变更'),
+    )
+    expect(created?.body).toContain('"affectedDocs":["none"]')
+    expect(created?.body).toContain('"relation":"change"')
+    expect(created?.body).toContain('"related":"REQ-001"')
+    expect(created?.body).toContain('"pool":true')
+    expect(bodies.some((item) => item.path.endsWith('/requirements/REQ-003'))).toBe(false)
+    page.unmount()
+  })
+
+  it('treats a passed version as a requirement change and asks for a reason', async () => {
+    const bodies: { path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST' || init?.method === 'PATCH') {
+        bodies.push({ path: url.pathname, body: posted(init) })
+      }
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [
+            {
+              id: 'v',
+              code: 'v1.0',
+              scope: '',
+              status: 'open',
+              phases: [],
+              requirementPassed: true,
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+        return json({ ...requirement, code: 'REQ-004', name: '补充说明' })
+      }
+      return url.pathname.endsWith('/requirements/REQ-001')
+        ? json(requirement)
+        : workPage(url, init)
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('放到'))
+    await page.get('input[name="child-name"]').setValue('补充说明')
+    const none = page.get('[data-testid="affected-docs"]').findAll('input[type="checkbox"]').at(-1)
+    await none?.setValue(true)
+    const place = page.get('#child-place')
+    await place.setValue('v1.0')
+    await flushPromises()
+    expect(page.text()).toContain('原因')
+    expect(
+      page
+        .findAll('button')
+        .find((item) => item.text() === '登记补充')
+        ?.attributes('disabled'),
+    ).toBeDefined()
+    await page.get('#child-reason').setValue('客户要求补一条')
+    await flushPromises()
+    expect(
+      page
+        .findAll('button')
+        .find((item) => item.text() === '登记补充')
+        ?.attributes('disabled'),
+    ).toBeUndefined()
+    page
       .get('input[name="child-name"]')
       .element.closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()
-    const patched = bodies.find((item) => item.path.endsWith('/requirements/REQ-003'))
-    expect(patched?.body).toContain('"affectedDocs":["none"]')
-    expect(patched?.body).toContain('"relation":"change"')
+    const created = bodies.find((item) => item.body.includes('补充说明'))
+    expect(created?.body).toContain('"join":"change"')
+    expect(created?.body).toContain('"reason":"客户要求补一条"')
+    expect(created?.body).toContain('"version":"v1.0"')
+    expect(created?.body).toContain('"relation":"supplement"')
+    expect(created?.body).toContain('"related":"REQ-001"')
     page.unmount()
   })
 })

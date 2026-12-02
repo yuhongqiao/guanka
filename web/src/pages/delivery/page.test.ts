@@ -244,6 +244,62 @@ describe('delivery page', () => {
     )
     wrapper.unmount()
   })
+
+  it('shows appended requirements, removals, leftovers, and the baseline line', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/delivery') && !url.searchParams.get('format')) {
+        return json({
+          ...list,
+          baselineLine: '需求说明 v1 · 原型 v1 · 开发方案 v2 · 测试方案 v1',
+          items: [
+            {
+              ...list.items[0],
+              appended: true,
+              appendReason: '客户临时加的',
+            },
+            list.items[1],
+          ],
+          removed: [
+            {
+              code: 'REQ-009',
+              name: '换货',
+              to: '',
+              reason: '放到下一版',
+              at: '2026-12-02T00:00:00Z',
+            },
+          ],
+          leftovers: {
+            bugs: [{ code: 'BUG-1', name: '小票重叠' }],
+            dependencies: [{ name: '收款接口' }],
+            removed: [
+              { code: 'REQ-009', name: '换货', to: '', reason: '放到下一版', at: '2026-12-02' },
+            ],
+          },
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/delivery')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const baseline = wrapper.get('[data-testid="delivery-baseline"]')
+    expect(baseline.text()).toContain('先打基线')
+    expect(baseline.text()).toContain('需求说明 v1 · 原型 v1 · 开发方案 v2 · 测试方案 v1')
+    expect(wrapper.text()).toContain('追加')
+    expect(wrapper.text()).toContain('客户临时加的')
+    const removed = wrapper.get('[data-testid="delivery-removed"]')
+    expect(removed.text()).toContain('本版本移出的需求')
+    expect(removed.text()).toContain('REQ-009')
+    expect(removed.text()).toContain('换货')
+    expect(removed.text()).toContain('需求池')
+    expect(removed.text()).toContain('放到下一版')
+    expect(removed.text()).toContain('2026-12-02')
+    const leftovers = wrapper.get('[data-testid="delivery-leftovers"]')
+    expect(leftovers.text()).toContain('遗留')
+    expect(leftovers.text()).toContain('小票重叠')
+    expect(leftovers.text()).toContain('收款接口')
+    expect(leftovers.text()).toContain('REQ-009')
+    wrapper.unmount()
+  })
 })
 
 describe('version plan changes', () => {
@@ -280,6 +336,62 @@ describe('version plan changes', () => {
     }
     expect(sent.reason).toBe('排期后移')
     expect(sent.dates?.requirement).toBe('2026-12-08')
+    wrapper.unmount()
+  })
+
+  it('lists a scope change and the sprints a close would end', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/plan-changes')) {
+        return json({
+          items: [
+            {
+              id: 'c2',
+              kind: 'scope',
+              action: 'add',
+              phase: '',
+              requirements: ['REQ-002'],
+              fromVersion: '',
+              toVersion: 'v1.0',
+              reason: '客户要求加进来',
+              changedBy: 'Ada',
+              createdAt: '2026-12-03T00:00:00Z',
+              oldPlanned: '',
+              newPlanned: '',
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [
+            {
+              ...version,
+              activeSprints: [{ id: 's1', code: 'SP-1', openTasks: 0, openBugs: 0 }],
+            },
+          ],
+          total: 1,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v1.0'))
+    await wrapper.get('[data-testid="plan-history"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('客户要求加进来'))
+    expect(wrapper.text()).toContain('加入')
+    expect(wrapper.text()).toContain('REQ-002')
+    expect(wrapper.text()).toContain('需求池')
+    expect(wrapper.text()).toContain('v1.0')
+    expect(wrapper.text()).not.toContain('phase.')
+
+    const edit = wrapper.findAll('button').find((item) => item.text() === '编辑版本')
+    await edit?.trigger('click')
+    const close = wrapper.findAll('button').find((item) => item.text() === '关闭')
+    await close?.trigger('click')
+    await flushPromises()
+    expect(document.body.textContent).toContain('关闭版本 v1.0？')
+    expect(document.body.textContent).toContain('将一起结束 SP-1（未完成任务 0，未完成缺陷 0）')
     wrapper.unmount()
   })
 })

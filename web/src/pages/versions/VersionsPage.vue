@@ -107,12 +107,26 @@ async function create() {
   }
 }
 
+function closeBody(item: Version) {
+  const sprints = item.activeSprints ?? []
+  const base = translate('versions.confirmBody')
+  if (sprints.length === 0) return base
+  const lines = sprints.map((sprint) =>
+    translate('versions.endSprint', {
+      code: sprint.code,
+      tasks: sprint.openTasks,
+      bugs: sprint.openBugs,
+    }),
+  )
+  return `${base}\n${lines.join('\n')}`
+}
+
 async function save(item: Version, status = item.status) {
   const closing = status === 'closed' && item.status !== 'closed'
   if (closing) {
     const ok = await confirm({
       title: translate('versions.confirmTitle', { code: item.code }),
-      body: translate('versions.confirmBody'),
+      body: closeBody(item),
       action: translate('actions.close'),
       danger: true,
     })
@@ -216,13 +230,29 @@ async function save(item: Version, status = item.status) {
         </p>
         <ul v-else class="space-y-3 text-sm">
           <li v-for="change in changes?.items ?? []" :key="change.id">
-            <p>
-              {{ t(`phase.${change.phase}`) }}
-              {{ change.oldPlanned || t('states.none') }} →
-              {{ change.newPlanned || t('states.none') }}
-            </p>
-            <p class="whitespace-pre-wrap">{{ change.reason }}</p>
-            <p class="text-muted">{{ change.changedBy }}</p>
+            <template v-if="change.kind === 'scope'">
+              <p>
+                {{
+                  change.action === 'remove' ? t('versions.scopeRemove') : t('versions.scopeAdd')
+                }}
+                {{ (change.requirements ?? []).join(' ') }}
+              </p>
+              <p>
+                {{ change.fromVersion || t('requirements.pool') }} →
+                {{ change.toVersion || t('requirements.pool') }}
+              </p>
+              <p class="whitespace-pre-wrap">{{ change.reason }}</p>
+              <p class="text-muted">{{ change.changedBy }}</p>
+            </template>
+            <template v-else>
+              <p>
+                {{ t(`phase.${change.phase}`) }}
+                {{ change.oldPlanned || t('states.none') }} →
+                {{ change.newPlanned || t('states.none') }}
+              </p>
+              <p class="whitespace-pre-wrap">{{ change.reason }}</p>
+              <p class="text-muted">{{ change.changedBy }}</p>
+            </template>
           </li>
         </ul>
       </AsyncState>

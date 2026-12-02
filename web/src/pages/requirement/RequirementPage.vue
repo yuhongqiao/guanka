@@ -53,10 +53,13 @@ const selfCheck = ref('')
 const copied = ref(false)
 const tab = ref('summary')
 const moveTarget = ref('')
+const moveReason = ref('')
 const childName = ref('')
 const childRelation = ref('supplement')
 const childDocs = ref<string[]>([])
 const childNone = ref(false)
+const childPlace = ref('')
+const childReason = ref('')
 const docKinds = ['requirements', 'prototype', 'design', 'test_plan'] as const
 const comment = ref('')
 const commentLimit = ref(50)
@@ -234,9 +237,27 @@ const links = computed(() =>
   ),
 )
 const worker = computed(() => canWork(projectInfo.value?.myRole))
+const childPassed = computed(() => {
+  if (childPlace.value === '' || childPlace.value === 'pool') return false
+  return (versions.value?.items ?? []).some(
+    (item) => item.code === childPlace.value && item.requirementPassed,
+  )
+})
 const childReady = computed(
-  () => childName.value.trim() !== '' && (childNone.value || childDocs.value.length > 0),
+  () =>
+    childName.value.trim() !== '' &&
+    (childNone.value || childDocs.value.length > 0) &&
+    childPlace.value !== '' &&
+    (!childPassed.value || childReason.value.trim() !== ''),
 )
+const moveNeedsReason = computed(() => {
+  const codes = [detail.value?.version ?? '', moveTarget.value]
+  return codes.some(
+    (code) =>
+      code !== '' &&
+      (versions.value?.items ?? []).some((item) => item.code === code && item.requirementPassed),
+  )
+})
 const { data: files } = useQuery({
   queryKey: computed(() => ['attachments', project.value, 'requirement', detail.value?.id ?? '']),
   enabled: computed(() => Boolean(detail.value?.id)),
@@ -526,13 +547,23 @@ async function clearBlocker(id: string) {
   }
 }
 
+function openMove() {
+  moveReason.value = ''
+  error.value = null
+  moveOpen.value = true
+}
+
 async function moveRequirement() {
+  if (moveNeedsReason.value && moveReason.value.trim() === '') return
   error.value = null
   try {
     await call(
       api.POST('/api/projects/{project}/requirements/{req}/move', {
         params: { path: { project: project.value, req: req.value } },
-        body: moveTarget.value ? { version: moveTarget.value } : {},
+        body: {
+          ...(moveTarget.value ? { version: moveTarget.value } : {}),
+          ...(moveNeedsReason.value ? { reason: moveReason.value.trim() } : {}),
+        },
       }),
     )
     moveOpen.value = false
@@ -563,27 +594,21 @@ async function addChild() {
       api.POST('/api/projects/{project}/requirements', {
         params: { path: { project: project.value } },
         body: {
-          name: childName.value,
+          name: childName.value.trim(),
           priority: 'medium',
-          ...((detail.value?.version ?? '') === ''
-            ? { pool: true }
-            : { version: detail.value?.version }),
-        },
-      }),
-    )
-    await call(
-      api.PATCH('/api/projects/{project}/requirements/{req}', {
-        params: { path: { project: project.value, req: created.code } },
-        body: {
           related: req.value,
           relation: childRelation.value,
           affectedDocs: childNone.value ? ['none'] : [...childDocs.value],
+          ...(childPlace.value === 'pool' ? { pool: true } : { version: childPlace.value }),
+          ...(childPassed.value ? { join: 'change', reason: childReason.value.trim() } : {}),
         },
       }),
     )
     childName.value = ''
     childDocs.value = []
     childNone.value = false
+    childPlace.value = ''
+    childReason.value = ''
     succeeded(translate('done.registered', { code: created.code }))
     await refresh()
   } catch (err) {
@@ -650,7 +675,7 @@ async function addComment() {
           <template #trigger>
             <Button variant="ghost" :aria-label="t('requirement.more')">⋯</Button>
           </template>
-          <button type="button" class="menu-item w-full" @click="moveOpen = true">
+          <button type="button" class="menu-item w-full" @click="openMove">
             {{ t('requirement.move') }}
           </button>
           <button type="button" class="menu-item w-full" @click="blockerOpen = true">
@@ -764,7 +789,23 @@ async function addComment() {
               </label>
               <p class="text-xs text-muted">{{ t('requirement.affectedRequired') }}</p>
             </fieldset>
-            <Button type="submit" :disabled="!childReady">{{ t('requirement.addChild') }}</Button>
+            <Label for="child-place">{{ t('scope.place') }}</Label>
+            <Select id="child-place" v-model="childPlace">
+              <option value="">{{ t('scope.choose') }}</option>
+              <option value="pool">{{ t('scope.pool') }}</option>
+              <option v-for="item in openVersions" :key="item.id" :value="item.code">
+                {{ item.code }}
+              </option>
+            </Select>
+            <template v-if="childPassed">
+              <Label for="child-reason">{{ t('scope.reason') }}</Label>
+              <Textarea id="child-reason" v-model="childReason" rows="2" />
+            </template>
+            <Button type="submit" :disabled="!childReady">{{
+              childRelation === 'change'
+                ? t('requirement.addChange')
+                : t('requirement.addSupplement')
+            }}</Button>
           </form>
         </section>
         <section>
@@ -955,7 +996,7 @@ async function addComment() {
       </div>
       <Alert v-if="error" class="mt-3">{{ errorText(translate, error) }}</Alert>
       <template #aside>
-        <button type="button" class="prop" @click="moveOpen = true">
+        <button type="button" class="prop" @click="openMove">
           <span class="text-muted">{{ t('requirements.version') }}</span>
           <span>{{ detail.version || t('states.none') }}</span>
         </button>
@@ -1102,12 +1143,21 @@ async function addComment() {
             {{ item.code }}
           </option>
         </Select>
+        <template v-if="moveNeedsReason">
+          <Label for="move-reason">{{ t('scope.reason') }}</Label>
+          <Textarea id="move-reason" v-model="moveReason" rows="2" />
+        </template>
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="moveOpen = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" form="move-requirement">{{ t('requirement.move') }}</Button>
+        <Button
+          type="submit"
+          form="move-requirement"
+          :disabled="moveNeedsReason && moveReason.trim() === ''"
+          >{{ t('requirement.move') }}</Button
+        >
       </template>
     </Dialog>
     <ReasonDialog

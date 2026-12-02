@@ -250,6 +250,74 @@ describe('board page', () => {
     wrapper.unmount()
   })
 
+  it('asks how to join a version that has passed the requirement gate', async () => {
+    const bodies: string[] = []
+    const passed = {
+      ...board,
+      version: { ...version, requirementPassed: true },
+      versions: [
+        { ...version, requirementPassed: true },
+        { ...nextVersion, requirementPassed: false },
+      ],
+      gates: gates.map((gate) =>
+        gate.phase === 'requirement' ? { ...gate, status: 'passed', appended: 1 } : gate,
+      ),
+      requirements: [{ ...board.requirements[0], appended: true, appendReason: '客户临时加的' }],
+    }
+    stubFetch((url, init) => {
+      if (init?.method === 'POST') bodies.push(posted(init))
+      if (url.pathname.endsWith('/board')) return json(passed)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="appended-mark"]').text()).toContain('追加'),
+    )
+    expect(wrapper.get('[data-testid="appended-mark"]').attributes('title')).toBe('客户临时加的')
+    expect(wrapper.get('[data-testid="gate-appended-requirement"]').text()).toContain(
+      '另有追加 1 条',
+    )
+    const open = wrapper.findAll('button').find((button) => button.text().trim() === '登记需求')
+    await open?.trigger('click')
+    await vi.waitFor(() => wrapper.get('[data-testid="join-choice"]'))
+    expect(wrapper.text()).toContain('需求变更：加入本版本')
+    expect(wrapper.text()).toContain('新需求：放进需求池或其他版本')
+    expect(wrapper.get('[data-testid="join-choice"]').find('input:checked').exists()).toBe(false)
+    await wrapper.get('#req-name').setValue('换货')
+    const submit = wrapper
+      .findAll('button')
+      .find(
+        (button) => button.text().trim() === '登记需求' && button.attributes('type') === 'submit',
+      )
+    expect(submit?.attributes('disabled')).toBeDefined()
+    wrapper
+      .get('#req-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(bodies.some((body) => body.includes('换货'))).toBe(false)
+    const change = wrapper.get('[data-testid="join-choice"]').find('input[value="change"]')
+    await change.setValue(true)
+    await flushPromises()
+    expect(wrapper.find('#join-reason').exists()).toBe(true)
+    expect(submit?.attributes('disabled')).toBeDefined()
+    await wrapper.get('#join-reason').setValue('客户要求加进来')
+    await flushPromises()
+    wrapper
+      .get('#req-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const sent = JSON.parse(bodies.find((body) => body.includes('换货')) ?? '{}') as Record<
+      string,
+      unknown
+    >
+    expect(sent.join).toBe('change')
+    expect(sent.reason).toBe('客户要求加进来')
+    expect(sent.version).toBe('v1.0')
+    wrapper.unmount()
+  })
+
   it('switches version, filters stuck rows, and requests review', async () => {
     const calls: string[] = []
     const bodies: string[] = []
