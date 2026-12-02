@@ -250,6 +250,55 @@ func TestSkipPhaseWithoutRowVersionIsValidation(t *testing.T) {
 	}
 }
 
+func TestAutoDecisionsNameThePhaseInChinese(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货", Version: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartPhase(ctx, admin, "shop", "REQ-001", "prototype", PhaseChange{Force: true, Reason: "客户催"}); err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.GetRequirement(ctx, admin, "shop", "REQ-001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	version := 0
+	for _, phase := range req.Phases {
+		if phase.Phase == "design" {
+			version = phase.RowVersion
+		}
+	}
+	if _, err := svc.SkipPhase(ctx, admin, "shop", "REQ-001", "design", PhaseChange{RowVersion: &version, Reason: "沿用现有页面"}); err != nil {
+		t.Fatal(err)
+	}
+	decisions, err := svc.ListDecisions(ctx, admin, "shop", 20, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]bool{
+		"强制放行 REQ-001 原型阶段：客户催":  false,
+		"跳过 REQ-001 方案阶段：沿用现有页面": false,
+	}
+	for _, item := range decisions.Items {
+		if _, ok := want[item.Summary]; ok {
+			want[item.Summary] = true
+		}
+	}
+	for summary, found := range want {
+		if !found {
+			t.Fatalf("missing %s in %+v", summary, decisions.Items)
+		}
+	}
+}
+
 func containsText(items []string, want string) bool {
 	for _, item := range items {
 		if item == want {

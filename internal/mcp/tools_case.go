@@ -12,7 +12,7 @@ import (
 func registerCaseTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_test_cases", Description: "List test cases. requirement limits them to one requirement. run with pending=true lists cases still waiting in that test run."}, listTestCases)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_test_case", Description: "Write a test case on a requirement. Steps are the action and the expected result. kind is functional, api, performance, security, or other. priority is 1 to 4."}, createTestCase)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_test_run", Description: "Open a test run, or add cases to one that already exists. Pass run to append. Otherwise pass name and version. cases names individual cases. requirements adds every active case of those requirements. The owner is this AI's owner."}, createTestRun)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_test_run", Description: "Open a test run, or add cases to one that already exists. Pass run to append. Otherwise pass name and version. cases names individual cases. requirements adds every active case of those requirements. A new run and its cases are written together; a failure leaves no run. The owner is this AI's owner."}, createTestRun)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "record_test_results", Description: "Record results for cases in a test run. result is pass, fail, blocked, or skipped. A failure needs actual. fileBug opens a bug from that failure and then severity is required, from 1 to 4. 1、2 级会挡测试关."}, recordTestResults)
 }
 
@@ -98,13 +98,9 @@ func createTestRun(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRunI
 	if who.actor.OwnerID != uuid.Nil {
 		owner = who.actor.OwnerID.String()
 	}
-	run, err := who.svc.CreateRun(ctx, who.actor, who.project, app.RunInput{
+	run, err := who.svc.CreateRunWithCases(ctx, who.actor, who.project, app.RunInput{
 		Name: in.Name, Version: in.Version, OwnerID: owner,
-	})
-	if err != nil || (len(in.Cases) == 0 && len(in.Requirements) == 0) {
-		return nil, run, done(ctx, who, err)
-	}
-	run, err = who.svc.AddCases(ctx, who.actor, who.project, run.Code, add)
+	}, add)
 	return nil, run, done(ctx, who, err)
 }
 

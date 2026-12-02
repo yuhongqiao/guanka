@@ -509,7 +509,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 			action := "phase.started"
 			if forced {
 				action = "phase.forced_open"
-				if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, "强制放行 "+code+" 的"+phase, trim(in.Reason), ""); err != nil {
+				if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, phaseDecision("强制放行", code, phase, in.Reason), trim(in.Reason), ""); err != nil {
 					return err
 				}
 			}
@@ -535,7 +535,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 				}
 				return err
 			}
-			if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, "跳过 "+code+" 的"+phase, trim(in.Reason), ""); err != nil {
+			if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, phaseDecision("跳过", code, phase, in.Reason), trim(in.Reason), ""); err != nil {
 				return err
 			}
 			if err := s.record(ctx, q, actor, ActivityInput{

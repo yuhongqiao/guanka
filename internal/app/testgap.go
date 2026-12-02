@@ -198,29 +198,3 @@ func (s *Service) approvedTesting(ctx context.Context, q *storedb.Queries, revie
 	}
 	return out, nil
 }
-
-func sameTesting(a, b TestingFact) bool {
-	return a.CaseCount == b.CaseCount && a.Executed == b.Executed && a.Passed == b.Passed &&
-		a.Failed == b.Failed && a.Blocked == b.Blocked && a.Skipped == b.Skipped &&
-		a.Pending == b.Pending && a.PassRate == b.PassRate && a.OpenBugs == b.OpenBugs
-}
-
-func testingChanged(approved, live []TestingFact) bool {
-	if len(approved) == 0 {
-		return false
-	}
-	if len(approved) != len(live) {
-		return true
-	}
-	by := map[string]TestingFact{}
-	for _, fact := range live {
-		by[fact.Requirement] = fact
-	}
-	for _, fact := range approved {
-		now, ok := by[fact.Requirement]
-		if !ok || !sameTesting(fact, now) {
-			return true
-		}
-	}
-	return false
-}

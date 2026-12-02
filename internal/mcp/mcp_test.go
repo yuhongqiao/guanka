@@ -440,6 +440,18 @@ func TestAgentWritesCasesAndRuns(t *testing.T) {
 	if created.Code != "C-2" || created.Requirement != "REQ-001" {
 		t.Fatalf("case %+v", created)
 	}
+	missing, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "create_test_run", Arguments: map[string]any{
+			"name": "空的", "version": "v1.0", "cases": []string{"C-404"},
+		},
+	})
+	if err != nil || !missing.IsError {
+		t.Fatalf("missing case: %v %s", err, toolText(missing))
+	}
+	left, err := svc.ListRuns(ctx, admin, "shop", app.RunFilter{})
+	if err != nil || left.Total != 0 {
+		t.Fatalf("run left behind: %+v %v", left, err)
+	}
 	run := toolValue[app.TestRun](t, ctx, session, "create_test_run", map[string]any{
 		"name": "第一轮", "version": "v1.0", "requirements": []string{"REQ-001"},
 	})

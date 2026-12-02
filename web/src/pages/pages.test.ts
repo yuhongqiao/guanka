@@ -375,11 +375,14 @@ describe('review and navigation', () => {
       expect(wrapper.get('[data-testid="test-gap"]').text()).toContain('有 2 条用例还没执行'),
     )
     const approved = wrapper.get('[data-testid="testing-approved"]')
-    const now = wrapper.get('[data-testid="testing-now"]')
-    expect(approved.text()).toContain('批准时')
-    expect(now.text()).toContain('现在')
-    expect(approved.findAll('tbody td')[3]?.text()).toBe('100% · 跳过 0 · 未执行 0')
-    expect(now.findAll('tbody td')[3]?.text()).toBe('0% · 跳过 0 · 未执行 0')
+    expect(wrapper.find('[data-testid="testing-now"]').exists()).toBe(false)
+    expect(approved.get('[data-testid="testing-caption"]').text()).toBe(
+      '批准时的测试情况，和现在不同的已标出',
+    )
+    const cells = approved.findAll('tbody td')
+    expect(cells[1]?.text().replace(/\s+/g, ' ').trim()).toBe('1')
+    expect(cells[3]?.text().replace(/\s+/g, ' ').trim()).toBe('100% 现在 0% · 跳过 0 · 未执行 0')
+    expect(cells[4]?.text().replace(/\s+/g, ' ').trim()).toBe('0')
     wrapper.unmount()
   })
 

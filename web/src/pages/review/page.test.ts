@@ -142,6 +142,7 @@ describe('review vote stamp', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('[data-testid="confirm-action"]')).not.toBeNull(),
     )
+    expect(document.body.textContent).toContain('提交对 REQ-001 需求关的验收意见？')
     await confirmButton('confirm-action').trigger('click')
     return wrapper
   }
@@ -188,9 +189,40 @@ describe('review vote stamp', () => {
     await vi.waitFor(() =>
       expect(document.querySelector('[data-testid="confirm-action"]')).not.toBeNull(),
     )
+    expect(document.body.textContent).toContain('提交对 4 条需求需求关的验收意见？')
+    expect(document.body.textContent).not.toContain('REQ-001、REQ-002、REQ-003、REQ-004')
     await confirmButton('confirm-action').trigger('click')
     await vi.waitFor(() => expect(toasts.value.some((item) => item.stamp)).toBe(true))
     expect(toasts.value.find((item) => item.stamp)?.text).toBe('已通过：4 条需求的需求关')
+    wrapper.unmount()
+  })
+
+  it('lists up to three requirement codes in the vote confirm title', async () => {
+    const three = {
+      ...gate,
+      items: ['REQ-001', 'REQ-002', 'REQ-003'].map((code) => ({
+        requirement: code,
+        name: code,
+        links: [] as string[],
+      })),
+    }
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json(three)
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('提交验收意见'))
+    const choice = wrapper.get('input[name="conclusion"][value="pass"]')
+    await choice.setValue(true)
+    const form = choice.element.closest('form')
+    await new DOMWrapper(form as HTMLFormElement).trigger('submit')
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="confirm-action"]')).not.toBeNull(),
+    )
+    expect(document.body.textContent).toContain(
+      '提交对 REQ-001、REQ-002、REQ-003 需求关的验收意见？',
+    )
     wrapper.unmount()
   })
 })

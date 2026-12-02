@@ -112,10 +112,21 @@ type runCounts struct {
 
 // CreateRun opens a run on an open version. The owner is a person on the project.
 func (s *Service) CreateRun(ctx context.Context, actor Actor, project string, in RunInput) (TestRun, error) {
+	return s.openRun(ctx, actor, project, in, AddCasesInput{})
+}
+
+// CreateRunWithCases opens a run and adds cases in the same transaction.
+// An empty add list only opens the run. If the cases cannot be added, nothing is kept.
+func (s *Service) CreateRunWithCases(ctx context.Context, actor Actor, project string, in RunInput, add AddCasesInput) (TestRun, error) {
+	return s.openRun(ctx, actor, project, in, add)
+}
+
+func (s *Service) openRun(ctx context.Context, actor Actor, project string, in RunInput, add AddCasesInput) (TestRun, error) {
 	var out TestRun
 	err := s.tx(ctx, map[string]string{
 		"test_run_code_unique":   "body.name",
 		"test_run_number_unique": "body.name",
+		"test_run_case_unique":   "body.cases",
 	}, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
@@ -158,7 +169,11 @@ func (s *Service) CreateRun(ctx context.Context, actor Actor, project string, in
 		}); err != nil {
 			return err
 		}
-		out, err = s.presentRun(ctx, q, m, row, true)
+		if len(add.Cases) == 0 && len(requirementCodes(add)) == 0 {
+			out, err = s.presentRun(ctx, q, m, row, true)
+			return err
+		}
+		out, err = s.addCasesTo(ctx, q, actor, m, row, add)
 		return err
 	})
 	return out, err
@@ -300,46 +315,50 @@ func (s *Service) AddCases(ctx context.Context, actor Actor, project, code strin
 		if err != nil {
 			return err
 		}
-		if v := domain.CanAddCase(domain.RunStatus(row.Status), domain.CaseActive); v != nil {
-			return v
-		}
-		picked, err := s.casesToAdd(ctx, q, m.Project.ID, in)
-		if err != nil {
-			return err
-		}
-		links, err := q.ListRunCases(ctx, row.ID)
-		if err != nil {
-			return err
-		}
-		have := map[uuid.UUID]bool{}
-		for _, link := range links {
-			have[link.CaseID] = true
-		}
-		added := 0
-		seen := map[uuid.UUID]bool{}
-		for _, item := range picked {
-			if seen[item.ID] || have[item.ID] {
-				seen[item.ID] = true
-				continue
-			}
-			seen[item.ID] = true
-			if _, err := q.InsertRunCase(ctx, storedb.InsertRunCaseParams{RunID: row.ID, CaseID: item.ID}); err != nil {
-				return err
-			}
-			added++
-		}
-		if added > 0 {
-			if err := s.record(ctx, q, actor, ActivityInput{
-				ProjectID: &m.Project.ID, Action: "test_run.cases_added", ObjectType: "test_run", ObjectID: &row.ID,
-				Label: row.Code, Detail: map[string]any{"added": added},
-			}); err != nil {
-				return err
-			}
-		}
-		out, err = s.presentRun(ctx, q, m, row, true)
+		out, err = s.addCasesTo(ctx, q, actor, m, row, in)
 		return err
 	})
 	return out, err
+}
+
+func (s *Service) addCasesTo(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.TestRun, in AddCasesInput) (TestRun, error) {
+	if v := domain.CanAddCase(domain.RunStatus(row.Status), domain.CaseActive); v != nil {
+		return TestRun{}, v
+	}
+	picked, err := s.casesToAdd(ctx, q, m.Project.ID, in)
+	if err != nil {
+		return TestRun{}, err
+	}
+	links, err := q.ListRunCases(ctx, row.ID)
+	if err != nil {
+		return TestRun{}, err
+	}
+	have := map[uuid.UUID]bool{}
+	for _, link := range links {
+		have[link.CaseID] = true
+	}
+	added := 0
+	seen := map[uuid.UUID]bool{}
+	for _, item := range picked {
+		if seen[item.ID] || have[item.ID] {
+			seen[item.ID] = true
+			continue
+		}
+		seen[item.ID] = true
+		if _, err := q.InsertRunCase(ctx, storedb.InsertRunCaseParams{RunID: row.ID, CaseID: item.ID}); err != nil {
+			return TestRun{}, err
+		}
+		added++
+	}
+	if added > 0 {
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: "test_run.cases_added", ObjectType: "test_run", ObjectID: &row.ID,
+			Label: row.Code, Detail: map[string]any{"added": added},
+		}); err != nil {
+			return TestRun{}, err
+		}
+	}
+	return s.presentRun(ctx, q, m, row, true)
 }
 
 // RecordResults stores a result and the steps as they were. A failure can open a bug.

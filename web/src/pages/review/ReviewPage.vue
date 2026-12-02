@@ -94,54 +94,91 @@ function gapFor(code: string) {
   return (review.value?.testGaps ?? []).find((gap) => gap.requirement === code)
 }
 
-type TestingNumbers = {
+type TestingFactRow = {
   requirement: string
+  name: string
+  run?: string
   caseCount: number
-  executed: number
   passed: number
   failed: number
-  blocked: number
   skipped: number
   pending: number
   passRate: number
   openBugs: number
 }
 
-function factsDiffer(approved: TestingNumbers[], live: TestingNumbers[]) {
-  if (approved.length !== live.length) return true
-  return approved.some((fact) => {
-    const now = live.find((item) => item.requirement === fact.requirement)
-    if (!now) return true
-    return (
-      fact.caseCount !== now.caseCount ||
-      fact.executed !== now.executed ||
-      fact.passed !== now.passed ||
-      fact.failed !== now.failed ||
-      fact.blocked !== now.blocked ||
-      fact.skipped !== now.skipped ||
-      fact.pending !== now.pending ||
-      fact.passRate !== now.passRate ||
-      fact.openBugs !== now.openBugs
-    )
-  })
+type TestingCompare = {
+  fact: TestingFactRow
+  live: TestingFactRow | null
+  compare: boolean
 }
 
-const testingBlocks = computed(() => {
+const testingRows = computed(() => {
   const row = review.value
   if (!row || (row.phase !== 'testing' && row.phase !== 'release')) return []
   const live = row.testing ?? []
   const approved = row.approvedTesting ?? []
   if (approved.length > 0) {
-    const blocks = [
-      { id: 'testing-approved', title: String(t('review.approvedTesting')), facts: approved },
-    ]
-    if (factsDiffer(approved, live)) {
-      blocks.push({ id: 'testing-now', title: String(t('review.testingNow')), facts: live })
-    }
-    return blocks
+    return approved.map((fact) => ({
+      fact,
+      live: live.find((item) => item.requirement === fact.requirement) ?? null,
+      compare: true,
+    }))
   }
-  return [{ id: 'testing-live', title: '', facts: live }]
+  return live.map((fact) => ({ fact, live: null, compare: false }))
 })
+
+const testingCaption = computed(() =>
+  (review.value?.approvedTesting?.length ?? 0) > 0 ? String(t('review.approvedCaption')) : '',
+)
+
+function rateOf(fact: TestingFactRow | null) {
+  if (!fact || fact.passed + fact.failed === 0) return String(t('review.noRate'))
+  return `${fact.passRate}%`
+}
+
+function countChanged(row: TestingCompare, key: 'caseCount' | 'skipped' | 'pending' | 'openBugs') {
+  if (!row.compare) return false
+  if (!row.live) return true
+  return row.fact[key] !== row.live[key]
+}
+
+function countNote(row: TestingCompare, key: 'caseCount' | 'skipped' | 'pending' | 'openBugs') {
+  if (!countChanged(row, key)) return ''
+  const value = row.live ? row.live[key] : t('review.noRate')
+  return String(t('review.nowValue', { value }))
+}
+
+function rateChanged(row: TestingCompare) {
+  if (!row.compare) return false
+  if (!row.live) return true
+  return rateOf(row.fact) !== rateOf(row.live)
+}
+
+function rateNote(row: TestingCompare) {
+  if (!rateChanged(row)) return ''
+  return String(t('review.nowValue', { value: rateOf(row.live) }))
+}
+
+function noted(text: string, note: string) {
+  const parts = [{ text, muted: false }]
+  if (note) parts.push({ text: ` ${note}`, muted: true })
+  return parts
+}
+
+function rateParts(row: TestingCompare) {
+  return [
+    ...noted(rateOf(row.fact), rateNote(row)),
+    ...noted(
+      ` · ${t('review.skippedCount', { count: row.fact.skipped })}`,
+      countNote(row, 'skipped'),
+    ),
+    ...noted(
+      ` · ${t('review.pendingCount', { count: row.fact.pending })}`,
+      countNote(row, 'pending'),
+    ),
+  ]
+}
 
 function reviewSubject() {
   const row = review.value
@@ -152,10 +189,18 @@ function reviewSubject() {
   }
 }
 
+function voteTitle() {
+  const row = review.value
+  const codes = (row?.items ?? []).map((item) => item.requirement).filter(Boolean)
+  const phase = translate(`phase.${row?.phase ?? ''}`)
+  if (codes.length > 3) return translate('review.confirmVoteMany', { count: codes.length, phase })
+  return translate('review.confirmVoteTitle', reviewSubject())
+}
+
 async function vote() {
   if (!canVote.value || !review.value) return
   const ok = await confirm({
-    title: translate('review.confirmVoteTitle', reviewSubject()),
+    title: voteTitle(),
     body: translate('review.confirmVoteBody'),
     action: translate('review.submitVote'),
   })
@@ -386,11 +431,11 @@ async function withdraw() {
           data-testid="review-testing"
         >
           <h2 class="font-medium">{{ t('review.testing') }}</h2>
-          <div v-for="block in testingBlocks" :key="block.id" :data-testid="block.id">
-            <h3 v-if="block.title" class="mt-3 text-sm font-medium">
-              {{ block.title }}
-            </h3>
-            <p v-if="block.facts.length === 0" class="mt-2 text-sm text-muted">
+          <div :data-testid="testingCaption ? 'testing-approved' : 'testing-live'">
+            <p v-if="testingCaption" class="mt-2 text-sm text-muted" data-testid="testing-caption">
+              {{ testingCaption }}
+            </p>
+            <p v-if="testingRows.length === 0" class="mt-2 text-sm text-muted">
               {{ t('review.testingEmpty') }}
             </p>
             <table v-else class="mt-2 w-full text-sm">
@@ -404,31 +449,37 @@ async function withdraw() {
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="fact in block.facts" :key="fact.requirement" class="border-b">
-                  <td class="p-2">{{ fact.requirement }} {{ fact.name }}</td>
-                  <td class="p-2">{{ fact.caseCount }}</td>
+                <tr v-for="row in testingRows" :key="row.fact.requirement" class="border-b">
+                  <td class="p-2">{{ row.fact.requirement }} {{ row.fact.name }}</td>
+                  <td class="p-2">
+                    {{ row.fact.caseCount
+                    }}<span v-if="countNote(row, 'caseCount')" class="text-muted">
+                      {{ countNote(row, 'caseCount') }}</span
+                    >
+                  </td>
                   <td class="p-2">
                     <RouterLink
-                      v-if="fact.run"
+                      v-if="row.fact.run"
                       class="underline"
-                      :to="`/projects/${project}/test-runs/${fact.run}`"
-                      >{{ fact.run }}</RouterLink
+                      :to="`/projects/${project}/test-runs/${row.fact.run}`"
+                      >{{ row.fact.run }}</RouterLink
                     >
                     <span v-else>{{ t('review.noRun') }}</span>
                   </td>
                   <td class="p-2">
-                    {{
-                      t('review.rateDetail', {
-                        rate:
-                          fact.passed + fact.failed === 0
-                            ? t('review.noRate')
-                            : `${fact.passRate}%`,
-                        skipped: fact.skipped,
-                        pending: fact.pending,
-                      })
-                    }}
+                    <span
+                      v-for="(part, index) in rateParts(row)"
+                      :key="index"
+                      :class="part.muted ? 'text-muted' : undefined"
+                      >{{ part.text }}</span
+                    >
                   </td>
-                  <td class="p-2">{{ fact.openBugs }}</td>
+                  <td class="p-2">
+                    {{ row.fact.openBugs
+                    }}<span v-if="countNote(row, 'openBugs')" class="text-muted">
+                      {{ countNote(row, 'openBugs') }}</span
+                    >
+                  </td>
                 </tr>
               </tbody>
             </table>

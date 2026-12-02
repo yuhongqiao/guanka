@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -629,12 +628,8 @@ func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLef
 	if view.Phase == string(domain.PhaseTesting) || view.Phase == string(domain.PhaseRelease) {
 		doc.ShowTesting = true
 		if len(view.ApprovedTesting) > 0 {
-			doc.ApprovedHeading = "批准时 / When approved"
-			doc.ApprovedLines = testingLines(view.ApprovedTesting)
-			if testingChanged(view.ApprovedTesting, view.Testing) {
-				doc.CurrentHeading = "现在 / Now"
-				doc.CurrentLines = testingLines(view.Testing)
-			}
+			doc.ApprovedHeading = "批准时的测试情况，和现在不同的已标出 / Approved test results; differences from now are marked"
+			doc.ApprovedLines = comparedTestingLines(view.ApprovedTesting, view.Testing)
 		} else {
 			doc.CurrentLines = testingLines(view.Testing)
 		}
@@ -649,16 +644,88 @@ func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLef
 func testingLines(facts []TestingFact) []string {
 	lines := make([]string, 0, len(facts))
 	for _, fact := range facts {
-		lines = append(lines, fmt.Sprintf(
-			"%s %s：用例 %d，已执行 %d，通过 %d，失败 %d，阻塞 %d，跳过 %d，未执行 %d，通过率 %d%%，未关闭缺陷 %d",
-			fact.Requirement, fact.Name, fact.CaseCount, fact.Executed, fact.Passed, fact.Failed,
-			fact.Blocked, fact.Skipped, fact.Pending, fact.PassRate, fact.OpenBugs,
-		))
+		lines = append(lines, testingLine(fact, nil))
 	}
 	if len(lines) == 0 {
 		return []string{"无 / None"}
 	}
 	return lines
+}
+
+// comparedTestingLines prints the approved figures. A number that differs from
+// the live figure is marked beside it. The run code is not one of the nine counts.
+func comparedTestingLines(approved, live []TestingFact) []string {
+	by := map[string]TestingFact{}
+	for _, fact := range live {
+		by[fact.Requirement] = fact
+	}
+	lines := make([]string, 0, len(approved))
+	for _, fact := range approved {
+		now, ok := by[fact.Requirement]
+		if !ok {
+			lines = append(lines, testingLineMissing(fact))
+			continue
+		}
+		lines = append(lines, testingLine(fact, &now))
+	}
+	if len(lines) == 0 {
+		return []string{"无 / None"}
+	}
+	return lines
+}
+
+func testingLine(fact TestingFact, now *TestingFact) string {
+	parts := []string{
+		markedCount("用例", fact.CaseCount, pickCount(now, func(item TestingFact) int { return item.CaseCount }), false),
+		markedCount("已执行", fact.Executed, pickCount(now, func(item TestingFact) int { return item.Executed }), false),
+		markedCount("通过", fact.Passed, pickCount(now, func(item TestingFact) int { return item.Passed }), false),
+		markedCount("失败", fact.Failed, pickCount(now, func(item TestingFact) int { return item.Failed }), false),
+		markedCount("阻塞", fact.Blocked, pickCount(now, func(item TestingFact) int { return item.Blocked }), false),
+		markedCount("跳过", fact.Skipped, pickCount(now, func(item TestingFact) int { return item.Skipped }), false),
+		markedCount("未执行", fact.Pending, pickCount(now, func(item TestingFact) int { return item.Pending }), false),
+		markedCount("通过率", fact.PassRate, pickCount(now, func(item TestingFact) int { return item.PassRate }), true),
+		markedCount("未关闭缺陷", fact.OpenBugs, pickCount(now, func(item TestingFact) int { return item.OpenBugs }), false),
+	}
+	return fact.Requirement + " " + fact.Name + "：" + strings.Join(parts, "，")
+}
+
+func pickCount(now *TestingFact, value func(TestingFact) int) *int {
+	if now == nil {
+		return nil
+	}
+	n := value(*now)
+	return &n
+}
+
+func testingLineMissing(fact TestingFact) string {
+	note := "（现在 — / now —）"
+	parts := []string{
+		"用例 " + countText(fact.CaseCount, false) + note,
+		"已执行 " + countText(fact.Executed, false) + note,
+		"通过 " + countText(fact.Passed, false) + note,
+		"失败 " + countText(fact.Failed, false) + note,
+		"阻塞 " + countText(fact.Blocked, false) + note,
+		"跳过 " + countText(fact.Skipped, false) + note,
+		"未执行 " + countText(fact.Pending, false) + note,
+		"通过率 " + countText(fact.PassRate, true) + note,
+		"未关闭缺陷 " + countText(fact.OpenBugs, false) + note,
+	}
+	return fact.Requirement + " " + fact.Name + "：" + strings.Join(parts, "，")
+}
+
+func markedCount(label string, approved int, current *int, percent bool) string {
+	text := label + " " + countText(approved, percent)
+	if current != nil && *current != approved {
+		text += "（现在 " + countText(*current, percent) + " / now " + countText(*current, percent) + "）"
+	}
+	return text
+}
+
+func countText(n int, percent bool) string {
+	if percent {
+		return strconv.Itoa(n) + "%"
+	}
+	return strconv.Itoa(n)
 }
 
 func backfillText(day, evidence string) string {

@@ -169,8 +169,13 @@ func TestTestingGateRemindsAndSnapshotsTheFacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(report.Body)
-	if !strings.Contains(html, "批准时 / When approved") || !strings.Contains(html, "现在 / Now") ||
-		!strings.Contains(html, "通过率 100%") || !strings.Contains(html, "通过率 0%") {
+	if !strings.Contains(html, "批准时的测试情况，和现在不同的已标出") ||
+		!strings.Contains(html, "通过 1（现在 0 / now 0）") ||
+		!strings.Contains(html, "失败 0（现在 1 / now 1）") ||
+		!strings.Contains(html, "通过率 100%（现在 0% / now 0%）") ||
+		!strings.Contains(html, "阻塞 0，跳过 0，未执行 0，通过率 100%") ||
+		strings.Contains(html, "批准时 / When approved") || strings.Contains(html, "现在 / Now") ||
+		strings.Contains(html, "通过率 0%") {
 		t.Fatalf("report %s", html)
 	}
 
@@ -202,6 +207,30 @@ func TestTestingGateRemindsAndSnapshotsTheFacts(t *testing.T) {
 	})
 	if !ok || concluded.Note == nil || concluded.Note.Status != "passed" {
 		t.Fatalf("conclusion %+v", concluded)
+	}
+	if _, ok := activityWhere(feed.Items, func(item Activity) bool {
+		return item.Action == "phase.passed" && item.Label == "REQ-001" && item.Note != nil && item.Note.Phase == ready.Phase
+	}); !ok {
+		t.Fatal("phase passed activity has no phase")
+	}
+}
+
+func TestComparedTestingLinesMarkAMissingRequirement(t *testing.T) {
+	lines := comparedTestingLines([]TestingFact{{
+		Requirement: "REQ-009", Name: "退货", CaseCount: 2, PassRate: 50, OpenBugs: 1,
+	}}, nil)
+	if len(lines) != 1 {
+		t.Fatalf("%v", lines)
+	}
+	line := lines[0]
+	for _, piece := range []string{
+		"用例 2（现在 — / now —）",
+		"通过率 50%（现在 — / now —）",
+		"未关闭缺陷 1（现在 — / now —）",
+	} {
+		if !strings.Contains(line, piece) {
+			t.Fatalf("missing %s in %s", piece, line)
+		}
 	}
 }
 

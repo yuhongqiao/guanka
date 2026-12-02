@@ -424,6 +424,17 @@ func phaseLabel(phase domain.Phase) string {
 	}
 }
 
+// phaseDecision is the summary stored when a person skips or force-opens a phase.
+// The phase is the Chinese name. The reason follows the colon.
+func phaseDecision(verb, code, phase, reason string) string {
+	summary := verb + " " + code + " " + phaseLabel(domain.Phase(phase)) + "阶段"
+	reason = trim(reason)
+	if reason == "" {
+		return summary
+	}
+	return summary + "：" + reason
+}
+
 func showPlan(value string) string {
 	if strings.TrimSpace(value) == "" {
 		return "（未定）"

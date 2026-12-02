@@ -41,6 +41,9 @@ describe('activityPhrase', () => {
     expect(
       activityPhrase('phase.skipped', 'REQ-021', t, te, { phase: 'prototype', reason: '先不做' }),
     ).toBe('跳过了 REQ-021 原型阶段：先不做')
+    expect(activityPhrase('phase.passed', 'REQ-017', t, te, { phase: 'testing' })).toBe(
+      'REQ-017 测试关通过了',
+    )
 
     i18n.global.locale.value = 'en'
     expect(activityPhrase('review.voted', gate, t, te, { conclusion: 'pass' })).toBe(
@@ -52,5 +55,8 @@ describe('activityPhrase', () => {
     expect(
       activityPhrase('phase.skipped', 'REQ-021', t, te, { phase: 'prototype', reason: 'later' }),
     ).toBe('skipped the Prototype phase of REQ-021: later')
+    expect(activityPhrase('phase.passed', 'REQ-017', t, te, { phase: 'testing' })).toBe(
+      'REQ-017 passed the Testing gate',
+    )
   })
 })

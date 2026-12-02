@@ -1172,14 +1172,7 @@ func skipPhaseLabel(phases []string) string {
 	}
 	names := make([]string, 0, len(phases))
 	for _, phase := range phases {
-		switch phase {
-		case string(domain.PhasePrototype):
-			names = append(names, "原型")
-		case string(domain.PhaseDesign):
-			names = append(names, "方案")
-		default:
-			names = append(names, phase)
-		}
+		names = append(names, phaseLabel(domain.Phase(phase)))
 	}
 	return strings.Join(names, "、")
 }
