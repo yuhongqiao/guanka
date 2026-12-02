@@ -165,7 +165,30 @@ describe('master documents page', () => {
     const docs = hrefs.indexOf('/projects/shop/docs')
     expect(master).toBeGreaterThan(-1)
     expect(master).toBeLessThan(docs)
+    expect(blank.text()).not.toContain('已交付')
     blank.unmount()
+  })
+
+  it('lists requirements whose release gate has passed', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/master-docs')
+        ? json({
+            ...empty,
+            requirements: {
+              version: [],
+              pool: [],
+              delivered: [{ code: 'REQ-001', name: '收银', version: 'v1.0' }],
+            },
+          })
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/master-docs?kind=requirements')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="delivered"]').text()).toContain('已交付'),
+    )
+    expect(wrapper.text()).toContain('REQ-001 收银 · v1.0')
+    expect(wrapper.text()).not.toContain('需求全集还是空的')
+    wrapper.unmount()
   })
 
   it('shows a version, compares it, and submits the next one', async () => {

@@ -342,8 +342,12 @@ describe('board page', () => {
     const request = wrapper.findAll('button').find((button) => button.text() === '申请验收')
     await request?.trigger('click')
     await vi.waitFor(() => wrapper.get('#self-check'))
+    expect(wrapper.text()).toContain('申请需求关验收 · v1.0')
+    expect(wrapper.get('[data-testid="request-review-submit"]').text()).toContain(
+      '申请验收（1 条）',
+    )
     await wrapper.get('#self-check').setValue('自查过了')
-    await wrapper.get('#links-REQ-001').setValue('https://example.com/req')
+    await wrapper.get('#shared-links').setValue('https://example.com/req')
     await wrapper
       .get('#self-check')
       .element.closest('form')
@@ -358,6 +362,77 @@ describe('board page', () => {
     expect(sent.selfCheck).toBe('自查过了')
     expect(sent.items?.[0]?.requirement).toBe('REQ-001')
     expect(sent.items?.[0]?.links).toEqual(['https://example.com/req'])
+    wrapper.unmount()
+  })
+
+  it('requests the checked rows, keeps a per-requirement link, and reminds about resolved bugs', async () => {
+    const testing = ['passed', 'passed', 'passed', 'passed', 'in_progress', 'not_started']
+    const two = {
+      ...board,
+      currentPhase: 'testing',
+      requirements: [
+        { ...board.requirements[0], phases: testing },
+        {
+          code: 'REQ-002',
+          name: '对账',
+          phases: testing,
+          taskDone: 0,
+          taskTotal: 0,
+          blocker: '',
+        },
+      ],
+    }
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST') bodies.push(posted(init))
+      if (url.pathname.endsWith('/board')) return json(two)
+      if (url.pathname.endsWith('/bugs')) {
+        return json({
+          items: [
+            { code: 'BUG-11', requirement: 'REQ-001', title: '小票', status: 'resolved' },
+            { code: 'BUG-12', requirement: 'REQ-009', title: '别的', status: 'resolved' },
+          ],
+          total: 2,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-002'))
+    const request = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await request?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('申请测试关验收 · v1.0'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="resolved-bugs"]').text()).toContain(
+        'REQ-001 有 1 个已解决未关闭的缺陷（BUG-11），上线前请关闭',
+      ),
+    )
+    expect(wrapper.text()).not.toContain('BUG-12')
+    await wrapper.get('[data-testid="request-req-REQ-002"]').setValue(false)
+    expect(wrapper.get('[data-testid="request-review-submit"]').text()).toContain(
+      '申请验收（1 条）',
+    )
+    expect(wrapper.get('[data-testid="resolved-bugs"]').text()).toContain('REQ-001')
+    await wrapper.get('[data-testid="request-req-REQ-001"]').setValue(false)
+    expect(
+      wrapper.get('[data-testid="request-review-submit"]').attributes('disabled'),
+    ).toBeDefined()
+    await wrapper.get('[data-testid="request-req-REQ-001"]').setValue(true)
+    await wrapper.get('#shared-links').setValue('https://example.com/all\nhttps://example.com/all')
+    await wrapper.get('#links-REQ-001').setValue('https://example.com/one')
+    await wrapper.get('#self-check').setValue('回归过了')
+    await wrapper
+      .get('#self-check')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const sent = JSON.parse(bodies.find((body) => body.includes('REQ-001')) ?? '{}') as {
+      phase?: string
+      items?: { requirement: string; links?: string[] }[]
+    }
+    expect(sent.phase).toBe('testing')
+    expect(sent.items?.map((item) => item.requirement)).toEqual(['REQ-001'])
+    expect(sent.items?.[0]?.links).toEqual(['https://example.com/all', 'https://example.com/one'])
     wrapper.unmount()
   })
 

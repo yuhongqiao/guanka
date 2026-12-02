@@ -162,4 +162,93 @@ describe('review vote stamp', () => {
     expect(toasts.value.some((item) => item.stamp)).toBe(false)
     wrapper.unmount()
   })
+
+  it('counts a passed gate when more than three requirements are covered', async () => {
+    const many = {
+      ...gate,
+      items: ['REQ-001', 'REQ-002', 'REQ-003', 'REQ-004'].map((code) => ({
+        requirement: code,
+        name: code,
+        links: [] as string[],
+      })),
+    }
+    stubFetch((url, init) => {
+      if (init?.method === 'POST' && url.pathname.endsWith('/votes')) {
+        return json({ ...many, status: 'passed' })
+      }
+      if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) return json(many)
+      return shell(url)
+    })
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('提交验收意见'))
+    const choice = wrapper.get('input[name="conclusion"][value="pass"]')
+    await choice.setValue(true)
+    const form = choice.element.closest('form')
+    await new DOMWrapper(form as HTMLFormElement).trigger('submit')
+    await vi.waitFor(() =>
+      expect(document.querySelector('[data-testid="confirm-action"]')).not.toBeNull(),
+    )
+    await confirmButton('confirm-action').trigger('click')
+    await vi.waitFor(() => expect(toasts.value.some((item) => item.stamp)).toBe(true))
+    expect(toasts.value.find((item) => item.stamp)?.text).toBe('已通过：4 条需求的需求关')
+    wrapper.unmount()
+  })
+})
+
+describe('review ballot', () => {
+  const ballot = {
+    ...review,
+    phase: 'testing',
+    allowedActions: ['vote'],
+    criteria: ['能结账', '能退货'],
+    items: [
+      {
+        requirement: 'REQ-001',
+        name: '退货',
+        links: [] as string[],
+        resolvedBugs: ['BUG-11'],
+      },
+    ],
+    approvers: [
+      {
+        userId: '00000000-0000-0000-0000-0000000000a1',
+        name: 'Ada',
+        conclusion: 'pass',
+        checks: [
+          { text: '能结账', result: 'pass' },
+          { text: '能退货', result: 'fail' },
+        ],
+      },
+    ],
+  }
+
+  it('folds passed checks, keeps a failed one, and reminds about resolved bugs', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json(ballot)
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="check-summary"]').text()).toContain('1 条通过、1 条不通过'),
+    )
+    expect(wrapper.text()).toContain('能退货')
+    expect(wrapper.text()).not.toContain('能结账 ·')
+    await wrapper.get('[data-testid="check-summary"]').trigger('click')
+    expect(wrapper.text()).toContain('能结账')
+    expect(wrapper.get('[data-testid="resolved-bugs"]').text()).toContain(
+      'REQ-001 有 1 个已解决未关闭的缺陷（BUG-11），上线前请关闭',
+    )
+    expect(wrapper.get('[data-testid="mark-all-pass"]').text()).toContain('全部标为通过')
+    await wrapper.get('[data-testid="mark-all-pass"]').trigger('click')
+    expect(wrapper.find('input[name="conclusion"]:checked').exists()).toBe(false)
+    expect(
+      (wrapper.get('input[name="criterion-0"][value="pass"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(
+      (wrapper.get('input[name="criterion-1"][value="pass"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect(wrapper.get('button[type="submit"]').text()).toContain('提交验收意见')
+    wrapper.unmount()
+  })
 })

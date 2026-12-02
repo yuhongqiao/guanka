@@ -25,7 +25,7 @@ const verdicts = ['pass', 'conditional', 'reject']
 const checkResults = ['pass', 'fail', 'na']
 
 const route = useRoute()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const reviewId = computed(() => String(route.params.reviewId))
@@ -34,6 +34,7 @@ const comment = ref('')
 const issues = ref('')
 const deadline = ref('')
 const checks = reactive<Record<string, string>>({})
+const openChecks = reactive<Record<string, boolean>>({})
 const error = ref<unknown>(null)
 
 const {
@@ -56,6 +57,39 @@ const canVote = computed(() => {
   return (review.value?.criteria ?? []).every((text) => checkResults.includes(checks[text] ?? ''))
 })
 
+function markAllPass() {
+  for (const text of review.value?.criteria ?? []) checks[text] = 'pass'
+}
+
+function checkSummary(rows: { result: string }[]) {
+  const pass = rows.filter((row) => row.result === 'pass').length
+  const fail = rows.filter((row) => row.result === 'fail').length
+  const na = rows.filter((row) => row.result === 'na').length
+  if (rows.length > 0 && pass === rows.length) {
+    return translate('review.checksAll', { count: rows.length })
+  }
+  const parts: string[] = []
+  if (pass) parts.push(translate('review.checksPass', { count: pass }))
+  if (fail) parts.push(translate('review.checksFail', { count: fail }))
+  if (na) parts.push(translate('review.checksNa', { count: na }))
+  return parts.join(locale.value === 'en' ? ', ' : '、')
+}
+
+function shownChecks(ballot: { userId: string; checks: { text: string; result: string }[] }) {
+  if (openChecks[ballot.userId]) return ballot.checks
+  return ballot.checks.filter((row) => row.result === 'fail')
+}
+
+function resolvedNotes(row: {
+  phase: string
+  items: { requirement: string; resolvedBugs?: string[] }[]
+}) {
+  if (row.phase !== 'testing' && row.phase !== 'release') return []
+  return row.items
+    .map((item) => ({ requirement: item.requirement, bugs: item.resolvedBugs ?? [] }))
+    .filter((item) => item.bugs.length > 0)
+}
+
 function reviewSubject() {
   const row = review.value
   const codes = (row?.items ?? []).map((item) => item.requirement).filter(Boolean)
@@ -70,7 +104,7 @@ async function vote() {
   const ok = await confirm({
     title: translate('review.confirmVoteTitle', reviewSubject()),
     body: translate('review.confirmVoteBody'),
-    action: translate('actions.vote'),
+    action: translate('review.submitVote'),
   })
   if (!ok) return
   error.value = null
@@ -93,11 +127,11 @@ async function vote() {
     await invalidateProject(project.value)
     if (result.status === 'passed') {
       const codes = result.items.map((item) => item.requirement).filter(Boolean)
+      const phase = translate(`phase.${result.phase}`)
       notify(
-        translate('review.passedStamp', {
-          code: codes.join('、') || result.version,
-          phase: translate(`phase.${result.phase}`),
-        }),
+        codes.length > 3
+          ? translate('review.passedMany', { count: codes.length, phase })
+          : translate('review.passedStamp', { code: codes.join('、') || result.version, phase }),
         { stamp: true },
       )
       return
@@ -252,6 +286,21 @@ async function withdraw() {
               </p>
             </li>
           </ul>
+          <ul
+            v-if="resolvedNotes(review).length"
+            class="mt-3 space-y-1 text-sm text-danger"
+            data-testid="resolved-bugs"
+          >
+            <li v-for="item in resolvedNotes(review)" :key="item.requirement">
+              {{
+                t('review.resolvedBugs', {
+                  code: item.requirement,
+                  count: item.bugs.length,
+                  bugs: item.bugs.join('、'),
+                })
+              }}
+            </li>
+          </ul>
         </section>
         <section v-if="(review.approvedDocs ?? []).length" data-testid="approved-docs">
           <h2 class="font-medium">{{ t('review.approvedDocs') }}</h2>
@@ -347,11 +396,21 @@ async function withdraw() {
             <li v-for="ballot in review.approvers" :key="ballot.userId">
               <p>{{ ballot.name }} · {{ t(`conclusion.${ballot.conclusion || 'pending'}`) }}</p>
               <p v-if="ballot.comment" class="whitespace-pre-wrap">{{ ballot.comment }}</p>
-              <ul v-if="ballot.checks?.length">
-                <li v-for="(check, index) in ballot.checks" :key="`${index}-${check.text}`">
-                  {{ check.text }} · {{ t(`conclusion.${check.result || 'pending'}`) }}
-                </li>
-              </ul>
+              <template v-if="ballot.checks?.length">
+                <button
+                  type="button"
+                  class="text-primary"
+                  data-testid="check-summary"
+                  @click="openChecks[ballot.userId] = !openChecks[ballot.userId]"
+                >
+                  {{ checkSummary(ballot.checks) }}
+                </button>
+                <ul v-if="shownChecks(ballot).length">
+                  <li v-for="(check, index) in shownChecks(ballot)" :key="`${index}-${check.text}`">
+                    {{ check.text }} · {{ t(`conclusion.${check.result || 'pending'}`) }}
+                  </li>
+                </ul>
+              </template>
               <p v-if="ballot.issues">{{ t('review.issues') }} {{ ballot.issues }}</p>
               <p v-if="ballot.deadline">{{ t('review.deadline') }} {{ ballot.deadline }}</p>
             </li>
@@ -362,7 +421,12 @@ async function withdraw() {
           class="space-y-3 rounded-lg border border-line bg-white p-4"
           @submit.prevent="vote"
         >
-          <h2 class="font-medium">{{ t('review.criteria') }}</h2>
+          <div class="flex items-center justify-between gap-3">
+            <h2 class="font-medium">{{ t('review.criteria') }}</h2>
+            <Button type="button" variant="ghost" data-testid="mark-all-pass" @click="markAllPass">
+              {{ t('review.markAllPass') }}
+            </Button>
+          </div>
           <RadioGroup v-for="(text, index) in review.criteria" :key="text">
             <legend>{{ text }}</legend>
             <div class="flex flex-wrap gap-4">
@@ -393,7 +457,7 @@ async function withdraw() {
           <Label for="vote-comment">{{ t('review.comment') }}</Label>
           <Textarea id="vote-comment" v-model="comment" rows="3" />
           <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-          <Button type="submit" :disabled="!canVote">{{ t('actions.vote') }}</Button>
+          <Button type="submit" :disabled="!canVote">{{ t('review.submitVote') }}</Button>
         </form>
         <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
         <AttachmentList :project="project" object-type="review" :object-id="review.id" />

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
@@ -49,7 +50,6 @@ const moveOpen = ref(false)
 const editing = ref(false)
 const blockerOpen = ref(false)
 const reviewOpen = ref(false)
-const selfCheck = ref('')
 const copied = ref(false)
 const tab = ref('summary')
 const moveTarget = ref('')
@@ -350,28 +350,10 @@ async function save() {
   }
 }
 
-async function requestReview() {
-  const phase = currentPhaseRow.value
-  if (!phase) return
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/reviews', {
-        params: { path: { project: project.value } },
-        body: {
-          ...(detail.value?.version ? { version: detail.value.version } : {}),
-          phase: phase.phase,
-          ...(selfCheck.value ? { selfCheck: selfCheck.value } : {}),
-          items: [{ requirement: req.value }],
-        },
-      }),
-    )
-    reviewOpen.value = false
-    succeeded(translate('requirement.asked'))
-    await refresh()
-  } catch (err) {
-    error.value = err
-  }
+async function asked() {
+  reviewOpen.value = false
+  succeeded(translate('requirement.asked'))
+  await refresh()
 }
 
 async function copyLink() {
@@ -1121,19 +1103,15 @@ async function addComment() {
         <Button type="submit" form="report-requirement-blocker">{{ t('blockers.report') }}</Button>
       </template>
     </Dialog>
-    <Dialog :open="reviewOpen" :title="t('requirement.request')" @close="reviewOpen = false">
-      <form id="request-review" class="space-y-3" @submit.prevent="requestReview">
-        <Label for="req-self-check">{{ t('board.selfCheck') }}</Label>
-        <Textarea id="req-self-check" v-model="selfCheck" rows="3" />
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="reviewOpen = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="submit" form="request-review">{{ t('requirement.request') }}</Button>
-      </template>
-    </Dialog>
+    <RequestReviewDialog
+      :open="reviewOpen"
+      :project="project"
+      :version="detail?.version ?? ''"
+      :phase="currentPhaseRow?.phase ?? ''"
+      :rows="detail ? [{ code: detail.code, name: detail.name }] : []"
+      @close="reviewOpen = false"
+      @created="asked"
+    />
     <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
       <form id="move-requirement" class="space-y-3" @submit.prevent="moveRequirement">
         <Label for="move-version">{{ t('requirements.version') }}</Label>

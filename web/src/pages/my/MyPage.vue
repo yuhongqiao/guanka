@@ -34,6 +34,8 @@ type WorkRow = {
   count?: number
   applicant?: string
   at?: string
+  blocked?: boolean
+  blockReason?: string
 }
 
 const { t, te, locale } = useI18n()
@@ -147,6 +149,7 @@ function href(item: WorkRow) {
 }
 
 function statusText(item: WorkRow) {
+  if (item.kind === 'claimable' && item.blocked) return t('my.blocked')
   if (item.kind === 'task' || item.kind === 'agentTask' || item.kind === 'claimable') {
     const key = `taskStatus.${item.status}`
     return te(key) ? t(key) : item.status
@@ -248,8 +251,15 @@ function phrase(action: string, label: string) {
                   }}</RouterLink>
                 </template>
                 <span class="text-muted">{{ item.projectName }}</span>
-                <span class="status status-compact" :data-status="item.status">
-                  <StatusIcon v-if="showsIcon(item.kind)" :status="item.status" />
+                <span
+                  class="status status-compact"
+                  :data-status="item.kind === 'claimable' && item.blocked ? 'blocked' : item.status"
+                  :title="item.kind === 'claimable' && item.blocked ? item.blockReason : undefined"
+                >
+                  <StatusIcon
+                    v-if="showsIcon(item.kind) && !(item.kind === 'claimable' && item.blocked)"
+                    :status="item.status"
+                  />
                   {{ statusText(item) }}
                 </span>
                 <span :class="item.overdue ? 'text-danger' : 'text-muted'">{{

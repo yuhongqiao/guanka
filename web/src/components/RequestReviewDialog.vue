@@ -1,0 +1,191 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { api, call } from '@/api/client'
+import Alert from '@/components/ui/alert.vue'
+import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
+import Label from '@/components/ui/label.vue'
+import Textarea from '@/components/ui/textarea.vue'
+import { errorText } from '@/lib/errors'
+
+export type ReviewRequestRow = { code: string; name: string }
+
+const props = defineProps<{
+  open: boolean
+  project: string
+  version: string
+  phase: string
+  rows: ReviewRequestRow[]
+}>()
+const emit = defineEmits<{ close: []; created: [id: string] }>()
+
+const { t } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const selfCheck = ref('')
+const shared = ref('')
+const extra = ref<Record<string, string>>({})
+const picked = ref<Record<string, boolean>>({})
+const reminders = ref<{ code: string; bugs: string[] }[]>([])
+const error = ref<unknown>(null)
+let ticket = 0
+
+const selected = computed(() => props.rows.filter((row) => picked.value[row.code]))
+const shownReminders = computed(() =>
+  reminders.value.filter((item) => picked.value[item.code] && item.bugs.length > 0),
+)
+const title = computed(() => {
+  const phase = props.phase ? translate(`phase.${props.phase}`) : ''
+  return props.version
+    ? translate('review.requestTitle', { phase, version: props.version })
+    : translate('review.requestTitlePlain', { phase })
+})
+
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) return
+    selfCheck.value = ''
+    shared.value = ''
+    extra.value = {}
+    picked.value = Object.fromEntries(props.rows.map((row) => [row.code, true]))
+    reminders.value = []
+    error.value = null
+    if (props.phase === 'testing' || props.phase === 'release') void loadReminders()
+  },
+)
+
+function linesOf(text: string) {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+}
+
+function linksFor(code: string) {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const line of [...linesOf(shared.value), ...linesOf(extra.value[code] ?? '')]) {
+    if (seen.has(line)) continue
+    seen.add(line)
+    out.push(line)
+  }
+  return out
+}
+
+async function loadReminders() {
+  const mine = ++ticket
+  const wanted = new Set(props.rows.map((row) => row.code))
+  const found = new Map<string, string[]>()
+  let offset = 0
+  try {
+    for (let pageNo = 0; pageNo < 50; pageNo++) {
+      const page = await call(
+        api.GET('/api/projects/{project}/bugs', {
+          params: {
+            path: { project: props.project },
+            query: { status: 'resolved', limit: '200', offset: String(offset) },
+          },
+        }),
+      )
+      for (const bug of page.items) {
+        if (!bug.requirement || !bug.code || !wanted.has(bug.requirement)) continue
+        const list = found.get(bug.requirement) ?? []
+        list.push(bug.code)
+        found.set(bug.requirement, list)
+      }
+      offset += page.items.length
+      if (page.items.length === 0 || offset >= page.total) break
+    }
+  } catch {
+    return
+  }
+  if (mine !== ticket || !props.open) return
+  reminders.value = props.rows.map((row) => ({ code: row.code, bugs: found.get(row.code) ?? [] }))
+}
+
+async function submit() {
+  if (selected.value.length === 0) return
+  error.value = null
+  try {
+    const review = await call(
+      api.POST('/api/projects/{project}/reviews', {
+        params: { path: { project: props.project } },
+        body: {
+          ...(props.version ? { version: props.version } : {}),
+          phase: props.phase,
+          ...(selfCheck.value.trim() ? { selfCheck: selfCheck.value.trim() } : {}),
+          items: selected.value.map((row) => {
+            const links = linksFor(row.code)
+            return links.length ? { requirement: row.code, links } : { requirement: row.code }
+          }),
+        },
+      }),
+    )
+    emit('created', review.id)
+  } catch (err) {
+    error.value = err
+  }
+}
+</script>
+
+<template>
+  <Dialog :open="open" :title="title" @close="emit('close')">
+    <form
+      id="request-review"
+      class="space-y-3"
+      data-testid="request-review"
+      @submit.prevent="submit"
+    >
+      <slot />
+      <label v-for="row in rows" :key="row.code" class="flex items-center gap-2 text-sm">
+        <input
+          v-model="picked[row.code]"
+          type="checkbox"
+          :data-testid="`request-req-${row.code}`"
+        />
+        <span>{{ row.code }} {{ row.name }}</span>
+      </label>
+      <ul
+        v-if="shownReminders.length"
+        class="space-y-1 text-sm text-danger"
+        data-testid="resolved-bugs"
+      >
+        <li v-for="item in shownReminders" :key="item.code">
+          {{
+            t('review.resolvedBugs', {
+              code: item.code,
+              count: item.bugs.length,
+              bugs: item.bugs.join('、'),
+            })
+          }}
+        </li>
+      </ul>
+      <Label for="shared-links">{{ t('review.sharedLinks') }}</Label>
+      <Textarea id="shared-links" v-model="shared" rows="3" />
+      <details data-testid="per-links">
+        <summary>{{ t('review.perRequirement') }}</summary>
+        <div v-for="row in selected" :key="row.code" class="mt-2">
+          <Label :for="`links-${row.code}`">{{ row.code }}</Label>
+          <Textarea :id="`links-${row.code}`" v-model="extra[row.code]" rows="2" />
+        </div>
+      </details>
+      <Label for="self-check">{{ t('board.selfCheck') }}</Label>
+      <Textarea id="self-check" v-model="selfCheck" rows="3" />
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="emit('close')">{{
+        t('actions.cancel')
+      }}</Button>
+      <Button
+        type="submit"
+        form="request-review"
+        data-testid="request-review-submit"
+        :disabled="selected.length === 0"
+      >
+        {{ t('review.requestSubmit', { count: selected.length }) }}
+      </Button>
+    </template>
+  </Dialog>
+</template>

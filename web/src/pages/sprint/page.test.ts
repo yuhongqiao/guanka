@@ -103,4 +103,77 @@ describe('sprint page', () => {
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true))
   })
+
+  it('asks for every ready requirement of the phase', async () => {
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(plan)
+      if (url.pathname.endsWith('/burndown')) return json([])
+      if (url.pathname.endsWith('/review') && init?.method === 'POST') {
+        bodies.push(typeof init.body === 'string' ? init.body : '')
+        return json({ id: '00000000-0000-0000-0000-000000000030' })
+      }
+      if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
+        bodies.push(typeof init.body === 'string' ? init.body : '')
+        return json({ id: '00000000-0000-0000-0000-000000000030' })
+      }
+      if (/\/reviews\/[0-9a-f-]+$/.test(url.pathname)) {
+        return json({
+          id: '00000000-0000-0000-0000-000000000030',
+          version: 'v1.0',
+          phase: 'testing',
+          status: 'pending',
+          applicantName: 'Ada',
+          applicantKind: 'human',
+          ownerName: '',
+          createdAt: '2026-11-30T00:00:00Z',
+          allowedActions: [],
+          issues: '',
+          deadline: '',
+          selfCheck: '',
+          items: [],
+          approvers: [],
+          criteria: [],
+        })
+      }
+      if (url.pathname.endsWith('/review')) {
+        return json({
+          tasks: [],
+          bugs: [],
+          notes: '',
+          phases: [
+            { requirement: 'REQ-001', name: '退货', phase: 'testing', ready: true },
+            { requirement: 'REQ-002', name: '对账', phase: 'testing', ready: true },
+            { requirement: 'REQ-003', name: '夜班', phase: 'development', ready: true },
+          ],
+        })
+      }
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1?tab=review',
+    )
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const ask = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await ask?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('申请测试关验收 · v1.0'))
+    const form = wrapper.get('[data-testid="request-review"]')
+    expect(form.text()).toContain('REQ-001')
+    expect(form.text()).toContain('REQ-002')
+    expect(form.text()).not.toContain('REQ-003')
+    await wrapper.get('[data-testid="request-review-submit"]').trigger('click')
+    await flushPromises()
+    const sent = JSON.parse(bodies[0] ?? '{}') as {
+      selfCheck?: string
+      items?: { requirement: string }[]
+    }
+    expect(sent.selfCheck).toBeUndefined()
+    expect(sent.items?.map((item) => item.requirement)).toEqual(['REQ-001', 'REQ-002'])
+    await vi.waitFor(() => expect(wrapper.text()).toContain('阶段验收'))
+    wrapper.unmount()
+  })
 })

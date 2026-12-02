@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -35,7 +36,8 @@ const picked = ref<string[]>([])
 const showClose = ref(false)
 const move = ref('next')
 const metric = ref<'tasks' | 'hours'>('tasks')
-const selfCheck = ref('迭代评审')
+const askOpen = ref(false)
+const askPhase = ref('')
 const reviewNotes = ref('')
 const wentWell = ref('')
 const improve = ref('')
@@ -278,26 +280,21 @@ async function toTasks() {
   }
 }
 
-async function requestReview(requirement: string, phase: string) {
-  if (!sprint.value) return
-  error.value = null
-  try {
-    const created = await call(
-      api.POST('/api/projects/{project}/reviews', {
-        params: { path: { project: project.value } },
-        body: {
-          version: sprint.value.version,
-          phase,
-          selfCheck: selfCheck.value,
-          items: [{ requirement, links: [] }],
-        },
-      }),
-    )
-    succeeded(String(t('sprint.asked')))
-    await router.push(`/projects/${project.value}/reviews/${created.id}`)
-  } catch (err) {
-    error.value = err
-  }
+const askRows = computed(() =>
+  (review.value?.phases ?? [])
+    .filter((row) => row.ready && row.phase === askPhase.value)
+    .map((row) => ({ code: row.requirement, name: row.name })),
+)
+
+function openReview(phase: string) {
+  askPhase.value = phase
+  askOpen.value = true
+}
+
+async function asked(id: string) {
+  askOpen.value = false
+  succeeded(String(t('sprint.asked')))
+  await router.push(`/projects/${project.value}/reviews/${id}`)
 }
 
 function statusText(kind: string, status: string) {
@@ -491,26 +488,15 @@ const line = computed(() => {
             {{ t('sprint.none') }}
           </p>
         </div>
-        <Label for="self-check">{{ t('sprint.selfCheck') }}</Label>
-        <textarea
-          id="self-check"
-          v-model="selfCheck"
-          class="w-full rounded-lg border border-line bg-white px-3 py-2 text-sm"
-          rows="3"
-        />
         <div
           v-for="phase in review?.phases ?? []"
           :key="phase.requirement + phase.phase"
           class="text-sm"
         >
           {{ phase.requirement }} {{ phase.name }} · {{ t(`phase.${phase.phase}`) }}
-          <Button
-            v-if="phase.ready"
-            class="ml-2"
-            type="button"
-            @click="requestReview(phase.requirement, phase.phase)"
-            >{{ t('sprint.request') }}</Button
-          >
+          <Button v-if="phase.ready" class="ml-2" type="button" @click="openReview(phase.phase)">{{
+            t('sprint.request')
+          }}</Button>
         </div>
         <Label for="review-notes">{{ t('sprint.review') }}</Label>
         <textarea
@@ -585,4 +571,13 @@ const line = computed(() => {
       <Button type="button" @click="close">{{ t('sprint.close') }}</Button>
     </template>
   </Dialog>
+  <RequestReviewDialog
+    :open="askOpen"
+    :project="project"
+    :version="sprint?.version ?? ''"
+    :phase="askPhase"
+    :rows="askRows"
+    @close="askOpen = false"
+    @created="asked"
+  />
 </template>

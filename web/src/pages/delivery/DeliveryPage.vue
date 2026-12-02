@@ -190,15 +190,17 @@ function retry() {
           <h2 class="text-base font-semibold">{{ t('delivery.plan') }}</h2>
           <ul class="mt-2 text-sm text-muted">
             <li v-for="phase in PHASES" :key="phase">
-              {{ t(`phase.${phase}`) }}
               {{
-                t('delivery.current', {
-                  date: phasePlan(list, phase)?.plannedOn || t('states.none'),
+                t('delivery.planLine', {
+                  phase: t(`phase.${phase}`),
+                  planned: phasePlan(list, phase)?.plannedOn || '—',
+                  actual: phasePlan(list, phase)?.passedOn || '—',
                 })
-              }}
-              <template v-if="phasePlan(list, phase)?.adjusted">
-                {{ t('delivery.baseline', { date: phasePlan(list, phase)?.baselineOn }) }}
-              </template>
+              }}<template v-if="phasePlan(list, phase)?.adjusted">{{
+                t('delivery.planBaseline', {
+                  date: phasePlan(list, phase)?.baselineOn || '—',
+                })
+              }}</template>
             </li>
           </ul>
         </section>

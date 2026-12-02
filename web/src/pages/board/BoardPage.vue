@@ -6,6 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
+import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -45,8 +46,6 @@ const acceptance = ref('')
 const joinMode = ref<'' | 'change' | 'new'>('')
 const joinReason = ref('')
 const freshPlace = ref('')
-const selfCheck = ref('')
-const links = ref<Record<string, string>>({})
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', code.value, 'project']),
@@ -319,35 +318,11 @@ async function register() {
   }
 }
 
-async function requestReview() {
-  error.value = null
-  try {
-    const review = await call(
-      api.POST('/api/projects/{project}/reviews', {
-        params: { path: { project: code.value } },
-        body: {
-          ...(board.value?.version?.code ? { version: board.value.version.code } : {}),
-          phase: board.value?.currentPhase ?? '',
-          ...(selfCheck.value ? { selfCheck: selfCheck.value } : {}),
-          items: reviewItems.value.map((row) => {
-            const lines = (links.value[row.code] ?? '')
-              .split('\n')
-              .map((line) => line.trim())
-              .filter(Boolean)
-            return lines.length
-              ? { requirement: row.code, links: lines }
-              : { requirement: row.code }
-          }),
-        },
-      }),
-    )
-    showReview.value = false
-    succeeded(translate('requirement.asked'))
-    await invalidateProject(code.value)
-    await router.push(`/projects/${code.value}/reviews/${review.id}`)
-  } catch (err) {
-    error.value = err
-  }
+async function asked(id: string) {
+  showReview.value = false
+  succeeded(translate('requirement.asked'))
+  await invalidateProject(code.value)
+  await router.push(`/projects/${code.value}/reviews/${id}`)
 }
 </script>
 
@@ -650,25 +625,20 @@ async function requestReview() {
       }}</Button>
     </template>
   </Dialog>
-  <Dialog :open="showReview" :title="t('board.request')" @close="showReview = false">
-    <form id="request-board-review" class="space-y-3" @submit.prevent="requestReview">
-      <p v-if="openVersionTasks.length" class="text-sm">{{ t('board.versionTasks') }}</p>
+  <RequestReviewDialog
+    :open="showReview"
+    :project="code"
+    :version="board?.version?.code ?? ''"
+    :phase="board?.currentPhase ?? ''"
+    :rows="reviewItems.map((row) => ({ code: row.code, name: row.name }))"
+    @close="showReview = false"
+    @created="asked"
+  >
+    <template v-if="openVersionTasks.length">
+      <p class="text-sm">{{ t('board.versionTasks') }}</p>
       <ul class="text-sm">
         <li v-for="task in openVersionTasks" :key="task.id">{{ task.ref }} {{ task.name }}</li>
       </ul>
-      <div v-for="row in reviewItems" :key="row.code">
-        <Label :for="`links-${row.code}`">{{ row.code }} {{ t('board.links') }}</Label>
-        <Textarea :id="`links-${row.code}`" v-model="links[row.code]" rows="2" />
-      </div>
-      <Label for="self-check">{{ t('board.selfCheck') }}</Label>
-      <Textarea id="self-check" v-model="selfCheck" rows="3" />
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    </form>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showReview = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button type="submit" form="request-board-review">{{ t('board.request') }}</Button>
     </template>
-  </Dialog>
+  </RequestReviewDialog>
 </template>

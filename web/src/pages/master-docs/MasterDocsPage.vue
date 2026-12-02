@@ -410,7 +410,8 @@ function compareQuery(item: Doc) {
           <p
             v-if="
               (page.requirements.version ?? []).length === 0 &&
-              (page.requirements.pool ?? []).length === 0
+              (page.requirements.pool ?? []).length === 0 &&
+              (page.requirements.delivered ?? []).length === 0
             "
             class="mt-2 text-sm text-muted"
           >
@@ -423,6 +424,16 @@ function compareQuery(item: Doc) {
           <template v-if="(page.requirements.pool ?? []).length">
             <h2 class="mt-4 text-base font-semibold">{{ t('master-docs.pool') }}</h2>
             <ReqTree :nodes="page.requirements.pool" />
+          </template>
+          <template v-if="(page.requirements.delivered ?? []).length">
+            <h2 class="mt-4 text-base font-semibold" data-testid="delivered">
+              {{ t('master-docs.delivered') }}
+            </h2>
+            <ul class="mt-2 space-y-1 text-sm">
+              <li v-for="item in page.requirements.delivered" :key="`${item.version}-${item.code}`">
+                {{ item.code }} {{ item.name }} · {{ item.version }}
+              </li>
+            </ul>
           </template>
         </section>
       </template>

@@ -176,6 +176,45 @@ describe('workbench', () => {
     wrapper.unmount()
   })
 
+  it('marks a claimable task blocked and lists it after one that can be done', async () => {
+    const open = {
+      kind: 'claimable',
+      id: '00000000-0000-0000-0000-000000000103',
+      code: 'T9',
+      title: '待认领',
+      project: 'shop',
+      projectName: '门店',
+      status: 'not_started',
+      overdue: false,
+    }
+    const blocked = {
+      ...open,
+      id: '00000000-0000-0000-0000-000000000104',
+      code: 'T10',
+      title: '等接口',
+      blocked: true,
+      blockReason: '等对方接口',
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') {
+        return json({
+          ...desk([]),
+          groups: [{ project: 'shop', projectName: '门店', items: [open, blocked] }],
+        })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my?kind=claimable')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('等接口'))
+    const row = wrapper.findAll('li').find((item) => item.text().includes('T10'))
+    expect(row?.text()).toContain('阻塞')
+    expect(row?.get('[data-status="blocked"]').attributes('title')).toBe('等对方接口')
+    const text = wrapper.text()
+    expect(text.indexOf('T9')).toBeLessThan(text.indexOf('T10'))
+    wrapper.unmount()
+  })
+
   it('opens the first card that has work and writes the review in one line', async () => {
     const review = {
       kind: 'review',
