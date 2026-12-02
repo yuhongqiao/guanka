@@ -191,7 +191,7 @@ func TestScopeChangeFlow(t *testing.T) {
 	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/REQ-001/tasks", `{"phase":"prototype","name":"画原型"}`), &task)
 	rec := serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/tasks/"+task.ID+"/assign", fmt.Sprintf(`{"userId":%q}`, bizID), admin))
 	assignErr := decodeError(t, rec)
-	if rec.Code != http.StatusConflict || assignErr.Code != "ASSIGNEE_CANNOT_WORK" || assignErr.Message != "业务 is a business and cannot do a prototype task" {
+	if rec.Code != http.StatusConflict || assignErr.Code != "ASSIGNEE_CANNOT_WORK" || assignErr.Message != "业务 has the business role and cannot work on prototype-phase tasks" {
 		t.Fatalf("assign %d %s", rec.Code, rec.Body.String())
 	}
 	details := map[string]string{}

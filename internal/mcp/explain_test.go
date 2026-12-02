@@ -30,7 +30,7 @@ func TestNextStepNamesTheCause(t *testing.T) {
 		t.Fatal(nextStep(domain.CodeZipRejected))
 	}
 	assignee := explain(domain.AssigneeCannotWork("甲方业务（虚构）", domain.RoleBusiness, domain.PhaseRequirement))
-	if !strings.Contains(assignee.Error(), "ASSIGNEE_CANNOT_WORK: 甲方业务（虚构） is a business and cannot do a requirement task") || strings.Contains(assignee.Error(), "|") {
+	if !strings.Contains(assignee.Error(), "ASSIGNEE_CANNOT_WORK: 甲方业务（虚构） has the business role and cannot work on requirement-phase tasks") || strings.Contains(assignee.Error(), "|") {
 		t.Fatal(assignee)
 	}
 	exists := explain(&app.AlreadyExistsError{Location: "body.code"})

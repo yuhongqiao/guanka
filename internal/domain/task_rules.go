@@ -99,7 +99,7 @@ func AssigneeCannotWork(name string, role Role, phase Phase) *Violation {
 	name = strings.TrimSpace(name)
 	return &Violation{
 		Code:    CodeAssigneeCannotWork,
-		Message: fmt.Sprintf("%s is a %s and cannot do a %s task", name, role, phase),
+		Message: fmt.Sprintf("%s has the %s role and cannot work on %s-phase tasks", name, role, phase),
 		Details: []Detail{
 			{Location: "name", Message: name},
 			{Location: "role", Message: string(role)},

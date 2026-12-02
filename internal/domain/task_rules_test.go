@@ -100,7 +100,7 @@ func TestCanWorkTaskByRoleAndPhase(t *testing.T) {
 		t.Fatal("unknown phase")
 	}
 	got := AssigneeCannotWork("甲方业务（虚构）", RoleBusiness, PhaseRequirement)
-	if got.Code != CodeAssigneeCannotWork || got.Message != "甲方业务（虚构） is a business and cannot do a requirement task" {
+	if got.Code != CodeAssigneeCannotWork || got.Message != "甲方业务（虚构） has the business role and cannot work on requirement-phase tasks" {
 		t.Fatalf("assignee message %+v", got)
 	}
 	want := []Detail{

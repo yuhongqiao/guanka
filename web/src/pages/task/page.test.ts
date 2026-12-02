@@ -103,7 +103,8 @@ describe('task page', () => {
           {
             error: {
               code: 'ASSIGNEE_CANNOT_WORK',
-              message: '甲方业务（虚构） is a business and cannot do a requirement task',
+              message:
+                '甲方业务（虚构） has the business role and cannot work on requirement-phase tasks',
               details: [
                 { location: 'name', message: '甲方业务（虚构）' },
                 { location: 'role', message: 'business' },
@@ -128,7 +129,7 @@ describe('task page', () => {
       expect(page.text()).toContain('甲方业务（虚构）是业务角色，不能做需求阶段的任务'),
     )
     expect(page.text()).not.toContain('甲方业务（虚构）|business|requirement')
-    expect(page.text()).not.toContain('is a business and cannot')
+    expect(page.text()).not.toContain('has the business role')
     page.unmount()
   })
 })
