@@ -8,7 +8,7 @@ import (
 func TestDeliveryHTMLEscapesAndDropsUnsafeLinks(t *testing.T) {
 	body, err := DeliveryHTML(DeliveryDoc{
 		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Scope: "首版",
-		Plan: []string{"开发：基线 2026-12-01，当前 2026-12-08"},
+		Plan: []string{"开发：计划 2026-12-08 · 实际 —（基线 2026-12-01）"},
 		Rows: []DeliveryRow{{
 			Code: "REQ-001", Name: "<script>alert(1)</script>", Class: "进行中",
 			Phases: []string{"已通过"}, DoneTasks: 1, Evidence: "见 javascript:alert(1)",
@@ -35,7 +35,7 @@ func TestDeliveryHTMLEscapesAndDropsUnsafeLinks(t *testing.T) {
 	if !strings.Contains(html, `href="https://example.com/commit/abc"`) {
 		t.Fatalf("https link missing: %s", html)
 	}
-	if !strings.Contains(html, "已上线") || !strings.Contains(html, "门店收银") || !strings.Contains(html, "任务 1") {
+	if !strings.Contains(html, "已上线") || !strings.Contains(html, "门店收银") || !strings.Contains(html, "任务 1") || !strings.Contains(html, "开发：计划 2026-12-08 · 实际 —（基线 2026-12-01）") {
 		t.Fatalf("header missing: %s", html)
 	}
 	backfilled, err := DeliveryHTML(DeliveryDoc{Rows: []DeliveryRow{{
@@ -50,11 +50,13 @@ func TestDeliveryHTMLEscapesAndDropsUnsafeLinks(t *testing.T) {
 }
 
 func TestDeliveryCSVQuotesAndReviewHTMLSigns(t *testing.T) {
-	body, err := DeliveryCSV(DeliveryDoc{Rows: []DeliveryRow{{
-		Code: "REQ-001", Name: "结账,含逗号", Class: "进行中",
-		Phases: []string{"已通过", "不做", "未开始", "未开始", "未开始", "未开始"},
-		Rate:   "—", Links: []string{"https://example.com/a"},
-	}}})
+	body, err := DeliveryCSV(DeliveryDoc{
+		Plan: []string{"开发：计划 2026-12-08 · 实际 —（基线 2026-12-01）"},
+		Rows: []DeliveryRow{{
+			Code: "REQ-001", Name: "结账,含逗号", Class: "进行中",
+			Phases: []string{"已通过", "不做", "未开始", "未开始", "未开始", "未开始"},
+			Rate:   "—", Links: []string{"https://example.com/a"},
+		}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +64,7 @@ func TestDeliveryCSVQuotesAndReviewHTMLSigns(t *testing.T) {
 	if !strings.HasPrefix(text, "\uFEFF需求编号,名称") {
 		t.Fatalf("header %q", text[:40])
 	}
-	if !strings.Contains(text, `"结账,含逗号"`) || !strings.Contains(text, "REQ-001") {
+	if !strings.Contains(text, `"结账,含逗号"`) || !strings.Contains(text, "REQ-001") || !strings.Contains(text, "开发：计划 2026-12-08 · 实际 —（基线 2026-12-01）") {
 		t.Fatalf("row %s", text)
 	}
 	page, err := ReviewHTML(ReviewDoc{

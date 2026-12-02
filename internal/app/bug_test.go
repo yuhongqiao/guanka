@@ -231,7 +231,8 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "文案", Severity: 3, Requirement: "REQ-001"}); err != nil {
+	mild, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "文案", Severity: 3, Requirement: "REQ-001"})
+	if err != nil {
 		t.Fatal(err)
 	}
 	for _, phase := range []string{"requirement", "prototype", "design", "development"} {
@@ -251,6 +252,13 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, err = svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "testing", SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
+	})
+	if !isCode(err, domain.CodeOpenSevereBugs) {
+		t.Fatalf("resolved severe bug still blocks: %v", err)
+	}
 	if _, err := svc.CloseBug(ctx, admin, "shop", severe.Code, resolved.RowVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -260,6 +268,36 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("severity 3 does not block: %v", err)
+	}
+	if len(review.Items) != 1 || len(review.Items[0].ResolvedBugs) != 0 {
+		t.Fatalf("an active bug is not a reminder: %+v", review.Items)
+	}
+	if _, err := svc.ResolveBug(ctx, admin, "shop", mild.Code, "fixed", "", mild.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	reminded, err := svc.GetReview(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reminded.Items) != 1 || len(reminded.Items[0].ResolvedBugs) != 1 || reminded.Items[0].ResolvedBugs[0] != mild.Code {
+		t.Fatalf("resolved bug reminder %+v", reminded.Items)
+	}
+	listed, err := svc.ListReviews(ctx, admin, "shop", ReviewFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawRequirement := false
+	for _, item := range listed.Items {
+		if item.Phase != "requirement" {
+			continue
+		}
+		sawRequirement = true
+		if len(item.Items) == 0 || len(item.Items[0].ResolvedBugs) != 0 {
+			t.Fatalf("requirement review has no reminder: %+v", item.Items)
+		}
+	}
+	if !sawRequirement {
+		t.Fatal("missing requirement review")
 	}
 	votePass(t, svc, voter, review)
 	if _, err := svc.StartPhase(ctx, admin, "shop", "REQ-001", "release", PhaseChange{}); err != nil {
@@ -289,11 +327,35 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if _, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "别的需求", Severity: 1, Requirement: "REQ-002"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+	release, err := svc.RequestReview(ctx, admin, "shop", ReviewRequest{
 		Version: "v1.0", Phase: "release", SelfCheck: "已自查",
 		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
-	}); err != nil {
+	})
+	if err != nil {
 		t.Fatalf("uncovered bug blocks release: %v", err)
+	}
+	if len(release.Items) != 1 || len(release.Items[0].ResolvedBugs) != 1 || release.Items[0].ResolvedBugs[0] != mild.Code {
+		t.Fatalf("release reminder %+v", release.Items)
+	}
+	votePass(t, svc, voter, release)
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "还在池里", Pool: true}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := svc.MasterPage(ctx, admin, "shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range page.Requirements.Delivered {
+		if item.Code == "REQ-002" || item.Code == "REQ-003" {
+			t.Fatalf("only a passed release belongs in delivered: %+v", page.Requirements.Delivered)
+		}
+		if item.Code == "REQ-001" {
+			found = item.Name == "退货" && item.Version == "v1.0"
+		}
+	}
+	if !found {
+		t.Fatalf("delivered %+v", page.Requirements.Delivered)
 	}
 }
 

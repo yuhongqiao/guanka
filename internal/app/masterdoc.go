@@ -98,10 +98,19 @@ type ReqNode struct {
 	Children []ReqNode `json:"children"`
 }
 
+// DeliveredReq is a requirement whose release gate has passed, in any version.
+type DeliveredReq struct {
+	Code    string `json:"code"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
 // ReqSet is the requirement tree of one product version, plus the backlog.
+// Delivered is filled on the live master page only. A baseline snapshot leaves it empty.
 type ReqSet struct {
-	Version []ReqNode `json:"version"`
-	Pool    []ReqNode `json:"pool"`
+	Version   []ReqNode      `json:"version"`
+	Pool      []ReqNode      `json:"pool"`
+	Delivered []DeliveredReq `json:"delivered"`
 }
 
 // TestFact is the testing row stored on a baseline and shown on the page.
@@ -413,7 +422,7 @@ func (s *Service) MasterPage(ctx context.Context, actor Actor, project, baseline
 			}
 			docs = append(docs, view)
 		}
-		reqs := ReqSet{Version: []ReqNode{}, Pool: []ReqNode{}}
+		reqs := ReqSet{Version: []ReqNode{}, Pool: []ReqNode{}, Delivered: []DeliveredReq{}}
 		testing := []TestFact{}
 		if chosen != nil {
 			row, err := q.GetBaselineInProject(ctx, storedb.GetBaselineInProjectParams{ID: uuid.MustParse(chosen.ID), ProjectID: m.Project.ID})
@@ -424,15 +433,22 @@ func (s *Service) MasterPage(ctx context.Context, actor Actor, project, baseline
 			if err != nil {
 				return err
 			}
-		} else if version, err := s.resolveVersion(ctx, q, m.Project.ID, ""); err == nil {
-			reqs, err = s.requirementSet(ctx, q, m.Project.ID, version.ID)
+		} else {
+			if version, err := s.resolveVersion(ctx, q, m.Project.ID, ""); err == nil {
+				reqs, err = s.requirementSet(ctx, q, m.Project.ID, version.ID)
+				if err != nil {
+					return err
+				}
+				testing, err = s.testingFacts(ctx, q, m.Project.ID, version.ID)
+				if err != nil {
+					return err
+				}
+			}
+			delivered, err := s.deliveredRequirements(ctx, q, m.Project.ID)
 			if err != nil {
 				return err
 			}
-			testing, err = s.testingFacts(ctx, q, m.Project.ID, version.ID)
-			if err != nil {
-				return err
-			}
+			reqs.Delivered = delivered
 		}
 		actions := []string{}
 		if domain.ProjectAcceptsWrite(m.Project.Status) == nil && domain.CanSubmitMasterDoc(m.Role, m.Agent) == nil {
@@ -1190,7 +1206,7 @@ func (s *Service) requirementSet(ctx context.Context, q *storedb.Queries, projec
 		}
 	}
 	shown := map[uuid.UUID]bool{}
-	set := ReqSet{Version: []ReqNode{}, Pool: []ReqNode{}}
+	set := ReqSet{Version: []ReqNode{}, Pool: []ReqNode{}, Delivered: []DeliveredReq{}}
 	for _, id := range roots {
 		if shown[id] {
 			continue
@@ -1208,6 +1224,18 @@ func (s *Service) requirementSet(ctx context.Context, q *storedb.Queries, projec
 		set.Pool = append(set.Pool, nestReq(byID, kids, id, shown))
 	}
 	return set, nil
+}
+
+func (s *Service) deliveredRequirements(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) ([]DeliveredReq, error) {
+	rows, err := q.ListReleasedRequirements(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DeliveredReq, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, DeliveredReq{Code: row.Code, Name: row.Name, Version: row.VersionCode})
+	}
+	return out, nil
 }
 
 func nestReq(byID map[uuid.UUID]*builtReq, kids map[uuid.UUID][]uuid.UUID, id uuid.UUID, shown map[uuid.UUID]bool) ReqNode {
@@ -1378,6 +1406,9 @@ func decodeSnapshots(reqs, testing []byte) (ReqSet, []TestFact, error) {
 	}
 	if set.Pool == nil {
 		set.Pool = []ReqNode{}
+	}
+	if set.Delivered == nil {
+		set.Delivered = []DeliveredReq{}
 	}
 	if len(testing) > 0 {
 		if err := json.Unmarshal(testing, &facts); err != nil {

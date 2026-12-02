@@ -624,6 +624,9 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		}
 		viewItems = append(viewItems, ReviewItem{Requirement: item.Code, Name: item.Name, Links: links, MasterDocHint: hint})
 	}
+	if err := s.attachResolvedBugs(ctx, q, m.Project.ID, row.Phase, items, viewItems); err != nil {
+		return Review{}, err
+	}
 	texts, err := q.ListCriteriaTexts(ctx, storedb.ListCriteriaTextsParams{ProjectID: m.Project.ID, Phase: row.Phase})
 	if err != nil {
 		return Review{}, err
@@ -726,6 +729,36 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		view.ProductionDeployments = deployed
 	}
 	return view, nil
+}
+
+// attachResolvedBugs reminds, on a testing or release review, which covered
+// requirements still have bugs that are resolved but not closed. It does not
+// change the gate: an unclosed severity 1 or 2 bug still blocks the request.
+func (s *Service) attachResolvedBugs(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, phase string, items []storedb.ListReviewItemsRow, view []ReviewItem) error {
+	if phase != string(domain.PhaseTesting) && phase != string(domain.PhaseRelease) {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.RequirementID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.ListResolvedBugs(ctx, storedb.ListResolvedBugsParams{ProjectID: projectID, RequirementIds: ids})
+	if err != nil {
+		return err
+	}
+	byReq := map[string][]string{}
+	for _, row := range rows {
+		byReq[row.RequirementCode] = append(byReq[row.RequirementCode], row.Code)
+	}
+	for i := range view {
+		if codes := byReq[view[i].Requirement]; len(codes) > 0 {
+			view[i].ResolvedBugs = codes
+		}
+	}
+	return nil
 }
 
 func actorMayWithdraw(actor Actor, m membership, row storedb.Review, ownerID uuid.UUID) bool {

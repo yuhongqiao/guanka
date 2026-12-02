@@ -20,7 +20,9 @@ SELECT
     t.status,
     t.due_on,
     p.code AS project_code,
-    p.name AS project_name
+    p.name AS project_name,
+    CASE WHEN rp.status = 'blocked' THEN true ELSE false END AS blocked,
+    COALESCE(b.summary, '') AS block_reason
 FROM task t
 JOIN version v ON v.id = t.version_id
 JOIN project p ON p.id = v.project_id AND p.status = 'active'
@@ -33,11 +35,13 @@ JOIN member m ON m.project_id = p.id
         m.role IN ('manager', 'developer', 'tester')
         OR (m.role = 'business' AND t.phase = 'testing')
     )
+LEFT JOIN requirement_phase rp ON rp.requirement_id = t.requirement_id AND rp.phase = t.phase
+LEFT JOIN blocker b ON b.id = rp.blocker_id
 WHERE t.assignee_kind IS NULL
   AND t.assignee_user_id IS NULL
   AND t.assignee_agent_id IS NULL
   AND t.status = 'not_started'
-ORDER BY p.code, t.due_on NULLS LAST, t.created_at, t.id
+ORDER BY CASE WHEN rp.status = 'blocked' THEN 1 ELSE 0 END, p.code, t.due_on NULLS LAST, t.created_at, t.id
 `
 
 type ClaimableTasksRow struct {
@@ -48,6 +52,8 @@ type ClaimableTasksRow struct {
 	DueOn       *time.Time
 	ProjectCode string
 	ProjectName string
+	Blocked     bool
+	BlockReason string
 }
 
 // Tasks in an active sprint with nobody assigned, in a project this person can work.
@@ -68,6 +74,8 @@ func (q *Queries) ClaimableTasks(ctx context.Context, userID *uuid.UUID) ([]Clai
 			&i.DueOn,
 			&i.ProjectCode,
 			&i.ProjectName,
+			&i.Blocked,
+			&i.BlockReason,
 		); err != nil {
 			return nil, err
 		}

@@ -438,6 +438,47 @@ func (q *Queries) ListProjectBugs(ctx context.Context, projectID uuid.UUID) ([]B
 	return items, nil
 }
 
+const listResolvedBugs = `-- name: ListResolvedBugs :many
+SELECT b.code, r.code AS requirement_code
+FROM bug b
+JOIN requirement r ON r.id = b.requirement_id
+WHERE b.project_id = $1
+  AND b.status = 'resolved'
+  AND b.requirement_id = ANY($2::uuid[])
+ORDER BY r.number, b.number
+`
+
+type ListResolvedBugsParams struct {
+	ProjectID      uuid.UUID
+	RequirementIds []uuid.UUID
+}
+
+type ListResolvedBugsRow struct {
+	Code            string
+	RequirementCode string
+}
+
+// Resolved bugs that are not closed yet, for the requirements a review covers.
+func (q *Queries) ListResolvedBugs(ctx context.Context, arg ListResolvedBugsParams) ([]ListResolvedBugsRow, error) {
+	rows, err := q.db.Query(ctx, listResolvedBugs, arg.ProjectID, arg.RequirementIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListResolvedBugsRow
+	for rows.Next() {
+		var i ListResolvedBugsRow
+		if err := rows.Scan(&i.Code, &i.RequirementCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nextBugNumber = `-- name: NextBugNumber :one
 UPDATE project
 SET bug_seq = bug_seq + 1

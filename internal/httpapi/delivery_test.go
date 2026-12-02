@@ -172,12 +172,16 @@ func TestDeliveryFlow(t *testing.T) {
 	if html.Code != http.StatusOK || !strings.Contains(html.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("html %d %s", html.Code, html.Body.String())
 	}
-	if strings.Contains(html.Body.String(), "<script>alert") || strings.Contains(html.Body.String(), `href="javascript:`) || !strings.Contains(html.Body.String(), "https://example.com/commit/abc") || !strings.Contains(html.Body.String(), "2026-11-27 16:40") {
+	shopPlan := "需求：计划 2026-12-08 · 实际 —（基线 2026-12-01）"
+	if strings.Contains(html.Body.String(), "<script>alert") || strings.Contains(html.Body.String(), `href="javascript:`) || !strings.Contains(html.Body.String(), "https://example.com/commit/abc") || !strings.Contains(html.Body.String(), "2026-11-27 16:40") || !strings.Contains(html.Body.String(), shopPlan) {
 		t.Fatal("delivery html")
 	}
 	csv := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery?format=csv", "", admin))
-	if csv.Code != http.StatusOK || !strings.HasPrefix(csv.Body.String(), "\uFEFF需求编号") || !strings.Contains(csv.Body.String(), "REQ-001") || !strings.Contains(csv.Body.String(), "2026-11-27 16:40") || !strings.Contains(csv.Header().Get("Content-Disposition"), "attachment") {
+	if csv.Code != http.StatusOK || !strings.HasPrefix(csv.Body.String(), "\uFEFF需求编号") || !strings.Contains(csv.Body.String(), "REQ-001") || !strings.Contains(csv.Body.String(), "2026-11-27 16:40") || !strings.Contains(csv.Body.String(), shopPlan) || !strings.Contains(csv.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatalf("csv %d %s %s", csv.Code, csv.Header().Get("Content-Disposition"), csv.Body.String())
+	}
+	if deliveryPhase(list, "requirement").PassedOn != "" || deliveryPhase(list, "requirement").PlannedOn != "2026-12-08" {
+		t.Fatalf("unpassed gate %+v", list.Phases)
 	}
 
 	// Development was recorded as already passed. A testing task still shows the
@@ -218,13 +222,21 @@ func TestDeliveryFlow(t *testing.T) {
 	if refund.Backfill != "" || refund.DoneTasks != 1 {
 		t.Fatalf("development task keeps the count %+v", refund)
 	}
+	if deliveryPhase(stall, "requirement").PassedOn != "2026-11-20" || deliveryPhase(stall, "development").PassedOn != "2026-11-22" || deliveryPhase(stall, "testing").PassedOn != "" {
+		t.Fatalf("gate dates %+v", stall.Phases)
+	}
 	stallHTML := serve(handler, apiJSON(http.MethodGet, "/api/projects/stall/versions/v1.0/delivery?format=html", "", admin))
 	if stallHTML.Code != http.StatusOK || !strings.Contains(stallHTML.Body.String(), wantBackfill) || !strings.Contains(stallHTML.Body.String(), "任务 1") || strings.Contains(stallHTML.Body.String(), "任务 0") || strings.Contains(stallHTML.Body.String(), "补录：2026-11-23，退款已上线") {
 		t.Fatalf("backfill html %d %s", stallHTML.Code, stallHTML.Body.String())
 	}
 	stallCSV := serve(handler, apiJSON(http.MethodGet, "/api/projects/stall/versions/v1.0/delivery?format=csv", "", admin))
-	if stallCSV.Code != http.StatusOK || !strings.Contains(stallCSV.Body.String(), wantBackfill) || strings.Contains(stallCSV.Body.String(), "补录：2026-11-23，退款已上线") {
+	if stallCSV.Code != http.StatusOK || !strings.Contains(stallCSV.Body.String(), wantBackfill) || strings.Contains(stallCSV.Body.String(), "补录：2026-11-23，退款已上线") || !strings.HasPrefix(stallCSV.Body.String(), "\uFEFF需求编号") {
 		t.Fatalf("backfill csv %d %s", stallCSV.Code, stallCSV.Body.String())
+	}
+	for _, want := range []string{"需求：计划 — · 实际 2026-11-20", "开发：计划 — · 实际 2026-11-22", "测试：计划 — · 实际 —"} {
+		if !strings.Contains(stallHTML.Body.String(), want) || !strings.Contains(stallCSV.Body.String(), want) {
+			t.Fatalf("stall plan missing %s\nhtml %s\ncsv %s", want, stallHTML.Body.String(), stallCSV.Body.String())
+		}
 	}
 
 	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"closed"}`)
@@ -291,11 +303,39 @@ func phaseOf(item versionListItem, phase string) struct {
 }
 
 type deliveryBody struct {
-	Project    string             `json:"project"`
-	Released   int                `json:"released"`
-	InProgress int                `json:"inProgress"`
-	Skipped    int                `json:"skipped"`
-	Items      []deliveryBodyItem `json:"items"`
+	Project    string `json:"project"`
+	Released   int    `json:"released"`
+	InProgress int    `json:"inProgress"`
+	Skipped    int    `json:"skipped"`
+	Phases     []struct {
+		Phase      string `json:"phase"`
+		PlannedOn  string `json:"plannedOn"`
+		BaselineOn string `json:"baselineOn"`
+		Adjusted   bool   `json:"adjusted"`
+		PassedOn   string `json:"passedOn"`
+	} `json:"phases"`
+	Items []deliveryBodyItem `json:"items"`
+}
+
+func deliveryPhase(list deliveryBody, phase string) struct {
+	Phase      string `json:"phase"`
+	PlannedOn  string `json:"plannedOn"`
+	BaselineOn string `json:"baselineOn"`
+	Adjusted   bool   `json:"adjusted"`
+	PassedOn   string `json:"passedOn"`
+} {
+	for _, row := range list.Phases {
+		if row.Phase == phase {
+			return row
+		}
+	}
+	return struct {
+		Phase      string `json:"phase"`
+		PlannedOn  string `json:"plannedOn"`
+		BaselineOn string `json:"baselineOn"`
+		Adjusted   bool   `json:"adjusted"`
+		PassedOn   string `json:"passedOn"`
+	}{}
 }
 
 func hasLink(links []string, want string) bool {

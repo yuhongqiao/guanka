@@ -109,6 +109,8 @@ type WorkItem struct {
 	Count       int    `json:"count,omitempty"`
 	Applicant   string `json:"applicant,omitempty"`
 	At          string `json:"at,omitempty"`
+	Blocked     bool   `json:"blocked,omitempty"`
+	BlockReason string `json:"blockReason,omitempty"`
 }
 
 // WorkGroup is one project's rows inside the selected workbench list.
@@ -234,11 +236,13 @@ type ActiveSprint struct {
 
 // PhasePlan is one phase's planned date on a version. Dates are YYYY-MM-DD or empty.
 // BaselineOn is the first planned date. Adjusted is true when the current plan differs.
+// PassedOn is set on the delivery list only, when that version gate has passed.
 type PhasePlan struct {
 	Phase      string `json:"phase"`
 	PlannedOn  string `json:"plannedOn"`
 	BaselineOn string `json:"baselineOn"`
 	Adjusted   bool   `json:"adjusted"`
+	PassedOn   string `json:"passedOn,omitempty"`
 }
 
 // Delivery is one version's delivery list.
@@ -521,6 +525,7 @@ type ReviewItem struct {
 	Name          string      `json:"name"`
 	Links         []string    `json:"links"`
 	MasterDocHint *MasterHint `json:"masterDocHint,omitempty"`
+	ResolvedBugs  []string    `json:"resolvedBugs,omitempty"`
 }
 
 // Ballot is one current approver's vote, or a pending seat.

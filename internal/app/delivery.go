@@ -375,9 +375,24 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 	}
 	return Delivery{
 		Project: m.Project.Code, ProjectName: m.Project.Name, Version: view.Code, Scope: view.Scope, Status: view.Status,
-		Phases: view.Phases, Released: released, InProgress: doing, Skipped: skipped, Items: listOf(items),
+		Phases: gatePlans(view, s.gates(view, phases, nil)), Released: released, InProgress: doing, Skipped: skipped, Items: listOf(items),
 		Removed: removed, Leftovers: owed, Baseline: baseline, BaselineLine: baselineLine(baseline),
 	}, nil
+}
+
+// gatePlans copies the version plan and records each gate's pass date.
+// The copy keeps the version list itself free of that date.
+func gatePlans(view Version, gates []Gate) []PhasePlan {
+	out := append([]PhasePlan(nil), view.Phases...)
+	for i := range out {
+		for _, gate := range gates {
+			if gate.Phase == out[i].Phase && gate.PassedOn != "" {
+				out[i].PassedOn = gate.PassedOn
+				break
+			}
+		}
+	}
+	return out
 }
 
 func (s *Service) versionLeftovers(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) ([]DeliveryRemoval, DeliveryLeftover, error) {
@@ -491,15 +506,7 @@ func requirementResults(g testGraph, versionID, requirementID uuid.UUID) (passed
 func deliveryDocument(view Delivery) render.DeliveryDoc {
 	plan := make([]string, 0, len(view.Phases))
 	for _, phase := range view.Phases {
-		label := phaseLabel(domain.Phase(phase.Phase))
-		switch {
-		case phase.Adjusted:
-			plan = append(plan, label+"：基线 "+emptyPlan(phase.BaselineOn)+"，当前 "+emptyPlan(phase.PlannedOn))
-		case phase.PlannedOn == "":
-			plan = append(plan, label+"：（未定）")
-		default:
-			plan = append(plan, label+"："+phase.PlannedOn)
-		}
+		plan = append(plan, planLine(phase))
 	}
 	rows := make([]render.DeliveryRow, 0, len(view.Items))
 	for _, item := range view.Items {
@@ -640,11 +647,24 @@ func backfillText(day, evidence string) string {
 	}
 }
 
-func emptyPlan(value string) string {
-	if value == "" {
-		return "（未定）"
+func planLine(phase PhasePlan) string {
+	planned := phase.PlannedOn
+	if planned == "" {
+		planned = "—"
 	}
-	return value
+	actual := phase.PassedOn
+	if actual == "" {
+		actual = "—"
+	}
+	line := phaseLabel(domain.Phase(phase.Phase)) + "：计划 " + planned + " · 实际 " + actual
+	if phase.Adjusted {
+		baseline := phase.BaselineOn
+		if baseline == "" {
+			baseline = "—"
+		}
+		line += "（基线 " + baseline + "）"
+	}
+	return line
 }
 
 func classLabel(class string) string {

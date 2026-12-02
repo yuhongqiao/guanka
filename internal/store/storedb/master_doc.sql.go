@@ -532,6 +532,42 @@ func (q *Queries) ListMasterVersions(ctx context.Context, docID uuid.UUID) ([]Ma
 	return items, nil
 }
 
+const listReleasedRequirements = `-- name: ListReleasedRequirements :many
+SELECT r.code, r.name, v.code AS version_code
+FROM requirement r
+JOIN version v ON v.id = r.version_id
+JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = 'release' AND rp.status = 'passed'
+WHERE r.project_id = $1
+ORDER BY v.code, r.number, r.code
+`
+
+type ListReleasedRequirementsRow struct {
+	Code        string
+	Name        string
+	VersionCode string
+}
+
+// Requirements whose release gate has passed, in every version of the project.
+func (q *Queries) ListReleasedRequirements(ctx context.Context, projectID uuid.UUID) ([]ListReleasedRequirementsRow, error) {
+	rows, err := q.db.Query(ctx, listReleasedRequirements, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReleasedRequirementsRow
+	for rows.Next() {
+		var i ListReleasedRequirementsRow
+		if err := rows.Scan(&i.Code, &i.Name, &i.VersionCode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRequirementNodes = `-- name: ListRequirementNodes :many
 SELECT r.id, r.code, r.name, r.number, r.version_id, r.related_requirement_id, r.relation,
        rp.phase, rp.status

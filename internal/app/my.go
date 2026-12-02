@@ -145,6 +145,7 @@ func claimableItems(rows []storedb.ClaimableTasksRow, today time.Time) []WorkIte
 			Kind: "claimable", ID: row.ID.String(), Code: row.Code, Title: row.Name,
 			Project: row.ProjectCode, ProjectName: row.ProjectName, Status: row.Status,
 			DueOn: formatDate(row.DueOn), Overdue: beforeDay(row.DueOn, today),
+			Blocked: row.Blocked, BlockReason: row.BlockReason,
 		})
 	}
 	return items

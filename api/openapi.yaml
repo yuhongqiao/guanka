@@ -1231,6 +1231,20 @@ components:
         - decidedBy
         - decidedOn
       type: object
+    DeliveredReq:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+      required:
+        - code
+        - name
+        - version
+      type: object
     Delivery:
       additionalProperties: false
       properties:
@@ -3301,6 +3315,8 @@ components:
           type: boolean
         baselineOn:
           type: string
+        passedOn:
+          type: string
         phase:
           type: string
         plannedOn:
@@ -3935,6 +3951,10 @@ components:
     ReqSet:
       additionalProperties: false
       properties:
+        delivered:
+          items:
+            $ref: "#/components/schemas/DeliveredReq"
+          type: array
         pool:
           items:
             $ref: "#/components/schemas/ReqNode"
@@ -3946,6 +3966,7 @@ components:
       required:
         - version
         - pool
+        - delivered
       type: object
     Request-reviewRequest:
       additionalProperties: false
@@ -4257,6 +4278,10 @@ components:
           type: string
         requirement:
           type: string
+        resolvedBugs:
+          items:
+            type: string
+          type: array
       required:
         - requirement
         - name
@@ -5275,6 +5300,10 @@ components:
           type: string
         at:
           type: string
+        blockReason:
+          type: string
+        blocked:
+          type: boolean
         code:
           type: string
         count:

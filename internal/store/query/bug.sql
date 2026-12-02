@@ -114,3 +114,13 @@ WHERE project_id = sqlc.arg('project_id')
   AND severity <= 2
   AND status <> 'closed'
 ORDER BY number;
+
+-- name: ListResolvedBugs :many
+-- Resolved bugs that are not closed yet, for the requirements a review covers.
+SELECT b.code, r.code AS requirement_code
+FROM bug b
+JOIN requirement r ON r.id = b.requirement_id
+WHERE b.project_id = sqlc.arg('project_id')
+  AND b.status = 'resolved'
+  AND b.requirement_id = ANY(sqlc.arg('requirement_ids')::uuid[])
+ORDER BY r.number, b.number;

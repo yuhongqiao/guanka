@@ -138,13 +138,20 @@ func TestDeskFlow(t *testing.T) {
 	laterTask := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions/v1.0/tasks",
 		`{"phase":"development","name":"还没排进进行中","doneWhen":"以后再说"}`))
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/sprints/"+planned.ID+"/items", fmt.Sprintf(`{"addTasks":[%q]}`, laterTask))
+	blockedTask := decodeID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/REQ-002/tasks",
+		`{"phase":"requirement","name":"等接口","doneWhen":"接口到了"}`))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/sprints/"+sprint.ID+"/items", fmt.Sprintf(`{"addTasks":[%q]}`, blockedTask))
 
 	claimable := readDesk(t, callOK(t, handler, admin, http.MethodGet, "/api/my?kind=claimable", ""))
-	if claimable.Counts.Claimable != 1 || !deskHas(claimable, "shop", "T4") || deskHas(claimable, "shop", "T5") {
+	if claimable.Counts.Claimable != 2 || !deskHas(claimable, "shop", "T4") || !deskHas(claimable, "shop", "T1") || deskHas(claimable, "shop", "T5") {
 		t.Fatalf("claimable %+v", claimable.Groups)
 	}
+	open, blocked := claimable.Groups[0].Items[0], claimable.Groups[0].Items[1]
+	if open.Code != "T4" || open.Blocked || blocked.Code != "T1" || !blocked.Blocked || blocked.BlockReason != "等对方接口" {
+		t.Fatalf("blocked claimable %+v", claimable.Groups[0].Items)
+	}
 	filtered := readDesk(t, callOK(t, handler, admin, http.MethodGet, "/api/my?kind=claimable&sprint=current", ""))
-	if filtered.Counts.Claimable != 1 || !deskHas(filtered, "shop", "T4") {
+	if filtered.Counts.Claimable != 2 || !deskHas(filtered, "shop", "T4") {
 		t.Fatalf("claimable ignores the sprint filter %+v", filtered.Counts)
 	}
 	if projectOf(claimable, "shop").MyTodoCount != projectOf(full, "shop").MyTodoCount {
@@ -171,8 +178,9 @@ func TestDeskFlow(t *testing.T) {
 		t.Fatal("claimable task did not return")
 	}
 	callOK(t, handler, dev, http.MethodPost, "/api/projects/shop/tasks/"+openTask+"/claim", "{}")
-	if readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=claimable", "")).Counts.Claimable != 0 {
-		t.Fatal("claimed task stayed open")
+	after := readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=claimable", ""))
+	if after.Counts.Claimable != 1 || !deskHas(after, "shop", "T1") || deskHas(after, "shop", "T4") {
+		t.Fatalf("blocked task stays claimable %+v", after.Groups)
 	}
 	if !deskHas(readDesk(t, callOK(t, handler, dev, http.MethodGet, "/api/my?kind=tasks", "")), "shop", "T4") {
 		t.Fatal("claimed task is not on the developer's list")
@@ -197,8 +205,10 @@ type deskView struct {
 	Groups []struct {
 		Project string `json:"project"`
 		Items   []struct {
-			Code string `json:"code"`
-			Ref  string `json:"ref"`
+			Code        string `json:"code"`
+			Ref         string `json:"ref"`
+			Blocked     bool   `json:"blocked"`
+			BlockReason string `json:"blockReason"`
 		} `json:"items"`
 	} `json:"groups"`
 	Projects []deskProject `json:"projects"`

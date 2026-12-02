@@ -2752,6 +2752,11 @@ export interface components {
             reason: string;
             summary: string;
         };
+        DeliveredReq: {
+            code: string;
+            name: string;
+            version: string;
+        };
         Delivery: {
             baseline: components["schemas"]["DeliveryBaseline"];
             baselineLine: string;
@@ -3567,6 +3572,7 @@ export interface components {
         PhasePlan: {
             adjusted: boolean;
             baselineOn: string;
+            passedOn?: string;
             phase: string;
             plannedOn: string;
         };
@@ -3804,6 +3810,7 @@ export interface components {
             status: string;
         };
         ReqSet: {
+            delivered: components["schemas"]["DeliveredReq"][];
             pool: components["schemas"]["ReqNode"][];
             version: components["schemas"]["ReqNode"][];
         };
@@ -3920,6 +3927,7 @@ export interface components {
             masterDocHint?: components["schemas"]["MasterHint"];
             name: string;
             requirement: string;
+            resolvedBugs?: string[];
         };
         RunBody: {
             endsOn?: string;
@@ -4320,6 +4328,8 @@ export interface components {
         WorkItem: {
             applicant?: string;
             at?: string;
+            blockReason?: string;
+            blocked?: boolean;
             code: string;
             /** Format: int64 */
             count?: number;

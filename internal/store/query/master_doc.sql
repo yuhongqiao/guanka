@@ -73,3 +73,12 @@ FROM requirement r
 JOIN requirement_phase rp ON rp.requirement_id = r.id
 WHERE r.project_id = $1
 ORDER BY r.number, rp.phase;
+
+-- name: ListReleasedRequirements :many
+-- Requirements whose release gate has passed, in every version of the project.
+SELECT r.code, r.name, v.code AS version_code
+FROM requirement r
+JOIN version v ON v.id = r.version_id
+JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = 'release' AND rp.status = 'passed'
+WHERE r.project_id = $1
+ORDER BY v.code, r.number, r.code;

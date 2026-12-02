@@ -163,6 +163,14 @@ func DeliveryCSV(doc DeliveryDoc) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if err := w.Write([]string{"计划"}); err != nil {
+		return nil, err
+	}
+	for _, line := range doc.Plan {
+		if err := w.Write([]string{line}); err != nil {
+			return nil, err
+		}
+	}
 	w.Flush()
 	return buf.Bytes(), w.Error()
 }
