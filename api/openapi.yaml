@@ -359,7 +359,15 @@ components:
     Blocker:
       additionalProperties: false
       properties:
+        dependencyAgreedOn:
+          type: string
+        dependencyArrived:
+          type: boolean
         dependencyId:
+          type: string
+        dependencyName:
+          type: string
+        dependencyStatus:
           type: string
         id:
           type: string
@@ -1451,6 +1459,10 @@ components:
           items:
             $ref: "#/components/schemas/DeliveryNamed"
           type: array
+        openRequirements:
+          items:
+            $ref: "#/components/schemas/DeliveryOpenRequirement"
+          type: array
         removed:
           items:
             $ref: "#/components/schemas/DeliveryRemoval"
@@ -1459,6 +1471,7 @@ components:
         - bugs
         - dependencies
         - removed
+        - openRequirements
       type: object
     DeliveryNamed:
       additionalProperties: false
@@ -1471,6 +1484,23 @@ components:
           type: string
       required:
         - name
+      type: object
+    DeliveryOpenRequirement:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        phase:
+          type: string
+        status:
+          type: string
+      required:
+        - code
+        - name
+        - phase
+        - status
       type: object
     DeliveryPhase:
       additionalProperties: false
@@ -1561,6 +1591,10 @@ components:
           items:
             type: string
           type: array
+        blockers:
+          items:
+            $ref: "#/components/schemas/DependencyBlocker"
+          type: array
         contact:
           type: string
         createdAt:
@@ -1615,11 +1649,31 @@ components:
         - needed
         - progress
         - requirements
+        - blockers
         - credentials
         - rowVersion
         - allowedActions
         - createdAt
         - updatedAt
+      type: object
+    DependencyBlocker:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        requirements:
+          items:
+            $ref: "#/components/schemas/DependencyRequirement"
+          type: array
+        status:
+          type: string
+        summary:
+          type: string
+      required:
+        - id
+        - summary
+        - status
+        - requirements
       type: object
     DependencyBody:
       additionalProperties: false
@@ -1800,7 +1854,7 @@ components:
         note:
           type: string
         requirements:
-          description: Requirement codes. Omit to use the version's development-passed requirements. An empty list includes none.
+          description: Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none.
           items:
             type: string
           type: array

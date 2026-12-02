@@ -41,7 +41,8 @@ type RequirementDeployment struct {
 	Commit      string `json:"commit,omitempty"`
 }
 
-// DeploymentInput records a release. A nil Requirements list uses the version's development-passed requirements.
+// DeploymentInput records a release. A nil Requirements list uses the default for the environment:
+// testing-passed requirements on production, development-passed requirements otherwise.
 // An empty list records none. Version may be empty; a closed version is still accepted.
 // DeployedAt is when the release happened. Empty means now. It cannot be later than now.
 type DeploymentInput struct {
@@ -166,7 +167,7 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 		if err != nil {
 			return err
 		}
-		reqs, err := s.deploymentRequirements(ctx, q, m.Project.ID, versionID, in.Requirements)
+		reqs, err := s.deploymentRequirements(ctx, q, m.Project.ID, versionID, env.Purpose, in.Requirements)
 		if err != nil {
 			return err
 		}
@@ -313,11 +314,14 @@ func (s *Service) versionID(ctx context.Context, q *storedb.Queries, projectID u
 	return &row.ID, nil
 }
 
-func (s *Service) deploymentRequirements(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, versionID *uuid.UUID, explicit []string) ([]storedb.Requirement, error) {
+func (s *Service) deploymentRequirements(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, versionID *uuid.UUID, purpose string, explicit []string) ([]storedb.Requirement, error) {
 	var codes []string
 	if explicit == nil {
 		if versionID != nil {
-			rows, err := q.ListDevelopmentPhases(ctx, storedb.ListDevelopmentPhasesParams{ProjectID: projectID, VersionID: versionID})
+			phase := domain.DeploymentDefaultPhase(domain.EnvironmentPurpose(purpose))
+			rows, err := q.ListVersionPhaseStatuses(ctx, storedb.ListVersionPhaseStatusesParams{
+				Phase: string(phase), ProjectID: projectID, VersionID: versionID,
+			})
 			if err != nil {
 				return nil, err
 			}

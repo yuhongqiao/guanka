@@ -104,6 +104,13 @@ func TestClosedVersionHidesCreateTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, phase := range domain.AllPhases() {
+		row := phaseOf(req, string(phase))
+		req, err = svc.SkipPhase(ctx, admin, "shop", req.Code, string(phase), PhaseChange{RowVersion: &row.RowVersion, Reason: "这版不做"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := svc.UpdateVersion(ctx, admin, "shop", "v1.0", VersionInput{Status: "closed"}); err != nil {
 		t.Fatal(err)
 	}

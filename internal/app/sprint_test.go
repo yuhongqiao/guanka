@@ -276,6 +276,23 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 		t.Fatalf("open task was not moved: %+v", held.Scheduled)
 	}
 
+	if _, err := svc.CancelTask(ctx, admin, "shop", other.Ref, other.RowVersion, "这版不做"); err != nil {
+		t.Fatal(err)
+	}
+	later, err := svc.GetRequirement(ctx, admin, "shop", laterReq.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range domain.AllPhases() {
+		row := phaseOf(later, string(phase))
+		if row.Status != string(domain.StatusNotStarted) && row.Status != string(domain.StatusInProgress) {
+			continue
+		}
+		later, err = svc.SkipPhase(ctx, admin, "shop", laterReq.Code, string(phase), PhaseChange{RowVersion: &row.RowVersion, Reason: "这版不做"})
+		if err != nil {
+			t.Fatalf("skip %s from %s: %v", phase, row.Status, err)
+		}
+	}
 	if _, err := svc.UpdateVersion(ctx, admin, "shop", "v2.0", VersionInput{Status: "closed"}); err != nil {
 		t.Fatal(err)
 	}

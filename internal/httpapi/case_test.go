@@ -208,6 +208,11 @@ func TestCaseAndRunHTTP(t *testing.T) {
 
 func TestClosedVersionRejectsCases(t *testing.T) {
 	handler, cookie := caseShop(t)
+	raw := callOK(t, handler, cookie, http.MethodGet, "/api/projects/shop/requirements/REQ-001", "")
+	for _, phase := range []string{"requirement", "prototype", "design", "development", "testing", "release"} {
+		raw = callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/requirements/REQ-001/phases/"+phase+"/skip",
+			fmt.Sprintf(`{"rowVersion":%d,"reason":"这版不做"}`, phaseVersion(t, raw, phase)))
+	}
 	rec := serve(handler, apiJSON(http.MethodPatch, "/api/projects/shop/versions/v1.0", `{"status":"closed"}`, cookie))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("close %d %s", rec.Code, rec.Body.String())

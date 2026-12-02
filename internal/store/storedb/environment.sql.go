@@ -544,51 +544,6 @@ func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams
 	return items, nil
 }
 
-const listDevelopmentPhases = `-- name: ListDevelopmentPhases :many
-SELECT r.id, r.code, r.name, rp.status
-FROM requirement r
-JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = 'development'
-WHERE r.project_id = $1
-  AND r.version_id = $2
-`
-
-type ListDevelopmentPhasesParams struct {
-	ProjectID uuid.UUID
-	VersionID *uuid.UUID
-}
-
-type ListDevelopmentPhasesRow struct {
-	ID     uuid.UUID
-	Code   string
-	Name   string
-	Status string
-}
-
-func (q *Queries) ListDevelopmentPhases(ctx context.Context, arg ListDevelopmentPhasesParams) ([]ListDevelopmentPhasesRow, error) {
-	rows, err := q.db.Query(ctx, listDevelopmentPhases, arg.ProjectID, arg.VersionID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListDevelopmentPhasesRow
-	for rows.Next() {
-		var i ListDevelopmentPhasesRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Code,
-			&i.Name,
-			&i.Status,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const listEnvironments = `-- name: ListEnvironments :many
 SELECT e.id, e.project_id, e.name, e.purpose, e.url, e.note,
     e.deployed_version_id, e.deployed_commit, e.owner_id, e.version, e.created_at, e.updated_at,
@@ -718,6 +673,52 @@ func (q *Queries) ListLiveRequirementDeployments(ctx context.Context, requiremen
 	for rows.Next() {
 		var i ListLiveRequirementDeploymentsRow
 		if err := rows.Scan(&i.EnvironmentName, &i.DeployedAt, &i.CommitRef); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVersionPhaseStatuses = `-- name: ListVersionPhaseStatuses :many
+SELECT r.id, r.code, r.name, rp.status
+FROM requirement r
+JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = $1
+WHERE r.project_id = $2
+  AND r.version_id = $3
+`
+
+type ListVersionPhaseStatusesParams struct {
+	Phase     string
+	ProjectID uuid.UUID
+	VersionID *uuid.UUID
+}
+
+type ListVersionPhaseStatusesRow struct {
+	ID     uuid.UUID
+	Code   string
+	Name   string
+	Status string
+}
+
+func (q *Queries) ListVersionPhaseStatuses(ctx context.Context, arg ListVersionPhaseStatusesParams) ([]ListVersionPhaseStatusesRow, error) {
+	rows, err := q.db.Query(ctx, listVersionPhaseStatuses, arg.Phase, arg.ProjectID, arg.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVersionPhaseStatusesRow
+	for rows.Next() {
+		var i ListVersionPhaseStatusesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.Status,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

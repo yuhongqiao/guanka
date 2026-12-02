@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -154,6 +155,9 @@ func (s *Service) UpdateVersion(ctx context.Context, actor Actor, project, code 
 					return v
 				}
 				if err := s.closeVersionSprints(ctx, q, locked.ID); err != nil {
+					return err
+				}
+				if err := s.refuseUnfinished(ctx, q, locked.ID); err != nil {
 					return err
 				}
 				action = "version.closed"
@@ -317,6 +321,67 @@ func (s *Service) applyPlan(ctx context.Context, q *storedb.Queries, actor Actor
 		}
 	}
 	return adjustments, nil
+}
+
+func (s *Service) refuseUnfinished(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) error {
+	rows, err := q.ListRequirementPhasesForVersion(ctx, &versionID)
+	if err != nil {
+		return err
+	}
+	if v := domain.VersionHasUnfinished(unfinishedInVersion(rows)); v != nil {
+		return v
+	}
+	return nil
+}
+
+// unfinishedInVersion lists requirements that are neither through release nor fully skipped.
+// Rows may arrive in any order. The result follows the requirement number.
+func unfinishedInVersion(rows []storedb.ListRequirementPhasesForVersionRow) []domain.UnfinishedRequirement {
+	type acc struct {
+		code, name string
+		number     int32
+		statuses   []domain.Status
+	}
+	order := make([]uuid.UUID, 0)
+	byID := map[uuid.UUID]*acc{}
+	for _, row := range rows {
+		item, ok := byID[row.RequirementID]
+		if !ok {
+			item = &acc{
+				code: row.RequirementCode, name: row.RequirementName, number: row.RequirementNumber,
+				statuses: make([]domain.Status, len(domain.AllPhases())),
+			}
+			for i := range item.statuses {
+				item.statuses[i] = domain.StatusNotStarted
+			}
+			byID[row.RequirementID] = item
+			order = append(order, row.RequirementID)
+		}
+		if i := domain.Phase(row.Phase).Index(); i >= 0 {
+			item.statuses[i] = domain.Status(row.Status)
+		}
+	}
+	slices.SortStableFunc(order, func(a, b uuid.UUID) int {
+		if byID[a].number != byID[b].number {
+			return int(byID[a].number - byID[b].number)
+		}
+		return strings.Compare(byID[a].code, byID[b].code)
+	})
+	out := make([]domain.UnfinishedRequirement, 0)
+	for _, id := range order {
+		item := byID[id]
+		if domain.RequirementSettled(item.statuses) {
+			continue
+		}
+		idx, ok := domain.CurrentIndex(item.statuses)
+		if !ok || idx >= len(domain.AllPhases()) {
+			continue
+		}
+		out = append(out, domain.UnfinishedRequirement{
+			Code: item.code, Name: item.name, Phase: domain.AllPhases()[idx], Status: item.statuses[idx],
+		})
+	}
+	return out
 }
 
 func (s *Service) closeVersionSprints(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) error {

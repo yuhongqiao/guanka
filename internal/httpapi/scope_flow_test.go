@@ -259,6 +259,9 @@ func TestScopeChangeFlow(t *testing.T) {
 		t.Fatalf("release report %d %s", report.Code, report.Body.String())
 	}
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/reviews/"+reviewID+"/withdraw", `{}`)
+	req = callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/requirements/REQ-001", "")
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/REQ-001/phases/release/skip",
+		fmt.Sprintf(`{"rowVersion":%d,"reason":"这版先不上线"}`, phaseVersion(t, req, "release")))
 
 	closed := versionBodyOne(t, callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop/versions/v1.0", `{"status":"closed"}`))
 	if closed.Status != "closed" || len(closed.ActiveSprints) != 0 {

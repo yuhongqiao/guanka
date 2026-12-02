@@ -17,7 +17,7 @@ func registerDependencyTools(server *sdkmcp.Server) {
 	}, createDependency)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "update_dependency",
-		Description: "Update an external dependency. Fields match the HTTP patch except there is no rowVersion. An empty ownerId clears the owner. An empty agreedOn clears the date. Marking it done or wont is refused for an AI.",
+		Description: "Update an external dependency. Fields match the HTTP patch except there is no rowVersion. An empty ownerId clears the owner. An empty agreedOn clears the date. The result lists linked blockers. Open ones stay open; this call does not clear them. Marking it done or wont is refused for an AI.",
 	}, updateDependency)
 }
 

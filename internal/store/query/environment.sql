@@ -96,10 +96,10 @@ JOIN requirement r ON r.id = dr.requirement_id
 WHERE dr.deployment_id = ANY(sqlc.arg('ids')::uuid[])
 ORDER BY r.code;
 
--- name: ListDevelopmentPhases :many
+-- name: ListVersionPhaseStatuses :many
 SELECT r.id, r.code, r.name, rp.status
 FROM requirement r
-JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = 'development'
+JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = sqlc.arg('phase')
 WHERE r.project_id = sqlc.arg('project_id')
   AND r.version_id = sqlc.arg('version_id');
 

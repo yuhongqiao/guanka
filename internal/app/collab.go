@@ -234,10 +234,50 @@ func (s *Service) ListBlockers(ctx context.Context, actor Actor, project, status
 			}
 			items = append(items, item)
 		}
+		if err := attachBlockerDependencies(ctx, q, items); err != nil {
+			return err
+		}
 		out = Page[Blocker]{Items: items, Total: len(items)}
 		return nil
 	})
 	return out, err
+}
+
+func attachBlockerDependencies(ctx context.Context, q *storedb.Queries, items []Blocker) error {
+	ids := make([]uuid.UUID, 0)
+	seen := map[uuid.UUID]bool{}
+	for _, item := range items {
+		if item.DependencyID == nil || seen[*item.DependencyID] {
+			continue
+		}
+		seen[*item.DependencyID] = true
+		ids = append(ids, *item.DependencyID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.ListBlockerDependencies(ctx, ids)
+	if err != nil {
+		return err
+	}
+	byID := map[uuid.UUID]storedb.ListBlockerDependenciesRow{}
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	for i := range items {
+		if items[i].DependencyID == nil {
+			continue
+		}
+		row, ok := byID[*items[i].DependencyID]
+		if !ok {
+			continue
+		}
+		items[i].DependencyName = row.Name
+		items[i].DependencyStatus = row.Status
+		items[i].DependencyAgreedOn = formatDate(row.AgreedOn)
+		items[i].DependencyArrived = domain.DependencyArrived(domain.DependencyStatus(row.Status))
+	}
+	return nil
 }
 
 func currentPhaseRow(phases []storedb.RequirementPhase) storedb.RequirementPhase {

@@ -13,7 +13,7 @@ import (
 func registerEnvTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "record_deployment",
-		Description: "Record a release. environment is the environment uuid. result is success, failed, or rolled_back. Omit requirements to include the version's development-passed requirements. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
+		Description: "Record a release. environment is the environment uuid. result is success, failed, or rolled_back. Omit requirements on a production environment to include requirements whose testing phase passed, and on any other environment to include requirements whose development phase passed. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
 	}, recordDeployment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_test_credential",
@@ -28,7 +28,7 @@ type recordDeploymentIn struct {
 	Result       string   `json:"result" jsonschema:"success, failed, or rolled_back"`
 	Note         string   `json:"note,omitempty"`
 	DeployedAt   string   `json:"deployedAt,omitempty" jsonschema:"when it happened; omit for now; a date or RFC3339 time; a time without a zone is read in the server timezone; cannot be later than now"`
-	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes; omit for the development-passed default"`
+	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes; omit for the default: testing-passed on production, development-passed otherwise"`
 }
 
 func recordDeployment(ctx context.Context, _ *sdkmcp.CallToolRequest, in recordDeploymentIn) (*sdkmcp.CallToolResult, any, error) {

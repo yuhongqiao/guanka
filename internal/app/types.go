@@ -273,11 +273,21 @@ type DeliveryRemoval struct {
 }
 
 // DeliveryLeftover is what this version still owes: open bugs, unfinished
-// external dependencies, and requirements that were moved out.
+// external dependencies, requirements that were moved out, and requirements
+// that have not passed release and are not fully skipped.
 type DeliveryLeftover struct {
-	Bugs         []DeliveryNamed   `json:"bugs"`
-	Dependencies []DeliveryNamed   `json:"dependencies"`
-	Removed      []DeliveryRemoval `json:"removed"`
+	Bugs             []DeliveryNamed           `json:"bugs"`
+	Dependencies     []DeliveryNamed           `json:"dependencies"`
+	Removed          []DeliveryRemoval         `json:"removed"`
+	OpenRequirements []DeliveryOpenRequirement `json:"openRequirements"`
+}
+
+// DeliveryOpenRequirement is a requirement still unfinished in this version.
+type DeliveryOpenRequirement struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	Phase  string `json:"phase"`
+	Status string `json:"status"`
 }
 
 // DeliveryNamed is one bug or external dependency on the delivery list.
@@ -549,13 +559,17 @@ type Check struct {
 
 // Blocker is something a requirement is waiting on.
 type Blocker struct {
-	ID           uuid.UUID  `json:"id"`
-	Summary      string     `json:"summary"`
-	WaitingOn    string     `json:"waitingOn"`
-	StartedOn    string     `json:"startedOn"`
-	Status       string     `json:"status"`
-	Requirements []string   `json:"requirements"`
-	DependencyID *uuid.UUID `json:"dependencyId,omitempty"`
+	ID                 uuid.UUID  `json:"id"`
+	Summary            string     `json:"summary"`
+	WaitingOn          string     `json:"waitingOn"`
+	StartedOn          string     `json:"startedOn"`
+	Status             string     `json:"status"`
+	Requirements       []string   `json:"requirements"`
+	DependencyID       *uuid.UUID `json:"dependencyId,omitempty"`
+	DependencyName     string     `json:"dependencyName,omitempty"`
+	DependencyStatus   string     `json:"dependencyStatus,omitempty"`
+	DependencyAgreedOn string     `json:"dependencyAgreedOn,omitempty"`
+	DependencyArrived  bool       `json:"dependencyArrived,omitempty"`
 }
 
 // Decision is an appended project decision.

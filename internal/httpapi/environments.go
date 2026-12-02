@@ -242,7 +242,7 @@ type deploymentBody struct {
 	Result        string   `json:"result" doc:"success, failed, or rolled_back."`
 	Note          string   `json:"note,omitempty"`
 	DeployedAt    string   `json:"deployedAt,omitempty" doc:"When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now."`
-	Requirements  []string `json:"requirements,omitempty" doc:"Requirement codes. Omit to use the version's development-passed requirements. An empty list includes none."`
+	Requirements  []string `json:"requirements,omitempty" doc:"Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none."`
 }
 
 type credentialListQuery struct {

@@ -33,6 +33,7 @@ type Dependency struct {
 	Overdue        bool                    `json:"overdue,omitempty"`
 	OverdueDays    int                     `json:"overdueDays,omitempty"`
 	Requirements   []DependencyRequirement `json:"requirements"`
+	Blockers       []DependencyBlocker     `json:"blockers"`
 	Credentials    []CredentialName        `json:"credentials"`
 	RowVersion     int                     `json:"rowVersion"`
 	AllowedActions []string                `json:"allowedActions"`
@@ -44,6 +45,15 @@ type Dependency struct {
 type DependencyRequirement struct {
 	Code string `json:"code"`
 	Name string `json:"name"`
+}
+
+// DependencyBlocker is a blocker linked to this dependency. Status is open or cleared.
+// Requirements are the ones this blocker is holding.
+type DependencyBlocker struct {
+	ID           uuid.UUID               `json:"id"`
+	Summary      string                  `json:"summary"`
+	Status       string                  `json:"status"`
+	Requirements []DependencyRequirement `json:"requirements"`
 }
 
 // CredentialName is a secret hung on a dependency. The plaintext stays off this struct.
@@ -476,6 +486,9 @@ func (s *Service) loadDependency(ctx context.Context, q *storedb.Queries, m memb
 		return Dependency{}, err
 	}
 	item := dependencyFromGet(row, links[row.ID], m, s.Now())
+	if err := attachDependencyBlockers(ctx, q, &item); err != nil {
+		return Dependency{}, err
+	}
 	if !withSecrets {
 		return item, nil
 	}
@@ -658,7 +671,7 @@ func fillDependency(id uuid.UUID, name, party, contact, kind, status string, own
 		ID: id, Name: name, Party: party, Contact: contact, Kind: kind, Status: status,
 		OwnerName: ownerName, Needed: needed, Progress: progress, VerifyNote: verify, SkipReason: reason,
 		AgreedOn: agreedOn, Overdue: overdue, OverdueDays: days,
-		Requirements: links, Credentials: []CredentialName{}, RowVersion: version,
+		Requirements: links, Blockers: []DependencyBlocker{}, Credentials: []CredentialName{}, RowVersion: version,
 		AllowedActions: dependencyActions(m, domain.DependencyStatus(status)),
 		CreatedAt:      created.UTC().Format(time.RFC3339),
 		UpdatedAt:      updated.UTC().Format(time.RFC3339),
@@ -667,6 +680,38 @@ func fillDependency(id uuid.UUID, name, party, contact, kind, status string, own
 		item.OwnerID = owner
 	}
 	return item
+}
+
+func attachDependencyBlockers(ctx context.Context, q *storedb.Queries, item *Dependency) error {
+	rows, err := q.ListDependencyBlockers(ctx, []uuid.UUID{item.ID})
+	if err != nil {
+		return err
+	}
+	item.Blockers = []DependencyBlocker{}
+	if len(rows) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	links, err := q.ListBlockerRequirements(ctx, ids)
+	if err != nil {
+		return err
+	}
+	item.Blockers = make([]DependencyBlocker, 0, len(rows))
+	for _, row := range rows {
+		blocker := DependencyBlocker{
+			ID: row.ID, Summary: row.Summary, Status: row.Status, Requirements: []DependencyRequirement{},
+		}
+		for _, link := range links {
+			if link.BlockerID == row.ID {
+				blocker.Requirements = append(blocker.Requirements, DependencyRequirement{Code: link.Code, Name: link.Name})
+			}
+		}
+		item.Blockers = append(item.Blockers, blocker)
+	}
+	return nil
 }
 
 func refFromRequirement(row storedb.ListRequirementDependenciesRow, today time.Time) DependencyRef {

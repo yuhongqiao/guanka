@@ -572,6 +572,44 @@ func (q *Queries) ListAgents(ctx context.Context, projectID uuid.UUID) ([]ListAg
 	return items, nil
 }
 
+const listBlockerDependencies = `-- name: ListBlockerDependencies :many
+SELECT id, name, status, agreed_on
+FROM dependency
+WHERE id = ANY($1::uuid[])
+`
+
+type ListBlockerDependenciesRow struct {
+	ID       uuid.UUID
+	Name     string
+	Status   string
+	AgreedOn *time.Time
+}
+
+func (q *Queries) ListBlockerDependencies(ctx context.Context, ids []uuid.UUID) ([]ListBlockerDependenciesRow, error) {
+	rows, err := q.db.Query(ctx, listBlockerDependencies, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBlockerDependenciesRow
+	for rows.Next() {
+		var i ListBlockerDependenciesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.AgreedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBlockerRequirements = `-- name: ListBlockerRequirements :many
 SELECT br.blocker_id, br.requirement_id, r.code, r.name, r.version_id
 FROM blocker_requirement br
@@ -753,6 +791,45 @@ func (q *Queries) ListDecisions(ctx context.Context, arg ListDecisionsParams) ([
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.DecidedByName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDependencyBlockers = `-- name: ListDependencyBlockers :many
+SELECT id, dependency_id, summary, status
+FROM blocker
+WHERE dependency_id = ANY($1::uuid[])
+ORDER BY started_on, created_at, id
+`
+
+type ListDependencyBlockersRow struct {
+	ID           uuid.UUID
+	DependencyID *uuid.UUID
+	Summary      string
+	Status       string
+}
+
+func (q *Queries) ListDependencyBlockers(ctx context.Context, ids []uuid.UUID) ([]ListDependencyBlockersRow, error) {
+	rows, err := q.db.Query(ctx, listDependencyBlockers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDependencyBlockersRow
+	for rows.Next() {
+		var i ListDependencyBlockersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DependencyID,
+			&i.Summary,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}

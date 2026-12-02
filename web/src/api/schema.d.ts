@@ -2401,7 +2401,11 @@ export interface components {
             ok: boolean;
         };
         Blocker: {
+            dependencyAgreedOn?: string;
+            dependencyArrived?: boolean;
             dependencyId?: string;
+            dependencyName?: string;
+            dependencyStatus?: string;
             id: string;
             requirements: string[];
             startedOn: string;
@@ -2848,12 +2852,19 @@ export interface components {
         DeliveryLeftover: {
             bugs: components["schemas"]["DeliveryNamed"][];
             dependencies: components["schemas"]["DeliveryNamed"][];
+            openRequirements: components["schemas"]["DeliveryOpenRequirement"][];
             removed: components["schemas"]["DeliveryRemoval"][];
         };
         DeliveryNamed: {
             code?: string;
             name: string;
             status?: string;
+        };
+        DeliveryOpenRequirement: {
+            code: string;
+            name: string;
+            phase: string;
+            status: string;
         };
         DeliveryPhase: {
             passedOn?: string;
@@ -2889,6 +2900,7 @@ export interface components {
         Dependency: {
             agreedOn?: string;
             allowedActions: string[];
+            blockers: components["schemas"]["DependencyBlocker"][];
             contact: string;
             createdAt: string;
             credentials: components["schemas"]["CredentialName"][];
@@ -2910,6 +2922,12 @@ export interface components {
             status: string;
             updatedAt: string;
             verifyNote?: string;
+        };
+        DependencyBlocker: {
+            id: string;
+            requirements: components["schemas"]["DependencyRequirement"][];
+            status: string;
+            summary: string;
         };
         DependencyBody: {
             /** @description YYYY-MM-DD. The day the other party promised to provide or finish this. Empty is allowed. */
@@ -2993,7 +3011,7 @@ export interface components {
             deployedAt?: string;
             environmentId: string;
             note?: string;
-            /** @description Requirement codes. Omit to use the version's development-passed requirements. An empty list includes none. */
+            /** @description Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none. */
             requirements?: string[];
             /** @description success, failed, or rolled_back. */
             result: string;

@@ -349,6 +349,96 @@ func TestExternalDependencyFlow(t *testing.T) {
 	}
 }
 
+func TestDependencyArrivalKeepsBlockerOpen(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	if _, err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	handler := New(Deps{Service: svc, Config: config.Config{PublicURL: "http://localhost:3000"}})
+	cookie := loginCookie(t, handler, "ada@example.com", "correct-horse-1", "192.0.2.93")
+	for _, call := range []struct{ method, path, body string }{
+		{http.MethodPost, "/api/projects", `{"code":"shop","name":"门店"}`},
+		{http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0","scope":"首版"}`},
+		{http.MethodPost, "/api/projects/shop/requirements", `{"name":"银行卡收款","version":"v1.0"}`},
+	} {
+		rec := serve(handler, apiJSON(call.method, call.path, call.body, cookie))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s %d %s", call.method, call.path, rec.Code, rec.Body.String())
+		}
+	}
+	rec := serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/dependencies", `{"name":"收款接口","party":"北境银行","kind":"payment","needed":"测试商户号","agreedOn":"2026-12-20","requirements":["REQ-001"]}`, cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dependency %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &created)
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/blockers", fmt.Sprintf(`{"summary":"等银行测试账号","waitingOn":"北境银行","requirements":["REQ-001"],"dependencyId":%q}`, created.ID), cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("blocker %d %s", rec.Code, rec.Body.String())
+	}
+	var blocker struct {
+		ID string `json:"id"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &blocker)
+
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/agents", `{"name":"助手","kind":"claude","role":"developer"}`, cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("agent %d %s", rec.Code, rec.Body.String())
+	}
+	var createdAgent struct {
+		Token string `json:"token"`
+	}
+	mustJSON(t, rec.Body.Bytes(), &createdAgent)
+	mcpServer := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(mcpServer.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(t.Context(), &sdkmcp.StreamableClientTransport{
+		Endpoint:   mcpServer.URL,
+		HTTPClient: &http.Client{Transport: dependencyBearer{base: http.DefaultTransport, token: createdAgent.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	updated, err := session.CallTool(t.Context(), &sdkmcp.CallToolParams{
+		Name:      "update_dependency",
+		Arguments: map[string]any{"id": created.ID, "status": "received"},
+	})
+	if err != nil || updated.IsError {
+		t.Fatalf("mcp update %v %+v", err, updated)
+	}
+	raw, err := json.Marshal(updated.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var arrived app.Dependency
+	if err := json.Unmarshal(raw, &arrived); err != nil {
+		t.Fatal(err)
+	}
+	if arrived.Status != "received" || len(arrived.Blockers) != 1 || arrived.Blockers[0].ID.String() != blocker.ID || arrived.Blockers[0].Status != "open" || arrived.Blockers[0].Summary != "等银行测试账号" || len(arrived.Blockers[0].Requirements) != 1 || arrived.Blockers[0].Requirements[0].Code != "REQ-001" {
+		t.Fatalf("arrival still lists the blocker %s", raw)
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/requirements/REQ-001", "", cookie))
+	if phaseStatusOf(t, rec.Body.Bytes(), "requirement") != "blocked" {
+		t.Fatalf("leaving the blocker open changed the requirement %s", rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/blockers", "", cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"dependencyStatus":"received"`) || !strings.Contains(rec.Body.String(), `"dependencyAgreedOn":"2026-12-20"`) || !strings.Contains(rec.Body.String(), `"dependencyArrived":true`) {
+		t.Fatalf("blocker card %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/blockers/"+blocker.ID+"/clear", `{}`, cookie))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("clear %d %s", rec.Code, rec.Body.String())
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/requirements/REQ-001", "", cookie))
+	if phaseStatusOf(t, rec.Body.Bytes(), "requirement") != "in_progress" {
+		t.Fatalf("cleared requirement %s", rec.Body.String())
+	}
+}
+
 type dependencyBearer struct {
 	base  http.RoundTripper
 	token string

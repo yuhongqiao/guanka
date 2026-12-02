@@ -430,7 +430,17 @@ func (s *Service) versionLeftovers(ctx context.Context, q *storedb.Queries, vers
 	if removed == nil {
 		removed = []DeliveryRemoval{}
 	}
-	return removed, DeliveryLeftover{Bugs: bugs, Dependencies: deps, Removed: removed}, nil
+	phaseRows, err := q.ListRequirementPhasesForVersion(ctx, &versionID)
+	if err != nil {
+		return nil, DeliveryLeftover{}, err
+	}
+	open := make([]DeliveryOpenRequirement, 0)
+	for _, item := range unfinishedInVersion(phaseRows) {
+		open = append(open, DeliveryOpenRequirement{
+			Code: item.Code, Name: item.Name, Phase: string(item.Phase), Status: string(item.Status),
+		})
+	}
+	return removed, DeliveryLeftover{Bugs: bugs, Dependencies: deps, Removed: removed, OpenRequirements: open}, nil
 }
 
 func baselineLine(baseline *DeliveryBaseline) string {
@@ -584,7 +594,7 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 }
 
 func leftoverLines(left DeliveryLeftover) []string {
-	lines := make([]string, 0, len(left.Bugs)+len(left.Dependencies)+len(left.Removed))
+	lines := make([]string, 0, len(left.Bugs)+len(left.Dependencies)+len(left.Removed)+len(left.OpenRequirements))
 	for _, bug := range left.Bugs {
 		lines = append(lines, "缺陷 "+bug.Code+" "+bug.Name)
 	}
@@ -597,6 +607,9 @@ func leftoverLines(left DeliveryLeftover) []string {
 	}
 	for _, item := range left.Removed {
 		lines = append(lines, "移出 "+item.Code+" "+item.Name+" → "+item.To+"："+item.Reason)
+	}
+	for _, item := range left.OpenRequirements {
+		lines = append(lines, "还没做完 "+item.Code+" "+item.Name+"（"+phaseLabel(domain.Phase(item.Phase))+" "+statusLabel(item.Status)+"）")
 	}
 	if len(lines) == 0 {
 		return []string{"无"}

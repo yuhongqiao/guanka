@@ -28,6 +28,17 @@ FROM blocker_requirement br
 JOIN requirement r ON r.id = br.requirement_id
 WHERE br.blocker_id = ANY($1::uuid[]);
 
+-- name: ListDependencyBlockers :many
+SELECT id, dependency_id, summary, status
+FROM blocker
+WHERE dependency_id = ANY(sqlc.arg('ids')::uuid[])
+ORDER BY started_on, created_at, id;
+
+-- name: ListBlockerDependencies :many
+SELECT id, name, status, agreed_on
+FROM dependency
+WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: OpenBlockersForVersion :many
 SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on, b.dependency_id
 FROM blocker b

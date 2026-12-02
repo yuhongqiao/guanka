@@ -343,6 +343,63 @@ func TestEnvironmentReleaseFlow(t *testing.T) {
 	}
 }
 
+func TestProductionReleaseDefaultsToTesting(t *testing.T) {
+	handler, cookie, _, _, _ := environmentShop(t)
+	me := serve(handler, apiJSON(http.MethodGet, "/api/auth/me", "", cookie))
+	var user struct {
+		ID string `json:"id"`
+	}
+	mustJSON(t, me.Body.Bytes(), &user)
+	var configs []struct {
+		Phase    string `json:"phase"`
+		PassRule string `json:"passRule"`
+	}
+	mustJSON(t, callOK(t, handler, cookie, http.MethodGet, "/api/projects/shop/phases", ""), &configs)
+	for _, cfg := range configs {
+		body := fmt.Sprintf(`{"passRule":%q,"criteria":[],"approverIds":[%q]}`, cfg.PassRule, user.ID)
+		callOK(t, handler, cookie, http.MethodPut, "/api/projects/shop/phases/"+cfg.Phase, body)
+	}
+	callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/requirements", `{"name":"测试被挡住","version":"v1.0"}`)
+	for _, phase := range []string{"requirement", "prototype", "design", "development"} {
+		if phase != "requirement" {
+			callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/requirements/REQ-001/phases/"+phase+"/start", `{}`)
+			callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/requirements/REQ-002/phases/"+phase+"/start", `{}`)
+		}
+		review := callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/reviews", fmt.Sprintf(
+			`{"version":"v1.0","phase":%q,"selfCheck":"已自查","items":[{"requirement":"REQ-001"},{"requirement":"REQ-002"}]}`, phase))
+		var opened struct {
+			ID string `json:"id"`
+		}
+		mustJSON(t, review, &opened)
+		callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/reviews/"+opened.ID+"/votes", `{"conclusion":"pass"}`)
+	}
+	callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/requirements/REQ-001/phases/testing/start", `{}`)
+	callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/requirements/REQ-002/phases/testing/start", `{}`)
+	review := callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/reviews", `{"version":"v1.0","phase":"testing","selfCheck":"已自查","items":[{"requirement":"REQ-001"}]}`)
+	var testing struct {
+		ID string `json:"id"`
+	}
+	mustJSON(t, review, &testing)
+	callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/reviews/"+testing.ID+"/votes", `{"conclusion":"pass"}`)
+	callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/blockers", `{"summary":"测试环境没账号","waitingOn":"对方","requirements":["REQ-002"]}`)
+	if phaseStatusOf(t, callOK(t, handler, cookie, http.MethodGet, "/api/projects/shop/requirements/REQ-002", ""), "testing") != "blocked" {
+		t.Fatal("REQ-002 testing was not blocked")
+	}
+
+	testEnv := decodeID(t, callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/environments", `{"name":"测试环境","purpose":"test","url":"https://test.example.com"}`))
+	prodEnv := decodeID(t, callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/environments", `{"name":"生产环境","purpose":"production","url":"https://shop.example.com"}`))
+	testRelease := string(callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(
+		`{"environmentId":%q,"version":"v1.0","commit":"test1","result":"success"}`, testEnv)))
+	if !strings.Contains(testRelease, "REQ-001") || !strings.Contains(testRelease, "REQ-002") {
+		t.Fatalf("test release %s", testRelease)
+	}
+	prodRelease := string(callOK(t, handler, cookie, http.MethodPost, "/api/projects/shop/deployments", fmt.Sprintf(
+		`{"environmentId":%q,"version":"v1.0","commit":"prod1","result":"success"}`, prodEnv)))
+	if !strings.Contains(prodRelease, "REQ-001") || strings.Contains(prodRelease, "REQ-002") {
+		t.Fatalf("production release %s", prodRelease)
+	}
+}
+
 func environmentShop(t *testing.T) (http.Handler, *http.Cookie, *pgxpool.Pool, string, *app.Service) {
 	t.Helper()
 	pool := storetest.Pool(t)
