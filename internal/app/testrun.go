@@ -71,10 +71,13 @@ type RunFilter struct {
 	Offset  int
 }
 
-// AddCasesInput adds cases by code, by requirement, or both.
+// AddCasesInput adds cases by code, by one requirement, or by several.
+// Requirement is the single code the HTTP form sends. Requirements is the
+// list an AI passes. Both are kept, and a case named twice is added once.
 type AddCasesInput struct {
-	Cases       []string
-	Requirement string
+	Cases        []string
+	Requirement  string
+	Requirements []string
 }
 
 // ResultInput records one execution. FileBug opens a bug from a failure and
@@ -645,9 +648,32 @@ func (s *Service) lockWritableRun(ctx context.Context, q *storedb.Queries, actor
 	return m, row, nil
 }
 
+func requirementCodes(in AddCasesInput) []string {
+	codes := make([]string, 0, 1+len(in.Requirements))
+	if code := trim(in.Requirement); code != "" {
+		codes = append(codes, code)
+	}
+	for _, code := range in.Requirements {
+		code = trim(code)
+		if code == "" {
+			continue
+		}
+		seen := false
+		for _, have := range codes {
+			if strings.EqualFold(have, code) {
+				seen = true
+			}
+		}
+		if !seen {
+			codes = append(codes, code)
+		}
+	}
+	return codes
+}
+
 func (s *Service) casesToAdd(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, in AddCasesInput) ([]storedb.TestCase, error) {
-	requirement := trim(in.Requirement)
-	if requirement == "" && len(in.Cases) == 0 {
+	codes := requirementCodes(in)
+	if len(codes) == 0 && len(in.Cases) == 0 {
 		return nil, invalid("body.cases", "name a case or a requirement")
 	}
 	picked := make([]storedb.TestCase, 0)
@@ -667,22 +693,24 @@ func (s *Service) casesToAdd(ctx context.Context, q *storedb.Queries, projectID 
 		}
 		picked = append(picked, row)
 	}
-	if requirement == "" {
+	if len(codes) == 0 {
 		return picked, nil
-	}
-	req, err := s.requireRequirement(ctx, q, projectID, requirement)
-	if err != nil {
-		return nil, err
 	}
 	rows, err := q.ListProjectCases(ctx, projectID)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range rows {
-		if row.RequirementID == nil || *row.RequirementID != req.ID || row.Status != string(domain.CaseActive) {
-			continue
+	for _, code := range codes {
+		req, err := s.requireRequirement(ctx, q, projectID, code)
+		if err != nil {
+			return nil, err
 		}
-		picked = append(picked, row)
+		for _, row := range rows {
+			if row.RequirementID == nil || *row.RequirementID != req.ID || row.Status != string(domain.CaseActive) {
+				continue
+			}
+			picked = append(picked, row)
+		}
 	}
 	return picked, nil
 }

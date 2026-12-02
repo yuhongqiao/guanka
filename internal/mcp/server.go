@@ -33,7 +33,7 @@ func ToolNames() []string {
 		"request_review", "add_comment", "report_blocker",
 		"create_dependency", "update_dependency",
 		"list_bugs", "report_bug", "resolve_bug",
-		"list_test_cases", "record_test_results",
+		"list_test_cases", "create_test_case", "create_test_run", "record_test_results",
 		"record_deployment", "get_test_credential",
 		"get_master_doc", "submit_master_doc", "list_baselines",
 	}

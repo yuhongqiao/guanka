@@ -31,7 +31,7 @@ func TestToolNames(t *testing.T) {
 		"request_review", "add_comment", "report_blocker",
 		"create_dependency", "update_dependency",
 		"list_bugs", "report_bug", "resolve_bug",
-		"list_test_cases", "record_test_results",
+		"list_test_cases", "create_test_case", "create_test_run", "record_test_results",
 		"record_deployment", "get_test_credential",
 		"get_master_doc", "submit_master_doc", "list_baselines",
 	}
@@ -384,6 +384,103 @@ func toolText(result *sdkmcp.CallToolResult) string {
 	}
 	raw, _ := json.Marshal(result)
 	return string(raw)
+}
+
+func TestAgentWritesCasesAndRuns(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "Shop"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", app.VersionInput{Code: "v1.0", Scope: "first"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", app.RequirementInput{Name: "退货", Version: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateCase(ctx, admin, "shop", app.CaseInput{
+		Title: "已有的", Requirement: "REQ-001", Steps: []app.CaseStep{{Action: "打开", Expected: "看到"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tester, err := svc.CreateAgent(ctx, admin, "shop", app.AgentInput{Name: "Claude", Kind: "claude", Role: "tester"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	guest, err := svc.CreateAgent(ctx, admin, "shop", app.AgentInput{Name: "Visitor", Kind: "other", Role: "guest"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := mcpSession(t, ctx, svc, tester.Token)
+	guestSession := mcpSession(t, ctx, svc, guest.Token)
+
+	refused, err := guestSession.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "create_test_case", Arguments: map[string]any{
+			"requirement": "REQ-001", "title": "访客写的",
+			"steps": []map[string]any{{"action": "点", "expected": "开"}},
+		},
+	})
+	if err != nil || !refused.IsError || !strings.Contains(toolText(refused), "FORBIDDEN") {
+		t.Fatalf("guest case: %v %s", err, toolText(refused))
+	}
+
+	created := toolValue[app.TestCase](t, ctx, session, "create_test_case", map[string]any{
+		"requirement": "REQ-001", "title": "能退货", "precondition": "已登录",
+		"steps": []map[string]any{{"action": "点退货", "expected": "出现表单"}},
+	})
+	if created.Code != "C-2" || created.Requirement != "REQ-001" {
+		t.Fatalf("case %+v", created)
+	}
+	run := toolValue[app.TestRun](t, ctx, session, "create_test_run", map[string]any{
+		"name": "第一轮", "version": "v1.0", "requirements": []string{"REQ-001"},
+	})
+	if run.Code != "TR-1" || run.Total != 2 || run.OwnerID != logged.User.ID.String() {
+		t.Fatalf("run %+v", run)
+	}
+	extra := toolValue[app.TestCase](t, ctx, session, "create_test_case", map[string]any{
+		"requirement": "REQ-001", "title": "后补的",
+		"steps": []map[string]any{{"action": "再点", "expected": "还在"}},
+	})
+	if extra.Code != "C-3" {
+		t.Fatalf("extra %+v", extra)
+	}
+	appended := toolValue[app.TestRun](t, ctx, session, "create_test_run", map[string]any{
+		"run": "TR-1", "cases": []string{"C-3"},
+	})
+	if appended.Code != "TR-1" || appended.Total != 3 {
+		t.Fatalf("append %+v", appended)
+	}
+	recorded := toolValue[app.TestRun](t, ctx, session, "record_test_results", map[string]any{
+		"run": "TR-1", "items": []map[string]any{{"case": "C-2", "result": "pass"}},
+	})
+	if recorded.Passed != 1 || recorded.PassRate != 100 {
+		t.Fatalf("recorded %+v", recorded)
+	}
+}
+
+func mcpSession(t *testing.T, ctx context.Context, svc *app.Service, token string) *sdkmcp.ClientSession {
+	t.Helper()
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint:   server.URL,
+		HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	return session
 }
 
 func TestAgentSeesAnExternalDependency(t *testing.T) {
