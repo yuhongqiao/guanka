@@ -21,6 +21,7 @@ const task = {
   rowVersion: 2,
   requirement: 'REQ-001',
   version: 'v1.0',
+  sprint: 'S1',
   assigneeName: '开发',
   priority: 1,
   dueOn: '2000-01-01',
@@ -87,6 +88,7 @@ describe('task page', () => {
     const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
     await vi.waitFor(() => expect(page.text()).toContain('结账'))
     expect(page.text()).toContain('能结账')
+    expect(page.get('[data-testid="task-sprint"]').text()).toContain('v1.0 S1')
     expect(page.text()).toContain('写了')
     expect(page.text()).toContain('记工时')
     expect(page.text()).toContain('逾期')

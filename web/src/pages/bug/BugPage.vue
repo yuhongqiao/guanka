@@ -392,6 +392,12 @@ async function sendComment() {
             <dt class="text-muted">{{ t('bug.version') }}</dt>
             <dd>{{ bug.version || '—' }}</dd>
           </div>
+          <div v-if="bug.sprint">
+            <dt class="text-muted">{{ t('bug.sprint') }}</dt>
+            <dd data-testid="bug-sprint">
+              {{ [bug.version, bug.sprint].filter(Boolean).join(' ') }}
+            </dd>
+          </div>
           <div>
             <dt class="text-muted">{{ t('bug.requirement') }}</dt>
             <dd>

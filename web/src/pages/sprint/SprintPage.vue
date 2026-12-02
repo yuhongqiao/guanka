@@ -62,6 +62,13 @@ const {
       }),
     ),
 })
+const { data: sprintList } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'sprints']),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/sprints', { params: { path: { project: project.value } } }),
+    ),
+})
 const { data: plan } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'sprints', sprintId.value, 'plan']),
   queryFn: () =>
@@ -291,6 +298,58 @@ function openReview(phase: string) {
   askOpen.value = true
 }
 
+function sprintNumber(code: string) {
+  const n = Number(code.replace(/^S/i, ''))
+  return Number.isFinite(n) ? n : 0
+}
+
+const mention = computed(() => {
+  const row = sprint.value
+  if (!row) return ''
+  return row.version ? `${row.version} ${row.code}` : row.code
+})
+
+const laterPlanned = computed(() => {
+  const current = sprint.value
+  if (!current) return null
+  return (
+    (sprintList.value?.items ?? [])
+      .filter(
+        (item) =>
+          item.version === current.version &&
+          item.status === 'planning' &&
+          sprintNumber(item.code) > sprintNumber(current.code),
+      )
+      .sort((a, b) => sprintNumber(a.code) - sprintNumber(b.code))[0] ?? null
+  )
+})
+
+const newSprintCode = computed(() => {
+  const current = sprint.value
+  if (!current) return ''
+  const numbers = (sprintList.value?.items ?? [])
+    .filter((item) => item.version === current.version)
+    .map((item) => sprintNumber(item.code))
+  const max = numbers.length ? Math.max(...numbers) : sprintNumber(current.code)
+  return `S${max + 1}`
+})
+
+const readyPhases = computed(() => {
+  const seen: { phase: string; count: number }[] = []
+  for (const row of review.value?.phases ?? []) {
+    if (!row.ready) continue
+    const found = seen.find((item) => item.phase === row.phase)
+    if (found) found.count += 1
+    else seen.push({ phase: row.phase, count: 1 })
+  }
+  return seen
+})
+
+function openClose() {
+  move.value = laterPlanned.value ? 'next' : 'unscheduled'
+  showClose.value = true
+}
+
 async function asked(id: string) {
   askOpen.value = false
   succeeded(String(t('sprint.asked')))
@@ -329,11 +388,11 @@ const line = computed(() => {
       v-if="sprint"
       :crumbs="[
         { label: t('nav.sprints'), to: `/projects/${project}/sprints` },
-        { label: sprint.code },
+        { label: mention },
       ]"
     >
       <template #title>
-        <h1 class="text-xl font-semibold text-ink">{{ sprint.code }} {{ sprint.name }}</h1>
+        <h1 class="text-xl font-semibold text-ink">{{ mention }} {{ sprint.name }}</h1>
       </template>
       <template v-if="manager" #actions>
         <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
@@ -343,7 +402,7 @@ const line = computed(() => {
           v-if="sprint.status === 'active'"
           variant="ghost"
           type="button"
-          @click="showClose = true"
+          @click="openClose"
           >{{ t('sprint.close') }}</Button
         >
       </template>
@@ -373,7 +432,14 @@ const line = computed(() => {
                 />
                 <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
                 ·
-                <span class="status status-compact" :data-status="item.status">
+                <span
+                  v-if="item.kind === 'task' && item.blocked"
+                  class="status status-compact"
+                  data-status="blocked"
+                  :title="item.blockReason"
+                  >{{ t('sprint.blocked') }}</span
+                >
+                <span v-else class="status status-compact" :data-status="item.status">
                   <StatusIcon :status="item.status" />
                   {{ statusText(item.kind, item.status) }}
                 </span>
@@ -488,15 +554,23 @@ const line = computed(() => {
             {{ t('sprint.none') }}
           </p>
         </div>
+        <div v-if="readyPhases.length" class="flex flex-wrap gap-2">
+          <Button
+            v-for="item in readyPhases"
+            :key="item.phase"
+            type="button"
+            @click="openReview(item.phase)"
+            >{{
+              t('sprint.requestPhase', { phase: t(`phase.${item.phase}`), count: item.count })
+            }}</Button
+          >
+        </div>
         <div
           v-for="phase in review?.phases ?? []"
           :key="phase.requirement + phase.phase"
           class="text-sm"
         >
           {{ phase.requirement }} {{ phase.name }} · {{ t(`phase.${phase.phase}`) }}
-          <Button v-if="phase.ready" class="ml-2" type="button" @click="openReview(phase.phase)">{{
-            t('sprint.request')
-          }}</Button>
         </div>
         <Label for="review-notes">{{ t('sprint.review') }}</Label>
         <textarea
@@ -558,7 +632,11 @@ const line = computed(() => {
     </ul>
     <label v-if="openWork.length" class="mb-2 flex items-center gap-2 text-sm">
       <input v-model="move" type="radio" name="move" value="next" />
-      {{ t('sprint.toNext') }}
+      {{
+        laterPlanned
+          ? t('sprint.toNextNamed', { code: laterPlanned.code, name: laterPlanned.name })
+          : t('sprint.toNextNew', { code: newSprintCode })
+      }}
     </label>
     <label v-if="openWork.length" class="mb-3 flex items-center gap-2 text-sm">
       <input v-model="move" type="radio" name="move" value="unscheduled" />

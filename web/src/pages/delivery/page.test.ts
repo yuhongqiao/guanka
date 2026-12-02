@@ -402,7 +402,7 @@ describe('version plan changes', () => {
     await close?.trigger('click')
     await flushPromises()
     expect(wrapper.text()).toContain('关闭版本 v1.0？')
-    expect(wrapper.text()).toContain('将一起结束 SP-1（未完成任务 0，未完成缺陷 0）')
+    expect(wrapper.text()).toContain('将一起结束 v1.0 SP-1（未完成任务 0，未完成缺陷 0）')
     wrapper.unmount()
   })
 

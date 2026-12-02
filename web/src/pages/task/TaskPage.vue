@@ -309,6 +309,9 @@ async function cancel() {
             <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
           </p>
           <p>{{ task.requirement || task.version }} · {{ t(`phase.${task.phase}`) }}</p>
+          <p v-if="task.sprint" data-testid="task-sprint">
+            {{ t('tasks.sprint') }} {{ task.version }} {{ task.sprint }}
+          </p>
           <p>{{ task.assigneeName || t('tasks.unassigned') }}</p>
           <p>
             {{ t('tasks.estimate') }} {{ task.estimateHours ?? '—' }} · {{ t('tasks.spent') }}

@@ -52,6 +52,10 @@ describe('sprints page', () => {
     })
     const wrapper = await mountApp('/projects/shop/sprints')
     await vi.waitFor(() => expect(wrapper.text()).toContain('第一周'))
+    expect(wrapper.text()).toContain('v1.0')
+    expect(
+      wrapper.get('a[href="/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1"]').text(),
+    ).toBe('S1 第一周')
     expect(wrapper.text()).toContain('0 / 1')
     const open = wrapper.findAll('button').find((button) => button.text() === '新建迭代')
     await open?.trigger('click')

@@ -296,7 +296,7 @@ async function save(item: Version, status = item.status) {
         <p v-for="sprint in closing.activeSprints ?? []" :key="sprint.id">
           {{
             translate('versions.endSprint', {
-              code: sprint.code,
+              code: `${closing.code} ${sprint.code}`,
               tasks: sprint.openTasks,
               bugs: sprint.openBugs,
             })

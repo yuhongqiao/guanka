@@ -29,8 +29,30 @@ import { PHASES, canWork } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
-const { t, te } = useI18n()
+const { t, te, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+
+function healthDot(health: string) {
+  if (health === 'red') return 'bg-danger'
+  if (health === 'yellow') return 'bg-warning'
+  if (health === 'green') return 'bg-success'
+  return ''
+}
+
+function healthText(health: string) {
+  const key = `projects.health_${health}`
+  return te(key) ? String(t(key)) : health
+}
+
+function reasonText(list: string[] | undefined) {
+  const sep = locale.value === 'en' ? ', ' : '、'
+  return (list ?? [])
+    .map((code) => {
+      const key = `projects.reason_${code}`
+      return te(key) ? String(t(key)) : code
+    })
+    .join(sep)
+}
 const code = computed(() => String(route.params.project))
 const version = computed(() => (typeof route.query.version === 'string' ? route.query.version : ''))
 const stuck = computed(() => route.query.stuck === '1')
@@ -335,6 +357,21 @@ async function asked(id: string) {
       }}</RouterLink>
     </EmptyState>
     <WorkbenchPage v-else :title="projectInfo?.name || code">
+      <template v-if="projectInfo?.health" #subtitle>
+        <p class="mt-1 flex flex-wrap items-center gap-2 text-sm" data-testid="board-health">
+          <span
+            class="inline-block h-2.5 w-2.5 rounded-full"
+            :class="healthDot(projectInfo.health)"
+          />
+          <span class="text-muted">{{ t('projects.health') }}</span>
+          {{ healthText(projectInfo.health) }}
+          <span
+            v-if="projectInfo.health === 'red' || projectInfo.health === 'yellow'"
+            data-testid="board-health-reasons"
+            >{{ reasonText(projectInfo.healthReasons) }}</span
+          >
+        </p>
+      </template>
       <template #actions>
         <label class="flex items-center gap-2 text-sm text-muted">
           <span class="shrink-0">{{ t('board.switchVersion') }}</span>

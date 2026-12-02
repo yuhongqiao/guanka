@@ -176,6 +176,51 @@ describe('board page', () => {
     data.unmount()
   })
 
+  it('shows project health, and hides it when the project has none', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') {
+        return json({
+          ...project,
+          health: 'red',
+          healthReasons: ['dependency_overdue', 'severity_1'],
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const red = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(red.get('[data-testid="board-health"]').text()).toContain('红'))
+    const health = red.get('[data-testid="board-health"]')
+    expect(health.text()).toContain('健康度')
+    expect(health.text()).toContain('外部依赖逾期')
+    expect(health.text()).toContain('有未关闭的 1 级缺陷')
+    expect(health.find('.bg-danger').exists()).toBe(true)
+    expect(red.find('[data-testid="board-health-reasons"]').exists()).toBe(true)
+    red.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') {
+        return json({ ...project, health: 'green', healthReasons: [] })
+      }
+      return page(url, init, 'data')
+    })
+    const green = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(green.get('[data-testid="board-health"]').text()).toContain('绿'))
+    expect(green.find('[data-testid="board-health-reasons"]').exists()).toBe(false)
+    expect(green.get('[data-testid="board-health"]').find('.bg-success').exists()).toBe(true)
+    green.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') {
+        return json({ ...project, status: 'paused', health: '' })
+      }
+      return page(url, init, 'data')
+    })
+    const paused = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(paused.text()).toContain('REQ-001'))
+    expect(paused.find('[data-testid="board-health"]').exists()).toBe(false)
+    paused.unmount()
+  })
+
   it('counts a dependency linked from an open blocker only once', async () => {
     const linked = [
       '00000000-0000-0000-0000-000000000071',

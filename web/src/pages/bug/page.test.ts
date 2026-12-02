@@ -35,6 +35,7 @@ const bug = {
   requirement: 'REQ-001',
   sourceCase: 'C-1',
   version: 'v1.0',
+  sprint: 'S1',
   updatedAt: '2026-11-28T00:00:00Z',
   createdAt: '2026-11-28T00:00:00Z',
   allowedActions: ['edit', 'assign', 'resolve', 'close', 'reactivate'],
@@ -133,6 +134,7 @@ describe('bug page', () => {
     const wrapper = await mountApp('/projects/shop/bugs/BUG-1')
     await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
     expect(wrapper.text()).toContain('点两下')
+    expect(wrapper.get('[data-testid="bug-sprint"]').text()).toContain('v1.0 S1')
     expect(wrapper.html()).not.toContain('<script')
     expect(wrapper.get('a[href="/projects/shop/cases/C-1"]').text()).toBe('C-1')
     expect(wrapper.text()).toContain('提了缺陷')
