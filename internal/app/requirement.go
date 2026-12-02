@@ -239,7 +239,7 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 				return err
 			}
 			if err := s.writeScope(ctx, q, actor, m.Project.ID, place.Reason, scopeNote{
-				versionID: version.ID, action: "add", to: &version.ID,
+				versionID: version.ID, action: "add", to: &version.ID, fromKind: "new",
 				reqs: []uuid.UUID{row.ID}, codes: []string{row.Code},
 			}); err != nil {
 				return err
@@ -922,6 +922,8 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 		var gateRows []domain.GateRow
 		var passedAt time.Time
 		var havePassed bool
+		passed := 0
+		total := 0
 		for _, row := range rows {
 			if row.Phase != string(phase) {
 				continue
@@ -930,6 +932,10 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 			gateRows = append(gateRows, domain.GateRow{Status: domain.Status(row.Status), Count: counts})
 			if !counts {
 				continue
+			}
+			total++
+			if row.Status == string(domain.StatusPassed) {
+				passed++
 			}
 			when := row.UpdatedAt
 			if row.PassedAt != nil && !row.PassedAt.IsZero() {
@@ -941,7 +947,7 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 			}
 		}
 		status, excluded := domain.SummarizeGate(gateRows)
-		gate := Gate{Phase: string(phase), Status: string(status), Approvers: []string{}, Appended: excluded}
+		gate := Gate{Phase: string(phase), Status: string(status), Approvers: []string{}, Appended: excluded, Passed: passed, Total: total}
 		for _, plan := range version.Phases {
 			if plan.Phase == string(phase) {
 				gate.PlannedOn = plan.PlannedOn

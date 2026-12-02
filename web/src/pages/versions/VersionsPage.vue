@@ -76,6 +76,12 @@ function canEdit(item: Version) {
   return item.allowedActions?.includes('edit') === true || manager.value
 }
 
+function scopeFrom(change: { fromVersion?: string; fromKind?: string }) {
+  if (change.fromVersion) return change.fromVersion
+  if (change.fromKind === 'new') return t('versions.registered')
+  return t('requirements.pool')
+}
+
 function edit(item: Version) {
   editing.value = item.code
   scope.value = item.scope
@@ -238,7 +244,7 @@ async function save(item: Version, status = item.status) {
                 {{ (change.requirements ?? []).join(' ') }}
               </p>
               <p>
-                {{ change.fromVersion || t('requirements.pool') }} →
+                {{ scopeFrom(change) }} →
                 {{ change.toVersion || t('requirements.pool') }}
               </p>
               <p class="whitespace-pre-wrap">{{ change.reason }}</p>

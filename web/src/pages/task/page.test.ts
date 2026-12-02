@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -30,6 +31,36 @@ const task = {
   allowedActions: ['assign', 'edit', 'log_effort', 'complete'],
 }
 
+const business = {
+  id: '00000000-0000-0000-0000-0000000000d2',
+  kind: 'human',
+  userId: '00000000-0000-0000-0000-0000000000d2',
+  name: '甲方业务（虚构）',
+  role: 'business',
+  status: 'active',
+  email: 'biz@example.com',
+}
+
+async function click(wrapper: Awaited<ReturnType<typeof mountApp>>, text: string) {
+  const button = wrapper.findAll('button').find((item) => item.text() === text)
+  expect(button, text).toBeTruthy()
+  await button!.trigger('click')
+  await flushPromises()
+}
+
+async function clickFoot(wrapper: Awaited<ReturnType<typeof mountApp>>, text: string) {
+  const button = wrapper
+    .findAll('[data-overlay] .overlay-foot button')
+    .find((item) => item.text() === text)
+  expect(button, text).toBeTruthy()
+  await button!.trigger('click')
+  await flushPromises()
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
 describe('task page', () => {
   it('shows the effort log and the plan', async () => {
     stubFetch((url) => {
@@ -59,5 +90,45 @@ describe('task page', () => {
     expect(page.text()).toContain('写了')
     expect(page.text()).toContain('记工时')
     expect(page.text()).toContain('逾期')
+  })
+
+  it('says a business member cannot take a requirement task', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/members')) return json({ items: [business], total: 1 })
+      if (url.pathname.endsWith('/assign') && init?.method === 'POST') {
+        return json(
+          {
+            error: {
+              code: 'ASSIGNEE_CANNOT_WORK',
+              message: '甲方业务（虚构） is a business and cannot do a requirement task',
+              details: [
+                { location: 'name', message: '甲方业务（虚构）' },
+                { location: 'role', message: 'business' },
+                { location: 'phase', message: 'requirement' },
+              ],
+            },
+          },
+          409,
+        )
+      }
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/')) return json({ ...task, phase: 'requirement' })
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() => expect(page.text()).toContain('结账'))
+    await click(page, '指派任务')
+    await vi.waitFor(() => expect(page.find('[data-overlay] select').exists()).toBe(true))
+    await page.get('[data-overlay] select').setValue(`user:${business.userId}`)
+    await clickFoot(page, '指派任务')
+    await vi.waitFor(() =>
+      expect(page.text()).toContain('甲方业务（虚构）是业务角色，不能做需求阶段的任务'),
+    )
+    expect(page.text()).not.toContain('甲方业务（虚构）|business|requirement')
+    expect(page.text()).not.toContain('is a business and cannot')
+    page.unmount()
   })
 })

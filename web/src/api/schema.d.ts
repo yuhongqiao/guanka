@@ -3121,10 +3121,14 @@ export interface components {
             /** Format: int64 */
             appended: number;
             approvers: string[];
+            /** Format: int64 */
+            passed: number;
             passedOn: string;
             phase: string;
             plannedOn: string;
             status: string;
+            /** Format: int64 */
+            total: number;
         };
         GatePhase: {
             criteria: string[];
@@ -3586,6 +3590,7 @@ export interface components {
             action?: string;
             changedBy: string;
             createdAt: string;
+            fromKind?: string;
             fromVersion?: string;
             id: string;
             kind: string;
@@ -4011,7 +4016,8 @@ export interface components {
         };
         StartFailure: {
             code: string;
-            reason: string;
+            error: string;
+            status?: string;
         };
         StartNextBody: {
             /** @description Requirement codes. */

@@ -29,6 +29,10 @@ func TestNextStepNamesTheCause(t *testing.T) {
 	if !strings.Contains(nextStep(domain.CodeZipRejected), "index.html") || strings.HasSuffix(nextStep(domain.CodeZipRejected), ".") {
 		t.Fatal(nextStep(domain.CodeZipRejected))
 	}
+	assignee := explain(domain.AssigneeCannotWork("甲方业务（虚构）", domain.RoleBusiness, domain.PhaseRequirement))
+	if !strings.Contains(assignee.Error(), "ASSIGNEE_CANNOT_WORK: 甲方业务（虚构） is a business and cannot do a requirement task") || strings.Contains(assignee.Error(), "|") {
+		t.Fatal(assignee)
+	}
 	exists := explain(&app.AlreadyExistsError{Location: "body.code"})
 	if !strings.Contains(exists.Error(), "ALREADY_EXISTS") || !strings.Contains(exists.Error(), "Next:") {
 		t.Fatal(exists)

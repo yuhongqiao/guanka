@@ -441,6 +441,7 @@ type PlanChange struct {
 	ScopeAction   string
 	FromVersionID *uuid.UUID
 	ToVersionID   *uuid.UUID
+	FromKind      string
 }
 
 type PlanChangeRequirement struct {

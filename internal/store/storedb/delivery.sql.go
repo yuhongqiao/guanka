@@ -51,7 +51,7 @@ func (q *Queries) CountRequirementsForVersion(ctx context.Context, versionID *uu
 const insertPlanChange = `-- name: InsertPlanChange :one
 INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned, reason, changed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind
 `
 
 type InsertPlanChangeParams struct {
@@ -89,6 +89,7 @@ func (q *Queries) InsertPlanChange(ctx context.Context, arg InsertPlanChangePara
 		&i.ScopeAction,
 		&i.FromVersionID,
 		&i.ToVersionID,
+		&i.FromKind,
 	)
 	return i, err
 }
@@ -109,11 +110,11 @@ func (q *Queries) InsertPlanChangeRequirement(ctx context.Context, arg InsertPla
 
 const insertScopePlanChange = `-- name: InsertScopePlanChange :one
 INSERT INTO plan_change (
-    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id
+    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id, from_kind
 ) VALUES (
-    $1, $2, '', $3, $4, 'scope', $5, $6, $7
+    $1, $2, '', $3, $4, 'scope', $5, $6, $7, $8
 )
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind
 `
 
 type InsertScopePlanChangeParams struct {
@@ -124,6 +125,7 @@ type InsertScopePlanChangeParams struct {
 	ScopeAction   string
 	FromVersionID *uuid.UUID
 	ToVersionID   *uuid.UUID
+	FromKind      string
 }
 
 func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlanChangeParams) (PlanChange, error) {
@@ -135,6 +137,7 @@ func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlan
 		arg.ScopeAction,
 		arg.FromVersionID,
 		arg.ToVersionID,
+		arg.FromKind,
 	)
 	var i PlanChange
 	err := row.Scan(
@@ -151,6 +154,7 @@ func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlan
 		&i.ScopeAction,
 		&i.FromVersionID,
 		&i.ToVersionID,
+		&i.FromKind,
 	)
 	return i, err
 }
@@ -301,7 +305,7 @@ func (q *Queries) ListPlanChangeRequirements(ctx context.Context, ids []uuid.UUI
 
 const listPlanChanges = `-- name: ListPlanChanges :many
 SELECT pc.id, pc.project_id, pc.version_id, pc.phase, pc.old_planned, pc.new_planned, pc.reason,
-    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id,
+    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id, pc.from_kind,
     u.name AS changed_by_name,
     coalesce(fv.code, '')::text AS from_version_code,
     coalesce(tv.code, '')::text AS to_version_code
@@ -332,6 +336,7 @@ type ListPlanChangesRow struct {
 	ScopeAction     string
 	FromVersionID   *uuid.UUID
 	ToVersionID     *uuid.UUID
+	FromKind        string
 	ChangedByName   string
 	FromVersionCode string
 	ToVersionCode   string
@@ -360,6 +365,7 @@ func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams
 			&i.ScopeAction,
 			&i.FromVersionID,
 			&i.ToVersionID,
+			&i.FromKind,
 			&i.ChangedByName,
 			&i.FromVersionCode,
 			&i.ToVersionCode,

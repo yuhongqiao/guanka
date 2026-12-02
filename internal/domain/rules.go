@@ -39,14 +39,23 @@ const (
 	CodeSignupDomainDenied     RuleCode = "SIGNUP_DOMAIN_DENIED"      // REQ-022: the email domain is not allowed to register
 	CodeJoinRequired           RuleCode = "JOIN_REQUIRED"             // REQ-014: a version past the requirement gate needs change or new
 	CodeAssigneeCannotWork     RuleCode = "ASSIGNEE_CANNOT_WORK"      // §8: the assignee's role cannot finish this phase
+	CodePhaseAlreadyStarted    RuleCode = "PHASE_ALREADY_STARTED"     // the requirement's current phase is no longer not started
 	CodeSprintsUnfinished      RuleCode = "SPRINTS_UNFINISHED"        // rule 10: a version cannot close while a sprint still has work
 )
+
+// Detail is one fact a client translates. Location is a stable key such as
+// "name", "role", or "phase". Message is the raw value, not a sentence.
+type Detail struct {
+	Location string
+	Message  string
+}
 
 // Violation explains why a rule refused a change. Rules return nil when the change is
 // allowed and a *Violation when it is not.
 type Violation struct {
 	Code    RuleCode
 	Message string
+	Details []Detail
 }
 
 func (v *Violation) Error() string { return string(v.Code) + ": " + v.Message }

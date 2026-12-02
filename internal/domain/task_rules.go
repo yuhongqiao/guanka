@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -92,11 +93,18 @@ func CanWorkTask(role Role, agent bool, phase Phase) *Violation {
 }
 
 // AssigneeCannotWork is the 409 returned when a task is given to someone whose role
-// cannot finish it. Message is "name|role|phase" so the web can translate each part.
+// cannot finish it. Message is one English sentence. Details carry the name, the
+// role, and the phase so a client can translate them.
 func AssigneeCannotWork(name string, role Role, phase Phase) *Violation {
+	name = strings.TrimSpace(name)
 	return &Violation{
 		Code:    CodeAssigneeCannotWork,
-		Message: strings.TrimSpace(name) + "|" + string(role) + "|" + string(phase),
+		Message: fmt.Sprintf("%s is a %s and cannot do a %s task", name, role, phase),
+		Details: []Detail{
+			{Location: "name", Message: name},
+			{Location: "role", Message: string(role)},
+			{Location: "phase", Message: string(phase)},
+		},
 	}
 }
 

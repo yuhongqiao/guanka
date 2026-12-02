@@ -355,6 +355,7 @@ type PlanChange struct {
 	Requirements []string  `json:"requirements,omitempty"`
 	FromVersion  string    `json:"fromVersion,omitempty"`
 	ToVersion    string    `json:"toVersion,omitempty"`
+	FromKind     string    `json:"fromKind,omitempty"`
 }
 
 // Requirement is the detail the requirement page reads.
@@ -402,9 +403,12 @@ type StartNextResult struct {
 }
 
 // StartFailure is one requirement whose current phase could not be started.
+// Error is a stable code. Status is the current phase status when Error is
+// PHASE_ALREADY_STARTED.
 type StartFailure struct {
 	Code   string `json:"code"`
-	Reason string `json:"reason"`
+	Error  string `json:"error"`
+	Status string `json:"status,omitempty"`
 }
 
 // RequirementLink is a supplement or a change of this requirement.
@@ -623,6 +627,8 @@ type Gate struct {
 	PassedOn  string   `json:"passedOn"`
 	Approvers []string `json:"approvers"`
 	Appended  int      `json:"appended"`
+	Passed    int      `json:"passed"`
+	Total     int      `json:"total"`
 }
 
 // BoardRow is one requirement on the matrix.

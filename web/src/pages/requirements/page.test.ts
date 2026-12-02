@@ -92,7 +92,7 @@ describe('requirements page', () => {
       if (url.pathname.endsWith('/requirements/start-next')) {
         return json({
           started: [{ code: 'REQ-001' }],
-          failed: [{ code: 'REQ-404', reason: 'that requirement is not in this project' }],
+          failed: [{ code: 'REQ-006', error: 'PHASE_ALREADY_STARTED', status: 'blocked' }],
         })
       }
       if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
@@ -147,10 +147,12 @@ describe('requirements page', () => {
     await start?.trigger('click')
     await flushPromises()
     await vi.waitFor(() =>
-      expect(wrapper.get('[data-testid="start-next-failed"]').text()).toContain('REQ-404'),
+      expect(wrapper.get('[data-testid="start-next-failed"]').text()).toContain(
+        'REQ-006：当前这一关已经开始（阻塞）',
+      ),
     )
-    expect(wrapper.get('[data-testid="start-next-failed"]').text()).toContain(
-      'that requirement is not in this project',
+    expect(wrapper.get('[data-testid="start-next-failed"]').text()).not.toContain(
+      'the current phase has already started',
     )
 
     const move = wrapper.findAll('button').find((button) => button.text() === '移到版本')

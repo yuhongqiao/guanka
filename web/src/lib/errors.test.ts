@@ -13,13 +13,23 @@ afterEach(() => {
 
 describe('errorText', () => {
   it('names the role and phase when the assignee cannot do the work', () => {
-    expect(errorText(t, new ApiError(409, 'ASSIGNEE_CANNOT_WORK', '业务|business|prototype'))).toBe(
-      '业务的角色是业务，不能完成原型阶段的任务',
-    )
+    const refused = new ApiError(409, 'ASSIGNEE_CANNOT_WORK', 'ignored', [
+      { location: 'name', message: '甲方业务（虚构）' },
+      { location: 'role', message: 'business' },
+      { location: 'phase', message: 'requirement' },
+    ])
+    expect(errorText(t, refused)).toBe('甲方业务（虚构）是业务角色，不能做需求阶段的任务')
     i18n.global.locale.value = 'en'
     expect(
-      errorText(t, new ApiError(409, 'ASSIGNEE_CANNOT_WORK', 'Ada|business|development')),
-    ).toBe('Ada is a Business and cannot finish a Development task')
+      errorText(
+        t,
+        new ApiError(409, 'ASSIGNEE_CANNOT_WORK', 'ignored', [
+          { location: 'name', message: 'Ada' },
+          { location: 'role', message: 'business' },
+          { location: 'phase', message: 'development' },
+        ]),
+      ),
+    ).toBe('Ada is a Business and cannot do a Development task')
   })
 
   it('asks for a join choice and names unfinished sprints', () => {

@@ -48,14 +48,15 @@ func TestScopeChangeFlow(t *testing.T) {
 		t.Fatalf("appended %+v", added)
 	}
 	board := boardBody(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/board?version=v1.0", ""))
-	if gateOf(board, "requirement").Status != "passed" || gateOf(board, "requirement").Appended != 1 {
+	requirementGate := gateOf(board, "requirement")
+	if requirementGate.Status != "passed" || requirementGate.Appended != 1 || requirementGate.Passed != 1 || requirementGate.Total != 1 {
 		t.Fatalf("gate stayed passed with the append excluded: %+v", board.Gates)
 	}
 	if row := boardRow(board, "REQ-002"); !row.Appended || row.AppendReason != "客户临时要退货" {
 		t.Fatalf("board row %+v", row)
 	}
 	history := string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/plan-changes", ""))
-	if !strings.Contains(history, `"kind":"scope"`) || !strings.Contains(history, `"action":"add"`) || !strings.Contains(history, "REQ-002") || !strings.Contains(history, "客户临时要退货") || !strings.Contains(history, "需求池") {
+	if !strings.Contains(history, `"kind":"scope"`) || !strings.Contains(history, `"action":"add"`) || !strings.Contains(history, "REQ-002") || !strings.Contains(history, "客户临时要退货") || !strings.Contains(history, `"fromKind":"new"`) || strings.Contains(history, "需求池") || strings.Contains(history, `"fromVersion"`) {
 		t.Fatalf("plan change %s", history)
 	}
 	decisions := string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/decisions", ""))
@@ -140,7 +141,8 @@ func TestScopeChangeFlow(t *testing.T) {
 		t.Fatalf("csv %s", csvText)
 	}
 	board = boardBody(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/board?version=v1.0", ""))
-	if gateOf(board, "requirement").Status != "passed" || gateOf(board, "requirement").Appended != 0 {
+	afterMove := gateOf(board, "requirement")
+	if afterMove.Status != "passed" || afterMove.Appended != 0 || afterMove.Passed != 1 || afterMove.Total != 1 {
 		t.Fatalf("gate after the move %+v", board.Gates)
 	}
 
@@ -150,12 +152,32 @@ func TestScopeChangeFlow(t *testing.T) {
 		} `json:"started"`
 		Failed []struct {
 			Code   string `json:"code"`
-			Reason string `json:"reason"`
+			Error  string `json:"error"`
+			Status string `json:"status"`
 		} `json:"failed"`
 	}
-	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/start-next", `{"codes":["REQ-001","REQ-404"]}`), &started)
-	if len(started.Started) != 1 || started.Started[0].Code != "REQ-001" || len(started.Failed) != 1 || started.Failed[0].Code != "REQ-404" || started.Failed[0].Reason == "" {
+	startRaw := callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/start-next", `{"codes":["REQ-001","REQ-404"]}`)
+	if strings.Contains(string(startRaw), "that requirement is not in this project") {
+		t.Fatalf("start next returned a rule sentence: %s", startRaw)
+	}
+	mustJSON(t, startRaw, &started)
+	if len(started.Started) != 1 || started.Started[0].Code != "REQ-001" || len(started.Failed) != 1 || started.Failed[0].Code != "REQ-404" || started.Failed[0].Error != "NOT_FOUND" || started.Failed[0].Status != "" {
 		t.Fatalf("start next %+v", started)
+	}
+	var again struct {
+		Failed []struct {
+			Code   string `json:"code"`
+			Error  string `json:"error"`
+			Status string `json:"status"`
+		} `json:"failed"`
+	}
+	againRaw := callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/start-next", `{"codes":["REQ-001"]}`)
+	if strings.Contains(string(againRaw), "the current phase has already started") {
+		t.Fatalf("start next returned a rule sentence: %s", againRaw)
+	}
+	mustJSON(t, againRaw, &again)
+	if len(again.Failed) != 1 || again.Failed[0].Code != "REQ-001" || again.Failed[0].Error != "PHASE_ALREADY_STARTED" || again.Failed[0].Status != "in_progress" {
+		t.Fatalf("already started %+v", again.Failed)
 	}
 	req := callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/requirements/REQ-001", "")
 	if phaseStatusOf(t, req, "prototype") != "in_progress" || phaseStatusOf(t, req, "requirement") != "passed" {
@@ -168,8 +190,16 @@ func TestScopeChangeFlow(t *testing.T) {
 	}
 	mustJSON(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/REQ-001/tasks", `{"phase":"prototype","name":"画原型"}`), &task)
 	rec := serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/tasks/"+task.ID+"/assign", fmt.Sprintf(`{"userId":%q}`, bizID), admin))
-	if rec.Code != http.StatusConflict || decodeError(t, rec).Code != "ASSIGNEE_CANNOT_WORK" || decodeError(t, rec).Message != "业务|business|prototype" {
+	assignErr := decodeError(t, rec)
+	if rec.Code != http.StatusConflict || assignErr.Code != "ASSIGNEE_CANNOT_WORK" || assignErr.Message != "业务 is a business and cannot do a prototype task" {
 		t.Fatalf("assign %d %s", rec.Code, rec.Body.String())
+	}
+	details := map[string]string{}
+	for _, detail := range assignErr.Details {
+		details[detail.Location] = detail.Message
+	}
+	if details["name"] != "业务" || details["role"] != "business" || details["phase"] != "prototype" {
+		t.Fatalf("assign details %+v", assignErr.Details)
 	}
 
 	var sprint struct {
@@ -248,6 +278,52 @@ func TestScopeChangeFlow(t *testing.T) {
 		`{"name":"不能进关闭版","version":"v1.0","join":"change","reason":"还想加"}`, http.StatusConflict, "VERSION_CLOSED")
 }
 
+// TestPlanChangeFromPool checks a backlog move. The plan change names the
+// source as pool and leaves the version fields empty of any Chinese label.
+func TestPlanChangeFromPool(t *testing.T) {
+	handler, _, admin := scopeAdmin(t)
+	me := decodeID(t, callOK(t, handler, admin, http.MethodGet, "/api/auth/me", ""))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店收银","summary":"虚构门店"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0","scope":"收银上线"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"结账","version":"v1.0"}`)
+	callOK(t, handler, admin, http.MethodPut, "/api/projects/shop/phases/requirement", fmt.Sprintf(
+		`{"passRule":"all","criteria":["说得清"],"approverIds":[%q]}`, me))
+	passReview(t, handler, admin, "requirement", "REQ-001")
+
+	pooled := requirementBody(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"排队","pool":true}`))
+	if pooled.Code != "REQ-002" || pooled.Version != "" {
+		t.Fatalf("pool %+v", pooled)
+	}
+	moved := requirementBody(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/REQ-002/move",
+		`{"version":"v1.0","reason":"排进这版"}`))
+	if moved.Version != "v1.0" || !moved.Appended {
+		t.Fatalf("moved %+v", moved)
+	}
+
+	raw := callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/plan-changes", "")
+	if strings.Contains(string(raw), "需求池") || strings.Contains(string(raw), `"fromVersion"`) {
+		t.Fatalf("plan change used a Chinese source: %s", raw)
+	}
+	var history struct {
+		Items []struct {
+			Kind         string   `json:"kind"`
+			Action       string   `json:"action"`
+			FromKind     string   `json:"fromKind"`
+			FromVersion  string   `json:"fromVersion"`
+			ToVersion    string   `json:"toVersion"`
+			Requirements []string `json:"requirements"`
+		} `json:"items"`
+	}
+	mustJSON(t, raw, &history)
+	if len(history.Items) != 1 {
+		t.Fatalf("plan changes %+v", history.Items)
+	}
+	item := history.Items[0]
+	if item.Kind != "scope" || item.Action != "add" || item.FromKind != "pool" || item.FromVersion != "" || item.ToVersion != "v1.0" || len(item.Requirements) != 1 || item.Requirements[0] != "REQ-002" {
+		t.Fatalf("pool source %+v", item)
+	}
+}
+
 func scopeAdmin(t *testing.T) (http.Handler, *app.Service, *http.Cookie) {
 	t.Helper()
 	pool := storetest.Pool(t)
@@ -282,6 +358,8 @@ type boardView struct {
 		Phase    string `json:"phase"`
 		Status   string `json:"status"`
 		Appended int    `json:"appended"`
+		Passed   int    `json:"passed"`
+		Total    int    `json:"total"`
 	} `json:"gates"`
 	Requirements []struct {
 		Code         string `json:"code"`
@@ -301,12 +379,16 @@ func gateOf(board boardView, phase string) (out struct {
 	Phase    string
 	Status   string
 	Appended int
+	Passed   int
+	Total    int
 }) {
 	for _, gate := range board.Gates {
 		if gate.Phase == phase {
 			out.Phase = gate.Phase
 			out.Status = gate.Status
 			out.Appended = gate.Appended
+			out.Passed = gate.Passed
+			out.Total = gate.Total
 		}
 	}
 	return out

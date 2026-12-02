@@ -5,9 +5,9 @@ RETURNING *;
 
 -- name: InsertScopePlanChange :one
 INSERT INTO plan_change (
-    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id
+    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id, from_kind
 ) VALUES (
-    $1, $2, '', $3, $4, 'scope', $5, $6, $7
+    $1, $2, '', $3, $4, 'scope', $5, $6, $7, $8
 )
 RETURNING *;
 
@@ -23,7 +23,7 @@ ORDER BY r.number;
 
 -- name: ListPlanChanges :many
 SELECT pc.id, pc.project_id, pc.version_id, pc.phase, pc.old_planned, pc.new_planned, pc.reason,
-    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id,
+    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id, pc.from_kind,
     u.name AS changed_by_name,
     coalesce(fv.code, '')::text AS from_version_code,
     coalesce(tv.code, '')::text AS to_version_code

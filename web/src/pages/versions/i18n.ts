@@ -26,6 +26,7 @@ const messages: LocaleMessages = {
     historyEmpty: '还没有调整过计划',
     scopeAdd: '加入',
     scopeRemove: '移出',
+    registered: '新登记',
     endSprint: '将一起结束 {code}（未完成任务 {tasks}，未完成缺陷 {bugs}）',
   },
   en: {
@@ -53,6 +54,7 @@ const messages: LocaleMessages = {
     historyEmpty: 'No plan changes yet',
     scopeAdd: 'Added',
     scopeRemove: 'Removed',
+    registered: 'Newly registered',
     endSprint: 'Also ends {code} (unfinished tasks {tasks}, unfinished bugs {bugs})',
   },
 }

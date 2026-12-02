@@ -218,6 +218,16 @@ async function move() {
   }
 }
 
+function startFailureLine(item: { code: string; error: string; status?: string }) {
+  const statusKey = item.status ? `status.${item.status}` : ''
+  const statusText = statusKey ? translate(statusKey) : ''
+  const shown = statusText === statusKey ? (item.status ?? '') : statusText
+  const key = `errors.${item.error}`
+  const sentence = translate(key, { status: shown })
+  const reason = sentence === key ? translate('errors.UNKNOWN', { code: item.error }) : sentence
+  return translate('scope.startFailed', { code: item.code, reason })
+}
+
 async function startNext() {
   error.value = null
   startNote.value = ''
@@ -231,9 +241,7 @@ async function startNext() {
     const failed = result.failed ?? []
     succeeded(translate('scope.started', { count: result.started.length }))
     if (failed.length > 0) {
-      startNote.value = failed
-        .map((item) => translate('scope.startFailed', { code: item.code, reason: item.reason }))
-        .join('；')
+      startNote.value = failed.map((item) => startFailureLine(item)).join('；')
     } else {
       selected.value = []
     }

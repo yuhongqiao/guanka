@@ -394,6 +394,59 @@ describe('version plan changes', () => {
     expect(document.body.textContent).toContain('将一起结束 SP-1（未完成任务 0，未完成缺陷 0）')
     wrapper.unmount()
   })
+
+  it('says a direct registration came in new and a backlog move came from the pool', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/plan-changes')) {
+        return json({
+          items: [
+            {
+              id: 'c-new',
+              kind: 'scope',
+              action: 'add',
+              phase: '',
+              requirements: ['REQ-006'],
+              fromKind: 'new',
+              toVersion: 'v1.0',
+              reason: '客户临时要退货',
+              changedBy: 'Ada',
+              createdAt: '2026-12-03T00:00:00Z',
+              oldPlanned: '',
+              newPlanned: '',
+            },
+            {
+              id: 'c-pool',
+              kind: 'scope',
+              action: 'add',
+              phase: '',
+              requirements: ['REQ-007'],
+              fromKind: 'pool',
+              toVersion: 'v1.0',
+              reason: '从池子排进来',
+              changedBy: 'Ada',
+              createdAt: '2026-12-03T00:00:00Z',
+              oldPlanned: '',
+              newPlanned: '',
+            },
+          ],
+          total: 2,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v1.0'))
+    await wrapper.get('[data-testid="plan-history"]').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-006'))
+    const lines = wrapper.findAll('li').map((item) => item.text())
+    const fresh = lines.find((line) => line.includes('REQ-006'))
+    const moved = lines.find((line) => line.includes('REQ-007'))
+    expect(fresh).toContain('新登记')
+    expect(fresh).not.toContain('需求池')
+    expect(moved).toContain('需求池')
+    expect(moved).not.toContain('新登记')
+    wrapper.unmount()
+  })
 })
 
 describe('review acceptance form', () => {

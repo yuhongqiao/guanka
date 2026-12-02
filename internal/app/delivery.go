@@ -107,13 +107,8 @@ func (s *Service) ListPlanChanges(ctx context.Context, actor Actor, project, cod
 			}
 			if row.Kind == "scope" {
 				item.FromVersion = row.FromVersionCode
-				if row.FromVersionID == nil {
-					item.FromVersion = "需求池"
-				}
 				item.ToVersion = row.ToVersionCode
-				if row.ToVersionID == nil {
-					item.ToVersion = "需求池"
-				}
+				item.FromKind = row.FromKind
 				if item.Requirements == nil {
 					item.Requirements = []string{}
 				}

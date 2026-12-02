@@ -10,7 +10,9 @@ export function errorText(t: Translate, err: unknown): string {
       reason: err.message,
     }
     if (err.code === 'ASSIGNEE_CANNOT_WORK') {
-      const [name = '', role = '', phase = ''] = err.message.split('|')
+      const name = detailValue(err, 'name')
+      const role = detailValue(err, 'role')
+      const phase = detailValue(err, 'phase')
       const roleKey = `role.${role}`
       const phaseKey = `phase.${phase}`
       const roleText = t(roleKey)
@@ -24,6 +26,10 @@ export function errorText(t: Translate, err: unknown): string {
     return text === key ? t('errors.UNKNOWN', { code: err.code }) : text
   }
   return t('errors.UNKNOWN', { code: 'UNKNOWN' })
+}
+
+function detailValue(err: ApiError, location: string) {
+  return err.details.find((item) => item.location === location)?.message ?? ''
 }
 
 export function fieldMessage(t: Translate, err: unknown, location: string): string {

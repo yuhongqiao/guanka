@@ -253,7 +253,7 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 		notes := make([]scopeNote, 0)
 		noteAt := map[string]int{}
 		addNote := func(note scopeNote, id uuid.UUID, code string) {
-			key := note.action + " " + note.versionID.String()
+			key := note.action + " " + note.fromKind + " " + note.versionID.String()
 			if note.from != nil {
 				key += " " + note.from.String()
 			}
@@ -283,7 +283,11 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 				addNote(scopeNote{versionID: *job.row.VersionID, action: "remove", from: job.row.VersionID, to: toID}, job.row.ID, job.row.Code)
 			}
 			if job.effect.RecordAdd && toID != nil {
-				addNote(scopeNote{versionID: *toID, action: "add", from: job.row.VersionID, to: toID}, job.row.ID, job.row.Code)
+				kind := ""
+				if job.row.VersionID == nil {
+					kind = "pool"
+				}
+				addNote(scopeNote{versionID: *toID, action: "add", from: job.row.VersionID, to: toID, fromKind: kind}, job.row.ID, job.row.Code)
 			}
 		}
 		if err := s.flushScope(ctx, q, actor, m.Project.ID, scopeReason, notes); err != nil {

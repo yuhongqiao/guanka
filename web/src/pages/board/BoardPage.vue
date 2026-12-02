@@ -195,12 +195,6 @@ const visibleRows = computed(() => {
   })
 })
 
-function passedOnGate(phase: string) {
-  const index = PHASES.indexOf(phase as (typeof PHASES)[number])
-  const rows = board.value?.requirements ?? []
-  return rows.filter((row) => row.phases[index] === 'passed').length
-}
-
 const gatePassed = computed(() => board.value?.version?.requirementPassed === true)
 const freshVersions = computed(() =>
   (board.value?.versions ?? []).filter(
@@ -452,9 +446,7 @@ async function requestReview() {
               </span>
             </p>
             <p class="text-xs text-muted">
-              {{
-                t('board.passedCount', { done: passedOnGate(item.phase), total: requirementTotal })
-              }}
+              {{ t('board.passedCount', { done: item.passed ?? 0, total: item.total ?? 0 }) }}
             </p>
             <p
               v-if="item.status === 'passed' && (item.appended ?? 0) > 0"

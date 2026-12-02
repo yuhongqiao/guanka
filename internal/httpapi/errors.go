@@ -138,7 +138,14 @@ func ViolationError(v *domain.Violation) huma.StatusError {
 			status = http.StatusForbidden
 		}
 	}
-	return &ErrorBody{status: status, Err: ErrorInfo{Code: string(v.Code), Message: v.Message}}
+	body := &ErrorBody{status: status, Err: ErrorInfo{Code: string(v.Code), Message: v.Message}}
+	if len(v.Details) > 0 {
+		body.Err.Details = make([]*huma.ErrorDetail, 0, len(v.Details))
+		for _, detail := range v.Details {
+			body.Err.Details = append(body.Err.Details, &huma.ErrorDetail{Location: detail.Location, Message: detail.Message})
+		}
+	}
+	return body
 }
 
 type loggerKey struct{}

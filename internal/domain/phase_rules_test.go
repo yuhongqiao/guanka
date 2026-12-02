@@ -284,7 +284,7 @@ func TestNextPhaseAndAutoStart(t *testing.T) {
 	started := six(StatusPassed)
 	started[4] = StatusInProgress
 	started[5] = StatusNotStarted
-	if _, err := NextPhaseToStart(started); codeOf(err) != CodeStatusNotAllowed {
+	if _, err := NextPhaseToStart(started); codeOf(err) != CodePhaseAlreadyStarted {
 		t.Fatal("current phase already started")
 	}
 	if _, err := NextPhaseToStart(six(StatusPassed)); codeOf(err) != CodeStatusNotAllowed {

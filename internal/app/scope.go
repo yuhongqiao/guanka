@@ -58,6 +58,7 @@ type scopeNote struct {
 	action    string
 	from      *uuid.UUID
 	to        *uuid.UUID
+	fromKind  string
 	reqs      []uuid.UUID
 	codes     []string
 }
@@ -65,7 +66,7 @@ type scopeNote struct {
 func (s *Service) writeScope(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, reason string, note scopeNote) error {
 	row, err := q.InsertScopePlanChange(ctx, storedb.InsertScopePlanChangeParams{
 		ProjectID: projectID, VersionID: note.versionID, Reason: reason, ChangedBy: actor.UserID,
-		ScopeAction: note.action, FromVersionID: note.from, ToVersionID: note.to,
+		ScopeAction: note.action, FromVersionID: note.from, ToVersionID: note.to, FromKind: note.fromKind,
 	})
 	if err != nil {
 		return err
@@ -200,12 +201,12 @@ func (s *Service) StartNextPhases(ctx context.Context, actor Actor, project stri
 		failed := make([]StartFailure, 0)
 		for _, code := range codes {
 			code = trim(code)
-			item, reason, err := s.startNextOne(ctx, q, actor, m, code)
+			item, fail, err := s.startNextOne(ctx, q, actor, m, code)
 			if err != nil {
 				return err
 			}
-			if reason != "" {
-				failed = append(failed, StartFailure{Code: code, Reason: reason})
+			if fail.Error != "" {
+				failed = append(failed, fail)
 				continue
 			}
 			started = append(started, item)
@@ -222,44 +223,55 @@ func (s *Service) StartNextPhases(ctx context.Context, actor Actor, project stri
 	return out, err
 }
 
-func (s *Service) startNextOne(ctx context.Context, q *storedb.Queries, actor Actor, m membership, code string) (Requirement, string, error) {
+func (s *Service) startNextOne(ctx context.Context, q *storedb.Queries, actor Actor, m membership, code string) (Requirement, StartFailure, error) {
 	got, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Requirement{}, "that requirement is not in this project", nil
+		return Requirement{}, StartFailure{Code: code, Error: "NOT_FOUND"}, nil
 	}
 	if err != nil {
-		return Requirement{}, "", err
+		return Requirement{}, StartFailure{}, err
 	}
 	if v := domain.CanLeaveTheBacklog(got.VersionID != nil); v != nil {
-		return Requirement{}, v.Message, nil
+		return Requirement{}, startFailure(code, v, ""), nil
 	}
 	if got.VersionID != nil {
 		row, err := s.versionByID(ctx, q, m.Project.ID, *got.VersionID)
 		if err != nil {
-			return Requirement{}, "", err
+			return Requirement{}, StartFailure{}, err
 		}
 		if v := domain.ClosedVersion(row.Status == "closed"); v != nil {
-			return Requirement{}, v.Message, nil
+			return Requirement{}, startFailure(code, v, ""), nil
 		}
 	}
 	phases, err := q.ListRequirementPhases(ctx, got.ID)
 	if err != nil {
-		return Requirement{}, "", err
+		return Requirement{}, StartFailure{}, err
 	}
-	phase, v := domain.NextPhaseToStart(orderedStatuses(phases))
+	statuses := orderedStatuses(phases)
+	phase, v := domain.NextPhaseToStart(statuses)
 	if v != nil {
-		return Requirement{}, v.Message, nil
+		status := ""
+		if v.Code == domain.CodePhaseAlreadyStarted {
+			if idx, ok := domain.CurrentIndex(statuses); ok {
+				status = string(statuses[idx])
+			}
+		}
+		return Requirement{}, startFailure(code, v, status), nil
 	}
 	if err := s.startOpenPhase(ctx, q, actor, m.Project.ID, got, phase, m.Role == domain.RoleManager, m.Agent, nil); err != nil {
 		if rule, ok := err.(*domain.Violation); ok {
-			return Requirement{}, rule.Message, nil
+			return Requirement{}, startFailure(code, rule, ""), nil
 		}
-		return Requirement{}, "", err
+		return Requirement{}, StartFailure{}, err
 	}
 	fresh, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
 	if err != nil {
-		return Requirement{}, "", err
+		return Requirement{}, StartFailure{}, err
 	}
 	item, err := s.requirementByRow(ctx, q, m, fresh, true)
-	return item, "", err
+	return item, StartFailure{}, err
+}
+
+func startFailure(code string, v *domain.Violation, status string) StartFailure {
+	return StartFailure{Code: code, Error: string(v.Code), Status: status}
 }

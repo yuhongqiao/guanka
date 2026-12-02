@@ -2153,6 +2153,9 @@ components:
           items:
             type: string
           type: array
+        passed:
+          format: int64
+          type: integer
         passedOn:
           type: string
         phase:
@@ -2161,6 +2164,9 @@ components:
           type: string
         status:
           type: string
+        total:
+          format: int64
+          type: integer
       required:
         - phase
         - status
@@ -2168,6 +2174,8 @@ components:
         - passedOn
         - approvers
         - appended
+        - passed
+        - total
       type: object
     GatePhase:
       additionalProperties: false
@@ -3362,6 +3370,8 @@ components:
           type: string
         createdAt:
           type: string
+        fromKind:
+          type: string
         fromVersion:
           type: string
         id:
@@ -4522,11 +4532,13 @@ components:
       properties:
         code:
           type: string
-        reason:
+        error:
+          type: string
+        status:
           type: string
       required:
         - code
-        - reason
+        - error
       type: object
     StartNextBody:
       additionalProperties: false

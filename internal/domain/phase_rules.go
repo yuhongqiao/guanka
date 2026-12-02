@@ -274,7 +274,7 @@ func NextPhaseToStart(statuses []Status) (Phase, *Violation) {
 		return "", &Violation{Code: CodeStatusNotAllowed, Message: "every phase is already passed or skipped"}
 	}
 	if statuses[idx] != StatusNotStarted {
-		return "", &Violation{Code: CodeStatusNotAllowed, Message: "the current phase has already started"}
+		return "", &Violation{Code: CodePhaseAlreadyStarted, Message: "the current phase has already started"}
 	}
 	return phases[idx], nil
 }

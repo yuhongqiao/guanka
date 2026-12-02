@@ -390,4 +390,32 @@ describe('board page', () => {
     ).toBe(false)
     data.unmount()
   })
+
+  it('counts only the requirements that belong to the gate', async () => {
+    const counted = {
+      ...board,
+      gates: gates.map((gate) =>
+        gate.phase === 'requirement'
+          ? { ...gate, status: 'passed', appended: 2, passed: 6, total: 6 }
+          : gate,
+      ),
+      requirements: [
+        board.requirements[0],
+        { ...board.requirements[0], code: 'REQ-002', name: '换货', appended: true },
+      ],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json(counted)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="gate-requirement"]').text()).toContain('已通过 6/6'),
+    )
+    const card = wrapper.get('[data-testid="gate-requirement"]')
+    expect(card.text()).toContain('另有追加 2 条')
+    expect(card.text()).not.toContain('6/8')
+    expect(card.text()).not.toContain('6/2')
+    wrapper.unmount()
+  })
 })

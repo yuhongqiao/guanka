@@ -99,8 +99,22 @@ func TestCanWorkTaskByRoleAndPhase(t *testing.T) {
 	if codeOf(CanWorkTask(RoleBusiness, false, "nope")) != CodeStatusNotAllowed {
 		t.Fatal("unknown phase")
 	}
-	if got := AssigneeCannotWork("Ada", RoleBusiness, PhaseDevelopment); got.Code != CodeAssigneeCannotWork || got.Message != "Ada|business|development" {
+	got := AssigneeCannotWork("甲方业务（虚构）", RoleBusiness, PhaseRequirement)
+	if got.Code != CodeAssigneeCannotWork || got.Message != "甲方业务（虚构） is a business and cannot do a requirement task" {
 		t.Fatalf("assignee message %+v", got)
+	}
+	want := []Detail{
+		{Location: "name", Message: "甲方业务（虚构）"},
+		{Location: "role", Message: "business"},
+		{Location: "phase", Message: "requirement"},
+	}
+	if len(got.Details) != len(want) {
+		t.Fatalf("details %+v", got.Details)
+	}
+	for i := range want {
+		if got.Details[i] != want[i] {
+			t.Fatalf("detail %d = %+v", i, got.Details[i])
+		}
 	}
 }
 
