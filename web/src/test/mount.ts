@@ -39,6 +39,14 @@ export function stubFetch(handler: (url: URL, init?: RequestInit) => Response | 
   )
 }
 
+export function overlayPanel(root: ParentNode, label: string) {
+  const node = [...root.querySelectorAll<HTMLElement>('[data-overlay]')].find(
+    (item) => item.getAttribute('aria-label') === label,
+  )
+  if (!node) throw new Error(`missing overlay ${label}`)
+  return node
+}
+
 /** Confirm dialogs portal to document.body, outside the mounted wrapper. */
 export function confirmButton(id: 'confirm-cancel' | 'confirm-action') {
   const node = document.querySelector(`[data-testid="${id}"]`)

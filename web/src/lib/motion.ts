@@ -29,6 +29,19 @@ export function useReducedMotion() {
 const fillable =
   '.overlay-body input:not([disabled]):not([readonly]):not([type="hidden"]):not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]), .overlay-body textarea:not([disabled]):not([readonly]), .overlay-body select:not([disabled])'
 
+function topOverlayPanel(): Element | null {
+  let best: Element | null = null
+  let bestOrder = -1
+  for (const node of document.querySelectorAll('[data-overlay]')) {
+    const order = Number(node.getAttribute('data-overlay-order') ?? 0)
+    if (order >= bestOrder) {
+      best = node
+      bestOrder = order
+    }
+  }
+  return best
+}
+
 /** Move focus into the topmost open layer: a field, the primary button, or Close. */
 export function focusOpenOverlay(panel: Element | null | undefined) {
   if (!panel) return
@@ -68,8 +81,7 @@ export function useOverlayFocus(open: WatchSource<boolean>) {
     async (value) => {
       await nextTick()
       if (value) {
-        const panels = document.querySelectorAll('[data-overlay]')
-        focusOpenOverlay(panels.item(panels.length - 1))
+        focusOpenOverlay(topOverlayPanel())
         return
       }
       const back = opener

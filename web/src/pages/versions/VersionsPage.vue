@@ -311,31 +311,34 @@ async function save(item: Version, status = item.status) {
               t('versions.markSkipped')
             }}</RouterLink>
           </p>
-          <Label for="version-move-target">{{ t('versions.moveTo') }}</Label>
-          <Select id="version-move-target" v-model="moveTarget" data-testid="version-move-target">
-            <option value="">{{ t('states.notSet') }}</option>
-            <option v-for="item in moveChoices" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-          <Label for="version-move-reason">{{ t('versions.reason') }}</Label>
-          <Textarea
-            id="version-move-reason"
-            v-model="moveReason"
-            rows="2"
-            data-testid="version-move-reason"
-          />
-          <Button
-            type="button"
-            data-testid="version-move"
-            :disabled="!moveTarget || !moveReason.trim()"
-            @click="moveUnfinished"
-            >{{
-              moveTarget
-                ? translate('versions.moveAction', { code: moveTarget })
-                : t('versions.moveTo')
-            }}</Button
-          >
+          <template v-if="moveChoices.length > 0">
+            <Label for="version-move-target">{{ t('versions.moveTo') }}</Label>
+            <Select id="version-move-target" v-model="moveTarget" data-testid="version-move-target">
+              <option value="">{{ t('states.notSet') }}</option>
+              <option v-for="item in moveChoices" :key="item.id" :value="item.code">
+                {{ item.code }}
+              </option>
+            </Select>
+            <Label for="version-move-reason">{{ t('versions.reason') }}</Label>
+            <Textarea
+              id="version-move-reason"
+              v-model="moveReason"
+              rows="2"
+              data-testid="version-move-reason"
+            />
+            <Button
+              type="button"
+              data-testid="version-move"
+              :disabled="!moveTarget || !moveReason.trim()"
+              @click="moveUnfinished"
+              >{{
+                moveTarget
+                  ? translate('versions.moveAction', { code: moveTarget })
+                  : t('versions.moveTo')
+              }}</Button
+            >
+          </template>
+          <p v-else data-testid="version-move-none">{{ t('versions.moveNone') }}</p>
         </div>
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       </div>

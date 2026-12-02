@@ -11,8 +11,9 @@ const Host = defineComponent({
   components: { AppDialog: Dialog, AppSheet: Sheet, AppTabs: Tabs, DetailLayout },
   setup() {
     const open = ref(true)
+    const sheet = ref(true)
     const tab = ref('one')
-    return { open, tab }
+    return { open, sheet, tab }
   },
   template: `
     <AppDialog :open="open" title="跳过阶段" @close="open = false">
@@ -20,7 +21,7 @@ const Host = defineComponent({
     </AppDialog>
     <AppTabs v-model="tab" :tabs="[{ id: 'one', label: '基本' }, { id: 'two', label: '成员' }]" />
     <p>{{ tab }}</p>
-    <AppSheet :open="true" title="新建">抽屉里</AppSheet>
+    <AppSheet :open="sheet" title="新建" @close="sheet = false">抽屉里</AppSheet>
     <DetailLayout>
       正文
       <template #aside>属性</template>
@@ -35,7 +36,11 @@ describe('dialog and tabs', () => {
     const dialog = document.body.querySelector('[aria-label="跳过阶段"]')
     expect(dialog?.getAttribute('role')).toBe('dialog')
     expect(dialog?.getAttribute('aria-modal')).toBe('true')
-    dialog?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+    await wrapper.vm.$nextTick()
+    expect(document.body.querySelector('[aria-label="新建"]')).toBeNull()
+    expect(document.body.querySelector('[aria-label="跳过阶段"]')).not.toBeNull()
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
     await wrapper.vm.$nextTick()
     expect(document.body.querySelector('[aria-label="跳过阶段"]')).toBeNull()
     wrapper.unmount()
@@ -48,7 +53,7 @@ describe('dialog and tabs', () => {
     expect(tabs).toHaveLength(2)
     await tabs[1]?.trigger('click')
     expect(wrapper.text()).toContain('two')
-    const sheet = [...document.body.querySelectorAll('[role="dialog"]')].at(-1)
+    const sheet = document.body.querySelector('[aria-label="新建"]')
     expect(sheet?.getAttribute('aria-modal')).toBe('true')
     expect(sheet?.textContent).toContain('抽屉里')
     expect(wrapper.get('[data-testid="detail-body"]').text()).toContain('正文')

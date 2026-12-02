@@ -32,6 +32,7 @@ const messages: LocaleMessages = {
     markSkipped: '标不做',
     moveTo: '移到',
     moveAction: '移到 {code}',
+    moveNone: "没有别的打开的版本，先关掉这个对话框，点'建版本'建一个。",
   },
   en: {
     nav: 'Versions',
@@ -64,6 +65,7 @@ const messages: LocaleMessages = {
     markSkipped: 'Mark as skipped',
     moveTo: 'Move to',
     moveAction: 'Move to {code}',
+    moveNone: 'There is no other open version. Close this dialog and use Create version first.',
   },
 }
 

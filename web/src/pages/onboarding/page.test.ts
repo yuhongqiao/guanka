@@ -1,6 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
 
 const phases = ['requirement', 'prototype', 'design', 'development', 'testing', 'release']
 
@@ -179,6 +179,63 @@ describe('onboarding page', () => {
     const box = wrapper.get('[data-testid="phase-REQ-001-requirement"]').get('input')
     expect((box.element as HTMLInputElement).disabled).toBe(true)
     expect(wrapper.find('[data-testid="template-download"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('puts the backfill confirm above the drawer and keeps the draft on cancel', async () => {
+    const bodies: { path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST')
+        bodies.push({ path: url.pathname, body: String(init.body ?? '') })
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/onboarding')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    await wrapper.get('[data-testid="phase-REQ-001-requirement"]').get('input').setValue(true)
+    await wrapper.get('[data-testid="backfill-open"]').trigger('click')
+    await wrapper.get('[data-testid="backfill-date-REQ-001-requirement"]').setValue('2026-11-20')
+    await wrapper
+      .get('[data-testid="backfill-evidence-REQ-001-requirement"]')
+      .setValue('甲方 11-20 会议确认')
+    await wrapper.get('[data-testid="backfill-submit"]').trigger('click')
+    const sheet = overlayPanel(wrapper.element, '补录')
+    const dialog = overlayPanel(wrapper.element, '确认补录')
+    expect(Number(dialog.dataset.overlayOrder)).toBeGreaterThan(Number(sheet.dataset.overlayOrder))
+    expect(Number(dialog.style.zIndex)).toBeGreaterThan(Number(sheet.style.zIndex))
+    const cancel = [...dialog.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '取消',
+    )
+    cancel?.click()
+    await flushPromises()
+    expect(wrapper.element.querySelector('[aria-label="确认补录"]')).toBeNull()
+    expect(overlayPanel(wrapper.element, '补录')).toBeTruthy()
+    expect(
+      (wrapper.get('[data-testid="backfill-date-REQ-001-requirement"]').element as HTMLInputElement)
+        .value,
+    ).toBe('2026-11-20')
+    expect(
+      (
+        wrapper.get('[data-testid="backfill-evidence-REQ-001-requirement"]')
+          .element as HTMLTextAreaElement
+      ).value,
+    ).toBe('甲方 11-20 会议确认')
+    expect(bodies.some((item) => item.path.endsWith('/backfill'))).toBe(false)
+
+    await wrapper.get('[data-testid="backfill-submit"]').trigger('click')
+    await wrapper.get('[data-testid="backfill-confirm"]').trigger('click')
+    await flushPromises()
+    const sent = bodies.find((item) => item.path.endsWith('/backfill'))
+    expect(JSON.parse(sent?.body ?? '{}')).toEqual({
+      items: [
+        {
+          requirement: 'REQ-001',
+          phase: 'requirement',
+          passedOn: '2026-11-20',
+          evidence: '甲方 11-20 会议确认',
+          rowVersion: 1,
+        },
+      ],
+    })
     wrapper.unmount()
   })
 })

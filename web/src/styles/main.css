@@ -80,10 +80,8 @@ body {
   --overlay: rgba(17, 24, 39, 0.32);
   --radius-tag: 4px;
   --radius-dialog: 10px;
-  --z-dialog: 40;
-  --z-sheet: 50;
-  --z-confirm: 60;
-  --z-toast: 70;
+  --z-overlay: 40;
+  --z-toast: 200;
 }
 
 :focus-visible {
@@ -1131,16 +1129,8 @@ input[type='radio'] {
 .overlay-mask {
   position: fixed;
   inset: 0;
-  z-index: var(--z-dialog);
+  z-index: var(--z-overlay);
   background: var(--overlay);
-}
-
-.overlay-mask[data-layer='sheet'] {
-  z-index: var(--z-sheet);
-}
-
-.overlay-mask[data-layer='confirm'] {
-  z-index: var(--z-confirm);
 }
 
 .mask-enter-active,
@@ -1155,7 +1145,7 @@ input[type='radio'] {
 
 .dialog-panel {
   position: fixed;
-  z-index: var(--z-dialog);
+  z-index: var(--z-overlay);
   top: 50%;
   left: 50%;
   display: flex;
@@ -1169,10 +1159,6 @@ input[type='radio'] {
   background: white;
   padding: 0;
   box-shadow: var(--shadow-overlay);
-}
-
-.confirm-panel {
-  z-index: var(--z-confirm);
 }
 
 .dialog-enter-active {
@@ -1189,7 +1175,7 @@ input[type='radio'] {
 
 .sheet-panel {
   position: fixed;
-  z-index: var(--z-sheet);
+  z-index: var(--z-overlay);
   inset: 0 0 0 auto;
   display: flex;
   width: 560px;

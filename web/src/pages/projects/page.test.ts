@@ -1,7 +1,7 @@
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
 
 const dept = '00000000-0000-0000-0000-0000000000d1'
 const shop = {
@@ -185,6 +185,59 @@ describe('projects page', () => {
     await flushPromises()
     const patched = calls.find((item) => item.method === 'PATCH')
     expect(JSON.parse(patched?.body ?? '{}').status).toBe('paused')
+    wrapper.unmount()
+  })
+
+  it('puts the pause confirm above the edit drawer and keeps the draft on cancel', async () => {
+    const calls: { method: string; path: string; body: string }[] = []
+    stubFetch((url, init) => {
+      calls.push({ method: init?.method ?? 'GET', path: url.pathname, body: posted(init) })
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/departments')
+        return json({ items: [{ id: dept, name: '门店部' }] })
+      if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
+      return json(shop)
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
+    await clickText(wrapper, '编辑项目')
+    await vi.waitFor(() => wrapper.get('#project-status'))
+    await fill(wrapper, 'project-summary', '改过的简介')
+    await fill(wrapper, 'project-status', 'paused')
+    await submitProject(wrapper)
+    const sheet = overlayPanel(wrapper.element, '编辑项目')
+    const dialog = overlayPanel(wrapper.element, '把项目"门店收银"改成已暂停？')
+    expect(Number(dialog.dataset.overlayOrder)).toBeGreaterThan(Number(sheet.dataset.overlayOrder))
+    expect(Number(dialog.style.zIndex)).toBeGreaterThan(Number(sheet.style.zIndex))
+    expect(calls.some((item) => item.method === 'PATCH')).toBe(false)
+    const cancel = [...dialog.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '取消',
+    )
+    cancel?.click()
+    await flushPromises()
+    expect(
+      [...wrapper.element.querySelectorAll('[data-overlay]')].some(
+        (item) => item.getAttribute('aria-label') === '把项目"门店收银"改成已暂停？',
+      ),
+    ).toBe(false)
+    expect(overlayPanel(wrapper.element, '编辑项目')).toBeTruthy()
+    expect((wrapper.get('#project-summary').element as HTMLTextAreaElement).value).toBe(
+      '改过的简介',
+    )
+    expect((wrapper.get('#project-status').element as HTMLSelectElement).value).toBe('paused')
+
+    await submitProject(wrapper)
+    const again = overlayPanel(wrapper.element, '把项目"门店收银"改成已暂停？')
+    const save = [...again.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '保存',
+    )
+    save?.click()
+    await flushPromises()
+    const patched = calls.find((item) => item.method === 'PATCH')
+    expect(JSON.parse(patched?.body ?? '{}')).toMatchObject({
+      summary: '改过的简介',
+      status: 'paused',
+    })
     wrapper.unmount()
   })
 

@@ -292,17 +292,14 @@ describe('experience rules', () => {
     expect(css).toContain('width: 15rem;')
   })
 
-  it('stacks dialog, sheet, confirm, and toast, and fills form selects', () => {
+  it('keeps toasts above overlays and fills form selects', () => {
     const value = (name: string) => Number(css.match(new RegExp(`${name}:\\s*(\\d+)`))?.[1])
-    const dialog = value('--z-dialog')
-    const sheet = value('--z-sheet')
-    const confirm = value('--z-confirm')
+    const overlay = value('--z-overlay')
     const toast = value('--z-toast')
-    expect(dialog).toBeLessThan(sheet)
-    expect(sheet).toBeLessThan(confirm)
-    expect(confirm).toBeLessThan(toast)
-    expect(css).toContain('z-index: var(--z-confirm);')
-    expect(css).toContain('.sheet-panel {\n  position: fixed;\n  z-index: var(--z-sheet);')
+    expect(overlay).toBeLessThan(toast)
+    expect(css).not.toContain('--z-dialog:')
+    expect(css).toContain('z-index: var(--z-overlay);')
+    expect(css).toContain('.sheet-panel {\n  position: fixed;\n  z-index: var(--z-overlay);')
     const formSelect = css.indexOf('form select,\n.overlay-body select,\n.field select {')
     const filterSelect = css.indexOf('.filter-bar select {')
     expect(formSelect).toBeGreaterThan(0)

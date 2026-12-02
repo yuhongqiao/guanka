@@ -9,14 +9,21 @@ import {
 } from 'reka-ui'
 import { toRef } from 'vue'
 import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motion'
+import { onOverlayMaskPointerDown, useOverlayLayer } from '@/lib/overlay-stack'
 
 const props = defineProps<{ open: boolean; title: string }>()
 const emit = defineEmits<{ close: [] }>()
 const reduced = useReducedMotion()
-useOverlayFocus(toRef(props, 'open'))
+const open = toRef(props, 'open')
+const { mark, zIndex, guardOutside } = useOverlayLayer(open)
+useOverlayFocus(open)
 
 function onOpen(value: boolean) {
   if (!value) emit('close')
+}
+
+function onMask(event: PointerEvent) {
+  onOverlayMaskPointerDown(event, () => emit('close'))
 }
 
 function onOpenAutoFocus(event: Event) {
@@ -33,7 +40,9 @@ function onOpenAutoFocus(event: Event) {
         v-if="open"
         class="overlay-mask"
         data-layer="confirm"
-        @click="emit('close')"
+        :data-overlay-order="mark"
+        :style="{ zIndex }"
+        @pointerdown="onMask"
       />
       <AlertDialogContent
         v-if="open"
@@ -41,9 +50,12 @@ function onOpenAutoFocus(event: Event) {
         :class="reduced ? 'motion-fade' : 'motion-pop'"
         data-overlay
         data-layer="confirm"
+        :data-overlay-order="mark"
         :data-motion="reduced ? 'fade' : 'pop'"
+        :style="{ zIndex }"
         :aria-label="title"
         @open-auto-focus="onOpenAutoFocus"
+        @pointer-down-outside="guardOutside"
       >
         <div class="overlay-head">
           <AlertDialogTitle class="text-lg font-semibold">{{ title }}</AlertDialogTitle>

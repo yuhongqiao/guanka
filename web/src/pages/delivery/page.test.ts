@@ -1,6 +1,8 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { json, me, mountApp, stubFetch } from '@/test/mount'
+import { json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
 
 const project = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -463,6 +465,7 @@ describe('version plan changes', () => {
     expect(target.text()).toContain('不指定')
     expect(target.text()).toContain('v2.0')
     expect(target.text()).not.toContain('v1.0')
+    expect(wrapper.text()).not.toContain('没有别的打开的版本')
     await target.setValue('v2.0')
     await wrapper.get('[data-testid="version-move-reason"]').setValue('改排到下一版')
     await flushPromises()
@@ -484,6 +487,110 @@ describe('version plan changes', () => {
         (wrapper.get('[data-testid="version-close-confirm"]').element as HTMLButtonElement)
           .disabled,
       ).toBe(false),
+    )
+    wrapper.unmount()
+  })
+
+  it('puts the close dialog above the edit drawer and keeps the draft on cancel', async () => {
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/versions/v1.0') && init?.method === 'PATCH') {
+        bodies.push(String(init.body ?? ''))
+        return json({ ...version, status: 'closed' })
+      }
+      if (url.pathname.endsWith('/versions')) return json({ items: [version], total: 1 })
+      if (url.pathname.endsWith('/requirements')) return json({ items: [], total: 0 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v1.0'))
+    const edit = wrapper.findAll('button').find((item) => item.text() === '编辑版本')
+    await edit?.trigger('click')
+    await wrapper.get('[id="scope-v1.0"]').setValue('改过的范围')
+    const close = wrapper.findAll('button').find((item) => item.text() === '关闭')
+    await close?.trigger('click')
+    await flushPromises()
+    const sheet = overlayPanel(wrapper.element, '编辑版本')
+    const dialog = overlayPanel(wrapper.element, '关闭版本 v1.0？')
+    expect(Number(dialog.dataset.overlayOrder)).toBeGreaterThan(Number(sheet.dataset.overlayOrder))
+    expect(Number(dialog.style.zIndex)).toBeGreaterThan(Number(sheet.style.zIndex))
+    const cancel = [...dialog.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '取消',
+    )
+    cancel?.click()
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(
+        [...wrapper.element.querySelectorAll('[data-overlay]')].some(
+          (item) => item.getAttribute('aria-label') === '关闭版本 v1.0？',
+        ),
+      ).toBe(false),
+    )
+    expect(overlayPanel(wrapper.element, '编辑版本')).toBeTruthy()
+    expect((wrapper.get('[id="scope-v1.0"]').element as HTMLTextAreaElement).value).toBe(
+      '改过的范围',
+    )
+    expect(wrapper.text()).not.toContain('没有别的打开的版本')
+
+    const again = wrapper.findAll('button').find((item) => item.text() === '关闭')
+    await again?.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(
+        (wrapper.get('[data-testid="version-close-confirm"]').element as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
+    await wrapper.get('[data-testid="version-close-confirm"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.length).toBeGreaterThan(0))
+    const sent = JSON.parse(bodies.at(-1) ?? '{}') as { status?: string; scope?: string }
+    expect(sent.status).toBe('closed')
+    expect(sent.scope).toBe('改过的范围')
+    wrapper.unmount()
+  })
+
+  it('says to create a version when unfinished work has nowhere to move', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/versions')) return json({ items: [version], total: 1 })
+      if (url.pathname.endsWith('/requirements')) {
+        return json({
+          items: [
+            {
+              id: 'r1',
+              code: 'REQ-001',
+              name: '退货',
+              version: 'v1.0',
+              currentPhase: 'prototype',
+              phases: [{ phase: 'prototype', status: 'blocked' }],
+            },
+          ],
+          total: 1,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v1.0'))
+    const edit = wrapper.findAll('button').find((item) => item.text() === '编辑版本')
+    await edit?.trigger('click')
+    const close = wrapper.findAll('button').find((item) => item.text() === '关闭')
+    await close?.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还没做完的需求'))
+    expect(wrapper.text()).toContain("没有别的打开的版本，先关掉这个对话框，点'建版本'建一个。")
+    expect(wrapper.text()).toContain('标不做')
+    expect(wrapper.find('[data-testid="version-move-target"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="version-move"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="version-move-reason"]').exists()).toBe(false)
+    expect(readFileSync(resolve('src/pages/versions/i18n.ts'), 'utf8')).toContain(
+      'There is no other open version. Close this dialog and use Create version first.',
     )
     wrapper.unmount()
   })

@@ -4,15 +4,28 @@ import { DialogContent, DialogOverlay, DialogRoot, DialogTitle } from 'reka-ui'
 import { toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motion'
+import { onOverlayMaskPointerDown, useOverlayLayer } from '@/lib/overlay-stack'
 
 const props = defineProps<{ open: boolean; title: string }>()
 const emit = defineEmits<{ close: [] }>()
 const reduced = useReducedMotion()
 const { t } = useI18n()
-useOverlayFocus(toRef(props, 'open'))
+const open = toRef(props, 'open')
+const { mark, zIndex, guardOutside, isTop } = useOverlayLayer(open)
+useOverlayFocus(open)
 
 function onOpen(value: boolean) {
   if (!value) emit('close')
+}
+
+function onMask(event: PointerEvent) {
+  onOverlayMaskPointerDown(event, () => emit('close'))
+}
+
+function onEscape(event: KeyboardEvent) {
+  if (!isTop()) return
+  event.stopPropagation()
+  emit('close')
 }
 
 function onOpenAutoFocus(event: Event) {
@@ -25,7 +38,13 @@ function onOpenAutoFocus(event: Event) {
 <template>
   <DialogRoot :open="open" @update:open="onOpen">
     <Transition :name="reduced ? 'fade' : 'mask'">
-      <DialogOverlay v-if="open" class="overlay-mask" />
+      <DialogOverlay
+        v-if="open"
+        class="overlay-mask"
+        :data-overlay-order="mark"
+        :style="{ zIndex }"
+        @pointerdown="onMask"
+      />
     </Transition>
     <Transition :name="reduced ? 'fade' : 'dialog'">
       <DialogContent
@@ -33,12 +52,15 @@ function onOpenAutoFocus(event: Event) {
         class="dialog-panel"
         :class="reduced ? 'motion-fade' : 'motion-pop'"
         data-overlay
+        :data-overlay-order="mark"
         :data-motion="reduced ? 'fade' : 'pop'"
+        :style="{ zIndex }"
         role="dialog"
         aria-modal="true"
         :aria-label="title"
         @open-auto-focus="onOpenAutoFocus"
-        @keydown.esc="emit('close')"
+        @pointer-down-outside="guardOutside"
+        @keydown.esc="onEscape"
       >
         <div class="overlay-head">
           <DialogTitle class="text-lg font-semibold tracking-tight">{{ title }}</DialogTitle>
