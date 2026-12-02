@@ -211,6 +211,11 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 		}); err != nil {
 			return err
 		}
+		if domain.DeploymentStartsRelease(domain.DeploymentResult(result), domain.EnvironmentPurpose(env.Purpose)) {
+			if err := s.startReleaseAfterDeploy(ctx, q, actor, m.Project.ID, reqs); err != nil {
+				return err
+			}
+		}
 		name, err := s.deploymentActorName(ctx, q, m.Project.ID, actor)
 		if err != nil {
 			return err
@@ -224,6 +229,28 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 		return nil
 	})
 	return out, err
+}
+
+// startReleaseAfterDeploy opens the release phase of requirements that are ready.
+// A requirement that is not ready is skipped. The deployment itself still stands.
+func (s *Service) startReleaseAfterDeploy(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, reqs []storedb.Requirement) error {
+	for _, req := range reqs {
+		phases, err := q.ListRequirementPhases(ctx, req.ID)
+		if err != nil {
+			return err
+		}
+		if !domain.ReleaseCanAutoStart(orderedStatuses(phases)) {
+			continue
+		}
+		err = s.startOpenPhase(ctx, q, actor, projectID, req, domain.PhaseRelease, true, false, map[string]any{"deployment": true})
+		if err != nil {
+			if _, ok := err.(*domain.Violation); ok {
+				continue
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // RequirementDeployments returns environments whose current successful release includes this requirement.

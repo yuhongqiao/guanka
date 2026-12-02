@@ -172,7 +172,9 @@ func reviewItems(rows []storedb.MyReviewsRow) []WorkItem {
 		items = append(items, WorkItem{
 			Kind: "review", ID: row.ID.String(), Code: code, Title: row.Phase,
 			Project: row.ProjectCode, ProjectName: row.ProjectName, Status: row.Status,
-			Ref: row.VersionCode,
+			Ref: row.VersionCode, Phase: row.Phase, Version: row.VersionCode,
+			Count: int(row.RequirementCount), Applicant: row.ApplicantName,
+			At: row.CreatedAt.UTC().Format(time.RFC3339),
 		})
 	}
 	return items

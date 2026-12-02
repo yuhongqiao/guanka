@@ -104,6 +104,11 @@ type WorkItem struct {
 	DueOn       string `json:"dueOn,omitempty"`
 	Overdue     bool   `json:"overdue"`
 	Ref         string `json:"ref,omitempty"`
+	Phase       string `json:"phase,omitempty"`
+	Version     string `json:"version,omitempty"`
+	Count       int    `json:"count,omitempty"`
+	Applicant   string `json:"applicant,omitempty"`
+	At          string `json:"at,omitempty"`
 }
 
 // WorkGroup is one project's rows inside the selected workbench list.
@@ -205,15 +210,26 @@ type PhaseConfig struct {
 
 // Version is a release slice of a project.
 type Version struct {
-	ID               uuid.UUID   `json:"id"`
-	Code             string      `json:"code"`
-	Scope            string      `json:"scope"`
-	Status           string      `json:"status"`
-	Phases           []PhasePlan `json:"phases"`
-	PlanChanges      int         `json:"planChanges"`
-	RequirementCount int         `json:"requirementCount"`
-	ReleasedCount    int         `json:"releasedCount"`
-	AllowedActions   []string    `json:"allowedActions"`
+	ID                uuid.UUID      `json:"id"`
+	Code              string         `json:"code"`
+	Scope             string         `json:"scope"`
+	Status            string         `json:"status"`
+	Phases            []PhasePlan    `json:"phases"`
+	PlanChanges       int            `json:"planChanges"`
+	RequirementCount  int            `json:"requirementCount"`
+	ReleasedCount     int            `json:"releasedCount"`
+	RequirementPassed bool           `json:"requirementPassed"`
+	ActiveSprints     []ActiveSprint `json:"activeSprints,omitempty"`
+	AllowedActions    []string       `json:"allowedActions"`
+}
+
+// ActiveSprint is a sprint still in progress on a version.
+// OpenTasks and OpenBugs are the work that is not finished or cancelled.
+type ActiveSprint struct {
+	ID        uuid.UUID `json:"id"`
+	Code      string    `json:"code"`
+	OpenTasks int       `json:"openTasks"`
+	OpenBugs  int       `json:"openBugs"`
 }
 
 // PhasePlan is one phase's planned date on a version. Dates are YYYY-MM-DD or empty.
@@ -227,17 +243,44 @@ type PhasePlan struct {
 
 // Delivery is one version's delivery list.
 type Delivery struct {
-	Project     string            `json:"project"`
-	ProjectName string            `json:"projectName"`
-	Version     string            `json:"version"`
-	Scope       string            `json:"scope"`
-	Status      string            `json:"status"`
-	Phases      []PhasePlan       `json:"phases"`
-	Released    int               `json:"released"`
-	InProgress  int               `json:"inProgress"`
-	Skipped     int               `json:"skipped"`
-	Items       []DeliveryItem    `json:"items"`
-	Baseline    *DeliveryBaseline `json:"baseline"`
+	Project      string            `json:"project"`
+	ProjectName  string            `json:"projectName"`
+	Version      string            `json:"version"`
+	Scope        string            `json:"scope"`
+	Status       string            `json:"status"`
+	Phases       []PhasePlan       `json:"phases"`
+	Released     int               `json:"released"`
+	InProgress   int               `json:"inProgress"`
+	Skipped      int               `json:"skipped"`
+	Items        []DeliveryItem    `json:"items"`
+	Removed      []DeliveryRemoval `json:"removed"`
+	Leftovers    DeliveryLeftover  `json:"leftovers"`
+	Baseline     *DeliveryBaseline `json:"baseline"`
+	BaselineLine string            `json:"baselineLine"`
+}
+
+// DeliveryRemoval is a requirement moved out of this version after the requirement gate.
+type DeliveryRemoval struct {
+	Code   string `json:"code"`
+	Name   string `json:"name"`
+	To     string `json:"to"`
+	Reason string `json:"reason"`
+	At     string `json:"at"`
+}
+
+// DeliveryLeftover is what this version still owes: open bugs, unfinished
+// external dependencies, and requirements that were moved out.
+type DeliveryLeftover struct {
+	Bugs         []DeliveryNamed   `json:"bugs"`
+	Dependencies []DeliveryNamed   `json:"dependencies"`
+	Removed      []DeliveryRemoval `json:"removed"`
+}
+
+// DeliveryNamed is one bug or external dependency on the delivery list.
+type DeliveryNamed struct {
+	Code   string `json:"code,omitempty"`
+	Name   string `json:"name"`
+	Status string `json:"status,omitempty"`
 }
 
 // DeliveryBaseline is the latest baseline of the version shown on the delivery list.
@@ -253,21 +296,23 @@ type DeliveryBaseline struct {
 // Tasks in other phases do not count. It replaces the task count on the page, the HTML, and the CSV.
 // A requirement with a development task keeps the task count.
 type DeliveryItem struct {
-	Code        string             `json:"code"`
-	Name        string             `json:"name"`
-	Class       string             `json:"class"`
-	Phases      []DeliveryPhase    `json:"phases"`
-	DoneTasks   int                `json:"doneTasks"`
-	Backfill    string             `json:"backfill,omitempty"`
-	Evidence    []string           `json:"evidence"`
-	Links       []string           `json:"links"`
-	CaseCount   int                `json:"caseCount"`
-	Passed      int                `json:"passed"`
-	Failed      int                `json:"failed"`
-	PassRate    int                `json:"passRate"`
-	OpenBugs    int                `json:"openBugs"`
-	Deployments []DeliveryDeploy   `json:"deployments"`
-	Boundaries  []DeliveryBoundary `json:"boundaries"`
+	Code         string             `json:"code"`
+	Name         string             `json:"name"`
+	Class        string             `json:"class"`
+	Phases       []DeliveryPhase    `json:"phases"`
+	DoneTasks    int                `json:"doneTasks"`
+	Backfill     string             `json:"backfill,omitempty"`
+	Evidence     []string           `json:"evidence"`
+	Links        []string           `json:"links"`
+	CaseCount    int                `json:"caseCount"`
+	Passed       int                `json:"passed"`
+	Failed       int                `json:"failed"`
+	PassRate     int                `json:"passRate"`
+	OpenBugs     int                `json:"openBugs"`
+	Deployments  []DeliveryDeploy   `json:"deployments"`
+	Boundaries   []DeliveryBoundary `json:"boundaries"`
+	Appended     bool               `json:"appended"`
+	AppendReason string             `json:"appendReason,omitempty"`
 }
 
 // DeliveryPhase is one phase status on a delivery row.
@@ -298,47 +343,68 @@ type DeliveryBoundary struct {
 
 // PlanChange is one later change to a phase's planned date.
 type PlanChange struct {
-	ID         uuid.UUID `json:"id"`
-	Phase      string    `json:"phase"`
-	OldPlanned string    `json:"oldPlanned"`
-	NewPlanned string    `json:"newPlanned"`
-	Reason     string    `json:"reason"`
-	ChangedBy  string    `json:"changedBy"`
-	CreatedAt  string    `json:"createdAt"`
+	ID           uuid.UUID `json:"id"`
+	Phase        string    `json:"phase"`
+	OldPlanned   string    `json:"oldPlanned"`
+	NewPlanned   string    `json:"newPlanned"`
+	Reason       string    `json:"reason"`
+	ChangedBy    string    `json:"changedBy"`
+	CreatedAt    string    `json:"createdAt"`
+	Kind         string    `json:"kind"`
+	Action       string    `json:"action,omitempty"`
+	Requirements []string  `json:"requirements,omitempty"`
+	FromVersion  string    `json:"fromVersion,omitempty"`
+	ToVersion    string    `json:"toVersion,omitempty"`
 }
 
 // Requirement is the detail the requirement page reads.
 type Requirement struct {
-	ID           uuid.UUID               `json:"id"`
-	Code         string                  `json:"code"`
-	Name         string                  `json:"name"`
-	Priority     string                  `json:"priority"`
-	DocPath      string                  `json:"docPath"`
-	OwnerID      *uuid.UUID              `json:"ownerId,omitempty"`
-	Version      string                  `json:"version"`
-	Phases       []PhaseState            `json:"phases"`
-	Body         string                  `json:"body"`
-	BodyHTML     string                  `json:"bodyHtml"`
-	Acceptance   string                  `json:"acceptance"`
-	SortOrder    int                     `json:"sortOrder"`
-	StoryPoints  *float64                `json:"storyPoints,omitempty"`
-	Source       string                  `json:"source"`
-	RaisedBy     string                  `json:"raisedBy"`
-	ConfirmedBy  string                  `json:"confirmedBy"`
-	ConfirmVia   string                  `json:"confirmVia"`
-	ConfirmedAt  string                  `json:"confirmedAt,omitempty"`
-	Related      string                  `json:"related,omitempty"`
-	Relation     string                  `json:"relation,omitempty"`
-	AffectedDocs []string                `json:"affectedDocs"`
-	CurrentPhase string                  `json:"currentPhase"`
-	BodyLocked   bool                    `json:"bodyLocked"`
-	TaskCount    int                     `json:"taskCount"`
-	CreatedAt    string                  `json:"createdAt"`
-	UpdatedAt    string                  `json:"updatedAt"`
-	Children     []RequirementLink       `json:"children"`
-	Revisions    []RequirementRevision   `json:"revisions"`
-	Dependencies []DependencyRef         `json:"dependencies,omitempty"`
-	Deployments  []RequirementDeployment `json:"deployments,omitempty"`
+	ID            uuid.UUID               `json:"id"`
+	Code          string                  `json:"code"`
+	Name          string                  `json:"name"`
+	Priority      string                  `json:"priority"`
+	DocPath       string                  `json:"docPath"`
+	OwnerID       *uuid.UUID              `json:"ownerId,omitempty"`
+	Version       string                  `json:"version"`
+	Phases        []PhaseState            `json:"phases"`
+	Body          string                  `json:"body"`
+	BodyHTML      string                  `json:"bodyHtml"`
+	Acceptance    string                  `json:"acceptance"`
+	SortOrder     int                     `json:"sortOrder"`
+	StoryPoints   *float64                `json:"storyPoints,omitempty"`
+	Source        string                  `json:"source"`
+	RaisedBy      string                  `json:"raisedBy"`
+	ConfirmedBy   string                  `json:"confirmedBy"`
+	ConfirmVia    string                  `json:"confirmVia"`
+	ConfirmedAt   string                  `json:"confirmedAt,omitempty"`
+	Related       string                  `json:"related,omitempty"`
+	Relation      string                  `json:"relation,omitempty"`
+	AffectedDocs  []string                `json:"affectedDocs"`
+	CurrentPhase  string                  `json:"currentPhase"`
+	BodyLocked    bool                    `json:"bodyLocked"`
+	TaskCount     int                     `json:"taskCount"`
+	CreatedAt     string                  `json:"createdAt"`
+	UpdatedAt     string                  `json:"updatedAt"`
+	Children      []RequirementLink       `json:"children"`
+	Revisions     []RequirementRevision   `json:"revisions"`
+	Dependencies  []DependencyRef         `json:"dependencies,omitempty"`
+	Deployments   []RequirementDeployment `json:"deployments,omitempty"`
+	Appended      bool                    `json:"appended"`
+	AppendReason  string                  `json:"appendReason,omitempty"`
+	AppendedAt    string                  `json:"appendedAt,omitempty"`
+	PlacementNote string                  `json:"placementNote,omitempty"`
+}
+
+// StartNextResult is a batch start. Failed requirements are listed and the others still start.
+type StartNextResult struct {
+	Started []Requirement  `json:"started"`
+	Failed  []StartFailure `json:"failed"`
+}
+
+// StartFailure is one requirement whose current phase could not be started.
+type StartFailure struct {
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
 }
 
 // RequirementLink is a supplement or a change of this requirement.
@@ -556,16 +622,19 @@ type Gate struct {
 	PlannedOn string   `json:"plannedOn"`
 	PassedOn  string   `json:"passedOn"`
 	Approvers []string `json:"approvers"`
+	Appended  int      `json:"appended"`
 }
 
 // BoardRow is one requirement on the matrix.
 type BoardRow struct {
-	Code      string   `json:"code"`
-	Name      string   `json:"name"`
-	Phases    []string `json:"phases"`
-	TaskDone  int      `json:"taskDone"`
-	TaskTotal int      `json:"taskTotal"`
-	Blocker   string   `json:"blocker"`
+	Code         string   `json:"code"`
+	Name         string   `json:"name"`
+	Phases       []string `json:"phases"`
+	TaskDone     int      `json:"taskDone"`
+	TaskTotal    int      `json:"taskTotal"`
+	Blocker      string   `json:"blocker"`
+	Appended     bool     `json:"appended"`
+	AppendReason string   `json:"appendReason,omitempty"`
 }
 
 // DocSummary is one online document in the tree.

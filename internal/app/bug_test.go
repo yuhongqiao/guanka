@@ -283,7 +283,7 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if _, err := svc.CloseBug(ctx, admin, "shop", releaseBug.Code, releaseResolved.RowVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "对账"}); err != nil {
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "对账", Join: "change", Reason: "对账不在这次验收里"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "别的需求", Severity: 1, Requirement: "REQ-002"}); err != nil {

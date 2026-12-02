@@ -492,7 +492,7 @@ func (s *Service) assignLoaded(ctx context.Context, q *storedb.Queries, actor Ac
 	if (userID == nil) == (agentID == nil) {
 		return storedb.Bug{}, invalid("body.userId", "choose a person or an AI")
 	}
-	name, kind, user, agent, err := s.resolveAssignee(ctx, q, m.Project.ID, userID, agentID)
+	name, kind, user, agent, _, _, err := s.resolveAssignee(ctx, q, m.Project.ID, userID, agentID)
 	member := err == nil
 	if err != nil {
 		var invalidInput *ValidationError
@@ -714,7 +714,7 @@ func (s *Service) optionalAssignee(ctx context.Context, q *storedb.Queries, proj
 	if (userID == nil) == (agentID == nil) {
 		return nil, nil, nil, invalid("body.userId", "choose a person or an AI")
 	}
-	_, kind, user, agent, err := s.resolveAssignee(ctx, q, projectID, userID, agentID)
+	_, kind, user, agent, _, _, err := s.resolveAssignee(ctx, q, projectID, userID, agentID)
 	if err != nil {
 		var invalidInput *ValidationError
 		if errors.As(err, &invalidInput) {

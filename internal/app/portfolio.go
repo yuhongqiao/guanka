@@ -100,7 +100,7 @@ func (s *Service) projectFacts(ctx context.Context, q *storedb.Queries, ids []uu
 				continue
 			}
 			bucket := progress[*row.VersionID]
-			bucket.add(row.RequirementID, row.Phase, domain.Status(row.Status))
+			bucket.add(row.RequirementID, row.Phase, domain.Status(row.Status), domain.CountsInGate(row.Appended, row.ExemptPhases, domain.Phase(row.Phase)))
 			progress[*row.VersionID] = bucket
 		}
 		overdueRows, err := q.OverdueTaskCounts(ctx, storedb.OverdueTaskCountsParams{VersionIds: versionIDs, Today: today})
@@ -156,7 +156,8 @@ func (s *Service) projectFacts(ctx context.Context, q *storedb.Queries, ids []uu
 		fact.total = len(bucket.seen)
 		statuses := make([]domain.Status, 0, len(domain.AllPhases()))
 		for _, phase := range domain.AllPhases() {
-			statuses = append(statuses, domain.SummarizePhase(bucket.phases[string(phase)]))
+			got, _ := domain.SummarizeGate(bucket.phases[string(phase)])
+			statuses = append(statuses, got)
 		}
 		if idx, ok := domain.CurrentIndex(statuses); ok {
 			phase := string(domain.AllPhases()[idx])
@@ -189,21 +190,22 @@ func (s *Service) projectFacts(ctx context.Context, q *storedb.Queries, ids []uu
 }
 
 // reqProgress counts requirements in one version and remembers each phase's statuses.
+// A phase row that does not count is an appended requirement left out of a gate that already passed.
 type reqProgress struct {
 	seen   map[uuid.UUID]struct{}
 	passed map[uuid.UUID]struct{}
-	phases map[string][]domain.Status
+	phases map[string][]domain.GateRow
 }
 
-func (p *reqProgress) add(id uuid.UUID, phase string, status domain.Status) {
+func (p *reqProgress) add(id uuid.UUID, phase string, status domain.Status, count bool) {
 	if p.seen == nil {
 		p.seen = map[uuid.UUID]struct{}{}
 		p.passed = map[uuid.UUID]struct{}{}
-		p.phases = map[string][]domain.Status{}
+		p.phases = map[string][]domain.GateRow{}
 	}
 	p.seen[id] = struct{}{}
-	p.phases[phase] = append(p.phases[phase], status)
-	if phase == string(domain.PhaseRelease) && status == domain.StatusPassed {
+	p.phases[phase] = append(p.phases[phase], domain.GateRow{Status: status, Count: count})
+	if phase == string(domain.PhaseRelease) && status == domain.StatusPassed && count {
 		p.passed[id] = struct{}{}
 	}
 }

@@ -171,12 +171,17 @@ func matchesRequirement(item Requirement, filter RequirementFilter) bool {
 }
 
 // MoveRequirements moves requirements into a version, or back to the backlog when version is empty.
-func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project string, codes []string, version string) (Page[Requirement], error) {
+// reason is required when the move enters or leaves a version that has passed the requirement gate.
+func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project string, codes []string, version, reason string) (Page[Requirement], error) {
 	if len(codes) == 0 {
 		return Page[Requirement]{}, invalid("body.codes", "choose at least one requirement")
 	}
+	reason, err := cleanPlanReason(reason)
+	if err != nil {
+		return Page[Requirement]{}, err
+	}
 	var out Page[Requirement]
-	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err
@@ -185,6 +190,9 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 			return err
 		}
 		var target *storedb.Version
+		var toID *uuid.UUID
+		var targetSnap gateSnap
+		toPassed := false
 		if trim(version) != "" {
 			row, err := s.resolveVersion(ctx, q, m.Project.ID, version)
 			if err != nil {
@@ -195,14 +203,91 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 				return err
 			}
 			target = &locked
-		}
-		items := make([]Requirement, 0, len(codes))
-		for _, code := range codes {
-			item, err := s.moveOne(ctx, q, actor, m, trim(code), target)
+			toID = &locked.ID
+			targetSnap, err = s.gateSnap(ctx, q, locked.ID)
 			if err != nil {
 				return err
 			}
-			items = append(items, item)
+			toPassed = targetSnap.passed(domain.PhaseRequirement)
+		}
+		snaps := map[uuid.UUID]gateSnap{}
+		if target != nil {
+			snaps[target.ID] = targetSnap
+		}
+		snapOf := func(id uuid.UUID) (gateSnap, error) {
+			if got, ok := snaps[id]; ok {
+				return got, nil
+			}
+			if _, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: id, ProjectID: m.Project.ID}); err != nil {
+				return gateSnap{}, err
+			}
+			got, err := s.gateSnap(ctx, q, id)
+			if err != nil {
+				return gateSnap{}, err
+			}
+			snaps[id] = got
+			return got, nil
+		}
+		type plannedMove struct {
+			index    int
+			row      storedb.Requirement
+			effect   domain.MoveEffect
+			fromCode string
+		}
+		items := make([]Requirement, len(codes))
+		jobs := make([]plannedMove, 0, len(codes))
+		for i, code := range codes {
+			row, fromCode, effect, same, err := s.planMove(ctx, q, m, trim(code), target, toPassed, reason, snapOf)
+			if err != nil {
+				return err
+			}
+			if same {
+				items[i], err = s.requirementByRow(ctx, q, m, row, true)
+				if err != nil {
+					return err
+				}
+				continue
+			}
+			jobs = append(jobs, plannedMove{index: i, row: row, effect: effect, fromCode: fromCode})
+		}
+		notes := make([]scopeNote, 0)
+		noteAt := map[string]int{}
+		addNote := func(note scopeNote, id uuid.UUID, code string) {
+			key := note.action + " " + note.versionID.String()
+			if note.from != nil {
+				key += " " + note.from.String()
+			}
+			if note.to != nil {
+				key += " " + note.to.String()
+			}
+			at, ok := noteAt[key]
+			if !ok {
+				noteAt[key] = len(notes)
+				notes = append(notes, note)
+				at = len(notes) - 1
+			}
+			notes[at].reqs = append(notes[at].reqs, id)
+			notes[at].codes = append(notes[at].codes, code)
+		}
+		scopeReason := ""
+		for _, job := range jobs {
+			item, err := s.applyMove(ctx, q, actor, m, job.row, target, job.fromCode, job.effect, targetSnap)
+			if err != nil {
+				return err
+			}
+			items[job.index] = item
+			if job.effect.Reason != "" {
+				scopeReason = job.effect.Reason
+			}
+			if job.effect.RecordRemove && job.row.VersionID != nil {
+				addNote(scopeNote{versionID: *job.row.VersionID, action: "remove", from: job.row.VersionID, to: toID}, job.row.ID, job.row.Code)
+			}
+			if job.effect.RecordAdd && toID != nil {
+				addNote(scopeNote{versionID: *toID, action: "add", from: job.row.VersionID, to: toID}, job.row.ID, job.row.Code)
+			}
+		}
+		if err := s.flushScope(ctx, q, actor, m.Project.ID, scopeReason, notes); err != nil {
+			return err
 		}
 		out = Page[Requirement]{Items: items, Total: len(items)}
 		return nil
@@ -210,21 +295,21 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 	return out, err
 }
 
-func (s *Service) moveOne(ctx context.Context, q *storedb.Queries, actor Actor, m membership, code string, target *storedb.Version) (Requirement, error) {
+func (s *Service) planMove(ctx context.Context, q *storedb.Queries, m membership, code string, target *storedb.Version, toPassed bool, reason string, snapOf func(uuid.UUID) (gateSnap, error)) (storedb.Requirement, string, domain.MoveEffect, bool, error) {
 	got, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return Requirement{}, ErrNotFound
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, ErrNotFound
 	}
 	if err != nil {
-		return Requirement{}, err
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
 	}
 	row, err := q.LockRequirement(ctx, storedb.LockRequirementParams{ID: got.ID, ProjectID: m.Project.ID})
 	if err != nil {
-		return Requirement{}, err
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
 	}
 	phases, err := q.ListRequirementPhases(ctx, row.ID)
 	if err != nil {
-		return Requirement{}, err
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
 	}
 	statuses := make([]domain.Status, 0, len(phases))
 	for _, phase := range phases {
@@ -233,23 +318,51 @@ func (s *Service) moveOne(ctx context.Context, q *storedb.Queries, actor Actor, 
 	reqID := row.ID
 	tasks, err := q.CountRequirementTasks(ctx, &reqID)
 	if err != nil {
-		return Requirement{}, err
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
 	}
 	toPool := target == nil
 	closed := target != nil && target.Status == "closed"
 	if v := domain.CanMoveRequirement(statuses, closed, toPool, int(tasks)); v != nil {
-		return Requirement{}, v
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, v
 	}
+	var versionID *uuid.UUID
+	if target != nil {
+		versionID = &target.ID
+	}
+	if sameID(row.VersionID, versionID) {
+		return row, "", domain.MoveEffect{}, true, nil
+	}
+	fromPassed := false
+	fromCode := ""
+	if row.VersionID != nil {
+		snap, err := snapOf(*row.VersionID)
+		if err != nil {
+			return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
+		}
+		fromPassed = snap.passed(domain.PhaseRequirement)
+		fromCode, err = q.VersionCode(ctx, *row.VersionID)
+		if err != nil {
+			return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
+		}
+	}
+	effect, v := domain.DecideMove(domain.MoveScope{
+		FromPassed: fromPassed, ToPassed: toPassed, Reason: reason,
+		Manager: m.Role == domain.RoleManager && !m.Agent, Agent: m.Agent,
+	})
+	if v != nil {
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, v
+	}
+	return row, fromCode, effect, false, nil
+}
+
+func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Requirement, target *storedb.Version, fromCode string, effect domain.MoveEffect, targetSnap gateSnap) (Requirement, error) {
 	var versionID *uuid.UUID
 	versionCode := ""
 	if target != nil {
 		versionID = &target.ID
 		versionCode = target.Code
 	}
-	if sameID(row.VersionID, versionID) {
-		return s.requirementByRow(ctx, q, m, row, true)
-	}
-	if !toPool {
+	if target != nil {
 		if err := q.ClearRequirementTaskSprints(ctx, &row.ID); err != nil {
 			return Requirement{}, err
 		}
@@ -258,16 +371,23 @@ func (s *Service) moveOne(ctx context.Context, q *storedb.Queries, actor Actor, 
 	if err != nil {
 		return Requirement{}, moveViolation(err)
 	}
-	from := ""
-	if row.VersionID != nil {
-		from, err = q.VersionCode(ctx, *row.VersionID)
+	if effect.Append {
+		updated, err = s.markAppend(ctx, q, updated.ID, effect.Reason, targetSnap.exempt(), s.Now())
 		if err != nil {
 			return Requirement{}, err
 		}
+	} else if row.Appended {
+		if err := q.ClearRequirementAppend(ctx, row.ID); err != nil {
+			return Requirement{}, err
+		}
+		updated.Appended = false
+		updated.AppendReason = ""
+		updated.AppendedAt = nil
+		updated.ExemptPhases = []string{}
 	}
 	if err := s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &m.Project.ID, Action: "requirement.moved", ObjectType: "requirement", ObjectID: &row.ID, Label: row.Code,
-		Detail: map[string]any{"from": from, "to": versionCode},
+		Detail: map[string]any{"from": fromCode, "to": versionCode},
 	}); err != nil {
 		return Requirement{}, err
 	}

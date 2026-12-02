@@ -270,12 +270,25 @@ func (s *Service) withTask(ctx context.Context, actor Actor, project, ref string
 		if err != nil {
 			return err
 		}
-		if err := m.can(action, false); err != nil {
+		if action != domain.ActionWorkTask {
+			if err := m.can(action, false); err != nil {
+				return err
+			}
+		} else if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
 			return err
+		} else if m.Member.ID == uuid.Nil {
+			if err := m.can(action, false); err != nil {
+				return err
+			}
 		}
 		row, label, err := s.findTask(ctx, q, m.Project.ID, ref)
 		if err != nil {
 			return err
+		}
+		if action == domain.ActionWorkTask {
+			if v := domain.CanWorkTask(m.Role, m.Agent, domain.Phase(row.Phase)); v != nil {
+				return v
+			}
 		}
 		if _, err = fn(q, m, row, label); err != nil {
 			return err
@@ -411,13 +424,14 @@ func taskView(m membership, row storedb.Task, ref, req, version, assignee string
 		mine = true
 	}
 	status := domain.TaskStatus(row.Status)
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanClaimTask(status) == nil {
+	work := canWorkPhase(m, row.Phase)
+	if work && domain.CanClaimTask(status) == nil {
 		actions = append(actions, "claim")
 	}
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanReleaseTask(status, mine) == nil {
+	if work && domain.CanReleaseTask(status, mine) == nil {
 		actions = append(actions, "release")
 	}
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanCompleteTask(status, mine, "evidence") == nil {
+	if work && domain.CanCompleteTask(status, mine, "evidence") == nil {
 		actions = append(actions, "complete")
 	}
 	if domain.CanCancelTask(status, m.Role == domain.RoleManager, m.Agent, "reason") == nil && m.can(domain.ActionSkipOrForce, false) == nil {
@@ -429,7 +443,7 @@ func taskView(m membership, row storedb.Task, ref, req, version, assignee string
 	if m.can(domain.ActionPlan, false) == nil && domain.CanEditTaskPlan(status) == nil {
 		actions = append(actions, "edit")
 	}
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanLogEffort(status) == nil {
+	if work && domain.CanLogEffort(status) == nil {
 		actions = append(actions, "log_effort")
 	}
 	return Task{
@@ -440,6 +454,13 @@ func taskView(m membership, row storedb.Task, ref, req, version, assignee string
 		SpentHours: row.SpentHours, RemainingHours: row.RemainingHours,
 		Overdue: domain.TaskOverdue(row.DueOn, status, time.Now()), AllowedActions: actions,
 	}
+}
+
+func canWorkPhase(m membership, phase string) bool {
+	if m.Member.ID == uuid.Nil || domain.ProjectAcceptsWrite(m.Project.Status) != nil {
+		return false
+	}
+	return domain.CanWorkTask(m.Role, m.Agent, domain.Phase(phase)) == nil
 }
 
 func assigneeID(row storedb.Task) string {

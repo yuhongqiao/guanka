@@ -68,7 +68,7 @@ func TestRequirementPoolMoveAndContent(t *testing.T) {
 		t.Fatalf("csv %q %v", csv, err)
 	}
 
-	moved, err := svc.MoveRequirements(ctx, admin, "shop", []string{first.Code}, "v1.0")
+	moved, err := svc.MoveRequirements(ctx, admin, "shop", []string{first.Code}, "v1.0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,10 +78,10 @@ func TestRequirementPoolMoveAndContent(t *testing.T) {
 	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", first.Code, TaskInput{Phase: "requirement", Name: "写说明", DoneWhen: "写完"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.MoveRequirements(ctx, admin, "shop", []string{first.Code}, ""); !isCode(err, domain.CodeStatusNotAllowed) {
+	if _, err := svc.MoveRequirements(ctx, admin, "shop", []string{first.Code}, "", ""); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("return to pool: %v", err)
 	}
-	again, err := svc.MoveRequirements(ctx, admin, "shop", []string{first.Code}, "v2.0")
+	again, err := svc.MoveRequirements(ctx, admin, "shop", []string{first.Code}, "v2.0", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestAcceptanceLinesAreJudgedAndThenLocked(t *testing.T) {
 	if !containsText(review.Criteria, req.Code+": 退货成功") || !containsText(review.Criteria, req.Code+": 库存回滚") {
 		t.Fatalf("criteria %v", review.Criteria)
 	}
-	if _, err := svc.MoveRequirements(ctx, admin, "shop", []string{req.Code}, "v1.0"); !isCode(err, domain.CodeStatusNotAllowed) {
+	if _, err := svc.MoveRequirements(ctx, admin, "shop", []string{req.Code}, "v1.0", ""); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("move during review: %v", err)
 	}
 	checks := make([]Check, len(review.Criteria))
@@ -177,7 +177,7 @@ func TestAcceptanceLinesAreJudgedAndThenLocked(t *testing.T) {
 	if _, err := svc.UpdateRequirement(ctx, admin, "shop", req.Code, RequirementInput{Body: &changed}); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("locked: %v", err)
 	}
-	child, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货补充"})
+	child, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货补充", Join: "change", Reason: "验收后补充退货"})
 	if err != nil {
 		t.Fatal(err)
 	}

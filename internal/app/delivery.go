@@ -82,12 +82,43 @@ func (s *Service) ListPlanChanges(ctx context.Context, actor Actor, project, cod
 		if err != nil {
 			return err
 		}
+		ids := make([]uuid.UUID, 0)
+		for _, row := range rows {
+			if row.Kind == "scope" {
+				ids = append(ids, row.ID)
+			}
+		}
+		codes := map[uuid.UUID][]string{}
+		if len(ids) > 0 {
+			links, err := q.ListPlanChangeRequirements(ctx, ids)
+			if err != nil {
+				return err
+			}
+			for _, link := range links {
+				codes[link.PlanChangeID] = append(codes[link.PlanChangeID], link.Code)
+			}
+		}
 		items := make([]PlanChange, 0, len(rows))
 		for _, row := range rows {
-			items = append(items, PlanChange{
+			item := PlanChange{
 				ID: row.ID, Phase: row.Phase, OldPlanned: formatDate(row.OldPlanned), NewPlanned: formatDate(row.NewPlanned),
 				Reason: row.Reason, ChangedBy: row.ChangedByName, CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
-			})
+				Kind: row.Kind, Action: row.ScopeAction, Requirements: codes[row.ID],
+			}
+			if row.Kind == "scope" {
+				item.FromVersion = row.FromVersionCode
+				if row.FromVersionID == nil {
+					item.FromVersion = "需求池"
+				}
+				item.ToVersion = row.ToVersionCode
+				if row.ToVersionID == nil {
+					item.ToVersion = "需求池"
+				}
+				if item.Requirements == nil {
+					item.Requirements = []string{}
+				}
+			}
+			items = append(items, item)
 		}
 		out = Page[PlanChange]{Items: items, Total: len(items)}
 		return nil
@@ -117,7 +148,15 @@ func (s *Service) ReviewReport(ctx context.Context, actor Actor, project string,
 		if err != nil {
 			return err
 		}
-		body, err := render.ReviewHTML(reviewDocument(m.Project, view))
+		var leftovers *DeliveryLeftover
+		if view.Phase == string(domain.PhaseRelease) {
+			_, left, err := s.versionLeftovers(ctx, q, row.VersionID)
+			if err != nil {
+				return err
+			}
+			leftovers = &left
+		}
+		body, err := render.ReviewHTML(reviewDocument(m.Project, view, leftovers))
 		if err != nil {
 			return err
 		}
@@ -153,14 +192,16 @@ func (s *Service) versionForRead(ctx context.Context, q *storedb.Queries, actor 
 }
 
 type deliveryReq struct {
-	id         uuid.UUID
-	code       string
-	name       string
-	number     int32
-	statuses   map[domain.Phase]domain.Status
-	notes      map[domain.Phase]string
-	passedOn   map[domain.Phase]string
-	backfilled map[domain.Phase]bool
+	id           uuid.UUID
+	code         string
+	name         string
+	number       int32
+	statuses     map[domain.Phase]domain.Status
+	notes        map[domain.Phase]string
+	passedOn     map[domain.Phase]string
+	backfilled   map[domain.Phase]bool
+	appended     bool
+	appendReason string
 }
 
 func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m membership, row storedb.Version, view Version) (Delivery, error) {
@@ -177,7 +218,7 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			item = &deliveryReq{
 				id: phase.RequirementID, code: phase.RequirementCode, name: phase.RequirementName, number: phase.RequirementNumber,
 				statuses: map[domain.Phase]domain.Status{}, notes: map[domain.Phase]string{}, passedOn: map[domain.Phase]string{},
-				backfilled: map[domain.Phase]bool{},
+				backfilled: map[domain.Phase]bool{}, appended: phase.RequirementAppended, appendReason: phase.RequirementAppendReason,
 			}
 			byID[phase.RequirementID] = item
 			order = append(order, phase.RequirementID)
@@ -326,17 +367,86 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			OpenBugs:    openBugCount(graph, id),
 			Deployments: listOf(deployed[id]),
 			Boundaries:  listOf(bounds),
+			Appended:    req.appended, AppendReason: req.appendReason,
 		})
 	}
 	baseline, err := s.deliveryBaseline(ctx, q, row.ID)
 	if err != nil {
 		return Delivery{}, err
 	}
+	removed, owed, err := s.versionLeftovers(ctx, q, row.ID)
+	if err != nil {
+		return Delivery{}, err
+	}
 	return Delivery{
 		Project: m.Project.Code, ProjectName: m.Project.Name, Version: view.Code, Scope: view.Scope, Status: view.Status,
 		Phases: view.Phases, Released: released, InProgress: doing, Skipped: skipped, Items: listOf(items),
-		Baseline: baseline,
+		Removed: removed, Leftovers: owed, Baseline: baseline, BaselineLine: baselineLine(baseline),
 	}, nil
+}
+
+func (s *Service) versionLeftovers(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) ([]DeliveryRemoval, DeliveryLeftover, error) {
+	rows, err := q.ListScopeRemovals(ctx, versionID)
+	if err != nil {
+		return nil, DeliveryLeftover{}, err
+	}
+	removed := make([]DeliveryRemoval, 0, len(rows))
+	for _, row := range rows {
+		to := row.ToVersion
+		if to == "" {
+			to = "需求池"
+		}
+		removed = append(removed, DeliveryRemoval{
+			Code: row.Code, Name: row.Name, To: to, Reason: row.Reason,
+			At: row.CreatedAt.In(s.Now().Location()).Format("2006-01-02"),
+		})
+	}
+	bugRows, err := q.ListOpenBugsForVersion(ctx, &versionID)
+	if err != nil {
+		return nil, DeliveryLeftover{}, err
+	}
+	bugs := make([]DeliveryNamed, 0, len(bugRows))
+	for _, row := range bugRows {
+		bugs = append(bugs, DeliveryNamed{Code: row.Code, Name: row.Title})
+	}
+	depRows, err := q.ListOpenDependenciesForVersion(ctx, &versionID)
+	if err != nil {
+		return nil, DeliveryLeftover{}, err
+	}
+	deps := make([]DeliveryNamed, 0, len(depRows))
+	for _, row := range depRows {
+		deps = append(deps, DeliveryNamed{Name: row.Name, Status: row.Status})
+	}
+	if removed == nil {
+		removed = []DeliveryRemoval{}
+	}
+	return removed, DeliveryLeftover{Bugs: bugs, Dependencies: deps, Removed: removed}, nil
+}
+
+func baselineLine(baseline *DeliveryBaseline) string {
+	labels := map[string]string{
+		domain.DocRequirements: "需求说明",
+		domain.DocPrototype:    "原型",
+		domain.DocDesign:       "开发方案",
+		domain.DocTestPlan:     "测试方案",
+	}
+	byKind := map[string]int{}
+	if baseline != nil {
+		for _, doc := range baseline.Docs {
+			if doc.Version > 0 {
+				byKind[doc.Kind] = doc.Version
+			}
+		}
+	}
+	parts := make([]string, 0, 4)
+	for _, kind := range domain.DocKinds() {
+		text := "—"
+		if version := byKind[kind]; version > 0 {
+			text = "v" + strconv.Itoa(version)
+		}
+		parts = append(parts, labels[kind]+" "+text)
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (s *Service) deliveryBaseline(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) (*DeliveryBaseline, error) {
@@ -422,11 +532,16 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 		if item.Passed+item.Failed > 0 {
 			rate = strconv.Itoa(item.PassRate) + "%"
 		}
+		mark := ""
+		if item.Appended {
+			mark = "追加"
+		}
 		rows = append(rows, render.DeliveryRow{
 			Code: item.Code, Name: item.Name, Class: classLabel(item.Class), Phases: phases,
 			DoneTasks: item.DoneTasks, Built: item.Backfill, Evidence: strings.Join(item.Evidence, "；"), Links: item.Links,
 			CaseCount: item.CaseCount, Rate: rate, OpenBugs: item.OpenBugs,
 			Deployments: strings.Join(deploys, "；"), Boundaries: strings.Join(bounds, "；"),
+			Appended: mark, AppendReason: item.AppendReason,
 		})
 	}
 	baselineName := "先打基线"
@@ -453,14 +568,41 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 			baselineDocs = append(baselineDocs, text)
 		}
 	}
+	removed := make([]render.DeliveryRemovalDoc, 0, len(view.Removed))
+	for _, item := range view.Removed {
+		removed = append(removed, render.DeliveryRemovalDoc{Code: item.Code, Name: item.Name, To: item.To, Reason: item.Reason, At: item.At})
+	}
+	leftoverLines := leftoverLines(view.Leftovers)
 	return render.DeliveryDoc{
 		Project: view.Project, ProjectName: view.ProjectName, Version: view.Version, Scope: view.Scope,
 		Plan: plan, Released: view.Released, InProgress: view.InProgress, Skipped: view.Skipped, Rows: rows,
 		HasBaseline: hasBaseline, BaselineName: baselineName, BaselineAt: baselineAt, BaselineDocs: baselineDocs,
+		BaselineLine: view.BaselineLine, Removed: removed, LeftoverLines: leftoverLines,
 	}
 }
 
-func reviewDocument(project storedb.Project, view Review) render.ReviewDoc {
+func leftoverLines(left DeliveryLeftover) []string {
+	lines := make([]string, 0, len(left.Bugs)+len(left.Dependencies)+len(left.Removed))
+	for _, bug := range left.Bugs {
+		lines = append(lines, "缺陷 "+bug.Code+" "+bug.Name)
+	}
+	for _, dep := range left.Dependencies {
+		text := "外部依赖 " + dep.Name
+		if dep.Status != "" {
+			text += "（" + dep.Status + "）"
+		}
+		lines = append(lines, text)
+	}
+	for _, item := range left.Removed {
+		lines = append(lines, "移出 "+item.Code+" "+item.Name+" → "+item.To+"："+item.Reason)
+	}
+	if len(lines) == 0 {
+		return []string{"无"}
+	}
+	return lines
+}
+
+func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLeftover) render.ReviewDoc {
 	items := make([]render.ReviewItemDoc, 0, len(view.Items))
 	for _, item := range view.Items {
 		items = append(items, render.ReviewItemDoc{Code: item.Requirement, Name: item.Name, Links: item.Links})
@@ -476,11 +618,16 @@ func reviewDocument(project storedb.Project, view Review) render.ReviewDoc {
 			Issues: vote.Issues, Deadline: vote.Deadline, Checks: checks,
 		})
 	}
-	return render.ReviewDoc{
+	doc := render.ReviewDoc{
 		Project: project.Code, ProjectName: project.Name, Version: view.Version, Phase: phaseLabel(domain.Phase(view.Phase)),
 		SelfCheck: view.SelfCheck, Issues: view.Issues, Deadline: view.Deadline,
 		Items: items, Criteria: view.Criteria, Votes: votes,
 	}
+	if leftovers != nil {
+		doc.ShowVersionLeftover = true
+		doc.VersionLeftovers = leftoverLines(*leftovers)
+	}
+	return doc
 }
 
 func backfillText(day, evidence string) string {

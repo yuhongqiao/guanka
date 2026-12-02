@@ -477,9 +477,12 @@ func (s *Service) assignRow(ctx context.Context, q *storedb.Queries, actor Actor
 	if v := domain.CanAssignTask(domain.TaskStatus(row.Status)); v != nil {
 		return row, v
 	}
-	name, kind, user, agent, err := s.resolveAssignee(ctx, q, m.Project.ID, userID, agentID)
+	name, kind, user, agent, role, agentMember, err := s.resolveAssignee(ctx, q, m.Project.ID, userID, agentID)
 	if err != nil {
 		return row, err
+	}
+	if v := domain.CanWorkTask(role, agentMember, domain.Phase(row.Phase)); v != nil {
+		return row, domain.AssigneeCannotWork(name, role, domain.Phase(row.Phase))
 	}
 	updated, err := q.AssignTask(ctx, storedb.AssignTaskParams{
 		ID: row.ID, AssigneeKind: kind, AssigneeUserID: user, AssigneeAgentID: agent,
@@ -499,10 +502,10 @@ func (s *Service) assignRow(ctx context.Context, q *storedb.Queries, actor Actor
 	return updated, nil
 }
 
-func (s *Service) resolveAssignee(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, userID, agentID *uuid.UUID) (string, *string, *uuid.UUID, *uuid.UUID, error) {
+func (s *Service) resolveAssignee(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, userID, agentID *uuid.UUID) (string, *string, *uuid.UUID, *uuid.UUID, domain.Role, bool, error) {
 	rows, err := q.ListProjectMembers(ctx, projectID)
 	if err != nil {
-		return "", nil, nil, nil, err
+		return "", nil, nil, nil, "", false, err
 	}
 	for _, row := range rows {
 		if !memberActive(row) {
@@ -510,14 +513,14 @@ func (s *Service) resolveAssignee(ctx context.Context, q *storedb.Queries, proje
 		}
 		if userID != nil && row.Kind == string(KindHuman) && row.UserID != nil && *row.UserID == *userID {
 			kind := string(KindHuman)
-			return row.DisplayName, &kind, row.UserID, nil, nil
+			return row.DisplayName, &kind, row.UserID, nil, domain.Role(row.Role), false, nil
 		}
 		if agentID != nil && row.Kind == string(KindAgent) && row.AgentID != nil && *row.AgentID == *agentID {
 			kind := string(KindAgent)
-			return row.DisplayName, &kind, nil, row.AgentID, nil
+			return row.DisplayName, &kind, nil, row.AgentID, domain.Role(row.Role), true, nil
 		}
 	}
-	return "", nil, nil, nil, invalid("body.userId", "that person is not an active member")
+	return "", nil, nil, nil, "", false, invalid("body.userId", "that person is not an active member")
 }
 
 func (s *Service) presentTask(ctx context.Context, q *storedb.Queries, m membership, row storedb.Task, label string) (Task, error) {

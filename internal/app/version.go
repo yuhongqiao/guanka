@@ -153,6 +153,9 @@ func (s *Service) UpdateVersion(ctx context.Context, actor Actor, project, code 
 				if v := domain.CanCloseVersion(int(n)); v != nil {
 					return v
 				}
+				if err := s.closeVersionSprints(ctx, q, locked.ID); err != nil {
+					return err
+				}
 				action = "version.closed"
 			}
 			if status == "open" && locked.Status == "closed" {
@@ -316,6 +319,26 @@ func (s *Service) applyPlan(ctx context.Context, q *storedb.Queries, actor Actor
 	return adjustments, nil
 }
 
+func (s *Service) closeVersionSprints(ctx context.Context, q *storedb.Queries, versionID uuid.UUID) error {
+	rows, err := q.ActiveSprintsForVersion(ctx, versionID)
+	if err != nil {
+		return err
+	}
+	left := make([]domain.SprintLeftover, 0, len(rows))
+	for _, row := range rows {
+		left = append(left, domain.SprintLeftover{Code: row.Code, Tasks: int(row.OpenTasks), Bugs: int(row.OpenBugs)})
+	}
+	if v := domain.VersionSprintClose(left); v != nil {
+		return v
+	}
+	for _, row := range rows {
+		if err := q.EndSprint(ctx, row.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func (s *Service) loadVersion(ctx context.Context, q *storedb.Queries, row storedb.Version, actions []string) (Version, error) {
 	plans, err := q.ListVersionPhases(ctx, row.ID)
 	if err != nil {
@@ -353,9 +376,24 @@ func (s *Service) loadVersion(ctx context.Context, q *storedb.Queries, row store
 	if actions == nil {
 		actions = []string{}
 	}
+	snap, err := s.gateSnap(ctx, q, row.ID)
+	if err != nil {
+		return Version{}, err
+	}
+	sprints, err := q.ActiveSprintsForVersion(ctx, row.ID)
+	if err != nil {
+		return Version{}, err
+	}
+	active := make([]ActiveSprint, 0, len(sprints))
+	for _, sprint := range sprints {
+		active = append(active, ActiveSprint{
+			ID: sprint.ID, Code: sprint.Code, OpenTasks: int(sprint.OpenTasks), OpenBugs: int(sprint.OpenBugs),
+		})
+	}
 	return Version{
 		ID: row.ID, Code: row.Code, Scope: row.Scope, Status: row.Status, Phases: phases,
 		PlanChanges: int(changes), RequirementCount: int(requirements), ReleasedCount: int(released),
+		RequirementPassed: snap.passed(domain.PhaseRequirement), ActiveSprints: active,
 		AllowedActions: actions,
 	}, nil
 }
