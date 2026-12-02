@@ -193,7 +193,7 @@ func TestDeliveryFlow(t *testing.T) {
 	})
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements/REQ-001/tasks", `{"phase":"testing","name":"业务验收"}`)
 
-	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements", `{"name":"退款","version":"v1.0"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/stall/requirements", `{"name":"退款","version":"v1.0","join":"change","reason":"夜班后再加退款"}`)
 	backfillPhases(t, handler, admin, "stall", "REQ-002", [][3]string{
 		{"requirement", "2026-11-20", "需求已确认"},
 		{"prototype", "2026-11-21", "原型已看过"},

@@ -215,7 +215,7 @@ func registerRequirements(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			page, err := svc.MoveRequirements(ctx, who, in.Project, []string{in.Req}, in.Body.Version)
+			page, err := svc.MoveRequirements(ctx, who, in.Project, []string{in.Req}, in.Body.Version, in.Body.Reason)
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
@@ -230,7 +230,19 @@ func registerRequirements(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.MoveRequirements(ctx, who, in.Project, in.Body.Codes, in.Body.Version)
+			value, err := svc.MoveRequirements(ctx, who, in.Project, in.Body.Codes, in.Body.Version, in.Body.Reason)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "start-next-phases", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/start-next", Tags: []string{"requirements"}, Description: "Start each requirement's current phase when it has not started. Requirements that cannot start are listed. The others still start."},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    startNextBody
+		}) (*body[app.StartNextResult], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.StartNextPhases(ctx, who, in.Project, in.Body.Codes)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "rank-requirement", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/rank", Tags: []string{"requirements"}},
@@ -300,27 +312,33 @@ type requirementFields struct {
 	ClearConfirmed bool
 	Related        *string
 	Relation       *string
+	Join           string
+	Reason         string
+	AffectedDocs   *[]string
 }
 
 type createRequirementBody struct {
-	Version        string   `json:"version,omitempty" doc:"Version code. Omit to use the default open version. Ignored when pool is true."`
-	Pool           bool     `json:"pool,omitempty" doc:"Put the requirement in the backlog instead of a version."`
-	Name           string   `json:"name" doc:"Short name"`
-	Priority       string   `json:"priority,omitempty" doc:"low, medium or high. Defaults to medium."`
-	DocPath        string   `json:"docPath,omitempty" doc:"http(s) URL or a relative path. Omit to use a suggested path."`
-	OwnerID        string   `json:"ownerId,omitempty" doc:"Owner user id. Omit for none."`
-	Body           *string  `json:"body,omitempty"`
-	Acceptance     *string  `json:"acceptance,omitempty"`
-	StoryPoints    *float64 `json:"storyPoints,omitempty"`
-	ClearPoints    bool     `json:"clearPoints,omitempty"`
-	Source         *string  `json:"source,omitempty"`
-	RaisedBy       *string  `json:"raisedBy,omitempty"`
-	ConfirmedBy    *string  `json:"confirmedBy,omitempty"`
-	ConfirmVia     *string  `json:"confirmVia,omitempty"`
-	ConfirmedAt    *string  `json:"confirmedAt,omitempty"`
-	ClearConfirmed bool     `json:"clearConfirmed,omitempty"`
-	Related        *string  `json:"related,omitempty"`
-	Relation       *string  `json:"relation,omitempty"`
+	Version        string    `json:"version,omitempty" doc:"Version code. Omit to use the default open version. Ignored when pool is true."`
+	Pool           bool      `json:"pool,omitempty" doc:"Put the requirement in the backlog instead of a version."`
+	Name           string    `json:"name" doc:"Short name"`
+	Priority       string    `json:"priority,omitempty" doc:"low, medium or high. Defaults to medium."`
+	DocPath        string    `json:"docPath,omitempty" doc:"http(s) URL or a relative path. Omit to use a suggested path."`
+	OwnerID        string    `json:"ownerId,omitempty" doc:"Owner user id. Omit for none."`
+	Body           *string   `json:"body,omitempty"`
+	Acceptance     *string   `json:"acceptance,omitempty"`
+	StoryPoints    *float64  `json:"storyPoints,omitempty"`
+	ClearPoints    bool      `json:"clearPoints,omitempty"`
+	Source         *string   `json:"source,omitempty"`
+	RaisedBy       *string   `json:"raisedBy,omitempty"`
+	ConfirmedBy    *string   `json:"confirmedBy,omitempty"`
+	ConfirmVia     *string   `json:"confirmVia,omitempty"`
+	ConfirmedAt    *string   `json:"confirmedAt,omitempty"`
+	ClearConfirmed bool      `json:"clearConfirmed,omitempty"`
+	Related        *string   `json:"related,omitempty" doc:"Code of the original requirement. Send it with relation to link a supplement or a change in this same call."`
+	Relation       *string   `json:"relation,omitempty" doc:"supplement or change. Required together with related."`
+	Join           string    `json:"join,omitempty" doc:"change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides."`
+	Reason         string    `json:"reason,omitempty" doc:"Required when join is change."`
+	AffectedDocs   *[]string `json:"affectedDocs,omitempty" doc:"Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none."`
 }
 
 func (b createRequirementBody) input() (app.RequirementInput, error) {
@@ -399,17 +417,31 @@ func (b requirementFields) input() (app.RequirementInput, error) {
 		clearConfirmed = true
 		confirmedAt = nil
 	}
-	return app.RequirementInput{
+	out := app.RequirementInput{
 		Version: b.Version, Pool: b.Pool, Name: b.Name, Priority: b.Priority, DocPath: b.DocPath, OwnerID: owner,
 		Body: b.Body, Acceptance: b.Acceptance, StoryPoints: b.StoryPoints, ClearPoints: b.ClearPoints,
 		Source: b.Source, RaisedBy: b.RaisedBy, ConfirmedBy: b.ConfirmedBy, ConfirmVia: b.ConfirmVia,
 		ConfirmedAt: confirmedAt, ClearConfirmed: clearConfirmed, Related: b.Related, Relation: b.Relation,
-	}, nil
+		Join: b.Join, Reason: b.Reason,
+	}
+	if b.AffectedDocs != nil {
+		out.AffectedDocs = *b.AffectedDocs
+		if out.AffectedDocs == nil {
+			out.AffectedDocs = []string{}
+		}
+		out.AffectedDocsSet = true
+	}
+	return out, nil
 }
 
 type moveBody struct {
 	Version string   `json:"version,omitempty" doc:"Target version. Omit or leave empty to move back to the backlog."`
 	Codes   []string `json:"codes,omitempty" doc:"Requirement codes. Required for a batch move."`
+	Reason  string   `json:"reason,omitempty" doc:"Required when the move enters or leaves a version that has passed the requirement gate. Only a project manager can make that move."`
+}
+
+type startNextBody struct {
+	Codes []string `json:"codes" doc:"Requirement codes."`
 }
 
 type csvFile struct {

@@ -68,6 +68,25 @@ components:
         - role
         - status
       type: object
+    ActiveSprint:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        id:
+          type: string
+        openBugs:
+          format: int64
+          type: integer
+        openTasks:
+          format: int64
+          type: integer
+      required:
+        - id
+        - code
+        - openTasks
+        - openBugs
+      type: object
     Activity:
       additionalProperties: false
       properties:
@@ -400,6 +419,10 @@ components:
     BoardRow:
       additionalProperties: false
       properties:
+        appendReason:
+          type: string
+        appended:
+          type: boolean
         blocker:
           type: string
         code:
@@ -423,6 +446,7 @@ components:
         - taskDone
         - taskTotal
         - blocker
+        - appended
       type: object
     BodyStruct { Items ListAccountProject "json:\"items\"" }Body:
       additionalProperties: false
@@ -947,6 +971,11 @@ components:
       properties:
         acceptance:
           type: string
+        affectedDocs:
+          description: "Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none."
+          items:
+            type: string
+          type: array
         body:
           type: string
         clearConfirmed:
@@ -962,6 +991,9 @@ components:
         docPath:
           description: http(s) URL or a relative path. Omit to use a suggested path.
           type: string
+        join:
+          description: change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides.
+          type: string
         name:
           description: Short name
           type: string
@@ -976,9 +1008,14 @@ components:
           type: string
         raisedBy:
           type: string
+        reason:
+          description: Required when join is change.
+          type: string
         related:
+          description: Code of the original requirement. Send it with relation to link a supplement or a change in this same call.
           type: string
         relation:
+          description: supplement or change. Required together with related.
           type: string
         source:
           type: string
@@ -1199,6 +1236,8 @@ components:
       properties:
         baseline:
           $ref: "#/components/schemas/DeliveryBaseline"
+        baselineLine:
+          type: string
         inProgress:
           format: int64
           type: integer
@@ -1206,6 +1245,8 @@ components:
           items:
             $ref: "#/components/schemas/DeliveryItem"
           type: array
+        leftovers:
+          $ref: "#/components/schemas/DeliveryLeftover"
         phases:
           items:
             $ref: "#/components/schemas/PhasePlan"
@@ -1217,6 +1258,10 @@ components:
         released:
           format: int64
           type: integer
+        removed:
+          items:
+            $ref: "#/components/schemas/DeliveryRemoval"
+          type: array
         scope:
           type: string
         skipped:
@@ -1237,7 +1282,10 @@ components:
         - inProgress
         - skipped
         - items
+        - removed
+        - leftovers
         - baseline
+        - baselineLine
       type: object
     DeliveryBaseline:
       additionalProperties: false
@@ -1292,6 +1340,10 @@ components:
     DeliveryItem:
       additionalProperties: false
       properties:
+        appendReason:
+          type: string
+        appended:
+          type: boolean
         backfill:
           type: string
         boundaries:
@@ -1353,6 +1405,39 @@ components:
         - openBugs
         - deployments
         - boundaries
+        - appended
+      type: object
+    DeliveryLeftover:
+      additionalProperties: false
+      properties:
+        bugs:
+          items:
+            $ref: "#/components/schemas/DeliveryNamed"
+          type: array
+        dependencies:
+          items:
+            $ref: "#/components/schemas/DeliveryNamed"
+          type: array
+        removed:
+          items:
+            $ref: "#/components/schemas/DeliveryRemoval"
+          type: array
+      required:
+        - bugs
+        - dependencies
+        - removed
+      type: object
+    DeliveryNamed:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+        status:
+          type: string
+      required:
+        - name
       type: object
     DeliveryPhase:
       additionalProperties: false
@@ -1366,6 +1451,26 @@ components:
       required:
         - phase
         - status
+      type: object
+    DeliveryRemoval:
+      additionalProperties: false
+      properties:
+        at:
+          type: string
+        code:
+          type: string
+        name:
+          type: string
+        reason:
+          type: string
+        to:
+          type: string
+      required:
+        - code
+        - name
+        - to
+        - reason
+        - at
       type: object
     Department:
       additionalProperties: false
@@ -2041,6 +2146,9 @@ components:
     Gate:
       additionalProperties: false
       properties:
+        appended:
+          format: int64
+          type: integer
         approvers:
           items:
             type: string
@@ -2059,6 +2167,7 @@ components:
         - plannedOn
         - passedOn
         - approvers
+        - appended
       type: object
     GatePhase:
       additionalProperties: false
@@ -2553,6 +2662,9 @@ components:
           items:
             type: string
           type: array
+        reason:
+          description: Required when the move enters or leaves a version that has passed the requirement gate. Only a project manager can make that move.
+          type: string
         version:
           description: Target version. Omit or leave empty to move back to the backlog.
           type: string
@@ -3244,11 +3356,17 @@ components:
     PlanChange:
       additionalProperties: false
       properties:
+        action:
+          type: string
         changedBy:
           type: string
         createdAt:
           type: string
+        fromVersion:
+          type: string
         id:
+          type: string
+        kind:
           type: string
         newPlanned:
           type: string
@@ -3258,6 +3376,12 @@ components:
           type: string
         reason:
           type: string
+        requirements:
+          items:
+            type: string
+          type: array
+        toVersion:
+          type: string
       required:
         - id
         - phase
@@ -3266,6 +3390,7 @@ components:
         - reason
         - changedBy
         - createdAt
+        - kind
       type: object
     Portfolio:
       additionalProperties: false
@@ -3840,6 +3965,12 @@ components:
           items:
             type: string
           type: array
+        appendReason:
+          type: string
+        appended:
+          type: boolean
+        appendedAt:
+          type: string
         body:
           type: string
         bodyHtml:
@@ -3882,6 +4013,8 @@ components:
           items:
             $ref: "#/components/schemas/PhaseState"
           type: array
+        placementNote:
+          type: string
         priority:
           type: string
         raisedBy:
@@ -3933,6 +4066,7 @@ components:
         - updatedAt
         - children
         - revisions
+        - appended
       type: object
     RequirementDeployment:
       additionalProperties: false
@@ -4382,6 +4516,43 @@ components:
           type: integer
       required:
         - rowVersion
+      type: object
+    StartFailure:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        reason:
+          type: string
+      required:
+        - code
+        - reason
+      type: object
+    StartNextBody:
+      additionalProperties: false
+      properties:
+        codes:
+          description: Requirement codes.
+          items:
+            type: string
+          type: array
+      required:
+        - codes
+      type: object
+    StartNextResult:
+      additionalProperties: false
+      properties:
+        failed:
+          items:
+            $ref: "#/components/schemas/StartFailure"
+          type: array
+        started:
+          items:
+            $ref: "#/components/schemas/Requirement"
+          type: array
+      required:
+        - started
+        - failed
       type: object
     SystemInfo:
       additionalProperties: false
@@ -5004,6 +5175,10 @@ components:
     Version:
       additionalProperties: false
       properties:
+        activeSprints:
+          items:
+            $ref: "#/components/schemas/ActiveSprint"
+          type: array
         allowedActions:
           items:
             type: string
@@ -5025,6 +5200,8 @@ components:
         requirementCount:
           format: int64
           type: integer
+        requirementPassed:
+          type: boolean
         scope:
           type: string
         status:
@@ -5038,6 +5215,7 @@ components:
         - planChanges
         - requirementCount
         - releasedCount
+        - requirementPassed
         - allowedActions
       type: object
     Vote-reviewRequest:
@@ -5081,8 +5259,15 @@ components:
     WorkItem:
       additionalProperties: false
       properties:
+        applicant:
+          type: string
+        at:
+          type: string
         code:
           type: string
+        count:
+          format: int64
+          type: integer
         dueOn:
           type: string
         id:
@@ -5091,6 +5276,8 @@ components:
           type: string
         overdue:
           type: boolean
+        phase:
+          type: string
         project:
           type: string
         projectName:
@@ -5100,6 +5287,8 @@ components:
         status:
           type: string
         title:
+          type: string
+        version:
           type: string
       required:
         - kind
@@ -8872,6 +9061,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PageRequirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/start-next:
+    post:
+      description: Start each requirement's current phase when it has not started. Requirements that cannot start are listed. The others still start.
+      operationId: start-next-phases
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartNextBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartNextResult"
           description: OK
         default:
           content:
