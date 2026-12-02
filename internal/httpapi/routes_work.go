@@ -830,6 +830,19 @@ type taskImportBody struct {
 }
 
 func registerReviews(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "list-test-gaps", Method: http.MethodGet, Path: "/api/projects/{project}/test-gaps", Tags: []string{"reviews"}},
+		func(ctx context.Context, in *struct {
+			Project     string `path:"project"`
+			Version     string `query:"version" doc:"Version code. Omit to use the default open version."`
+			Requirement string `query:"requirement" doc:"Comma-separated requirement codes."`
+		}) (*body[app.TestGapList], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ListTestGaps(ctx, who, in.Project, in.Version, splitCodes(in.Requirement))
+			return result(ctx, value, err)
+		})
 	huma.Register(api, huma.Operation{OperationID: "list-reviews", Method: http.MethodGet, Path: "/api/projects/{project}/reviews", Tags: []string{"reviews"}},
 		func(ctx context.Context, in *struct {
 			Project     string `path:"project"`

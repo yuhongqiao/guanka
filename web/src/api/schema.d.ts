@@ -1980,6 +1980,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/test-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-test-gaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/test-runs": {
         parameters: {
             query?: never;
@@ -2287,10 +2303,20 @@ export interface components {
             createdAt: string;
             id: string;
             label: string;
+            note?: components["schemas"]["ActivityNote"];
             objectId?: string;
             objectType: string;
             ownerName?: string;
             project?: string;
+        };
+        ActivityNote: {
+            comment?: string;
+            conclusion?: string;
+            /** Format: int64 */
+            count?: number;
+            phase?: string;
+            reason?: string;
+            status?: string;
         };
         "Add-commentRequest": {
             body: string;
@@ -3906,6 +3932,7 @@ export interface components {
             applicantKind: string;
             applicantName: string;
             approvedDocs: components["schemas"]["MasterRef"][];
+            approvedTesting: components["schemas"]["TestingFact"][];
             approvers: components["schemas"]["Ballot"][];
             /** Format: date-time */
             createdAt: string;
@@ -3919,6 +3946,7 @@ export interface components {
             productionDeployments?: components["schemas"]["Deployment"][];
             selfCheck: string;
             status: string;
+            testGaps: components["schemas"]["TestGap"][];
             testing: components["schemas"]["TestingFact"][];
             version: string;
         };
@@ -4165,6 +4193,16 @@ export interface components {
             /** Format: int64 */
             passed: number;
             run?: string;
+        };
+        TestGap: {
+            /** Format: int64 */
+            count?: number;
+            kind: string;
+            message: string;
+            requirement: string;
+        };
+        TestGapList: {
+            items: components["schemas"]["TestGap"][];
         };
         TestRun: {
             allowedActions: string[];
@@ -9725,6 +9763,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-test-gaps": {
+        parameters: {
+            query?: {
+                /** @description Version code. Omit to use the default open version. */
+                version?: string;
+                /** @description Comma-separated requirement codes. */
+                requirement?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestGapList"];
                 };
             };
             /** @description Error */

@@ -1,20 +1,12 @@
 package app
 
+import "guanka/internal/domain"
+
+// reviewLabel is the activity text for a review, such as "v1.1 测试关验收".
 func reviewLabel(versionCode, phase string) string {
-	names := map[string]string{
-		"requirement": "需求阶段",
-		"prototype":   "原型阶段",
-		"design":      "方案阶段",
-		"development": "开发阶段",
-		"testing":     "测试阶段",
-		"release":     "上线阶段",
-	}
-	name := names[phase]
-	if name == "" {
-		name = phase
-	}
+	label := phaseLabel(domain.Phase(phase)) + "关验收"
 	if versionCode == "" {
-		return name
+		return label
 	}
-	return versionCode + " " + name
+	return versionCode + " " + label
 }

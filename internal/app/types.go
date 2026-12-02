@@ -514,6 +514,8 @@ type Review struct {
 	Approvers             []Ballot      `json:"approvers"`
 	Criteria              []string      `json:"criteria"`
 	Testing               []TestingFact `json:"testing"`
+	ApprovedTesting       []TestingFact `json:"approvedTesting"`
+	TestGaps              []TestGap     `json:"testGaps"`
 	ProductionDeployments []Deployment  `json:"productionDeployments,omitempty"`
 	AllowedActions        []string      `json:"allowedActions"`
 	CreatedAt             time.Time     `json:"createdAt"`
@@ -578,16 +580,17 @@ type Comment struct {
 
 // Activity is one recorded action.
 type Activity struct {
-	ID         uuid.UUID `json:"id"`
-	Action     string    `json:"action"`
-	Label      string    `json:"label"`
-	ActorKind  string    `json:"actorKind"`
-	ActorName  string    `json:"actorName"`
-	OwnerName  string    `json:"ownerName,omitempty"`
-	ObjectType string    `json:"objectType"`
-	ObjectID   string    `json:"objectId,omitempty"`
-	Project    string    `json:"project,omitempty"`
-	CreatedAt  time.Time `json:"createdAt"`
+	ID         uuid.UUID     `json:"id"`
+	Action     string        `json:"action"`
+	Label      string        `json:"label"`
+	Note       *ActivityNote `json:"note,omitempty"`
+	ActorKind  string        `json:"actorKind"`
+	ActorName  string        `json:"actorName"`
+	OwnerName  string        `json:"ownerName,omitempty"`
+	ObjectType string        `json:"objectType"`
+	ObjectID   string        `json:"objectId,omitempty"`
+	Project    string        `json:"project,omitempty"`
+	CreatedAt  time.Time     `json:"createdAt"`
 }
 
 // AIAgent is an AI member. The token is not included.

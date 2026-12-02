@@ -91,6 +91,21 @@ func TestFailureTextKeepsTheStepsAndTheActualOutcome(t *testing.T) {
 	}
 }
 
+func TestCoverageGapRemindsWithoutBlocking(t *testing.T) {
+	kind, count := TestCoverageGap(0, 0)
+	if kind != CoverageNone || count != 0 {
+		t.Fatalf("none = %s %d", kind, count)
+	}
+	kind, count = TestCoverageGap(2, 2)
+	if kind != CoverageNotRun || count != 2 {
+		t.Fatalf("not run = %s %d", kind, count)
+	}
+	kind, count = TestCoverageGap(2, 0)
+	if kind != "" || count != 0 {
+		t.Fatalf("executed = %s %d", kind, count)
+	}
+}
+
 func TestNextRunStatusStartsOnTheFirstResult(t *testing.T) {
 	if NextRunStatus(RunNotStarted) != RunInProgress {
 		t.Fatal(NextRunStatus(RunNotStarted))

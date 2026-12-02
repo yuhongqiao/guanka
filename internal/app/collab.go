@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -494,19 +493,13 @@ func (s *Service) ListActivity(ctx context.Context, actor Actor, project string,
 			if row.ActorKind == string(KindAgent) {
 				name = row.AgentName
 			}
-			label := ""
-			var detail map[string]any
-			if json.Unmarshal(row.Detail, &detail) == nil {
-				if text, ok := detail["label"].(string); ok {
-					label = text
-				}
-			}
+			label, note := activityLabelNote(row.Detail)
 			objectID := ""
 			if row.ObjectID != nil {
 				objectID = row.ObjectID.String()
 			}
 			items = append(items, Activity{
-				ID: row.ID, Action: row.Action, Label: label, ActorKind: row.ActorKind, ActorName: name,
+				ID: row.ID, Action: row.Action, Label: label, Note: note, ActorKind: row.ActorKind, ActorName: name,
 				OwnerName: row.OwnerName, ObjectType: row.ObjectType, ObjectID: objectID, CreatedAt: row.CreatedAt,
 			})
 		}

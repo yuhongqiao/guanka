@@ -72,6 +72,11 @@ type ReviewDoc struct {
 	Votes               []ReviewVoteDoc
 	ShowVersionLeftover bool
 	VersionLeftovers    []string
+	ShowTesting         bool
+	ApprovedHeading     string
+	ApprovedLines       []string
+	CurrentHeading      string
+	CurrentLines        []string
 }
 
 // ReviewItemDoc is one requirement covered by the review.
@@ -261,6 +266,11 @@ const reviewSrc = `<!DOCTYPE html>
 <p>期限 / Deadline：{{.Deadline}}</p>
 {{if .ShowVersionLeftover}}<h2>版本遗留 / Version leftovers</h2>
 <ul>{{range .VersionLeftovers}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .ShowTesting}}<h2>测试 / Testing</h2>
+{{if .ApprovedHeading}}<p>{{.ApprovedHeading}}</p><ul>{{range .ApprovedLines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .CurrentHeading}}<p>{{.CurrentHeading}}</p>{{end}}
+{{if .CurrentLines}}<ul>{{range .CurrentLines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{end}}
 <h2>签字 / Signature</h2>
 <p>甲方签字 / Signed by</p>
 <div class="line"></div>

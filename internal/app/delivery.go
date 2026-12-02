@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -625,11 +626,39 @@ func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLef
 		SelfCheck: view.SelfCheck, Issues: view.Issues, Deadline: view.Deadline,
 		Items: items, Criteria: view.Criteria, Votes: votes,
 	}
+	if view.Phase == string(domain.PhaseTesting) || view.Phase == string(domain.PhaseRelease) {
+		doc.ShowTesting = true
+		if len(view.ApprovedTesting) > 0 {
+			doc.ApprovedHeading = "批准时 / When approved"
+			doc.ApprovedLines = testingLines(view.ApprovedTesting)
+			if testingChanged(view.ApprovedTesting, view.Testing) {
+				doc.CurrentHeading = "现在 / Now"
+				doc.CurrentLines = testingLines(view.Testing)
+			}
+		} else {
+			doc.CurrentLines = testingLines(view.Testing)
+		}
+	}
 	if leftovers != nil {
 		doc.ShowVersionLeftover = true
 		doc.VersionLeftovers = leftoverLines(*leftovers)
 	}
 	return doc
+}
+
+func testingLines(facts []TestingFact) []string {
+	lines := make([]string, 0, len(facts))
+	for _, fact := range facts {
+		lines = append(lines, fmt.Sprintf(
+			"%s %s：用例 %d，已执行 %d，通过 %d，失败 %d，阻塞 %d，跳过 %d，未执行 %d，通过率 %d%%，未关闭缺陷 %d",
+			fact.Requirement, fact.Name, fact.CaseCount, fact.Executed, fact.Passed, fact.Failed,
+			fact.Blocked, fact.Skipped, fact.Pending, fact.PassRate, fact.OpenBugs,
+		))
+	}
+	if len(lines) == 0 {
+		return []string{"无 / None"}
+	}
+	return lines
 }
 
 func backfillText(day, evidence string) string {

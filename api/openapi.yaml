@@ -103,6 +103,8 @@ components:
           type: string
         label:
           type: string
+        note:
+          $ref: "#/components/schemas/ActivityNote"
         objectId:
           type: string
         objectType:
@@ -119,6 +121,23 @@ components:
         - actorName
         - objectType
         - createdAt
+      type: object
+    ActivityNote:
+      additionalProperties: false
+      properties:
+        comment:
+          type: string
+        conclusion:
+          type: string
+        count:
+          format: int64
+          type: integer
+        phase:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
       type: object
     Add-commentRequest:
       additionalProperties: false
@@ -4210,6 +4229,10 @@ components:
           items:
             $ref: "#/components/schemas/MasterRef"
           type: array
+        approvedTesting:
+          items:
+            $ref: "#/components/schemas/TestingFact"
+          type: array
         approvers:
           items:
             $ref: "#/components/schemas/Ballot"
@@ -4243,6 +4266,10 @@ components:
           type: string
         status:
           type: string
+        testGaps:
+          items:
+            $ref: "#/components/schemas/TestGap"
+          type: array
         testing:
           items:
             $ref: "#/components/schemas/TestingFact"
@@ -4262,6 +4289,8 @@ components:
         - approvers
         - criteria
         - testing
+        - approvedTesting
+        - testGaps
         - allowedActions
         - createdAt
       type: object
@@ -4916,6 +4945,33 @@ components:
         - failed
         - passRate
         - openBugs
+      type: object
+    TestGap:
+      additionalProperties: false
+      properties:
+        count:
+          format: int64
+          type: integer
+        kind:
+          type: string
+        message:
+          type: string
+        requirement:
+          type: string
+      required:
+        - requirement
+        - kind
+        - message
+      type: object
+    TestGapList:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/TestGap"
+          type: array
+      required:
+        - items
       type: object
     TestRun:
       additionalProperties: false
@@ -10477,6 +10533,44 @@ paths:
           description: Error
       tags:
         - tasks
+  /api/projects/{project}/test-gaps:
+    get:
+      operationId: list-test-gaps
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - description: Version code. Omit to use the default open version.
+          explode: false
+          in: query
+          name: version
+          schema:
+            description: Version code. Omit to use the default open version.
+            type: string
+        - description: Comma-separated requirement codes.
+          explode: false
+          in: query
+          name: requirement
+          schema:
+            description: Comma-separated requirement codes.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TestGapList"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - reviews
   /api/projects/{project}/test-runs:
     get:
       operationId: list-test-runs

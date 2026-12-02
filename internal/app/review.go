@@ -324,7 +324,7 @@ func (s *Service) Vote(ctx context.Context, actor Actor, project string, reviewI
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: "review.voted", ObjectType: "review", ObjectID: &row.ID, Label: reviewLabel(versionCode, row.Phase),
-			Detail: map[string]any{"conclusion": in.Conclusion},
+			Detail: map[string]any{"conclusion": in.Conclusion, "comment": trim(in.Comment)},
 		}); err != nil {
 			return err
 		}
@@ -506,7 +506,10 @@ func (s *Service) finishReview(ctx context.Context, q *storedb.Queries, actor Ac
 		}
 	}
 	if outcome == domain.OutcomePassed || outcome == domain.OutcomeConditional {
-		return s.recordApprovedVersions(ctx, q, projectID, row.ID)
+		if err := s.recordApprovedVersions(ctx, q, projectID, row.ID); err != nil {
+			return err
+		}
+		return s.recordTestFacts(ctx, q, projectID, row.VersionID, row.ID, row.Phase)
 	}
 	return nil
 }
@@ -711,15 +714,26 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 	view := Review{
 		ID: row.ID, Version: versionCode, Phase: row.Phase, Status: row.Status, SelfCheck: row.SelfCheck,
 		Issues: row.Issues, Deadline: formatDate(row.Deadline), ApplicantName: applicant, ApplicantKind: row.ApplicantKind,
-		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts, Testing: []TestingFact{},
+		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts,
+		Testing: []TestingFact{}, ApprovedTesting: []TestingFact{}, TestGaps: []TestGap{},
 		ApprovedDocs: approved, AllowedActions: actions, CreatedAt: row.CreatedAt,
 	}
-	if row.Phase == string(domain.PhaseTesting) {
+	if row.Phase == string(domain.PhaseTesting) || row.Phase == string(domain.PhaseRelease) {
 		g, err := s.loadTestGraph(ctx, q, m.Project.ID)
 		if err != nil {
 			return Review{}, err
 		}
 		view.Testing = testingFacts(g, row.VersionID, viewItems)
+		if row.Phase == string(domain.PhaseTesting) {
+			view.TestGaps = testGaps(g, row.VersionID, viewItems)
+		}
+		if row.Status == string(domain.OutcomePassed) || row.Status == string(domain.OutcomeConditional) {
+			approvedFacts, err := s.approvedTesting(ctx, q, row.ID)
+			if err != nil {
+				return Review{}, err
+			}
+			view.ApprovedTesting = approvedFacts
+		}
 	}
 	if row.Phase == string(domain.PhaseRelease) {
 		deployed, err := s.ProductionDeployments(ctx, q, m.Project.ID, row.VersionID)

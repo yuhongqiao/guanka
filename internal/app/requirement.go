@@ -200,7 +200,7 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 			}
 			if err := s.record(ctx, q, actor, ActivityInput{
 				ProjectID: &m.Project.ID, Action: "phase.skipped", ObjectType: "requirement", ObjectID: &row.ID, Label: code,
-				Detail: map[string]any{"phase": string(phase), "default": true},
+				Detail: map[string]any{"phase": string(phase), "default": true, "reason": "默认不做"},
 			}); err != nil {
 				return err
 			}
@@ -540,7 +540,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 			}
 			if err := s.record(ctx, q, actor, ActivityInput{
 				ProjectID: &m.Project.ID, Action: "phase.skipped", ObjectType: "requirement", ObjectID: &row.ID, Label: code,
-				Detail: map[string]any{"phase": phase},
+				Detail: map[string]any{"phase": phase, "reason": trim(in.Reason)},
 			}); err != nil {
 				return err
 			}

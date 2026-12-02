@@ -585,6 +585,23 @@ type ReviewMasterVersion struct {
 	UpdatedAt     time.Time
 }
 
+type ReviewTestFact struct {
+	ReviewID      uuid.UUID
+	RequirementID uuid.UUID
+	RunCode       string
+	CaseCount     int32
+	Executed      int32
+	Passed        int32
+	Failed        int32
+	Blocked       int32
+	Skipped       int32
+	Pending       int32
+	PassRate      int32
+	OpenBugs      int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type ReviewVote struct {
 	ID         uuid.UUID
 	ReviewID   uuid.UUID

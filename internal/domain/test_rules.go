@@ -80,6 +80,27 @@ func CanCompleteRun(run RunStatus, total, pending int) *Violation {
 	return nil
 }
 
+const (
+	// CoverageNone means the requirement has no active case.
+	CoverageNone = "none"
+	// CoverageNotRun means some active cases have no result in this version.
+	CoverageNotRun = "not_run"
+)
+
+// TestCoverageGap is the testing-gate reminder. active is the number of cases
+// that are not obsolete. notRun is how many of those have no pass, fail,
+// blocked, or skipped result in a test run of this version. An empty kind
+// means every active case was executed. The reminder does not block the gate.
+func TestCoverageGap(active, notRun int) (kind string, count int) {
+	if active <= 0 {
+		return CoverageNone, 0
+	}
+	if notRun > 0 {
+		return CoverageNotRun, notRun
+	}
+	return "", 0
+}
+
 // PassRate is passed ÷ (passed + failed), as an integer percent.
 // Skipped, blocked, and not-run results are not part of the rate.
 // It is 0 when there is no pass and no failure.
