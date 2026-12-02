@@ -1,27 +1,26 @@
 import { onUnmounted, ref, watch, type WatchSource } from 'vue'
 
-/** First layer matches --z-overlay. Each later one steps up. --z-toast stays above. */
+/** First layer matches --z-overlay. A new layer is one above the current top.
+ *  The count starts again after the last layer closes, so a drawer that stays
+ *  open does not push later confirms up toward --z-toast. */
 export const OVERLAY_Z_BASE = 40
 export const OVERLAY_Z_STEP = 10
 
-let next = 0
 const openOrders: number[] = []
 
 export function resetOverlayStack() {
-  next = 0
   openOrders.length = 0
 }
 
 export function claimOverlayOrder(): number {
-  next += 1
-  openOrders.push(next)
-  return next
+  const order = (openOrders.at(-1) ?? 0) + 1
+  openOrders.push(order)
+  return order
 }
 
 export function releaseOverlayOrder(order: number) {
   const index = openOrders.indexOf(order)
   if (index >= 0) openOrders.splice(index, 1)
-  if (openOrders.length === 0) next = 0
 }
 
 export function overlayZIndex(order: number): number {

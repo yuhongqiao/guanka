@@ -160,6 +160,16 @@ function usedAt(value: string | undefined): string {
   return showWhen(value, new Date(), translate('time.yesterday'))
 }
 
+function forgetToken() {
+  createdToken.value = ''
+  createdMcp.value = ''
+  copiedWhat.value = ''
+}
+
+function forgetWebhook() {
+  webhookOnce.value = ''
+}
+
 async function confirmDiscardToken(): Promise<boolean> {
   if (!createdToken.value) return true
   const ok = await confirm({
@@ -169,9 +179,7 @@ async function confirmDiscardToken(): Promise<boolean> {
     danger: true,
   })
   if (!ok) return false
-  createdToken.value = ''
-  createdMcp.value = ''
-  copiedWhat.value = ''
+  forgetToken()
   return true
 }
 
@@ -184,9 +192,31 @@ async function confirmDiscardWebhook(): Promise<boolean> {
     danger: true,
   })
   if (!ok) return false
-  webhookOnce.value = ''
+  forgetWebhook()
   return true
 }
+
+const agentCan = [
+  'project-settings.canView',
+  'project-settings.canPlan',
+  'project-settings.canWork',
+  'project-settings.canTest',
+  'project-settings.canTrack',
+  'project-settings.canRelease',
+  'project-settings.canComment',
+  'project-settings.canReview',
+] as const
+
+const agentCannot = [
+  'project-settings.cannotApprove',
+  'project-settings.cannotSkip',
+  'project-settings.cannotCloseBug',
+  'project-settings.cannotFinishDependency',
+  'project-settings.cannotBackfill',
+  'project-settings.cannotReadSecret',
+  'project-settings.cannotJoinPassed',
+  'project-settings.cannotManage',
+] as const
 
 onBeforeRouteLeave(async () => {
   if (!(await confirmDiscardToken())) return false
@@ -733,6 +763,17 @@ async function revoke(agent: { id: string; name: string }) {
           </div>
           <Button type="submit">{{ t('project-settings.addAgent') }}</Button>
         </form>
+        <section class="rounded-lg border bg-white p-4 text-sm">
+          <h2 class="text-base font-semibold">{{ t('project-settings.canTitle') }}</h2>
+          <ul class="mt-2 list-disc space-y-1 pl-5">
+            <li v-for="key in agentCan" :key="key">{{ t(key) }}</li>
+          </ul>
+          <h2 class="mt-4 text-base font-semibold">{{ t('project-settings.cannotTitle') }}</h2>
+          <ul class="mt-2 list-disc space-y-1 pl-5">
+            <li v-for="key in agentCannot" :key="key">{{ t(key) }}</li>
+          </ul>
+          <p class="mt-4 text-muted">{{ t('project-settings.agentScopeNote') }}</p>
+        </section>
         <p class="text-sm text-muted">{{ t('project-settings.revokePermanent') }}</p>
         <ul class="divide-y rounded-lg border bg-white">
           <li
@@ -916,9 +957,7 @@ async function revoke(agent: { id: string; name: string }) {
         }}</Button
       >
       <template #footer>
-        <Button variant="danger" type="button" @click="confirmDiscardToken">{{
-          t('actions.close')
-        }}</Button>
+        <Button type="button" @click="forgetToken">{{ t('project-settings.savedClose') }}</Button>
       </template>
     </Dialog>
     <Dialog
@@ -931,9 +970,7 @@ async function revoke(agent: { id: string; name: string }) {
         copiedWhat === 'webhook' ? t('project-settings.copied') : t('project-settings.copy')
       }}</Button>
       <template #footer>
-        <Button variant="danger" type="button" @click="confirmDiscardWebhook">{{
-          t('actions.close')
-        }}</Button>
+        <Button type="button" @click="forgetWebhook">{{ t('project-settings.savedClose') }}</Button>
       </template>
     </Dialog>
   </SettingsPage>

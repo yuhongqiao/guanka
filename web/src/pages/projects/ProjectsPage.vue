@@ -364,6 +364,10 @@ function projectStatus(value: string | undefined) {
   return value && te(key) ? t(key) : value || t('states.none')
 }
 
+function statusAction(value: string) {
+  return value === 'closed' ? t('projects.closeProject') : t('projects.pauseProject')
+}
+
 function phaseText(row: PortfolioRow) {
   if (!row.currentPhase && !row.phaseStatus) return t('states.none')
   const phase = row.currentPhase ? t(`phase.${row.currentPhase}`) : t('states.none')
@@ -768,12 +772,12 @@ function whenText(value: string | undefined) {
       :title="t('projects.confirmStatus', { name, status: projectStatus(status) })"
       @close="confirming = false"
     >
-      <p>{{ t('projects.confirmStatusBody', { status: projectStatus(status) }) }}</p>
+      <p>{{ t('projects.confirmStatusBody') }}</p>
       <template #footer>
         <Button variant="ghost" type="button" @click="confirming = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button :disabled="saving" @click="save(true)">{{ t('actions.save') }}</Button>
+        <Button :disabled="saving" @click="save(true)">{{ statusAction(status) }}</Button>
       </template>
     </Dialog>
   </ListPage>

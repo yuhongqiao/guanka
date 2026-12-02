@@ -8,7 +8,7 @@ import Dialog from '@/components/ui/dialog.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { i18n } from '@/i18n'
 import { confirm } from '@/lib/confirm'
-import { resetOverlayStack } from '@/lib/overlay-stack'
+import { OVERLAY_Z_BASE, OVERLAY_Z_STEP, resetOverlayStack } from '@/lib/overlay-stack'
 import { overlayPanel } from '@/test/mount'
 
 const Host = defineComponent({
@@ -151,6 +151,41 @@ describe('overlay stack', () => {
     expect(await pending).toBe(false)
     expect(document.querySelector('[data-layer="confirm"]')).toBeNull()
     expect(document.querySelector('[aria-label="编辑版本"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('keeps a reopened confirm on the second layer, under the toast', async () => {
+    const wrapper = mount(Host, { attachTo: document.body, global: { plugins: [i18n] } })
+    await openSheet(wrapper)
+    const sheet = level('编辑版本')
+    const toast = Number(
+      readFileSync(resolve('src/styles/main.css'), 'utf8').match(/--z-toast:\s*(\d+)/)?.[1],
+    )
+    for (let i = 0; i < 20; i++) {
+      const pending = confirm({
+        title: '删除部门"研发"？',
+        body: '删除后不能恢复。',
+        action: '删除',
+        danger: true,
+      })
+      await nextTick()
+      const confirmLayer = level('删除部门"研发"？')
+      expect(confirmLayer.order).toBe(sheet.order + 1)
+      expect(confirmLayer.z).toBe(sheet.z + OVERLAY_Z_STEP)
+      expect(confirmLayer.z).toBeLessThan(toast)
+      escape()
+      await nextTick()
+      expect(await pending).toBe(false)
+      expect(document.querySelector('[data-layer="confirm"]')).toBeNull()
+    }
+    expect(sheet.z).toBe(OVERLAY_Z_BASE)
+    escape()
+    await nextTick()
+    expect(document.querySelector('[aria-label="编辑版本"]')).toBeNull()
+    await openDialog(wrapper)
+    const dialog = level('关闭版本')
+    expect(dialog.order).toBe(1)
+    expect(dialog.z).toBe(OVERLAY_Z_BASE)
     wrapper.unmount()
   })
 })

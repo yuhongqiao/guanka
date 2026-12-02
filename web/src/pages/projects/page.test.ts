@@ -2,6 +2,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
 import { json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
+import projectText from './i18n'
 
 const dept = '00000000-0000-0000-0000-0000000000d1'
 const shop = {
@@ -176,11 +177,12 @@ describe('projects page', () => {
     await submitProject(wrapper)
     const dialogs = wrapper.findAll('[role="dialog"]')
     const confirm = dialogs.at(-1)
-    expect(confirm?.text()).toContain('暂停或关闭之后')
+    expect(confirm?.text()).toContain('暂停或关闭之后项目只读，要改回进行中才能再改内容。')
+    expect(confirm?.text()).not.toContain('把项目改成已暂停？')
     expect(calls.some((item) => item.method === 'PATCH')).toBe(false)
     await confirm
       ?.findAll('button')
-      .find((item) => item.text() === '保存')
+      .find((item) => item.text() === '暂停项目')
       ?.trigger('click')
     await flushPromises()
     const patched = calls.find((item) => item.method === 'PATCH')
@@ -229,7 +231,7 @@ describe('projects page', () => {
     await submitProject(wrapper)
     const again = overlayPanel(wrapper.element, '把项目"门店收银"改成已暂停？')
     const save = [...again.querySelectorAll('button')].find(
-      (item) => item.textContent?.trim() === '保存',
+      (item) => item.textContent?.trim() === '暂停项目',
     )
     save?.click()
     await flushPromises()
@@ -238,6 +240,41 @@ describe('projects page', () => {
       summary: '改过的简介',
       status: 'paused',
     })
+    wrapper.unmount()
+  })
+
+  it('asks before closing a project, and the confirm names the action', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/departments')
+        return json({ items: [{ id: dept, name: '门店部' }] })
+      if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
+      return json(shop)
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
+    await clickText(wrapper, '编辑项目')
+    await vi.waitFor(() => wrapper.get('#project-status'))
+    await fill(wrapper, 'project-status', 'closed')
+    await submitProject(wrapper)
+    const dialog = overlayPanel(wrapper.element, '把项目"门店收银"改成已关闭？')
+    expect(dialog.textContent).toContain('暂停或关闭之后项目只读，要改回进行中才能再改内容。')
+    expect(dialog.textContent).not.toContain('把项目改成已关闭？')
+    const action = [...dialog.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '关闭项目',
+    )
+    expect(action).toBeTruthy()
+    expect(action?.classList.contains('bg-primary')).toBe(true)
+    expect(projectText.en.pauseProject).toBe('Pause project')
+    expect(projectText.en.closeProject).toBe('Close project')
+    expect(projectText.en.confirmStatusBody).toContain('read-only')
+    const cancel = [...dialog.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '取消',
+    )
+    cancel?.click()
+    await flushPromises()
+    expect(overlayPanel(wrapper.element, '编辑项目')).toBeTruthy()
+    expect((wrapper.get('#project-status').element as HTMLSelectElement).value).toBe('closed')
     wrapper.unmount()
   })
 

@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
+import { confirmButton, json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
+import settingsText from './i18n'
 
 const project = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -87,6 +88,46 @@ describe('agent connection guide', () => {
     const other = wrapper.findAll('button').find((item) => item.text() === '其他')
     await other!.trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Authorization: Bearer gk_secret'))
+    wrapper.unmount()
+  })
+
+  it('lists what an AI can and cannot do under the form', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop' && init?.method === 'GET') return json(project)
+      if (url.pathname === '/api/projects/shop/members') return json({ items: [] })
+      if (url.pathname === '/api/projects/shop/phases') return json([])
+      if (url.pathname === '/api/projects/shop/agents') return json({ items: [], total: 0 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=agents')
+    await vi.waitFor(() => wrapper.get('#agent-name'))
+    const note = 'AI 实际能做的，是它的角色和上面这些的交集。例如角色是访客的 AI 只能查看。'
+    const html = wrapper.html()
+    expect(html.indexOf(note)).toBeGreaterThan(html.indexOf('id="agent-name"'))
+    const section = wrapper.findAll('section').find((item) => item.text().includes(note))
+    expect(section?.findAll('li').map((item) => item.text())).toEqual([
+      '查看项目、需求和文档',
+      '登记需求、拆任务',
+      '认领和更新任务，交完成依据和主文档',
+      '写用例、建测试单、记执行结果',
+      '提缺陷、报阻塞、登记和更新外部依赖',
+      '记发布',
+      '评论',
+      '申请验收',
+      '验收',
+      '标不做、取消任务、强制放行',
+      '关闭缺陷',
+      '把外部依赖改成"已完成"或"不做"',
+      '补录',
+      '读生产用途的机密信息，以及没允许 AI 读取的测试机密',
+      '把新需求直接加进已过需求关的版本（会放进需求池）',
+      '管理成员、令牌、仓库和验收人',
+    ])
+    expect(settingsText.en.savedClose).toBe("I've saved it, close")
+    expect(settingsText.en.agentScopeNote).toContain('guest can only view')
+    expect(settingsText.en.cannotReadSecret).toContain('not allowed for an AI')
     wrapper.unmount()
   })
 
@@ -341,10 +382,12 @@ describe('project settings page', () => {
     expect(created?.body).toContain('助手')
     expect(created?.body).not.toContain('ownerId')
 
-    const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
-    await close?.trigger('click')
-    await confirmButton('confirm-action').trigger('click')
+    const saved = wrapper.findAll('button').find((button) => button.text() === '我已保存，关闭')
+    expect(saved?.classes()).toContain('bg-primary')
+    expect(saved?.classes()).not.toContain('bg-danger')
+    await saved?.trigger('click')
     await flushPromises()
+    expect(document.querySelector('[data-testid="confirm-action"]')).toBeNull()
     expect(wrapper.find('[data-testid="token-value"]').exists()).toBe(false)
 
     const revoke = wrapper.findAll('button').find((button) => button.text() === '吊销')
@@ -358,7 +401,65 @@ describe('project settings page', () => {
     ).toBe(true)
     wrapper.unmount()
   })
+
+  it('asks before dismissing a token from the corner, Escape, or the mask', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop/agents' && init?.method === 'POST') {
+        return json({ token: 'gk_secret', mcpJson: '{}', agent: { ...agent, name: '助手' } })
+      }
+      return settings(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=agents')
+    await vi.waitFor(() => wrapper.get('#agent-name'))
+    await wrapper.get('#agent-name').setValue('助手')
+    await wrapper
+      .get('#agent-name')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="token-value"]').text()).toBe('gk_secret'),
+    )
+    await expectGuardedClose(wrapper, '令牌只显示这一次', '关掉后就再也看不到这个令牌。')
+    expect(wrapper.get('[data-testid="token-value"]').text()).toBe('gk_secret')
+    wrapper.unmount()
+  })
 })
+
+async function expectGuardedClose(
+  wrapper: Awaited<ReturnType<typeof mountApp>>,
+  label: string,
+  body: string,
+) {
+  const ask = async (fire: (panel: HTMLElement) => void) => {
+    const panel = overlayPanel(wrapper.element, label)
+    fire(panel)
+    await flushPromises()
+    await vi.waitFor(() => expect(document.body.textContent).toContain(body))
+    await confirmButton('confirm-cancel').trigger('click')
+    await flushPromises()
+    expect(document.querySelector('[data-testid="confirm-action"]')).toBeNull()
+    expect(overlayPanel(wrapper.element, label)).toBeTruthy()
+  }
+  await ask((panel) => {
+    const corner = panel.querySelector('button[aria-label="关闭"]')
+    if (!(corner instanceof HTMLButtonElement)) throw new Error('missing corner close')
+    corner.click()
+  })
+  await ask(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+  })
+  await ask((panel) => {
+    const order = panel.dataset.overlayOrder
+    const mask = [...wrapper.element.querySelectorAll('.overlay-mask')].find(
+      (item) => item instanceof HTMLElement && item.dataset.overlayOrder === order,
+    )
+    if (!mask) throw new Error('missing mask')
+    mask.dispatchEvent(
+      new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }),
+    )
+  })
+}
 
 const boundRepo = {
   bound: true,
@@ -491,10 +592,11 @@ describe('repository settings', () => {
     expect(saved?.body).toContain('shop-token-not-real')
     expect(saved?.body).not.toContain('whsec-example')
 
-    const close = wrapper.findAll('button').find((button) => button.text() === '关闭')
-    await close?.trigger('click')
-    await confirmButton('confirm-action').trigger('click')
+    const dismiss = wrapper.findAll('button').find((button) => button.text() === '我已保存，关闭')
+    expect(dismiss?.classes()).toContain('bg-primary')
+    await dismiss?.trigger('click')
     await flushPromises()
+    expect(document.querySelector('[data-testid="confirm-action"]')).toBeNull()
     expect(wrapper.find('[data-testid="webhook-secret"]').exists()).toBe(false)
 
     stubFetch((url, init) => {
@@ -510,6 +612,28 @@ describe('repository settings', () => {
       true,
     )
     synced.unmount()
+    wrapper.unmount()
+  })
+
+  it('asks before dismissing a webhook secret from the corner, Escape, or the mask', async () => {
+    stubFetch((url, init) => repoSettings(url, init, 'empty'))
+    const wrapper = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => wrapper.get('#repo-url'))
+    await wrapper.get('#repo-url').setValue('https://example.com/shop.git')
+    await wrapper
+      .get('#repo-url')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="webhook-secret"]').text()).toBe('whsec-example'),
+    )
+    await expectGuardedClose(wrapper, '这是仅此一次的密钥', '关掉后就再也看不到这个密钥。')
+    expect(wrapper.get('[data-testid="webhook-secret"]').text()).toBe('whsec-example')
+    const saved = [
+      ...overlayPanel(wrapper.element, '这是仅此一次的密钥').querySelectorAll('button'),
+    ].find((item) => item.textContent?.trim() === '我已保存，关闭')
+    expect(saved?.classList.contains('bg-danger')).toBe(false)
     wrapper.unmount()
   })
 })
