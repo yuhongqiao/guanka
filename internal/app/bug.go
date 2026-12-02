@@ -31,6 +31,7 @@ type Bug struct {
 	Resolution     string    `json:"resolution,omitempty"`
 	DuplicateOf    string    `json:"duplicateOf,omitempty"`
 	Version        string    `json:"version,omitempty"`
+	Sprint         string    `json:"sprint,omitempty"`
 	Requirement    string    `json:"requirement,omitempty"`
 	Task           string    `json:"task,omitempty"`
 	SourceCase     string    `json:"sourceCase,omitempty"`
@@ -115,6 +116,7 @@ type bugNames struct {
 	agents       map[uuid.UUID]string
 	requirements map[uuid.UUID]string
 	versions     map[uuid.UUID]string
+	sprints      map[uuid.UUID]string
 	cases        map[uuid.UUID]string
 	codes        map[uuid.UUID]string
 }
@@ -778,7 +780,18 @@ func (s *Service) loadBugNames(ctx context.Context, q *storedb.Queries, projectI
 	for _, row := range caseRows {
 		caseCodes[row.ID] = row.Code
 	}
-	return bugNames{users: users, agents: agents, requirements: requirements, versions: versionCodes, cases: caseCodes, codes: map[uuid.UUID]string{}}, nil
+	sprintRows, err := q.ListProjectSprints(ctx, projectID)
+	if err != nil {
+		return bugNames{}, err
+	}
+	sprintCodes := map[uuid.UUID]string{}
+	for _, row := range sprintRows {
+		sprintCodes[row.ID] = row.Code
+	}
+	return bugNames{
+		users: users, agents: agents, requirements: requirements, versions: versionCodes,
+		sprints: sprintCodes, cases: caseCodes, codes: map[uuid.UUID]string{},
+	}, nil
 }
 
 func (s *Service) presentBug(ctx context.Context, q *storedb.Queries, m membership, row storedb.Bug, full bool) (Bug, error) {
@@ -840,6 +853,10 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 	if row.FoundVersionID != nil {
 		version = names.versions[*row.FoundVersionID]
 	}
+	sprint := ""
+	if row.SprintID != nil {
+		sprint = names.sprints[*row.SprintID]
+	}
 	assigneeName, assigneeID := partyName(names, row.AssigneeUserID, row.AssigneeAgentID)
 	reporterName, reporterID := partyName(names, row.ReporterUserID, row.ReporterAgentID)
 	assigneeKind := ""
@@ -857,7 +874,7 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 	return Bug{
 		ID: row.ID, Code: row.Code, Title: row.Title, Steps: steps, StepsHTML: html,
 		Severity: int(row.Severity), Priority: int(row.Priority), Kind: row.Kind, Status: row.Status,
-		Resolution: row.Resolution, DuplicateOf: dup, Version: version, Requirement: requirement, Task: task, SourceCase: source,
+		Resolution: row.Resolution, DuplicateOf: dup, Version: version, Sprint: sprint, Requirement: requirement, Task: task, SourceCase: source,
 		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeID: assigneeID,
 		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),

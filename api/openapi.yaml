@@ -580,6 +580,8 @@ components:
           type: integer
         sourceCase:
           type: string
+        sprint:
+          type: string
         status:
           type: string
         steps:
@@ -4533,6 +4535,10 @@ components:
       properties:
         assignee:
           type: string
+        blockReason:
+          type: string
+        blocked:
+          type: boolean
         code:
           type: string
         estimateHours:

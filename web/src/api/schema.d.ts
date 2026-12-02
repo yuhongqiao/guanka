@@ -2484,6 +2484,7 @@ export interface components {
             /** Format: int64 */
             severity: number;
             sourceCase?: string;
+            sprint?: string;
             status: string;
             steps?: string;
             stepsHtml?: string;
@@ -4033,6 +4034,8 @@ export interface components {
         };
         SprintItem: {
             assignee?: string;
+            blockReason?: string;
+            blocked?: boolean;
             code: string;
             /** Format: double */
             estimateHours?: number;

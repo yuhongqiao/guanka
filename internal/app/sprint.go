@@ -80,6 +80,8 @@ type SprintItem struct {
 	RequirementName string    `json:"requirementName,omitempty"`
 	Assignee        string    `json:"assignee,omitempty"`
 	EstimateHours   *float64  `json:"estimateHours,omitempty"`
+	Blocked         bool      `json:"blocked,omitempty"`
+	BlockReason     string    `json:"blockReason,omitempty"`
 }
 
 // SprintPlan is the unscheduled work of the version beside the work already in the sprint.
@@ -194,7 +196,8 @@ func (s *Service) CreateSprint(ctx context.Context, actor Actor, project string,
 			return err
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "sprint.created", ObjectType: "sprint", ObjectID: &row.ID, Label: code,
+			ProjectID: &m.Project.ID, Action: "sprint.created", ObjectType: "sprint", ObjectID: &row.ID,
+			Label: sprintMention(version.Code, code),
 		}); err != nil {
 			return err
 		}
@@ -308,13 +311,14 @@ func (s *Service) UpdateSprint(ctx context.Context, actor Actor, project, sprint
 		if err != nil {
 			return err
 		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "sprint.updated", ObjectType: "sprint", ObjectID: &row.ID, Label: row.Code,
-		}); err != nil {
-			return err
-		}
 		code, err := q.VersionCode(ctx, updated.VersionID)
 		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: "sprint.updated", ObjectType: "sprint", ObjectID: &row.ID,
+			Label: sprintMention(code, row.Code),
+		}); err != nil {
 			return err
 		}
 		out = sprintView(updated, code, sprintProgress{})
@@ -359,16 +363,17 @@ func (s *Service) StartSprint(ctx context.Context, actor Actor, project, sprintI
 		if err != nil {
 			return err
 		}
+		code, err := q.VersionCode(ctx, updated.VersionID)
+		if err != nil {
+			return err
+		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "sprint.started", ObjectType: "sprint", ObjectID: &row.ID, Label: row.Code,
+			ProjectID: &m.Project.ID, Action: "sprint.started", ObjectType: "sprint", ObjectID: &row.ID,
+			Label: sprintMention(code, row.Code),
 		}); err != nil {
 			return err
 		}
 		if err := writeSprintBurndown(ctx, q, updated.ID, s.Today()); err != nil {
-			return err
-		}
-		code, err := q.VersionCode(ctx, updated.VersionID)
-		if err != nil {
 			return err
 		}
 		out = sprintView(updated, code, sprintProgress{})
@@ -412,6 +417,10 @@ func (s *Service) CloseSprint(ctx context.Context, actor Actor, project, sprintI
 		if open > 0 && move == "" {
 			return domain.CanCloseSprint(domain.SprintActive, open)
 		}
+		// Snapshot before the move, so the last point is what was left at the close.
+		if err := writeSprintBurndown(ctx, q, row.ID, s.Today()); err != nil {
+			return err
+		}
 		if open > 0 {
 			var next *uuid.UUID
 			if move == "next" {
@@ -438,14 +447,15 @@ func (s *Service) CloseSprint(ctx context.Context, actor Actor, project, sprintI
 		if err != nil {
 			return err
 		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "sprint.closed", ObjectType: "sprint", ObjectID: &row.ID, Label: row.Code,
-			Detail: map[string]any{"move": move},
-		}); err != nil {
-			return err
-		}
 		code, err := q.VersionCode(ctx, updated.VersionID)
 		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: "sprint.closed", ObjectType: "sprint", ObjectID: &row.ID,
+			Label:  sprintMention(code, row.Code),
+			Detail: map[string]any{"move": move},
+		}); err != nil {
 			return err
 		}
 		out = sprintView(updated, code, sprintProgress{})
@@ -492,8 +502,13 @@ func (s *Service) ChangeSprintItems(ctx context.Context, actor Actor, project, s
 				return err
 			}
 		}
+		code, err := q.VersionCode(ctx, row.VersionID)
+		if err != nil {
+			return err
+		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "sprint.planned", ObjectType: "sprint", ObjectID: &row.ID, Label: row.Code,
+			ProjectID: &m.Project.ID, Action: "sprint.planned", ObjectType: "sprint", ObjectID: &row.ID,
+			Label: sprintMention(code, row.Code),
 		}); err != nil {
 			return err
 		}
@@ -644,7 +659,8 @@ func (s *Service) SprintActionsToTasks(ctx context.Context, actor Actor, project
 			out = append(out, task)
 		}
 		return s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "sprint.action", ObjectType: "sprint", ObjectID: &row.ID, Label: row.Code,
+			ProjectID: &m.Project.ID, Action: "sprint.action", ObjectType: "sprint", ObjectID: &row.ID,
+			Label: sprintMention(code, row.Code),
 		})
 	})
 	return out, err
@@ -957,7 +973,57 @@ func (s *Service) sprintPlan(ctx context.Context, q *storedb.Queries, projectID 
 		plan.People = append(plan.People, name)
 	}
 	slices.Sort(plan.People)
+	marked, err := blockedUnscheduled(ctx, q, projectID, sprint.VersionID, plan.Unscheduled)
+	if err != nil {
+		return SprintPlan{}, err
+	}
+	plan.Unscheduled = marked
 	return plan, nil
+}
+
+// blockedUnscheduled marks tasks whose requirement phase is blocked and puts them last.
+// Version-level tasks and bugs are left as they are. The task can still be scheduled.
+func blockedUnscheduled(ctx context.Context, q *storedb.Queries, projectID, versionID uuid.UUID, items []SprintItem) ([]SprintItem, error) {
+	if len(items) == 0 {
+		return items, nil
+	}
+	phases, err := q.ListRequirementPhasesForVersion(ctx, &versionID)
+	if err != nil {
+		return nil, err
+	}
+	blockers, err := q.ListOpenBlockers(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	summary := map[uuid.UUID]string{}
+	for _, row := range blockers {
+		summary[row.ID] = row.Summary
+	}
+	reason := map[string]string{}
+	for _, phase := range phases {
+		if phase.Status != string(domain.StatusBlocked) {
+			continue
+		}
+		text := ""
+		if phase.BlockerID != nil {
+			text = summary[*phase.BlockerID]
+		}
+		reason[phase.RequirementCode+"\x00"+phase.Phase] = text
+	}
+	front := make([]SprintItem, 0, len(items))
+	back := make([]SprintItem, 0)
+	for _, item := range items {
+		if item.Kind == "task" && item.Requirement != "" {
+			if text, ok := reason[item.Requirement+"\x00"+item.Phase]; ok {
+				item.Blocked = true
+				item.BlockReason = text
+				back = append(back, item)
+				continue
+			}
+		}
+		front = append(front, item)
+	}
+	return append(front, back...), nil
 }
 
 type sprintWork struct {
@@ -1144,6 +1210,14 @@ func (s *Service) sprintDates(start, end string, days int) (time.Time, time.Time
 }
 
 func sprintCode(number int32) string { return "S" + strconv.Itoa(int(number)) }
+
+func sprintMention(version, code string) string {
+	version = strings.TrimSpace(version)
+	if version == "" {
+		return code
+	}
+	return version + " " + code
+}
 
 func actionLines(text string) []string {
 	var out []string

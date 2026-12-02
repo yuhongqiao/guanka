@@ -549,7 +549,17 @@ func (s *Service) presentTask(ctx context.Context, q *storedb.Queries, m members
 	}
 	users, agents := assigneeMaps(members)
 	name, _ := assigneeOf(users, agents, row)
-	return taskView(m, row, label, req, version.Code, name), nil
+	view := taskView(m, row, label, req, version.Code, name)
+	if row.SprintID != nil {
+		sprintRow, err := q.GetSprint(ctx, storedb.GetSprintParams{ID: *row.SprintID, ProjectID: m.Project.ID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return Task{}, err
+		}
+		if err == nil {
+			view.Sprint = sprintRow.Code
+		}
+	}
+	return view, nil
 }
 
 func assigneeMaps(rows []storedb.ListProjectMembersRow) (map[uuid.UUID]string, map[uuid.UUID]string) {

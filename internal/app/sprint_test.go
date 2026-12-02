@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -324,4 +325,283 @@ func TestStartSprintRecordsTodaysBurndown(t *testing.T) {
 	if err != nil || len(points) != 1 || points[0].Day != "2026-11-29" || points[0].RemainingTasks != 0 {
 		t.Fatalf("burndown = %+v %v", points, err)
 	}
+}
+
+func TestSprintPlanMarksBlockedTasksLast(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	freeReq, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Version: "v1.0", Name: "能做"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	heldReq, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Version: "v1.0", Name: "被挡住"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	versionTask, err := svc.CreateVersionTask(ctx, admin, "shop", "v1.0", TaskInput{Phase: "development", Name: "版本任务"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	free, err := svc.CreateRequirementTask(ctx, admin, "shop", freeReq.Code, TaskInput{Phase: "requirement", Name: "能做的任务"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	held, err := svc.CreateRequirementTask(ctx, admin, "shop", heldReq.Code, TaskInput{Phase: "requirement", Name: "被挡住的任务"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bug, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "算错了", Severity: 3, Version: "v1.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReportBlocker(ctx, admin, "shop", BlockerInput{Summary: "等对方接口", Requirements: []string{heldReq.Code}}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v1.0", Name: "第一周"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := svc.SprintPlan(ctx, admin, "shop", created.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(plan.Unscheduled) != 4 {
+		t.Fatalf("unscheduled = %+v", plan.Unscheduled)
+	}
+	last := plan.Unscheduled[len(plan.Unscheduled)-1]
+	if last.ID != held.ID || !last.Blocked || last.BlockReason != "等对方接口" {
+		t.Fatalf("blocked task = %+v", last)
+	}
+	for _, item := range plan.Unscheduled[:len(plan.Unscheduled)-1] {
+		if item.Blocked || item.ID == held.ID {
+			t.Fatalf("blocked task was not last: %+v", plan.Unscheduled)
+		}
+	}
+	sawFree, sawBug, sawVersion := false, false, false
+	for _, item := range plan.Unscheduled[:len(plan.Unscheduled)-1] {
+		if item.ID == free.ID {
+			sawFree = true
+		}
+		if item.ID == bug.ID {
+			sawBug = true
+		}
+		if item.ID == versionTask.ID {
+			sawVersion = true
+			if item.Blocked {
+				t.Fatal("a version task was marked blocked")
+			}
+		}
+	}
+	if !sawFree || !sawBug || !sawVersion {
+		t.Fatalf("unscheduled = %+v", plan.Unscheduled)
+	}
+	added, err := svc.ChangeSprintItems(ctx, admin, "shop", created.ID.String(), SprintItems{AddTasks: []uuid.UUID{held.ID}, AddBugs: []uuid.UUID{bug.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range added.Scheduled {
+		if item.ID == held.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the blocked task could not be added")
+	}
+	got, err := svc.GetTask(ctx, admin, "shop", held.Ref)
+	if err != nil || got.Sprint != "S1" || got.Version != "v1.0" {
+		t.Fatalf("task sprint = %+v %v", got, err)
+	}
+	shown, err := svc.GetBug(ctx, admin, "shop", bug.Code)
+	if err != nil || shown.Sprint != "S1" || shown.Version != "v1.0" {
+		t.Fatalf("bug sprint = %+v %v", shown, err)
+	}
+	labels := sprintActivityLabels(t, svc, admin)
+	if labels["sprint.created"] != "v1.0 S1" || labels["sprint.planned"] != "v1.0 S1" {
+		t.Fatalf("labels = %+v", labels)
+	}
+}
+
+func TestCloseSprintKeepsTheRemainingPoint(t *testing.T) {
+	svc := newTestService(t)
+	svc.SetNow(func() time.Time { return time.Date(2026, 12, 2, 9, 0, 0, 0, time.Local) })
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Version: "v1.0", Name: "退货"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v1.0", Name: "第一周"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := svc.StartSprint(ctx, admin, "shop", created.ID.String(), created.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := svc.CreateRequirementTask(ctx, admin, "shop", req.Code, TaskInput{Phase: "requirement", Name: "还没做"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bug, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "算错了", Severity: 3, Version: "v1.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ChangeSprintItems(ctx, admin, "shop", started.ID.String(), SprintItems{
+		AddTasks: []uuid.UUID{open.ID}, AddBugs: []uuid.UUID{bug.ID},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := svc.CloseSprint(ctx, admin, "shop", started.ID.String(), "unscheduled", started.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closed.Status != "closed" {
+		t.Fatalf("closed = %+v", closed)
+	}
+	points, err := svc.SprintBurndown(ctx, admin, "shop", closed.ID.String())
+	if err != nil || len(points) != 1 || points[0].Day != "2026-12-02" || points[0].RemainingTasks != 1 {
+		t.Fatalf("burndown = %+v %v", points, err)
+	}
+	left, err := svc.SprintPlan(ctx, admin, "shop", closed.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range left.Scheduled {
+		if item.ID == open.ID || item.ID == bug.ID {
+			t.Fatalf("open work stayed: %+v", left.Scheduled)
+		}
+	}
+	labels := sprintActivityLabels(t, svc, admin)
+	for _, action := range []string{"sprint.created", "sprint.started", "sprint.planned", "sprint.closed"} {
+		if labels[action] != "v1.0 S1" {
+			t.Fatalf("%s label = %q", action, labels[action])
+		}
+	}
+}
+
+func TestCloseSprintNextCreatesOrReuses(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Version: "v1.0", Name: "退货"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	open, err := svc.CreateRequirementTask(ctx, admin, "shop", req.Code, TaskInput{Phase: "requirement", Name: "还没做"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v1.0", Name: "第一周"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := svc.StartSprint(ctx, admin, "shop", first.ID.String(), first.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v1.0", Name: "第二周"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ChangeSprintItems(ctx, admin, "shop", started.ID.String(), SprintItems{AddTasks: []uuid.UUID{open.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CloseSprint(ctx, admin, "shop", started.ID.String(), "next", started.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	listed, err := svc.ListSprints(ctx, admin, "shop")
+	if err != nil || listed.Total != 2 {
+		t.Fatalf("sprints = %+v %v", listed.Items, err)
+	}
+	held, err := svc.SprintPlan(ctx, admin, "shop", second.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range held.Scheduled {
+		if item.ID == open.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("task was not moved onto S2: %+v", held.Scheduled)
+	}
+
+	again, err := svc.CreateRequirementTask(ctx, admin, "shop", req.Code, TaskInput{Phase: "requirement", Name: "下一件"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restarted, err := svc.StartSprint(ctx, admin, "shop", second.ID.String(), second.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ChangeSprintItems(ctx, admin, "shop", restarted.ID.String(), SprintItems{AddTasks: []uuid.UUID{again.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CloseSprint(ctx, admin, "shop", restarted.ID.String(), "next", restarted.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	listed, err = svc.ListSprints(ctx, admin, "shop")
+	if err != nil || listed.Total != 3 {
+		t.Fatalf("after create = %+v %v", listed.Items, err)
+	}
+	var created Sprint
+	for _, item := range listed.Items {
+		if item.Code == "S3" {
+			created = item
+		}
+	}
+	if created.ID == uuid.Nil || created.Status != "planning" || created.Name != "S3" {
+		t.Fatalf("new sprint = %+v", listed.Items)
+	}
+	moved, err := svc.SprintPlan(ctx, admin, "shop", created.ID.String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	found = false
+	for _, item := range moved.Scheduled {
+		if item.ID == again.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("task was not moved onto the new sprint: %+v", moved.Scheduled)
+	}
+}
+
+func sprintActivityLabels(t *testing.T, svc *Service, admin Actor) map[string]string {
+	t.Helper()
+	feed, err := svc.ListActivity(t.Context(), admin, "shop", ActivityFilter{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, item := range feed.Items {
+		if strings.HasPrefix(item.Action, "sprint.") {
+			if _, ok := out[item.Action]; !ok {
+				out[item.Action] = item.Label
+			}
+		}
+	}
+	return out
 }
