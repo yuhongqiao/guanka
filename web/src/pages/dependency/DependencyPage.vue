@@ -294,6 +294,25 @@ async function save() {
   }
 }
 
+async function markReceived() {
+  if (!item.value || item.value.status !== 'waiting') return
+  error.value = null
+  const previous = item.value.status
+  try {
+    const saved = await call(
+      api.PATCH('/api/projects/{project}/dependencies/{dependencyId}', {
+        params: { path: { project: project.value, dependencyId: dependencyId.value } },
+        body: { status: 'received', rowVersion: item.value.rowVersion },
+      }),
+    )
+    succeeded(String(t('dependency.receivedDone')))
+    askClear(previous, saved)
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
 async function markDone() {
   if (!item.value) return
   error.value = null
@@ -400,6 +419,12 @@ async function reportBlocker() {
         >
           {{ t('dependency.blocker') }}
         </Button>
+        <Button
+          v-if="item.status === 'waiting' && allows('edit')"
+          data-testid="dep-received"
+          @click="markReceived"
+          >{{ t('dependency.received') }}</Button
+        >
         <Button v-if="allows('complete')" data-testid="dep-done" @click="showDone = true">{{
           t('dependency.done')
         }}</Button>

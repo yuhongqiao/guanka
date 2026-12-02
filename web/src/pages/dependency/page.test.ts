@@ -69,6 +69,7 @@ describe('dependency page', () => {
     expect(wrapper.text()).toContain('报文样例已到')
     expect(wrapper.text()).toContain('测试商户')
     expect(wrapper.text()).toContain('逾期 4 天')
+    expect(wrapper.find('[data-testid="dep-received"]').exists()).toBe(false)
     expect(wrapper.get('[data-testid="dep-overdue"]').classes()).toContain('text-danger')
     expect(wrapper.text()).not.toContain('显示')
     const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑外部依赖')
@@ -157,6 +158,78 @@ describe('dependency page', () => {
     await again?.trigger('click')
     await wrapper.get('[data-testid="dep-status"]').setValue('received')
     await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => wrapper.get('[data-testid="dep-clear-together"]'))
+    await wrapper.get('[data-testid="dep-clear-together"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(clears.some((path) => path.endsWith('/blockers/b1/clear'))).toBe(true),
+    )
+    wrapper.unmount()
+  })
+
+  it('marks materials received from the header when nothing is blocked', async () => {
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.includes('/dependencies/') && init?.method === 'PATCH') {
+        if (typeof init.body === 'string') bodies.push(init.body)
+        return json({ ...item, status: 'received', blockers: [] })
+      }
+      if (url.pathname.includes('/dependencies/')) {
+        return json({ ...item, status: 'waiting', blockers: [] })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
+    await wrapper.get('[data-testid="dep-received"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.length).toBeGreaterThan(0))
+    const sent = JSON.parse(bodies[0] ?? '{}') as { status?: string; rowVersion?: number }
+    expect(sent.status).toBe('received')
+    expect(sent.rowVersion).toBe(2)
+    expect(Object.keys(sent)).toEqual(['status', 'rowVersion'])
+    expect(wrapper.text()).not.toContain('要一起解除吗')
+    wrapper.unmount()
+  })
+
+  it('asks to clear linked blockers when materials are marked received', async () => {
+    const clears: string[] = []
+    const blocker = {
+      id: 'b1',
+      summary: '等银行测试账号',
+      status: 'open',
+      requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/clear')) {
+        clears.push(url.pathname)
+        return json({ id: 'b1', status: 'cleared' })
+      }
+      if (url.pathname.includes('/dependencies/') && init?.method === 'PATCH') {
+        return json({ ...item, status: 'received', blockers: [blocker] })
+      }
+      if (url.pathname.includes('/dependencies/')) {
+        return json({ ...item, status: 'waiting', blockers: [blocker] })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
+    await wrapper.get('[data-testid="dep-received"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("关联的阻塞'等银行测试账号'还开着，要一起解除吗？"),
+    )
+    await wrapper.get('[data-testid="dep-clear-later"]').trigger('click')
+    await flushPromises()
+    expect(clears).toEqual([])
+
+    await wrapper.get('[data-testid="dep-received"]').trigger('click')
     await flushPromises()
     await vi.waitFor(() => wrapper.get('[data-testid="dep-clear-together"]'))
     await wrapper.get('[data-testid="dep-clear-together"]').trigger('click')

@@ -135,6 +135,10 @@ function statusLabel(value: string) {
     : value
 }
 
+function openGap(status: string) {
+  return status !== 'done' && status !== 'wont'
+}
+
 function clearList() {
   setQuery({ q: undefined, kind: undefined, status: undefined, owner: undefined, open: undefined })
   searchText.value = ''
@@ -281,16 +285,30 @@ async function createDependency() {
               </td>
               <td class="p-2">{{ item.party }}</td>
               <td class="p-2">{{ kindLabel(item.kind) }}</td>
-              <td class="p-2">{{ statusLabel(item.status) }}</td>
               <td class="p-2">
-                {{ item.agreedOn || '—' }}
-                <span v-if="item.overdue" class="text-danger" data-testid="dep-overdue">
-                  {{ t('dependencies.overdue', { count: item.overdueDays }) }}
-                </span>
+                <span class="status" :data-status="item.status">{{
+                  statusLabel(item.status)
+                }}</span>
+              </td>
+              <td class="p-2">
+                <span v-if="openGap(item.status) && !item.agreedOn" class="text-warning">{{
+                  t('dependencies.unagreed')
+                }}</span>
+                <template v-else>
+                  {{ item.agreedOn || '—' }}
+                  <span v-if="item.overdue" class="text-danger" data-testid="dep-overdue">
+                    {{ t('dependencies.overdue', { count: item.overdueDays }) }}
+                  </span>
+                </template>
               </td>
               <td class="p-2">{{ item.needed }}</td>
               <td class="p-2">{{ item.requirements.map((link) => link.code).join(' ') }}</td>
-              <td class="p-2">{{ item.ownerName }}</td>
+              <td class="p-2">
+                <span v-if="openGap(item.status) && !item.ownerName" class="text-warning">{{
+                  t('dependencies.unassigned')
+                }}</span>
+                <template v-else>{{ item.ownerName }}</template>
+              </td>
               <td class="p-2">{{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}</td>
             </tr>
           </tbody>

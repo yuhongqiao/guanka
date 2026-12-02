@@ -83,4 +83,40 @@ describe('dependencies page', () => {
     expect(sent).not.toHaveProperty('status')
     wrapper.unmount()
   })
+
+  it('marks a missing date and owner, and leaves a finished dependency unmarked', async () => {
+    const waiting = {
+      ...item,
+      id: '00000000-0000-0000-0000-000000000071',
+      name: '缺项',
+      agreedOn: '',
+      ownerName: '',
+      overdue: false,
+    }
+    const done = {
+      ...item,
+      id: '00000000-0000-0000-0000-000000000072',
+      name: '已完',
+      status: 'done',
+      agreedOn: '',
+      ownerName: '',
+      overdue: false,
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/dependencies') && init?.method !== 'POST') {
+        return json({ items: [waiting, done], total: 2 })
+      }
+      return page(url, init, 'empty')
+    })
+    const wrapper = await mountApp('/projects/shop/dependencies')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('缺项'))
+    expect(wrapper.text().match(/未约定/g)).toEqual(['未约定'])
+    expect(wrapper.text().match(/未指定/g)).toEqual(['未指定'])
+    expect(wrapper.get('.text-warning').classes()).toContain('text-warning')
+    const labels = wrapper.findAll('.status')
+    expect(labels[0]?.text()).toContain('等资料')
+    expect(labels[1]?.text()).toContain('已完成')
+    expect(labels[0]?.classes()).toContain('status')
+    wrapper.unmount()
+  })
 })
