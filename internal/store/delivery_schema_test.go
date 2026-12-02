@@ -155,7 +155,7 @@ func TestDeliverySchema(t *testing.T) {
 	_, err = pool.Exec(ctx, `
 		INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned, reason, changed_by)
 		VALUES ($1, $2, 'development', '2026-12-01', '2026-12-01', '没改', $3)`, projectID, versionID, userID)
-	wantViolation(t, err, "23514", "plan_change_dates_check")
+	wantViolation(t, err, "23514", "plan_change_shape_check")
 	_, err = pool.Exec(ctx, `
 		INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned, reason, changed_by)
 		VALUES ($1, $2, 'development', NULL, '2026-12-20', '   ', $3)`, projectID, versionID, userID)

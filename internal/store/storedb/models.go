@@ -428,15 +428,26 @@ type PhaseCriterion struct {
 }
 
 type PlanChange struct {
-	ID         uuid.UUID
-	ProjectID  uuid.UUID
-	VersionID  uuid.UUID
-	Phase      string
-	OldPlanned *time.Time
-	NewPlanned *time.Time
-	Reason     string
-	ChangedBy  uuid.UUID
-	CreatedAt  time.Time
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	VersionID     uuid.UUID
+	Phase         string
+	OldPlanned    *time.Time
+	NewPlanned    *time.Time
+	Reason        string
+	ChangedBy     uuid.UUID
+	CreatedAt     time.Time
+	Kind          string
+	ScopeAction   string
+	FromVersionID *uuid.UUID
+	ToVersionID   *uuid.UUID
+}
+
+type PlanChangeRequirement struct {
+	PlanChangeID  uuid.UUID
+	RequirementID uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Project struct {
@@ -503,6 +514,10 @@ type Requirement struct {
 	RelatedRequirementID *uuid.UUID
 	Relation             string
 	AffectedDocs         []string
+	Appended             bool
+	AppendReason         string
+	AppendedAt           *time.Time
+	ExemptPhases         []string
 }
 
 type RequirementPhase struct {

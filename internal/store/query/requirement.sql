@@ -145,7 +145,20 @@ JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = $1 AND rp.phase = $2;
 
 -- name: ListRequirementPhasesForVersion :many
-SELECT rp.*, r.code AS requirement_code, r.number AS requirement_number, r.name AS requirement_name
+SELECT rp.*, r.code AS requirement_code, r.number AS requirement_number, r.name AS requirement_name,
+    r.appended AS requirement_appended, r.append_reason AS requirement_append_reason,
+    r.exempt_phases AS requirement_exempt_phases
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = $1;
+
+-- name: SetRequirementAppend :one
+UPDATE requirement
+SET appended = true, append_reason = $2, appended_at = $3, exempt_phases = $4
+WHERE id = $1
+RETURNING *;
+
+-- name: ClearRequirementAppend :exec
+UPDATE requirement
+SET appended = false, append_reason = '', appended_at = NULL, exempt_phases = '{}'
+WHERE id = $1;

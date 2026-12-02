@@ -3,13 +3,61 @@ INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned
 VALUES ($1, $2, $3, $4, $5, $6, $7)
 RETURNING *;
 
+-- name: InsertScopePlanChange :one
+INSERT INTO plan_change (
+    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id
+) VALUES (
+    $1, $2, '', $3, $4, 'scope', $5, $6, $7
+)
+RETURNING *;
+
+-- name: InsertPlanChangeRequirement :exec
+INSERT INTO plan_change_requirement (plan_change_id, requirement_id) VALUES ($1, $2);
+
+-- name: ListPlanChangeRequirements :many
+SELECT pcr.plan_change_id, r.code
+FROM plan_change_requirement pcr
+JOIN requirement r ON r.id = pcr.requirement_id
+WHERE pcr.plan_change_id = ANY(sqlc.arg('ids')::uuid[])
+ORDER BY r.number;
+
 -- name: ListPlanChanges :many
 SELECT pc.id, pc.project_id, pc.version_id, pc.phase, pc.old_planned, pc.new_planned, pc.reason,
-    pc.changed_by, pc.created_at, u.name AS changed_by_name
+    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id,
+    u.name AS changed_by_name,
+    coalesce(fv.code, '')::text AS from_version_code,
+    coalesce(tv.code, '')::text AS to_version_code
 FROM plan_change pc
 JOIN "user" u ON u.id = pc.changed_by
+LEFT JOIN version fv ON fv.id = pc.from_version_id
+LEFT JOIN version tv ON tv.id = pc.to_version_id
 WHERE pc.version_id = $1 AND pc.project_id = $2
 ORDER BY pc.created_at DESC, pc.id DESC;
+
+-- name: ListScopeRemovals :many
+SELECT r.code, r.name, pc.reason, pc.created_at, coalesce(tv.code, '')::text AS to_version
+FROM plan_change pc
+JOIN plan_change_requirement pcr ON pcr.plan_change_id = pc.id
+JOIN requirement r ON r.id = pcr.requirement_id
+LEFT JOIN version tv ON tv.id = pc.to_version_id
+WHERE pc.version_id = $1 AND pc.kind = 'scope' AND pc.scope_action = 'remove'
+ORDER BY pc.created_at, r.number;
+
+-- name: ListOpenBugsForVersion :many
+SELECT DISTINCT b.code, b.title, b.number
+FROM bug b
+LEFT JOIN requirement r ON r.id = b.requirement_id
+WHERE b.status <> 'closed'
+  AND (b.found_version_id = $1 OR r.version_id = $1)
+ORDER BY b.number;
+
+-- name: ListOpenDependenciesForVersion :many
+SELECT DISTINCT d.id, d.name, d.status, d.needed
+FROM dependency d
+JOIN dependency_requirement dr ON dr.dependency_id = d.id
+JOIN requirement r ON r.id = dr.requirement_id
+WHERE r.version_id = $1 AND d.status NOT IN ('done', 'wont')
+ORDER BY d.name, d.id;
 
 -- name: CountPlanChangesForVersion :one
 SELECT count(*)::bigint FROM plan_change WHERE version_id = $1;

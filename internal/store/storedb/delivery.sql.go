@@ -51,7 +51,7 @@ func (q *Queries) CountRequirementsForVersion(ctx context.Context, versionID *uu
 const insertPlanChange = `-- name: InsertPlanChange :one
 INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned, reason, changed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id
 `
 
 type InsertPlanChangeParams struct {
@@ -85,6 +85,72 @@ func (q *Queries) InsertPlanChange(ctx context.Context, arg InsertPlanChangePara
 		&i.Reason,
 		&i.ChangedBy,
 		&i.CreatedAt,
+		&i.Kind,
+		&i.ScopeAction,
+		&i.FromVersionID,
+		&i.ToVersionID,
+	)
+	return i, err
+}
+
+const insertPlanChangeRequirement = `-- name: InsertPlanChangeRequirement :exec
+INSERT INTO plan_change_requirement (plan_change_id, requirement_id) VALUES ($1, $2)
+`
+
+type InsertPlanChangeRequirementParams struct {
+	PlanChangeID  uuid.UUID
+	RequirementID uuid.UUID
+}
+
+func (q *Queries) InsertPlanChangeRequirement(ctx context.Context, arg InsertPlanChangeRequirementParams) error {
+	_, err := q.db.Exec(ctx, insertPlanChangeRequirement, arg.PlanChangeID, arg.RequirementID)
+	return err
+}
+
+const insertScopePlanChange = `-- name: InsertScopePlanChange :one
+INSERT INTO plan_change (
+    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id
+) VALUES (
+    $1, $2, '', $3, $4, 'scope', $5, $6, $7
+)
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id
+`
+
+type InsertScopePlanChangeParams struct {
+	ProjectID     uuid.UUID
+	VersionID     uuid.UUID
+	Reason        string
+	ChangedBy     uuid.UUID
+	ScopeAction   string
+	FromVersionID *uuid.UUID
+	ToVersionID   *uuid.UUID
+}
+
+func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlanChangeParams) (PlanChange, error) {
+	row := q.db.QueryRow(ctx, insertScopePlanChange,
+		arg.ProjectID,
+		arg.VersionID,
+		arg.Reason,
+		arg.ChangedBy,
+		arg.ScopeAction,
+		arg.FromVersionID,
+		arg.ToVersionID,
+	)
+	var i PlanChange
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.VersionID,
+		&i.Phase,
+		&i.OldPlanned,
+		&i.NewPlanned,
+		&i.Reason,
+		&i.ChangedBy,
+		&i.CreatedAt,
+		&i.Kind,
+		&i.ScopeAction,
+		&i.FromVersionID,
+		&i.ToVersionID,
 	)
 	return i, err
 }
@@ -124,11 +190,125 @@ func (q *Queries) ListOpenBlockersByRequirement(ctx context.Context, versionID *
 	return items, nil
 }
 
+const listOpenBugsForVersion = `-- name: ListOpenBugsForVersion :many
+SELECT DISTINCT b.code, b.title, b.number
+FROM bug b
+LEFT JOIN requirement r ON r.id = b.requirement_id
+WHERE b.status <> 'closed'
+  AND (b.found_version_id = $1 OR r.version_id = $1)
+ORDER BY b.number
+`
+
+type ListOpenBugsForVersionRow struct {
+	Code   string
+	Title  string
+	Number int32
+}
+
+func (q *Queries) ListOpenBugsForVersion(ctx context.Context, foundVersionID *uuid.UUID) ([]ListOpenBugsForVersionRow, error) {
+	rows, err := q.db.Query(ctx, listOpenBugsForVersion, foundVersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenBugsForVersionRow
+	for rows.Next() {
+		var i ListOpenBugsForVersionRow
+		if err := rows.Scan(&i.Code, &i.Title, &i.Number); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOpenDependenciesForVersion = `-- name: ListOpenDependenciesForVersion :many
+SELECT DISTINCT d.id, d.name, d.status, d.needed
+FROM dependency d
+JOIN dependency_requirement dr ON dr.dependency_id = d.id
+JOIN requirement r ON r.id = dr.requirement_id
+WHERE r.version_id = $1 AND d.status NOT IN ('done', 'wont')
+ORDER BY d.name, d.id
+`
+
+type ListOpenDependenciesForVersionRow struct {
+	ID     uuid.UUID
+	Name   string
+	Status string
+	Needed string
+}
+
+func (q *Queries) ListOpenDependenciesForVersion(ctx context.Context, versionID *uuid.UUID) ([]ListOpenDependenciesForVersionRow, error) {
+	rows, err := q.db.Query(ctx, listOpenDependenciesForVersion, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOpenDependenciesForVersionRow
+	for rows.Next() {
+		var i ListOpenDependenciesForVersionRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.Needed,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPlanChangeRequirements = `-- name: ListPlanChangeRequirements :many
+SELECT pcr.plan_change_id, r.code
+FROM plan_change_requirement pcr
+JOIN requirement r ON r.id = pcr.requirement_id
+WHERE pcr.plan_change_id = ANY($1::uuid[])
+ORDER BY r.number
+`
+
+type ListPlanChangeRequirementsRow struct {
+	PlanChangeID uuid.UUID
+	Code         string
+}
+
+func (q *Queries) ListPlanChangeRequirements(ctx context.Context, ids []uuid.UUID) ([]ListPlanChangeRequirementsRow, error) {
+	rows, err := q.db.Query(ctx, listPlanChangeRequirements, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPlanChangeRequirementsRow
+	for rows.Next() {
+		var i ListPlanChangeRequirementsRow
+		if err := rows.Scan(&i.PlanChangeID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPlanChanges = `-- name: ListPlanChanges :many
 SELECT pc.id, pc.project_id, pc.version_id, pc.phase, pc.old_planned, pc.new_planned, pc.reason,
-    pc.changed_by, pc.created_at, u.name AS changed_by_name
+    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id,
+    u.name AS changed_by_name,
+    coalesce(fv.code, '')::text AS from_version_code,
+    coalesce(tv.code, '')::text AS to_version_code
 FROM plan_change pc
 JOIN "user" u ON u.id = pc.changed_by
+LEFT JOIN version fv ON fv.id = pc.from_version_id
+LEFT JOIN version tv ON tv.id = pc.to_version_id
 WHERE pc.version_id = $1 AND pc.project_id = $2
 ORDER BY pc.created_at DESC, pc.id DESC
 `
@@ -139,16 +319,22 @@ type ListPlanChangesParams struct {
 }
 
 type ListPlanChangesRow struct {
-	ID            uuid.UUID
-	ProjectID     uuid.UUID
-	VersionID     uuid.UUID
-	Phase         string
-	OldPlanned    *time.Time
-	NewPlanned    *time.Time
-	Reason        string
-	ChangedBy     uuid.UUID
-	CreatedAt     time.Time
-	ChangedByName string
+	ID              uuid.UUID
+	ProjectID       uuid.UUID
+	VersionID       uuid.UUID
+	Phase           string
+	OldPlanned      *time.Time
+	NewPlanned      *time.Time
+	Reason          string
+	ChangedBy       uuid.UUID
+	CreatedAt       time.Time
+	Kind            string
+	ScopeAction     string
+	FromVersionID   *uuid.UUID
+	ToVersionID     *uuid.UUID
+	ChangedByName   string
+	FromVersionCode string
+	ToVersionCode   string
 }
 
 func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams) ([]ListPlanChangesRow, error) {
@@ -170,7 +356,57 @@ func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams
 			&i.Reason,
 			&i.ChangedBy,
 			&i.CreatedAt,
+			&i.Kind,
+			&i.ScopeAction,
+			&i.FromVersionID,
+			&i.ToVersionID,
 			&i.ChangedByName,
+			&i.FromVersionCode,
+			&i.ToVersionCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listScopeRemovals = `-- name: ListScopeRemovals :many
+SELECT r.code, r.name, pc.reason, pc.created_at, coalesce(tv.code, '')::text AS to_version
+FROM plan_change pc
+JOIN plan_change_requirement pcr ON pcr.plan_change_id = pc.id
+JOIN requirement r ON r.id = pcr.requirement_id
+LEFT JOIN version tv ON tv.id = pc.to_version_id
+WHERE pc.version_id = $1 AND pc.kind = 'scope' AND pc.scope_action = 'remove'
+ORDER BY pc.created_at, r.number
+`
+
+type ListScopeRemovalsRow struct {
+	Code      string
+	Name      string
+	Reason    string
+	CreatedAt time.Time
+	ToVersion string
+}
+
+func (q *Queries) ListScopeRemovals(ctx context.Context, versionID uuid.UUID) ([]ListScopeRemovalsRow, error) {
+	rows, err := q.db.Query(ctx, listScopeRemovals, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListScopeRemovalsRow
+	for rows.Next() {
+		var i ListScopeRemovalsRow
+		if err := rows.Scan(
+			&i.Code,
+			&i.Name,
+			&i.Reason,
+			&i.CreatedAt,
+			&i.ToVersion,
 		); err != nil {
 			return nil, err
 		}

@@ -42,6 +42,23 @@ SET status = 'active', version = version + 1
 WHERE id = sqlc.arg('id') AND version = sqlc.arg('version') AND status = 'planning'
 RETURNING *;
 
+-- name: ActiveSprintsForVersion :many
+SELECT s.id, s.code,
+    (
+        SELECT count(*)::bigint FROM task t
+        WHERE t.sprint_id = s.id AND t.status IN ('not_started', 'in_progress')
+    ) AS open_tasks,
+    (
+        SELECT count(*)::bigint FROM bug b
+        WHERE b.sprint_id = s.id AND b.status = 'active'
+    ) AS open_bugs
+FROM sprint s
+WHERE s.version_id = $1 AND s.status = 'active'
+ORDER BY s.code, s.id;
+
+-- name: EndSprint :exec
+UPDATE sprint SET status = 'closed' WHERE id = $1 AND status = 'active';
+
 -- name: CloseSprint :one
 UPDATE sprint
 SET status = 'closed', version = version + 1

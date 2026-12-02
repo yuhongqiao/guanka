@@ -41,6 +41,53 @@ func (q *Queries) ActiveSprintInVersion(ctx context.Context, versionID uuid.UUID
 	return i, err
 }
 
+const activeSprintsForVersion = `-- name: ActiveSprintsForVersion :many
+SELECT s.id, s.code,
+    (
+        SELECT count(*)::bigint FROM task t
+        WHERE t.sprint_id = s.id AND t.status IN ('not_started', 'in_progress')
+    ) AS open_tasks,
+    (
+        SELECT count(*)::bigint FROM bug b
+        WHERE b.sprint_id = s.id AND b.status = 'active'
+    ) AS open_bugs
+FROM sprint s
+WHERE s.version_id = $1 AND s.status = 'active'
+ORDER BY s.code, s.id
+`
+
+type ActiveSprintsForVersionRow struct {
+	ID        uuid.UUID
+	Code      string
+	OpenTasks int64
+	OpenBugs  int64
+}
+
+func (q *Queries) ActiveSprintsForVersion(ctx context.Context, versionID uuid.UUID) ([]ActiveSprintsForVersionRow, error) {
+	rows, err := q.db.Query(ctx, activeSprintsForVersion, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ActiveSprintsForVersionRow
+	for rows.Next() {
+		var i ActiveSprintsForVersionRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.OpenTasks,
+			&i.OpenBugs,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeSprint = `-- name: CloseSprint :one
 UPDATE sprint
 SET status = 'closed', version = version + 1
@@ -76,6 +123,15 @@ func (q *Queries) CloseSprint(ctx context.Context, arg CloseSprintParams) (Sprin
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const endSprint = `-- name: EndSprint :exec
+UPDATE sprint SET status = 'closed' WHERE id = $1 AND status = 'active'
+`
+
+func (q *Queries) EndSprint(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, endSprint, id)
+	return err
 }
 
 const getSprint = `-- name: GetSprint :one

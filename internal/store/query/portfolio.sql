@@ -31,7 +31,8 @@ FROM version_phase
 WHERE version_id = ANY(sqlc.arg('version_ids')::uuid[]);
 
 -- name: RequirementPhaseFacts :many
-SELECT r.version_id, r.id AS requirement_id, rp.phase, rp.status
+SELECT r.version_id, r.id AS requirement_id, rp.phase, rp.status,
+    r.appended, r.exempt_phases
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = ANY(sqlc.arg('version_ids')::uuid[]);
@@ -100,7 +101,10 @@ JOIN member m ON m.project_id = p.id
     AND m.kind = 'human'
     AND m.user_id = sqlc.arg('user_id')
     AND m.status = 'active'
-    AND m.role IN ('manager', 'developer', 'tester')
+    AND (
+        m.role IN ('manager', 'developer', 'tester')
+        OR (m.role = 'business' AND t.phase = 'testing')
+    )
 WHERE t.assignee_kind IS NULL
   AND t.assignee_user_id IS NULL
   AND t.assignee_agent_id IS NULL
@@ -139,7 +143,17 @@ SELECT
         WHERE ri.review_id = r.id
         ORDER BY req.code
         LIMIT 1
-    ), '')::text AS requirement_code
+    ), '')::text AS requirement_code,
+    (
+        SELECT count(*)::bigint
+        FROM review_item ri
+        WHERE ri.review_id = r.id
+    ) AS requirement_count,
+    r.created_at,
+    CASE
+        WHEN r.applicant_kind = 'human' THEN coalesce(applicant.name, '')
+        ELSE coalesce(applicant_agent.name, '')
+    END::text AS applicant_name
 FROM review r
 JOIN version v ON v.id = r.version_id
 JOIN project p ON p.id = v.project_id
@@ -149,6 +163,8 @@ JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = sqlc.a
     AND m.status = 'active' AND m.role <> 'guest'
 JOIN "user" u ON u.id = sqlc.arg('user_id') AND u.status = 'active'
 LEFT JOIN review_vote vote ON vote.review_id = r.id AND vote.user_id = sqlc.arg('user_id')
+LEFT JOIN "user" applicant ON applicant.id = r.applicant_user_id
+LEFT JOIN agent applicant_agent ON applicant_agent.id = r.applicant_agent_id
 WHERE r.status = 'pending' AND vote.id IS NULL
 ORDER BY r.created_at, r.id;
 
