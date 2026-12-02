@@ -37,6 +37,9 @@ const (
 	CodeOIDCNotConfigured      RuleCode = "OIDC_NOT_CONFIGURED"       // REQ-022: single sign-on is not set up
 	CodeSMTPFailed             RuleCode = "SMTP_FAILED"               // REQ-022: the mail server refused the message
 	CodeSignupDomainDenied     RuleCode = "SIGNUP_DOMAIN_DENIED"      // REQ-022: the email domain is not allowed to register
+	CodeJoinRequired           RuleCode = "JOIN_REQUIRED"             // REQ-014: a version past the requirement gate needs change or new
+	CodeAssigneeCannotWork     RuleCode = "ASSIGNEE_CANNOT_WORK"      // §8: the assignee's role cannot finish this phase
+	CodeSprintsUnfinished      RuleCode = "SPRINTS_UNFINISHED"        // rule 10: a version cannot close while a sprint still has work
 )
 
 // Violation explains why a rule refused a change. Rules return nil when the change is

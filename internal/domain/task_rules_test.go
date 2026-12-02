@@ -74,6 +74,36 @@ func TestNoNewTasksForAPhaseUnderReviewPassedOrSkipped(t *testing.T) {
 	}
 }
 
+func TestCanWorkTaskByRoleAndPhase(t *testing.T) {
+	phases := AllPhases()
+	roles := []Role{RoleManager, RoleDeveloper, RoleTester, RoleBusiness, RoleGuest}
+	for _, role := range roles {
+		for _, phase := range phases {
+			for _, agent := range []bool{false, true} {
+				got := codeOf(CanWorkTask(role, agent, phase))
+				want := RuleCode("")
+				switch role {
+				case RoleGuest:
+					want = CodeForbidden
+				case RoleBusiness:
+					if phase != PhaseTesting {
+						want = CodeForbidden
+					}
+				}
+				if got != want {
+					t.Errorf("role %s agent %v phase %s = %s, want %s", role, agent, phase, got, want)
+				}
+			}
+		}
+	}
+	if codeOf(CanWorkTask(RoleBusiness, false, "nope")) != CodeStatusNotAllowed {
+		t.Fatal("unknown phase")
+	}
+	if got := AssigneeCannotWork("Ada", RoleBusiness, PhaseDevelopment); got.Code != CodeAssigneeCannotWork || got.Message != "Ada|business|development" {
+		t.Fatalf("assignee message %+v", got)
+	}
+}
+
 func TestClaimOnlyATaskWaitingToBeClaimed(t *testing.T) {
 	tests := []struct {
 		from TaskStatus

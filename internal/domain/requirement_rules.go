@@ -2,6 +2,111 @@ package domain
 
 import "strings"
 
+// JoinChange adds a requirement to a version that has already passed the requirement gate.
+// JoinNew keeps it out of that version: the backlog, or a version that has not passed the gate.
+const (
+	JoinChange = "change"
+	JoinNew    = "new"
+)
+
+// RegisterScope is the choice made when registering a requirement.
+// GatePassed is the target version's requirement gate. Pool asks for the backlog.
+type RegisterScope struct {
+	GatePassed bool
+	Choice     string
+	Reason     string
+	Manager    bool
+	Agent      bool
+	Pool       bool
+}
+
+// RegisterPlace is where the requirement goes. Append marks it as added after the gate.
+// Note is the sentence returned to an agent that was sent to the backlog.
+type RegisterPlace struct {
+	ToPool bool
+	Append bool
+	Reason string
+	Note   string
+}
+
+// DecideRegister is 模块设计 §5. A version that has not passed the requirement gate
+// keeps the old behavior. After that gate, a person chooses a requirement change or a
+// new requirement, with no default. An agent is placed in the backlog instead.
+func DecideRegister(in RegisterScope) (RegisterPlace, *Violation) {
+	if !in.GatePassed {
+		return RegisterPlace{ToPool: in.Pool}, nil
+	}
+	if in.Agent {
+		return RegisterPlace{ToPool: true, Note: "由项目经理决定是否加入本版本"}, nil
+	}
+	switch strings.TrimSpace(in.Choice) {
+	case "":
+		return RegisterPlace{}, &Violation{Code: CodeJoinRequired, Message: "choose a requirement change or a new requirement"}
+	case JoinChange:
+		if !in.Manager {
+			return RegisterPlace{}, forbidden("only a project manager can add a requirement change")
+		}
+		reason := strings.TrimSpace(in.Reason)
+		if reason == "" {
+			return RegisterPlace{}, &Violation{Code: CodeReasonRequired, Message: "a requirement change needs a reason"}
+		}
+		if in.Pool {
+			return RegisterPlace{}, &Violation{Code: CodeStatusNotAllowed, Message: "a requirement change joins this version"}
+		}
+		return RegisterPlace{Append: true, Reason: reason}, nil
+	case JoinNew:
+		if in.Pool {
+			return RegisterPlace{ToPool: true}, nil
+		}
+		return RegisterPlace{}, &Violation{
+			Code:    CodeStatusNotAllowed,
+			Message: "a new requirement goes to the backlog or a version that has not passed the requirement gate",
+		}
+	default:
+		return RegisterPlace{}, &Violation{Code: CodeStatusNotAllowed, Message: "join must be change or new"}
+	}
+}
+
+// MoveScope is one move into or out of a version. FromPassed and ToPassed refer to
+// the requirement gate. From the backlog, FromPassed is false.
+type MoveScope struct {
+	FromPassed bool
+	ToPassed   bool
+	Reason     string
+	Manager    bool
+	Agent      bool
+}
+
+// MoveEffect is the scope record a move writes. Append marks the requirement on the
+// destination. RecordRemove and RecordAdd are plan adjustments on each side.
+type MoveEffect struct {
+	Append       bool
+	RecordRemove bool
+	RecordAdd    bool
+	Reason       string
+}
+
+// DecideMove is 模块设计 §5 for a move. Leaving or joining a version that has passed
+// the requirement gate needs a reason and a project manager. Anything else is unchanged.
+func DecideMove(in MoveScope) (MoveEffect, *Violation) {
+	if !in.FromPassed && !in.ToPassed {
+		return MoveEffect{}, nil
+	}
+	if in.Agent || !in.Manager {
+		return MoveEffect{}, forbidden("only a project manager can change the scope of a version that has passed the requirement gate")
+	}
+	reason := strings.TrimSpace(in.Reason)
+	if reason == "" {
+		return MoveEffect{}, &Violation{
+			Code:    CodeReasonRequired,
+			Message: "moving a requirement into or out of a version that has passed the requirement gate needs a reason",
+		}
+	}
+	return MoveEffect{
+		Append: in.ToPassed, RecordRemove: in.FromPassed, RecordAdd: in.ToPassed, Reason: reason,
+	}, nil
+}
+
 // AcceptanceLines splits a requirement's acceptance text into the lines a reviewer
 // judges. Blank lines are not criteria.
 func AcceptanceLines(text string) []string {

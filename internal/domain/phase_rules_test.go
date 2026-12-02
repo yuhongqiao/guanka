@@ -208,6 +208,120 @@ func TestSummarizePhase(t *testing.T) {
 	}
 }
 
+func TestSummarizeGateLeavesOutAppendedRequirements(t *testing.T) {
+	passed := StatusPassed
+	open := StatusInProgress
+	waiting := StatusNotStarted
+	cases := []struct {
+		name     string
+		rows     []GateRow
+		want     Status
+		excluded int
+	}{
+		{"no rows", nil, StatusNotStarted, 0},
+		{"only counted passed", []GateRow{{passed, true}, {passed, true}}, StatusPassed, 0},
+		{"appended not counted keeps the gate passed", []GateRow{{passed, true}, {waiting, false}}, StatusPassed, 1},
+		{"only appended stays passed", []GateRow{{waiting, false}, {open, false}}, StatusPassed, 2},
+		{"a later phase still counts the appended requirement", []GateRow{{passed, true}, {waiting, true}}, StatusInProgress, 0},
+		{"skipped counted and appended excluded", []GateRow{{StatusSkipped, true}, {waiting, false}}, StatusSkipped, 1},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			got, excluded := SummarizeGate(tt.rows)
+			if got != tt.want || excluded != tt.excluded {
+				t.Fatalf("got %s excluded %d, want %s excluded %d", got, excluded, tt.want, tt.excluded)
+			}
+		})
+	}
+}
+
+func TestCountsInGate(t *testing.T) {
+	exempt := []string{"requirement", "prototype", "design"}
+	if CountsInGate(false, exempt, PhaseRequirement) != true {
+		t.Fatal("a normal requirement always counts")
+	}
+	if CountsInGate(true, exempt, PhaseDesign) != false {
+		t.Fatal("an appended requirement skips a gate that was already passed")
+	}
+	if CountsInGate(true, exempt, PhaseDevelopment) != true {
+		t.Fatal("later phases still count")
+	}
+	if CountsInGate(true, nil, PhaseRequirement) != true {
+		t.Fatal("nothing exempt counts every phase")
+	}
+}
+
+func TestNextPhaseAndAutoStart(t *testing.T) {
+	six := func(fill Status) []Status {
+		out := make([]Status, 6)
+		for i := range out {
+			out[i] = fill
+		}
+		return out
+	}
+	ready := six(StatusPassed)
+	ready[5] = StatusNotStarted
+	if !ReleaseCanAutoStart(ready) {
+		t.Fatal("release should start when earlier phases are passed")
+	}
+	blocked := append([]Status(nil), ready...)
+	blocked[4] = StatusInProgress
+	if ReleaseCanAutoStart(blocked) {
+		t.Fatal("testing still open")
+	}
+	if ReleaseCanAutoStart(six(StatusPassed)) {
+		t.Fatal("release already passed")
+	}
+	skipped := six(StatusSkipped)
+	skipped[5] = StatusNotStarted
+	if !ReleaseCanAutoStart(skipped) {
+		t.Fatal("skipped earlier phases still open release")
+	}
+	phase, err := NextPhaseToStart(ready)
+	if err != nil || phase != PhaseRelease {
+		t.Fatalf("next %s %v", phase, err)
+	}
+	started := six(StatusPassed)
+	started[4] = StatusInProgress
+	started[5] = StatusNotStarted
+	if _, err := NextPhaseToStart(started); codeOf(err) != CodeStatusNotAllowed {
+		t.Fatal("current phase already started")
+	}
+	if _, err := NextPhaseToStart(six(StatusPassed)); codeOf(err) != CodeStatusNotAllowed {
+		t.Fatal("nothing left")
+	}
+	if DeploymentStartsRelease(ResultSuccess, PurposeProduction) != true {
+		t.Fatal("production success starts release")
+	}
+	for _, result := range []DeploymentResult{ResultFailed, ResultRolledBack} {
+		if DeploymentStartsRelease(result, PurposeProduction) {
+			t.Fatalf("%s must not start release", result)
+		}
+	}
+	for _, purpose := range []EnvironmentPurpose{PurposeDevelopment, PurposeTest, PurposeAcceptance} {
+		if DeploymentStartsRelease(ResultSuccess, purpose) {
+			t.Fatalf("%s must not start release", purpose)
+		}
+	}
+}
+
+func TestVersionSprintClose(t *testing.T) {
+	if VersionSprintClose(nil) != nil {
+		t.Fatal("no active sprint")
+	}
+	if VersionSprintClose([]SprintLeftover{{Code: "S1"}}) != nil {
+		t.Fatal("finished sprint closes with the version")
+	}
+	got := VersionSprintClose([]SprintLeftover{{Code: "S1", Tasks: 2, Bugs: 1}, {Code: "S2"}})
+	if codeOf(got) != CodeSprintsUnfinished || got.Message != "S1: 2 tasks, 1 bugs" {
+		t.Fatalf("%+v", got)
+	}
+	both := VersionSprintClose([]SprintLeftover{{Code: "S1", Tasks: 1}, {Code: "S2", Bugs: 3}})
+	if both.Message != "S1: 1 tasks, 0 bugs; S2: 0 tasks, 3 bugs" {
+		t.Fatalf("%s", both.Message)
+	}
+}
+
 func TestCurrentIndexAndClosedVersion(t *testing.T) {
 	idx, ok := CurrentIndex([]Status{StatusPassed, StatusSkipped, StatusInProgress, StatusNotStarted})
 	if !ok || idx != 2 {

@@ -66,6 +66,40 @@ func CanAddTaskToPhase(current Status) *Violation {
 	}
 }
 
+// CanWorkTask is §8 for claiming, completing, releasing, and logging time on a task.
+// A business member, including a business agent, may only work tasks in the testing phase.
+// Manager, developer, and tester may work every phase. An agent still needs the agent column.
+func CanWorkTask(role Role, agent bool, phase Phase) *Violation {
+	if !phase.Valid() {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "unknown phase"}
+	}
+	if agent {
+		if v := allowAgent(ActionWorkTask); v != nil {
+			return v
+		}
+	}
+	switch role {
+	case RoleManager, RoleDeveloper, RoleTester:
+		return nil
+	case RoleBusiness:
+		if phase == PhaseTesting {
+			return nil
+		}
+		return forbidden("this role cannot do that")
+	default:
+		return forbidden("this role cannot do that")
+	}
+}
+
+// AssigneeCannotWork is the 409 returned when a task is given to someone whose role
+// cannot finish it. Message is "name|role|phase" so the web can translate each part.
+func AssigneeCannotWork(name string, role Role, phase Phase) *Violation {
+	return &Violation{
+		Code:    CodeAssigneeCannotWork,
+		Message: strings.TrimSpace(name) + "|" + string(role) + "|" + string(phase),
+	}
+}
+
 // CanClaimTask is the status check of 规则 4. It does not make a claim atomic on its
 // own: two claims can both pass it, so the store claims with
 // UPDATE … WHERE status = 'not_started' and only one of them changes the row.
