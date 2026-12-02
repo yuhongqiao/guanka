@@ -12,50 +12,66 @@ import (
 
 // DeliveryDoc is the printable delivery list. Text is already the words to show.
 type DeliveryDoc struct {
-	Project      string
-	ProjectName  string
-	Version      string
-	Scope        string
-	Plan         []string
-	Released     int
-	InProgress   int
-	Skipped      int
-	Rows         []DeliveryRow
-	HasBaseline  bool
-	BaselineName string
-	BaselineAt   string
-	BaselineDocs []string
+	Project       string
+	ProjectName   string
+	Version       string
+	Scope         string
+	Plan          []string
+	Released      int
+	InProgress    int
+	Skipped       int
+	Rows          []DeliveryRow
+	HasBaseline   bool
+	BaselineName  string
+	BaselineAt    string
+	BaselineDocs  []string
+	BaselineLine  string
+	Removed       []DeliveryRemovalDoc
+	LeftoverLines []string
+}
+
+// DeliveryRemovalDoc is one requirement moved out of the version.
+type DeliveryRemovalDoc struct {
+	Code   string
+	Name   string
+	To     string
+	Reason string
+	At     string
 }
 
 // DeliveryRow is one requirement. Phases are the six status labels, in phase order.
 type DeliveryRow struct {
-	Code        string
-	Name        string
-	Class       string
-	Phases      []string
-	DoneTasks   int
-	Built       string
-	Evidence    string
-	Links       []string
-	CaseCount   int
-	Rate        string
-	OpenBugs    int
-	Deployments string
-	Boundaries  string
+	Code         string
+	Name         string
+	Class        string
+	Phases       []string
+	DoneTasks    int
+	Built        string
+	Evidence     string
+	Links        []string
+	CaseCount    int
+	Rate         string
+	OpenBugs     int
+	Deployments  string
+	Boundaries   string
+	Appended     string
+	AppendReason string
 }
 
 // ReviewDoc is the printable acceptance form.
 type ReviewDoc struct {
-	Project     string
-	ProjectName string
-	Version     string
-	Phase       string
-	SelfCheck   string
-	Issues      string
-	Deadline    string
-	Items       []ReviewItemDoc
-	Criteria    []string
-	Votes       []ReviewVoteDoc
+	Project             string
+	ProjectName         string
+	Version             string
+	Phase               string
+	SelfCheck           string
+	Issues              string
+	Deadline            string
+	Items               []ReviewItemDoc
+	Criteria            []string
+	Votes               []ReviewVoteDoc
+	ShowVersionLeftover bool
+	VersionLeftovers    []string
 }
 
 // ReviewItemDoc is one requirement covered by the review.
@@ -95,7 +111,7 @@ func DeliveryCSV(doc DeliveryDoc) ([]byte, error) {
 	var buf bytes.Buffer
 	buf.WriteString("\uFEFF")
 	w := csv.NewWriter(&buf)
-	header := []string{"需求编号", "名称", "归类", "需求", "原型", "方案", "开发", "测试", "上线", "已完成任务", "完成依据", "链接", "用例数", "通过率", "未关闭缺陷", "部署", "边界", "交付基线", "需求说明版本", "原型版本", "开发方案版本", "测试方案版本"}
+	header := []string{"需求编号", "名称", "归类", "需求", "原型", "方案", "开发", "测试", "上线", "已完成任务", "完成依据", "链接", "用例数", "通过率", "未关闭缺陷", "部署", "边界", "交付基线", "需求说明版本", "原型版本", "开发方案版本", "测试方案版本", "追加", "追加原因", "基线说明"}
 	if err := w.Write(header); err != nil {
 		return nil, err
 	}
@@ -125,8 +141,25 @@ func DeliveryCSV(doc DeliveryDoc) ([]byte, error) {
 			strconv.Itoa(row.CaseCount), row.Rate, strconv.Itoa(row.OpenBugs),
 			row.Deployments, row.Boundaries,
 			name, versions[0], versions[1], versions[2], versions[3],
+			row.Appended, row.AppendReason, doc.BaselineLine,
 		}
 		if err := w.Write(record); err != nil {
+			return nil, err
+		}
+	}
+	if err := w.Write([]string{"本版本移出的需求", "编号", "名称", "移到", "原因", "日期"}); err != nil {
+		return nil, err
+	}
+	for _, item := range doc.Removed {
+		if err := w.Write([]string{"移出", item.Code, item.Name, item.To, item.Reason, item.At}); err != nil {
+			return nil, err
+		}
+	}
+	if err := w.Write([]string{"遗留", "类型", "编号", "名称"}); err != nil {
+		return nil, err
+	}
+	for _, line := range doc.LeftoverLines {
+		if err := w.Write([]string{"遗留", line}); err != nil {
 			return nil, err
 		}
 	}
@@ -162,7 +195,7 @@ const deliverySrc = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>{{.ProjectName}} {{.Version}} 交付清单 / Delivery</title>
 <style>` + pageCSS + `</style></head><body>
 <h1>{{.ProjectName}}（{{.Project}}）{{.Version}} 交付清单 / Delivery list</h1>
-<p>交付基线 / Delivery baseline：{{if .HasBaseline}}{{.BaselineName}}{{if .BaselineAt}}（{{.BaselineAt}}）{{end}}{{range .BaselineDocs}} {{.}}{{end}}{{else}}先打基线 / Take a baseline first{{end}}</p>
+<p>交付基线 / Delivery baseline：{{if .HasBaseline}}{{.BaselineName}}{{if .BaselineAt}}（{{.BaselineAt}}）{{end}}{{else}}先打基线 / Take a baseline first{{end}} · {{.BaselineLine}}</p>
 <p class="muted">范围 / Scope：{{.Scope}}</p>
 <p>已上线 / Released {{.Released}} · 进行中 / In progress {{.InProgress}} · 不做 / Skipped {{.Skipped}}</p>
 <h2>计划 / Plan</h2>
@@ -172,7 +205,7 @@ const deliverySrc = `<!DOCTYPE html>
 <th>需求 / Requirement</th><th>归类 / Class</th><th>阶段 / Phases</th><th>实现 / Built</th><th>验证 / Checked</th><th>部署 / Deployed</th><th>边界 / Boundary</th>
 </tr></thead><tbody>
 {{range .Rows}}<tr>
-<td>{{.Code}} {{.Name}}</td>
+<td>{{.Code}} {{.Name}}{{if .Appended}} 追加{{if .AppendReason}}（{{.AppendReason}}）{{end}}{{end}}</td>
 <td>{{.Class}}</td>
 <td>{{range .Phases}}{{.}} {{end}}</td>
 <td>{{if .Built}}{{.Built}}{{else}}任务 {{.DoneTasks}}{{end}}<br>{{.Evidence}}<br>{{range .Links}}{{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a> {{end}}{{end}}</td>
@@ -181,6 +214,21 @@ const deliverySrc = `<!DOCTYPE html>
 <td>{{.Boundaries}}</td>
 </tr>{{end}}
 </tbody></table>
+<h2>本版本移出的需求 / Moved out</h2>
+{{if .Removed}}<table><thead><tr><th>编号 / Code</th><th>名称 / Name</th><th>移到 / To</th><th>原因 / Reason</th><th>日期 / Date</th></tr></thead><tbody>
+{{range .Removed}}<tr><td>{{.Code}}</td><td>{{.Name}}</td><td>{{.To}}</td><td>{{.Reason}}</td><td>{{.At}}</td></tr>{{end}}
+</tbody></table>{{else}}<p>无 / None</p>{{end}}
+<h2>遗留 / Leftovers</h2>
+<ul>{{range .LeftoverLines}}<li>{{.}}</li>{{end}}</ul>
+<h2>签字 / Signature</h2>
+<p>甲方签字 / Client</p>
+<div class="line"></div>
+<p>日期 / Date</p>
+<div class="line"></div>
+<p>乙方签字 / Supplier</p>
+<div class="line"></div>
+<p>日期 / Date</p>
+<div class="line"></div>
 </body></html>`
 
 const reviewSrc = `<!DOCTYPE html>
@@ -203,6 +251,8 @@ const reviewSrc = `<!DOCTYPE html>
 <h2>本次遗留 / Leftovers</h2>
 <p>{{.Issues}}</p>
 <p>期限 / Deadline：{{.Deadline}}</p>
+{{if .ShowVersionLeftover}}<h2>版本遗留 / Version leftovers</h2>
+<ul>{{range .VersionLeftovers}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <h2>签字 / Signature</h2>
 <p>甲方签字 / Signed by</p>
 <div class="line"></div>
