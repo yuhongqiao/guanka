@@ -275,6 +275,9 @@ describe('delivery page', () => {
             removed: [
               { code: 'REQ-009', name: '换货', to: '', reason: '放到下一版', at: '2026-12-02' },
             ],
+            openRequirements: [
+              { code: 'REQ-003', name: '会员价', phase: 'prototype', status: 'blocked' },
+            ],
           },
         })
       }
@@ -299,6 +302,11 @@ describe('delivery page', () => {
     expect(leftovers.text()).toContain('小票重叠')
     expect(leftovers.text()).toContain('收款接口')
     expect(leftovers.text()).toContain('REQ-009')
+    expect(leftovers.text()).toContain('还没做完的需求')
+    expect(leftovers.text()).toContain('REQ-003')
+    expect(leftovers.text()).toContain('会员价')
+    expect(leftovers.text()).toContain('原型')
+    expect(leftovers.text()).toContain('阻塞')
     wrapper.unmount()
   })
 })
@@ -391,8 +399,92 @@ describe('version plan changes', () => {
     const close = wrapper.findAll('button').find((item) => item.text() === '关闭')
     await close?.trigger('click')
     await flushPromises()
-    expect(document.body.textContent).toContain('关闭版本 v1.0？')
-    expect(document.body.textContent).toContain('将一起结束 SP-1（未完成任务 0，未完成缺陷 0）')
+    expect(wrapper.text()).toContain('关闭版本 v1.0？')
+    expect(wrapper.text()).toContain('将一起结束 SP-1（未完成任务 0，未完成缺陷 0）')
+    wrapper.unmount()
+  })
+
+  it('refuses to close until an unfinished requirement is moved', async () => {
+    let moved = false
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'POST' && typeof init.body === 'string') bodies.push(init.body)
+      if (url.pathname.endsWith('/requirements/batch-move')) {
+        moved = true
+        return json({ items: [], total: 0 })
+      }
+      if (url.pathname.endsWith('/requirements')) {
+        return json({
+          items: moved
+            ? []
+            : [
+                {
+                  id: 'r1',
+                  code: 'REQ-001',
+                  name: '退货',
+                  version: 'v1.0',
+                  currentPhase: 'prototype',
+                  phases: [{ phase: 'prototype', status: 'blocked' }],
+                },
+              ],
+          total: moved ? 0 : 1,
+        })
+      }
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [
+            {
+              ...version,
+              activeSprints: [{ id: 's1', code: 'SP-1', openTasks: 0, openBugs: 0 }],
+            },
+            { ...version, id: 'v2', code: 'v2.0', status: 'open' },
+          ],
+          total: 2,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v1.0'))
+    const edit = wrapper.findAll('button').find((item) => item.text() === '编辑版本')
+    await edit?.trigger('click')
+    const close = wrapper.findAll('button').find((item) => item.text() === '关闭')
+    await close?.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还没做完的需求'))
+    expect(wrapper.text()).toContain('REQ-001')
+    expect(wrapper.text()).toContain('退货')
+    expect(wrapper.text()).toContain('原型')
+    expect(wrapper.text()).toContain('阻塞')
+    expect(wrapper.text()).toContain('标不做')
+    const confirm = wrapper.get('[data-testid="version-close-confirm"]')
+    expect((confirm.element as HTMLButtonElement).disabled).toBe(true)
+    const target = wrapper.get('[data-testid="version-move-target"]')
+    expect(target.text()).toContain('不指定')
+    expect(target.text()).toContain('v2.0')
+    expect(target.text()).not.toContain('v1.0')
+    await target.setValue('v2.0')
+    await wrapper.get('[data-testid="version-move-reason"]').setValue('改排到下一版')
+    await flushPromises()
+    const move = wrapper.get('[data-testid="version-move"]')
+    expect(move.text()).toContain('移到 v2.0')
+    await move.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes('改排到下一版'))).toBe(true))
+    const sent = JSON.parse(bodies.find((body) => body.includes('改排到下一版')) ?? '{}') as {
+      version?: string
+      codes?: string[]
+      reason?: string
+    }
+    expect(sent.version).toBe('v2.0')
+    expect(sent.codes).toEqual(['REQ-001'])
+    expect(sent.reason).toBe('改排到下一版')
+    await vi.waitFor(() =>
+      expect(
+        (wrapper.get('[data-testid="version-close-confirm"]').element as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    )
     wrapper.unmount()
   })
 

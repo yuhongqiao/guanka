@@ -39,5 +39,8 @@ describe('errorText', () => {
     expect(errorText(t, new ApiError(409, 'SPRINTS_UNFINISHED', 'SP-1: 1 tasks, 0 bugs'))).toBe(
       '还有没做完的迭代：SP-1: 1 tasks, 0 bugs',
     )
+    expect(
+      errorText(t, new ApiError(409, 'VERSION_HAS_UNFINISHED', 'REQ-001 prototype blocked')),
+    ).toBe('还有没做完的需求：REQ-001 prototype blocked')
   })
 })

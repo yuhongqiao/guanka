@@ -37,6 +37,10 @@ describe('blockers page', () => {
               startedOn: '2026-11-28',
               status: 'open',
               requirements: ['REQ-001'],
+              dependencyName: '收款接口',
+              dependencyStatus: 'received',
+              dependencyAgreedOn: '2026-12-20',
+              dependencyArrived: true,
             },
           ],
           total: 1,
@@ -64,5 +68,10 @@ describe('blockers page', () => {
     await vi.waitFor(() => expect(data.text()).toContain('等接口'))
     expect(data.text()).toContain('先做退货')
     expect(data.text()).toContain('解除')
+    const linked = data.get('[data-testid="blocker-dependency"]')
+    expect(linked.text()).toContain('收款接口')
+    expect(linked.text()).toContain('资料已到')
+    expect(linked.text()).toContain('2026-12-20')
+    expect(linked.text()).toContain('依赖已到，可以解除')
   })
 })

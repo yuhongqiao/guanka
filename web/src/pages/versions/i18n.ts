@@ -28,6 +28,10 @@ const messages: LocaleMessages = {
     scopeRemove: '移出',
     registered: '新登记',
     endSprint: '将一起结束 {code}（未完成任务 {tasks}，未完成缺陷 {bugs}）',
+    unfinished: '还没做完的需求',
+    markSkipped: '标不做',
+    moveTo: '移到',
+    moveAction: '移到 {code}',
   },
   en: {
     nav: 'Versions',
@@ -56,6 +60,10 @@ const messages: LocaleMessages = {
     scopeRemove: 'Removed',
     registered: 'Newly registered',
     endSprint: 'Also ends {code} (unfinished tasks {tasks}, unfinished bugs {bugs})',
+    unfinished: 'Requirements not finished',
+    markSkipped: 'Mark as skipped',
+    moveTo: 'Move to',
+    moveAction: 'Move to {code}',
   },
 }
 

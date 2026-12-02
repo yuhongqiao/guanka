@@ -436,7 +436,7 @@ async function reset() {
             name="edit-department"
             :aria-label="t('org-users.department')"
           >
-            <option value="">{{ t('org-users.noneDepartment') }}</option>
+            <option value="">{{ t('states.notSet') }}</option>
             <option
               v-for="item in departments.data.value?.items ?? []"
               :key="item.id"

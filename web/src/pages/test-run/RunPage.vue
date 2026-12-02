@@ -476,7 +476,7 @@ async function saveRun() {
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label>{{ t('test-run.requirement') }}</Label>
       <Select v-model="addForm.requirement" data-testid="add-requirement">
-        <option value="">{{ t('test-run.all') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }} {{ item.name }}
         </option>

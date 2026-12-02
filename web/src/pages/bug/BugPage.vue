@@ -481,13 +481,13 @@ async function sendComment() {
         </option>
       </Select>
       <Select v-model="edit.version">
-        <option value="">{{ t('bugs.any') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
       </Select>
       <Select v-model="edit.requirement">
-        <option value="">{{ t('bugs.any') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
@@ -506,7 +506,7 @@ async function sendComment() {
   <Dialog :open="showAssign" :title="t('bug.assign')" @close="showAssign = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <Select v-model="assignTo" class="mt-3" data-testid="assign-person">
-      <option value="">{{ t('bugs.none') }}</option>
+      <option value="">{{ t('states.notSet') }}</option>
       <option
         v-for="member in people"
         :key="member.id"

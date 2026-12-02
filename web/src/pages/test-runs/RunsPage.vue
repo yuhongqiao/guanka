@@ -261,7 +261,7 @@ async function createRun() {
       <Input v-model="form.name" required data-testid="run-name" />
       <Label>{{ t('test-runs.version') }}</Label>
       <Select v-model="form.version" required data-testid="run-version">
-        <option value="">{{ t('test-runs.any') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>

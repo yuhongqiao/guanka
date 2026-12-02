@@ -387,7 +387,7 @@ function retry() {
       <Input v-model="form.title" required data-testid="case-title" />
       <Label>{{ t('cases.requirement') }}</Label>
       <Select v-model="form.requirement" required data-testid="case-requirement">
-        <option value="">{{ t('cases.any') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }} {{ item.name }}
         </option>

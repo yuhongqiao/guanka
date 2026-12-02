@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -54,6 +54,19 @@ const { data: versions } = useQuery({
     ),
 })
 const manager = computed(() => info.value?.myRole === 'manager')
+const openVersions = computed(() =>
+  (versions.value?.items ?? []).filter((item) => item.status === 'open'),
+)
+
+watch(openVersions, (items) => {
+  if (!creating.value) return
+  if (!items.some((item) => item.code === version.value)) version.value = items[0]?.code ?? ''
+})
+
+function openCreate() {
+  version.value = openVersions.value[0]?.code ?? ''
+  creating.value = true
+}
 const groups = computed(() => {
   const grouped = new Map<string, NonNullable<typeof sprints.value>['items']>()
   for (const item of sprints.value?.items ?? []) {
@@ -93,16 +106,15 @@ async function create() {
 <template>
   <ListPage :title="t('sprints.title')" :total="sprints?.total">
     <template #actions>
-      <Button v-if="manager" @click="creating = true">{{ t('sprints.create') }}</Button>
+      <Button v-if="manager" @click="openCreate">{{ t('sprints.create') }}</Button>
     </template>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <Sheet :open="creating" :title="t('sprints.create')" @close="creating = false">
       <form id="create-sprint" class="grid gap-3" @submit.prevent="create">
         <div>
           <Label for="sprint-version">{{ t('sprints.version') }}</Label>
-          <Select id="sprint-version" v-model="version" name="version" class="mt-1">
-            <option value="">{{ t('tasks.all') }}</option>
-            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+          <Select id="sprint-version" v-model="version" name="version" class="mt-1" required>
+            <option v-for="item in openVersions" :key="item.id" :value="item.code">
               {{ item.code }}
             </option>
           </Select>
@@ -128,13 +140,15 @@ async function create() {
         <Button variant="ghost" type="button" @click="creating = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" form="create-sprint">{{ t('sprints.create') }}</Button>
+        <Button type="submit" form="create-sprint" :disabled="!version">{{
+          t('sprints.create')
+        }}</Button>
       </template>
     </Sheet>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="(sprints?.items.length ?? 0) === 0">
         <p>{{ t('sprints.empty') }}</p>
-        <Button v-if="manager" @click="creating = true">{{ t('sprints.create') }}</Button>
+        <Button v-if="manager" @click="openCreate">{{ t('sprints.create') }}</Button>
       </EmptyState>
       <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">
         <h2 class="text-sm font-medium text-muted">{{ versionCode }}</h2>

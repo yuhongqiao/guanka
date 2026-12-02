@@ -724,7 +724,7 @@ function whenText(value: string | undefined) {
         <div>
           <Label for="project-department">{{ t('projects.department') }}</Label>
           <Select id="project-department" v-model="departmentId" class="mt-1">
-            <option value="">{{ t('states.none') }}</option>
+            <option value="">{{ t('states.notSet') }}</option>
             <option v-for="item in departmentItems" :key="item.id" :value="item.id">
               {{ item.name }}
             </option>

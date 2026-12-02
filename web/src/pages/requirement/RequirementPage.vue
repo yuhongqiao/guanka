@@ -1040,7 +1040,7 @@ async function addComment() {
         <Input id="req-doc" v-model="docPath" />
         <Label for="req-owner">{{ t('requirement.owner') }}</Label>
         <Select id="req-owner" v-model="ownerId">
-          <option value="">{{ t('states.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option v-for="member in humans" :key="member.id" :value="member.userId">
             {{ member.name }}
           </option>
@@ -1062,7 +1062,7 @@ async function addComment() {
         <Input id="req-points" v-model="points" type="number" min="0" step="0.5" />
         <Label for="req-source">{{ t('requirement.source') }}</Label>
         <Select id="req-source" v-model="source">
-          <option value="">{{ t('requirement.sourceNone') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option value="contract">{{ t('requirement.sourceContract') }}</option>
           <option value="meeting">{{ t('requirement.sourceMeeting') }}</option>
           <option value="chat">{{ t('requirement.sourceChat') }}</option>

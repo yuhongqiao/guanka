@@ -297,7 +297,8 @@ function retry() {
           v-if="
             (list.leftovers?.bugs?.length ?? 0) +
               (list.leftovers?.dependencies?.length ?? 0) +
-              (list.leftovers?.removed?.length ?? 0) >
+              (list.leftovers?.removed?.length ?? 0) +
+              (list.leftovers?.openRequirements?.length ?? 0) >
             0
           "
           data-testid="delivery-leftovers"
@@ -320,6 +321,13 @@ function retry() {
               <p class="text-muted">{{ t('delivery.removedReq') }}</p>
               <p v-for="item in list.leftovers?.removed ?? []" :key="item.code">
                 {{ item.code }} {{ item.name }}
+              </p>
+            </div>
+            <div v-if="(list.leftovers?.openRequirements?.length ?? 0) > 0">
+              <p class="text-muted">{{ t('delivery.openReq') }}</p>
+              <p v-for="item in list.leftovers?.openRequirements ?? []" :key="item.code">
+                {{ item.code }} {{ item.name }}（{{ t(`phase.${item.phase}`) }}
+                {{ t(`status.${item.status}`) }}）
               </p>
             </div>
           </div>

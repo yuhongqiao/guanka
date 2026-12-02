@@ -341,7 +341,7 @@ async function cancel() {
   <Dialog :open="showAssign" :title="t('task.assign')" @close="showAssign = false">
     <form id="assign-task" class="grid gap-3" @submit.prevent="assign">
       <Select v-model="assignee">
-        <option value="">{{ t('tasks.unassigned') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option
           v-for="member in people"
           :key="member.id"

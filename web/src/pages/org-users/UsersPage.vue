@@ -341,7 +341,7 @@ async function readFile(event: Event) {
         <label class="field">
           <span>{{ t('org-users.department') }}</span>
           <Select v-model="draft.departmentId" :aria-label="t('org-users.department')">
-            <option value="">{{ t('org-users.noneDepartment') }}</option>
+            <option value="">{{ t('states.notSet') }}</option>
             <option
               v-for="item in departments.data.value?.items ?? []"
               :key="item.id"

@@ -39,8 +39,11 @@ describe('sprints page', () => {
       if (url.pathname === '/api/projects/shop' && init?.method !== 'POST') return json(project)
       if (url.pathname.endsWith('/versions')) {
         return json({
-          items: [{ id: '00000000-0000-0000-0000-0000000000v1', code: 'v1.0' }],
-          total: 1,
+          items: [
+            { id: '00000000-0000-0000-0000-0000000000v1', code: 'v1.0', status: 'open' },
+            { id: '00000000-0000-0000-0000-0000000000v0', code: 'v0.9', status: 'closed' },
+          ],
+          total: 2,
         })
       }
       if (url.pathname.endsWith('/sprints') && init?.method === 'POST') return json(sprint)
@@ -53,18 +56,31 @@ describe('sprints page', () => {
     const open = wrapper.findAll('button').find((button) => button.text() === '新建迭代')
     await open?.trigger('click')
     await vi.waitFor(() => wrapper.get('input[name="name"]'))
+    const version = wrapper.get('#sprint-version')
+    expect(version.text()).toContain('v1.0')
+    expect(version.text()).not.toContain('v0.9')
+    expect(version.text()).not.toContain('全部')
+    expect(version.text()).not.toContain('不指定')
     await wrapper.get('input[name="name"]').setValue('第二周')
     const create = wrapper.find('button[form="create-sprint"]')
     await create.trigger('click')
     await flushPromises()
     const fetchMock = vi.mocked(fetch)
-    expect(
-      fetchMock.mock.calls.some((call) => {
-        const input = call[0]
-        const url = input instanceof Request ? input.url : String(input)
-        const method = input instanceof Request ? input.method : call[1]?.method
-        return url.endsWith('/sprints') && method === 'POST'
-      }),
-    ).toBe(true)
+    const sent = fetchMock.mock.calls.find((call) => {
+      const input = call[0]
+      const url = input instanceof Request ? input.url : String(input)
+      const method = input instanceof Request ? input.method : call[1]?.method
+      return url.endsWith('/sprints') && method === 'POST'
+    })
+    expect(sent).toBeTruthy()
+    const input = sent?.[0]
+    const raw =
+      input instanceof Request
+        ? await input.clone().text()
+        : typeof sent?.[1]?.body === 'string'
+          ? sent[1].body
+          : '{}'
+    const posted = JSON.parse(raw) as { version?: string }
+    expect(posted.version).toBe('v1.0')
   })
 })

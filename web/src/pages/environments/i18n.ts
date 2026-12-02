@@ -38,7 +38,8 @@ const messages: LocaleMessages = {
     result: '结果',
     actor: '执行人',
     requirements: '包含的需求',
-    requirementsHint: '开发阶段已通过的会先勾上。取消勾选就不会记进去。',
+    requirementsHint:
+      '发到生产环境时，测试关已通过的会先勾上；发到其他环境时，开发阶段已通过的会先勾上。取消勾选就不会记进去。',
     kind: '类型',
     secretPurpose: '用途',
     secret: '内容',
@@ -92,7 +93,7 @@ const messages: LocaleMessages = {
     actor: 'By',
     requirements: 'Requirements',
     requirementsHint:
-      'Requirements whose development phase passed start checked. Uncheck one to leave it out.',
+      'A production environment starts with requirements whose testing phase passed. Any other environment starts with requirements whose development phase passed. Uncheck one to leave it out.',
     kind: 'Type',
     secretPurpose: 'Purpose',
     secret: 'Value',

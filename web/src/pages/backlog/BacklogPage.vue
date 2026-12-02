@@ -319,7 +319,7 @@ async function savePoints(item: Requirement, raw: string) {
         </Select>
         <Label for="pool-owner">{{ t('requirement.owner') }}</Label>
         <Select id="pool-owner" v-model="ownerId">
-          <option value="">{{ t('states.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option v-for="member in humans" :key="member.id" :value="member.userId">
             {{ member.name }}
           </option>
@@ -339,7 +339,7 @@ async function savePoints(item: Requirement, raw: string) {
         <Input id="pool-points" v-model="points" type="number" min="0" step="0.5" />
         <Label for="pool-source">{{ t('requirement.source') }}</Label>
         <Select id="pool-source" v-model="source">
-          <option value="">{{ t('requirement.sourceNone') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option value="contract">{{ t('requirement.sourceContract') }}</option>
           <option value="meeting">{{ t('requirement.sourceMeeting') }}</option>
           <option value="chat">{{ t('requirement.sourceChat') }}</option>
@@ -362,7 +362,7 @@ async function savePoints(item: Requirement, raw: string) {
       <form id="pool-plan" class="space-y-3" @submit.prevent="plan">
         <Label for="pool-version">{{ t('requirements.version') }}</Label>
         <Select id="pool-version" v-model="target" required>
-          <option value="" disabled>{{ t('requirements.all') }}</option>
+          <option value="" disabled>{{ t('states.notSet') }}</option>
           <option v-for="item in openVersions" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>

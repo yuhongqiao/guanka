@@ -348,7 +348,7 @@ async function createDependency() {
       <Input v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
       <Label>{{ t('dependencies.owner') }}</Label>
       <Select v-model="form.ownerId">
-        <option value="">{{ t('dependencies.any') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="person in people" :key="person.userId" :value="person.userId">
           {{ person.name }}
         </option>

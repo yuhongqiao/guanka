@@ -33,6 +33,12 @@ const requirements = ref('')
 const decisionSummary = ref('')
 const decisionReason = ref('')
 const decisionImpact = ref('')
+const dependencyStatuses = ['waiting', 'received', 'developing', 'integrating', 'done', 'wont']
+
+function dependencyStatusLabel(status?: string) {
+  if (!status) return ''
+  return dependencyStatuses.includes(status) ? t(`dependencies.statusValue.${status}`) : status
+}
 
 const blockers = useQuery({
   queryKey: computed(() => ['projects', project.value, 'blockers']),
@@ -176,6 +182,12 @@ async function addDecision() {
           >
             <p class="font-medium">{{ item.summary }}</p>
             <p class="text-sm text-muted">{{ item.waitingOn }} {{ item.requirements.join(' ') }}</p>
+            <p v-if="item.dependencyName" class="text-sm" data-testid="blocker-dependency">
+              {{ item.dependencyName }}
+              {{ dependencyStatusLabel(item.dependencyStatus) }}
+              {{ item.dependencyAgreedOn }}
+              <span v-if="item.dependencyArrived">{{ t('blockers.arrived') }}</span>
+            </p>
             <Button
               v-if="item.status === 'open'"
               class="mt-2"

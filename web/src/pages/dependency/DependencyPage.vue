@@ -42,6 +42,7 @@ const revealOpen = ref(false)
 const revealed = ref('')
 const blockerSummary = ref('')
 const blockerWaiting = ref('')
+const pendingClear = ref<{ id: string; summary: string }[]>([])
 const picked = ref<string[]>([])
 const form = reactive({
   name: '',
@@ -111,6 +112,13 @@ const { data: members } = useQuery({
 })
 
 const allows = (action: string) => item.value?.allowedActions.includes(action) ?? false
+const clearPrompt = computed(() =>
+  String(
+    t('dependency.clearPrompt', {
+      names: pendingClear.value.map((row) => row.summary).join('、'),
+    }),
+  ),
+)
 const statusEditable = computed(() =>
   openStatuses.includes(form.status as (typeof openStatuses)[number]),
 )
@@ -200,11 +208,64 @@ async function revealSecret(id: string) {
   }
 }
 
+function arrived(status: string) {
+  return status === 'received' || status === 'done'
+}
+
+function askClear(
+  previous: string,
+  saved: { status: string; blockers?: { id: string; summary: string; status: string }[] },
+) {
+  if (!arrived(saved.status) || arrived(previous)) return
+  const open = (saved.blockers ?? []).filter((row) => row.status === 'open')
+  if (open.length === 0) return
+  pendingClear.value = open.map((row) => ({ id: row.id, summary: row.summary }))
+}
+
+function leaveBlockers() {
+  pendingClear.value = []
+}
+
+async function clearBlockers(ids: string[]) {
+  for (const id of ids) {
+    await call(
+      api.POST('/api/projects/{project}/blockers/{blockerId}/clear', {
+        params: { path: { project: project.value, blockerId: id } },
+      }),
+    )
+  }
+}
+
+async function clearTogether() {
+  error.value = null
+  const ids = pendingClear.value.map((row) => row.id)
+  try {
+    await clearBlockers(ids)
+    pendingClear.value = []
+    succeeded(String(t('blockers.cleared')))
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function clearOne(id: string) {
+  error.value = null
+  try {
+    await clearBlockers([id])
+    succeeded(String(t('blockers.cleared')))
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
+}
+
 async function save() {
   if (!item.value) return
   error.value = null
+  const previous = item.value.status
   try {
-    await call(
+    const saved = await call(
       api.PATCH('/api/projects/{project}/dependencies/{dependencyId}', {
         params: { path: { project: project.value, dependencyId: dependencyId.value } },
         body: {
@@ -226,6 +287,7 @@ async function save() {
     )
     showEdit.value = false
     succeeded(String(t('actions.saved')))
+    askClear(previous, saved)
     await refresh()
   } catch (err) {
     error.value = err
@@ -235,8 +297,9 @@ async function save() {
 async function markDone() {
   if (!item.value) return
   error.value = null
+  const previous = item.value.status
   try {
-    await call(
+    const saved = await call(
       api.PATCH('/api/projects/{project}/dependencies/{dependencyId}', {
         params: { path: { project: project.value, dependencyId: dependencyId.value } },
         body: { status: 'done', verifyNote: verifyNote.value, rowVersion: item.value.rowVersion },
@@ -245,6 +308,7 @@ async function markDone() {
     showDone.value = false
     verifyNote.value = ''
     succeeded(String(t('dependency.done')))
+    askClear(previous, saved)
     await refresh()
   } catch (err) {
     error.value = err
@@ -426,6 +490,31 @@ async function reportBlocker() {
               <span v-if="item.requirements.length === 0">—</span>
             </dd>
           </div>
+          <div v-if="(item.blockers ?? []).length > 0" data-testid="dep-blockers">
+            <dt class="text-muted">{{ t('dependency.blockers') }}</dt>
+            <dd>
+              <p v-for="blocker in item.blockers" :key="blocker.id" class="mt-1">
+                {{ blocker.summary }}
+                {{
+                  blocker.status === 'open'
+                    ? t('dependency.blockerOpen')
+                    : t('dependency.blockerCleared')
+                }}
+                <template v-for="link in blocker.requirements" :key="link.code">
+                  <RouterLink :to="`/projects/${project}/requirements/${link.code}`"
+                    >{{ link.code }} {{ link.name }}</RouterLink
+                  >
+                </template>
+                <Button
+                  v-if="blocker.status === 'open'"
+                  variant="ghost"
+                  type="button"
+                  @click="clearOne(blocker.id)"
+                  >{{ t('blockers.clear') }}</Button
+                >
+              </p>
+            </dd>
+          </div>
           <div v-if="item.verifyNote">
             <dt class="text-muted">{{ t('dependency.verify') }}</dt>
             <dd class="whitespace-pre-wrap">{{ item.verifyNote }}</dd>
@@ -489,7 +578,7 @@ async function reportBlocker() {
       </Select>
       <template v-if="statusEditable">
         <Label>{{ t('dependency.status') }}</Label>
-        <Select v-model="form.status">
+        <Select v-model="form.status" data-testid="dep-status">
           <option v-for="status in openStatuses" :key="status" :value="status">
             {{ t(`dependencies.statusValue.${status}`) }}
           </option>
@@ -498,8 +587,8 @@ async function reportBlocker() {
       <Label>{{ t('dependencies.agreed') }}</Label>
       <Input v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
       <Label>{{ t('dependency.owner') }}</Label>
-      <Select v-model="form.ownerId">
-        <option value="">{{ t('dependencies.any') }}</option>
+      <Select v-model="form.ownerId" data-testid="dep-owner">
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="person in people" :key="person.userId" :value="person.userId">
           {{ person.name }}
         </option>
@@ -551,6 +640,23 @@ async function reportBlocker() {
         t('actions.cancel')
       }}</Button>
       <Button type="submit" form="dep-skip">{{ t('dependency.skip') }}</Button>
+    </template>
+  </Dialog>
+
+  <Dialog
+    :open="pendingClear.length > 0"
+    :title="t('dependency.clearTitle')"
+    @close="leaveBlockers"
+  >
+    <p data-testid="dep-clear-prompt">{{ clearPrompt }}</p>
+    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <template #footer>
+      <Button variant="ghost" type="button" data-testid="dep-clear-later" @click="leaveBlockers">{{
+        t('dependency.clearLater')
+      }}</Button>
+      <Button type="button" data-testid="dep-clear-together" @click="clearTogether">{{
+        t('dependency.clearTogether')
+      }}</Button>
     </template>
   </Dialog>
 

@@ -249,4 +249,51 @@ describe('environments page', () => {
     await vi.waitFor(() => expect(wrapper.text()).not.toContain('shop-test-password'))
     wrapper.unmount()
   })
+
+  it('preselects testing-passed requirements for production and development-passed for test', async () => {
+    const production = {
+      ...environment,
+      id: '00000000-0000-0000-0000-0000000000e2',
+      name: '生产环境',
+      purpose: 'production',
+    }
+    const rows = [
+      {
+        ...requirements[0],
+        phases: [
+          { phase: 'development', status: 'passed', rowVersion: 1, allowedActions: [] },
+          { phase: 'testing', status: 'passed', rowVersion: 1, allowedActions: [] },
+        ],
+      },
+      {
+        ...requirements[1],
+        name: '测试被挡住',
+        phases: [
+          { phase: 'development', status: 'passed', rowVersion: 1, allowedActions: [] },
+          { phase: 'testing', status: 'blocked', rowVersion: 1, allowedActions: [] },
+        ],
+      },
+    ]
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/requirements')) return json({ items: rows, total: rows.length })
+      if (url.pathname.endsWith('/environments')) {
+        return json({ items: [environment, production], total: 2 })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('生产环境'))
+    await wrapper.get('[data-testid="env-deploy"]').trigger('click')
+    await vi.waitFor(() => wrapper.get('[data-testid="deploy-req-REQ-001"]'))
+    expect(wrapper.get('[data-testid="deploy-version"]').text()).toContain('不指定')
+    const checked = (code: string) =>
+      (wrapper.get(`[data-testid="deploy-req-${code}"]`).element as HTMLInputElement).checked
+    expect(checked('REQ-001')).toBe(true)
+    expect(checked('REQ-002')).toBe(true)
+    await wrapper.get('[data-testid="deploy-env"]').setValue(production.id)
+    await flushPromises()
+    expect(checked('REQ-001')).toBe(true)
+    expect(checked('REQ-002')).toBe(false)
+    wrapper.unmount()
+  })
 })

@@ -146,23 +146,31 @@ watch(
   },
 )
 watch(
-  () => [deployOpen.value, deploy.version, requirements.value?.total ?? 0] as const,
-  ([open, version, total], previous) => {
+  () =>
+    [
+      deployOpen.value,
+      deploy.version,
+      deploy.environmentId,
+      requirements.value?.total ?? 0,
+    ] as const,
+  ([open, version, environmentId, total], previous) => {
     if (!open) return
     const justOpened = !previous || previous[0] !== true
     const versionChanged = !previous || previous[1] !== version
-    const arrived = (previous?.[2] ?? 0) === 0 && total > 0
-    if (justOpened || versionChanged || arrived) deploy.requirements = passedCodes(version)
+    const environmentChanged = !previous || previous[2] !== environmentId
+    const arrived = (previous?.[3] ?? 0) === 0 && total > 0
+    if (justOpened || versionChanged || environmentChanged || arrived)
+      deploy.requirements = passedCodes(version)
   },
 )
 
 function passedCodes(version: string) {
   if (!version) return []
+  const purpose = rows.value.find((item) => item.id === deploy.environmentId)?.purpose
+  const phase = purpose === 'production' ? 'testing' : 'development'
   return (requirements.value?.items ?? [])
     .filter((item) => item.version === version)
-    .filter((item) =>
-      item.phases.some((phase) => phase.phase === 'development' && phase.status === 'passed'),
-    )
+    .filter((item) => item.phases.some((row) => row.phase === phase && row.status === 'passed'))
     .map((item) => item.code)
 }
 
@@ -604,7 +612,7 @@ async function recordDeployment() {
         <p class="text-xs text-muted">{{ t('environments.noteHint') }}</p>
         <Label for="env-owner">{{ t('environments.owner') }}</Label>
         <Select id="env-owner" v-model="envForm.ownerId">
-          <option value="">{{ t('states.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option v-for="person in people" :key="person.id" :value="person.userId">
             {{ person.name }}
           </option>
@@ -713,7 +721,7 @@ async function recordDeployment() {
         </Select>
         <Label for="deploy-version">{{ t('environments.version') }}</Label>
         <Select id="deploy-version" v-model="deploy.version" data-testid="deploy-version">
-          <option value="">{{ t('states.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>

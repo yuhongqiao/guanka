@@ -563,7 +563,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     <form id="create-task" class="grid gap-3" @submit.prevent="createTask">
       <Label for="task-version">{{ t('tasks.version') }}</Label>
       <Select id="task-version" v-model="draft.version">
-        <option value="">{{ t('tasks.all') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
@@ -587,7 +587,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       <Input id="task-done" v-model="draft.doneWhen" />
       <Label for="task-who">{{ t('tasks.assignee') }}</Label>
       <Select id="task-who" v-model="draft.assignee">
-        <option value="">{{ t('tasks.unassigned') }}</option>
+        <option value="">{{ t('states.notSet') }}</option>
         <option
           v-for="member in people"
           :key="member.id"

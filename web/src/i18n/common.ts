@@ -148,6 +148,7 @@ export const common = {
       ASSIGNEE_CANNOT_WORK: '{name}是{role}角色，不能做{phase}阶段的任务',
       PHASE_ALREADY_STARTED: '当前这一关已经开始（{status}）',
       SPRINTS_UNFINISHED: '还有没做完的迭代：{reason}',
+      VERSION_HAS_UNFINISHED: '还有没做完的需求：{reason}',
       BLOCKER_REQUIRED: '请说明阻塞',
       TASK_ALREADY_CLAIMED: '任务已经被别人认领',
       EVIDENCE_REQUIRED: '请填写完成依据',
@@ -354,6 +355,7 @@ export const common = {
       forbidden: '没有权限查看这一页',
       onlyFirst: '只显示前 {limit} 条',
       none: '—',
+      notSet: '不指定',
     },
   },
   en: {
@@ -505,6 +507,7 @@ export const common = {
       ASSIGNEE_CANNOT_WORK: '{name} is a {role} and cannot do a {phase} task',
       PHASE_ALREADY_STARTED: 'The current phase has already started ({status})',
       SPRINTS_UNFINISHED: 'A sprint still has unfinished work: {reason}',
+      VERSION_HAS_UNFINISHED: 'This version still has unfinished requirements: {reason}',
       BLOCKER_REQUIRED: 'Describe what is blocking',
       TASK_ALREADY_CLAIMED: 'Someone else already claimed this task',
       EVIDENCE_REQUIRED: 'Add the evidence of completion',
@@ -711,6 +714,7 @@ export const common = {
       forbidden: 'You cannot view this page',
       onlyFirst: 'Showing the first {limit} items',
       none: '—',
+      notSet: 'Not set',
     },
   },
 }

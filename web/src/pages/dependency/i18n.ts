@@ -31,6 +31,13 @@ const messages: LocaleMessages = {
     waiting: '等谁',
     saved: '已保存',
     noPassword: '联系方式里不要写账号和密码。',
+    blockers: '关联阻塞',
+    blockerOpen: '未解除',
+    blockerCleared: '已解除',
+    clearTitle: '要一起解除吗？',
+    clearPrompt: "关联的阻塞'{names}'还开着，要一起解除吗？",
+    clearTogether: '一起解除',
+    clearLater: '先不解除',
   },
   en: {
     edit: 'Edit dependency',
@@ -63,6 +70,13 @@ const messages: LocaleMessages = {
     waiting: 'Waiting on',
     saved: 'Saved',
     noPassword: 'Do not put account names or passwords in the contact.',
+    blockers: 'Linked blockers',
+    blockerOpen: 'Open',
+    blockerCleared: 'Cleared',
+    clearTitle: 'Clear them together?',
+    clearPrompt: "Linked blockers '{names}' are still open. Clear them together?",
+    clearTogether: 'Clear them together',
+    clearLater: 'Not now',
   },
 }
 

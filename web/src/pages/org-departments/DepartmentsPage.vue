@@ -217,7 +217,7 @@ async function remove() {
         <Input v-model="name" name="name" required />
         <Label>{{ t('org-departments.parent') }}</Label>
         <Select v-model="parentId" :aria-label="t('org-departments.parent')">
-          <option value="">{{ t('org-departments.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option
             v-for="row in flat.filter((item) => item.item.id !== selected)"
             :key="row.item.id"
@@ -228,7 +228,7 @@ async function remove() {
         </Select>
         <Label>{{ t('org-departments.leader') }}</Label>
         <Select v-model="leaderId" :aria-label="t('org-departments.leader')">
-          <option value="">{{ t('org-departments.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option
             v-for="person in users.data.value?.items ?? []"
             :key="person.id"

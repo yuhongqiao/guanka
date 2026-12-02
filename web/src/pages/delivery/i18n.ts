@@ -33,6 +33,7 @@ const messages: LocaleMessages = {
     bug: '未关闭的缺陷',
     dependency: '未完成的外部依赖',
     removedReq: '移出的需求',
+    openReq: '还没做完的需求',
   },
   en: {
     title: 'Delivery list',
@@ -66,6 +67,7 @@ const messages: LocaleMessages = {
     bug: 'Unclosed bugs',
     dependency: 'Unfinished external dependencies',
     removedReq: 'Moved-out requirements',
+    openReq: 'Requirements not finished',
   },
 }
 

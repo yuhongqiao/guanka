@@ -9,11 +9,12 @@ import AsyncState from '@/components/AsyncState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES } from '@/lib/phases'
@@ -34,6 +35,9 @@ const historyCode = ref('')
 const scope = ref('')
 const reason = ref('')
 const dates = reactive<Record<string, string>>({})
+const closing = ref<Version | null>(null)
+const moveTarget = ref('')
+const moveReason = ref('')
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', code.value, 'project']),
@@ -53,6 +57,47 @@ const {
     ),
 })
 const manager = computed(() => projectInfo.value?.myRole === 'manager')
+const {
+  data: closeReqs,
+  isPending: closePending,
+  isFetching: closeFetching,
+  error: closeLoadError,
+  refetch: refetchClose,
+} = useQuery({
+  queryKey: computed(() => ['projects', code.value, 'requirements', 'close-check']),
+  enabled: computed(() => closing.value != null),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/requirements', {
+        params: { path: { project: code.value } },
+      }),
+    ),
+})
+const unfinished = computed(() => {
+  const version = closing.value?.code
+  if (!version) return []
+  return (closeReqs.value?.items ?? [])
+    .filter((item) => item.version === version && item.currentPhase !== '')
+    .map((item) => ({
+      code: item.code,
+      name: item.name,
+      phase: item.currentPhase,
+      status: item.phases.find((row) => row.phase === item.currentPhase)?.status ?? '',
+    }))
+})
+const moveChoices = computed(() =>
+  (versions.value?.items ?? []).filter(
+    (item) => item.status === 'open' && item.code !== closing.value?.code,
+  ),
+)
+const closeBlocked = computed(
+  () =>
+    closing.value == null ||
+    closePending.value ||
+    closeFetching.value ||
+    closeLoadError.value != null ||
+    unfinished.value.length > 0,
+)
 const editingItem = computed(() =>
   (versions.value?.items ?? []).find((item) => item.code === editing.value),
 )
@@ -113,31 +158,46 @@ async function create() {
   }
 }
 
-function closeBody(item: Version) {
-  const sprints = item.activeSprints ?? []
-  const base = translate('versions.confirmBody')
-  if (sprints.length === 0) return base
-  const lines = sprints.map((sprint) =>
-    translate('versions.endSprint', {
-      code: sprint.code,
-      tasks: sprint.openTasks,
-      bugs: sprint.openBugs,
-    }),
-  )
-  return `${base}\n${lines.join('\n')}`
+function askClose(item: Version) {
+  closing.value = item
+  moveTarget.value = ''
+  moveReason.value = ''
+  error.value = null
+}
+
+async function moveUnfinished() {
+  const item = closing.value
+  if (!item || !moveTarget.value || !moveReason.value.trim() || unfinished.value.length === 0)
+    return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/requirements/batch-move', {
+        params: { path: { project: code.value } },
+        body: {
+          version: moveTarget.value,
+          codes: unfinished.value.map((row) => row.code),
+          reason: moveReason.value.trim(),
+        },
+      }),
+    )
+    moveReason.value = ''
+    await refetchClose()
+    await invalidateProject(code.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function confirmClose() {
+  const item = closing.value
+  if (!item || closeBlocked.value) return
+  await save(item, 'closed')
+  if (!error.value) closing.value = null
 }
 
 async function save(item: Version, status = item.status) {
-  const closing = status === 'closed' && item.status !== 'closed'
-  if (closing) {
-    const ok = await confirm({
-      title: translate('versions.confirmTitle', { code: item.code }),
-      body: closeBody(item),
-      action: translate('actions.close'),
-      danger: true,
-    })
-    if (!ok) return
-  }
+  const closingNow = status === 'closed' && item.status !== 'closed'
   error.value = null
   const planned: Record<string, string> = {}
   for (const phase of PHASES) planned[phase] = dates[phase] ?? ''
@@ -155,7 +215,9 @@ async function save(item: Version, status = item.status) {
     )
     editing.value = ''
     succeeded(
-      closing ? translate('versions.closedDone', { code: item.code }) : translate('actions.saved'),
+      closingNow
+        ? translate('versions.closedDone', { code: item.code })
+        : translate('actions.saved'),
     )
     await invalidateProject(code.value)
   } catch (err) {
@@ -208,7 +270,7 @@ async function save(item: Version, status = item.status) {
           v-if="editingItem.status === 'open'"
           variant="danger"
           type="button"
-          @click="save(editingItem, 'closed')"
+          @click="askClose(editingItem)"
           >{{ t('actions.close') }}</Button
         >
         <Button
@@ -224,6 +286,73 @@ async function save(item: Version, status = item.status) {
         <Button type="button" @click="save(editingItem)">{{ t('actions.save') }}</Button>
       </template>
     </Sheet>
+    <Dialog
+      :open="closing != null"
+      :title="closing ? translate('versions.confirmTitle', { code: closing.code }) : ''"
+      @close="closing = null"
+    >
+      <div v-if="closing" class="grid gap-3 text-sm">
+        <p>{{ t('versions.confirmBody') }}</p>
+        <p v-for="sprint in closing.activeSprints ?? []" :key="sprint.id">
+          {{
+            translate('versions.endSprint', {
+              code: sprint.code,
+              tasks: sprint.openTasks,
+              bugs: sprint.openBugs,
+            })
+          }}
+        </p>
+        <div v-if="unfinished.length > 0" data-testid="version-unfinished">
+          <p class="font-medium">{{ t('versions.unfinished') }}</p>
+          <p v-for="req in unfinished" :key="req.code">
+            {{ req.code }} {{ req.name }}（{{ t(`phase.${req.phase}`) }}
+            {{ req.status ? t(`status.${req.status}`) : '' }}）
+            <RouterLink :to="`/projects/${code}/requirements/${req.code}`">{{
+              t('versions.markSkipped')
+            }}</RouterLink>
+          </p>
+          <Label for="version-move-target">{{ t('versions.moveTo') }}</Label>
+          <Select id="version-move-target" v-model="moveTarget" data-testid="version-move-target">
+            <option value="">{{ t('states.notSet') }}</option>
+            <option v-for="item in moveChoices" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+          <Label for="version-move-reason">{{ t('versions.reason') }}</Label>
+          <Textarea
+            id="version-move-reason"
+            v-model="moveReason"
+            rows="2"
+            data-testid="version-move-reason"
+          />
+          <Button
+            type="button"
+            data-testid="version-move"
+            :disabled="!moveTarget || !moveReason.trim()"
+            @click="moveUnfinished"
+            >{{
+              moveTarget
+                ? translate('versions.moveAction', { code: moveTarget })
+                : t('versions.moveTo')
+            }}</Button
+          >
+        </div>
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      </div>
+      <template v-if="closing" #footer>
+        <Button variant="ghost" type="button" @click="closing = null">{{
+          t('actions.cancel')
+        }}</Button>
+        <Button
+          variant="danger"
+          type="button"
+          data-testid="version-close-confirm"
+          :disabled="closeBlocked"
+          @click="confirmClose"
+          >{{ t('actions.close') }}</Button
+        >
+      </template>
+    </Dialog>
     <Sheet :open="historyCode !== ''" :title="t('versions.history')" @close="historyCode = ''">
       <AsyncState
         :pending="historyPending"

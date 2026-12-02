@@ -666,7 +666,7 @@ async function runResolve() {
       <Label>
         {{ t('bugs.version') }}
         <Select v-model="form.version">
-          <option value="">{{ t('bugs.any') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
@@ -675,7 +675,7 @@ async function runResolve() {
       <Label>
         {{ t('bugs.requirement') }}
         <Select v-model="form.requirement">
-          <option value="">{{ t('bugs.any') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
@@ -688,7 +688,7 @@ async function runResolve() {
       <Label>
         {{ t('bugs.assignee') }}
         <Select v-model="form.assignee">
-          <option value="">{{ t('bugs.none') }}</option>
+          <option value="">{{ t('states.notSet') }}</option>
           <option
             v-for="member in people"
             :key="member.id"
@@ -719,7 +719,7 @@ async function runResolve() {
   <Dialog :open="showAssign" :title="t('bugs.batchAssign')" @close="showAssign = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <Select v-model="assignTo" class="mt-3" data-testid="assign-person">
-      <option value="">{{ t('bugs.none') }}</option>
+      <option value="">{{ t('states.notSet') }}</option>
       <option
         v-for="member in people"
         :key="member.id"

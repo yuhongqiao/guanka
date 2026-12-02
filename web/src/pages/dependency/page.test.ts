@@ -106,6 +106,67 @@ describe('dependency page', () => {
     wrapper.unmount()
   })
 
+  it('lists linked blockers and asks before clearing them', async () => {
+    const clears: string[] = []
+    const blocker = {
+      id: 'b1',
+      summary: '等银行测试账号',
+      status: 'open',
+      requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
+    }
+    const arrived = { ...item, status: 'received', blockers: [blocker] }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/clear')) {
+        clears.push(url.pathname)
+        return json({ id: 'b1', status: 'cleared' })
+      }
+      if (url.pathname.includes('/dependencies/') && init?.method === 'PATCH') return json(arrived)
+      if (url.pathname.includes('/dependencies/')) {
+        return json({ ...item, status: 'waiting', blockers: [blocker] })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('等银行测试账号'),
+    )
+    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('未解除')
+    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('REQ-001')
+    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('银行卡收款')
+    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('解除')
+    const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑外部依赖')
+    await edit?.trigger('click')
+    expect(wrapper.get('[data-testid="dep-owner"]').text()).toContain('不指定')
+    expect(wrapper.get('[data-testid="dep-owner"]').text()).not.toContain('全部')
+    await wrapper.get('[data-testid="dep-status"]').setValue('received')
+    await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain("关联的阻塞'等银行测试账号'还开着，要一起解除吗？"),
+    )
+    await wrapper.get('[data-testid="dep-clear-later"]').trigger('click')
+    await flushPromises()
+    expect(clears).toEqual([])
+    expect(wrapper.text()).not.toContain('要一起解除吗？')
+
+    const again = wrapper
+      .findAll('button')
+      .find((button) => button.text().trim() === '编辑外部依赖')
+    await again?.trigger('click')
+    await wrapper.get('[data-testid="dep-status"]').setValue('received')
+    await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => wrapper.get('[data-testid="dep-clear-together"]'))
+    await wrapper.get('[data-testid="dep-clear-together"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(clears.some((path) => path.endsWith('/blockers/b1/clear'))).toBe(true),
+    )
+    wrapper.unmount()
+  })
+
   it('shows a dependency secret only after confirm', async () => {
     stubFetch((url, init) => {
       if (url.pathname.endsWith('/reveal')) {
