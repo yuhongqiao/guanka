@@ -316,6 +316,24 @@ func TestVersionSprintClose(t *testing.T) {
 	if codeOf(got) != CodeSprintsUnfinished || got.Message != "S1: 2 tasks, 1 bugs" {
 		t.Fatalf("%+v", got)
 	}
+	if codeOf(VersionHasUnfinished(nil)) != "" {
+		t.Fatal("empty")
+	}
+	unfinished := VersionHasUnfinished([]UnfinishedRequirement{{
+		Code: "REQ-003", Name: "收银", Phase: PhaseTesting, Status: StatusBlocked,
+	}})
+	if codeOf(unfinished) != CodeVersionHasUnfinished || unfinished.Message != "REQ-003 testing blocked" {
+		t.Fatalf("unfinished %v", unfinished)
+	}
+	if len(unfinished.Details) != 1 || unfinished.Details[0].Location != "REQ-003" || unfinished.Details[0].Message != "收银|testing|blocked" {
+		t.Fatalf("details %+v", unfinished.Details)
+	}
+	if RequirementSettled([]Status{StatusPassed, StatusPassed, StatusPassed, StatusPassed, StatusPassed, StatusSkipped}) != true {
+		t.Fatal("settled")
+	}
+	if RequirementSettled([]Status{StatusPassed, StatusBlocked, StatusNotStarted, StatusNotStarted, StatusNotStarted, StatusNotStarted}) {
+		t.Fatal("blocked is unfinished")
+	}
 	both := VersionSprintClose([]SprintLeftover{{Code: "S1", Tasks: 1}, {Code: "S2", Bugs: 3}})
 	if both.Message != "S1: 1 tasks, 0 bugs; S2: 0 tasks, 3 bugs" {
 		t.Fatalf("%s", both.Message)

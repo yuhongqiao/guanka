@@ -41,6 +41,7 @@ const (
 	CodeAssigneeCannotWork     RuleCode = "ASSIGNEE_CANNOT_WORK"      // §8: the assignee's role cannot finish this phase
 	CodePhaseAlreadyStarted    RuleCode = "PHASE_ALREADY_STARTED"     // the requirement's current phase is no longer not started
 	CodeSprintsUnfinished      RuleCode = "SPRINTS_UNFINISHED"        // rule 10: a version cannot close while a sprint still has work
+	CodeVersionHasUnfinished   RuleCode = "VERSION_HAS_UNFINISHED"    // rule 10: a version cannot close while a requirement is unfinished
 )
 
 // Detail is one fact a client translates. Location is a stable key such as

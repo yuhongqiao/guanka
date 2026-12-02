@@ -178,10 +178,19 @@ func AcceptEnvironmentURL(raw string) *Violation {
 	return nil
 }
 
-// DevelopmentRequirement is one requirement and its development-phase status.
+// DevelopmentRequirement is one requirement and the status of the phase used as the default.
 type DevelopmentRequirement struct {
 	Code   string
 	Status Status
+}
+
+// DeploymentDefaultPhase is §20.3. A production environment defaults to requirements
+// whose testing phase passed. Every other purpose uses the development phase.
+func DeploymentDefaultPhase(purpose EnvironmentPurpose) Phase {
+	if purpose == PurposeProduction {
+		return PhaseTesting
+	}
+	return PhaseDevelopment
 }
 
 // DefaultDeploymentRequirements is §20.3. A nil explicit list means the caller omitted the field:

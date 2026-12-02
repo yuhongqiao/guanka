@@ -66,6 +66,17 @@ func TestEnvironmentAndCredentialRules(t *testing.T) {
 	}
 }
 
+func TestDeploymentDefaultPhase(t *testing.T) {
+	if DeploymentDefaultPhase(PurposeProduction) != PhaseTesting {
+		t.Fatal("production")
+	}
+	for _, purpose := range []EnvironmentPurpose{PurposeDevelopment, PurposeTest, PurposeAcceptance, ""} {
+		if DeploymentDefaultPhase(purpose) != PhaseDevelopment {
+			t.Fatalf("%s", purpose)
+		}
+	}
+}
+
 func TestDefaultDeploymentRequirements(t *testing.T) {
 	inVersion := []DevelopmentRequirement{
 		{Code: "REQ-001", Status: StatusPassed},

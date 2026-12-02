@@ -40,6 +40,12 @@ func (s DependencyStatus) Terminal() bool {
 	return s == DependencyDone || s == DependencyWont
 }
 
+// DependencyArrived is §20.2 rule 4. The materials have arrived, or the work is done.
+// Developing, integrating, waiting, and wont are not arrived.
+func DependencyArrived(status DependencyStatus) bool {
+	return status == DependencyReceived || status == DependencyDone
+}
+
 // DependencyKind is what the other party is providing.
 type DependencyKind string
 

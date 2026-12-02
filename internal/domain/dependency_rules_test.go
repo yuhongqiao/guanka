@@ -5,6 +5,17 @@ import (
 	"time"
 )
 
+func TestDependencyArrived(t *testing.T) {
+	if !DependencyArrived(DependencyReceived) || !DependencyArrived(DependencyDone) {
+		t.Fatal("arrived")
+	}
+	for _, status := range []DependencyStatus{DependencyWaiting, DependencyDeveloping, DependencyIntegrating, DependencyWont} {
+		if DependencyArrived(status) {
+			t.Fatalf("%s", status)
+		}
+	}
+}
+
 func TestDependencyOverdueDays(t *testing.T) {
 	cases := []struct {
 		name   string

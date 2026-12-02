@@ -325,3 +325,31 @@ func VersionSprintClose(sprints []SprintLeftover) *Violation {
 	}
 	return &Violation{Code: CodeSprintsUnfinished, Message: strings.Join(parts, "; ")}
 }
+
+// UnfinishedRequirement is a requirement that has neither passed release nor been
+// marked skipped on every remaining phase.
+type UnfinishedRequirement struct {
+	Code   string
+	Name   string
+	Phase  Phase
+	Status Status
+}
+
+// VersionHasUnfinished is 规则 10. A version cannot close while any requirement
+// still has a phase that is neither passed nor skipped. Message lists code, phase,
+// and status. Details carry name|phase|status under the requirement code.
+func VersionHasUnfinished(items []UnfinishedRequirement) *Violation {
+	if len(items) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(items))
+	details := make([]Detail, 0, len(items))
+	for _, item := range items {
+		parts = append(parts, strings.TrimSpace(item.Code)+" "+string(item.Phase)+" "+string(item.Status))
+		details = append(details, Detail{
+			Location: strings.TrimSpace(item.Code),
+			Message:  strings.TrimSpace(item.Name) + "|" + string(item.Phase) + "|" + string(item.Status),
+		})
+	}
+	return &Violation{Code: CodeVersionHasUnfinished, Message: strings.Join(parts, "; "), Details: details}
+}
