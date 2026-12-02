@@ -11,7 +11,7 @@ import StatusIcon from '@/components/StatusIcon.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
-import { activityPhrase } from '@/lib/activity'
+import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
@@ -196,12 +196,12 @@ function reviewLine(item: WorkRow) {
   })
 }
 
-function phrase(action: string, label: string) {
+function phrase(action: string, label: string, note?: ActivityNote | null) {
   if (action === 'project.status_changed') {
     const key = `my.status_${label}`
     if (te(key)) label = String(t(key))
   }
-  return activityPhrase(action, label, translate, te)
+  return activityPhrase(action, label, translate, te, note)
 }
 </script>
 
@@ -310,7 +310,7 @@ function phrase(action: string, label: string) {
         <p v-if="activity.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
         <ul v-else class="space-y-2 text-sm">
           <li v-for="row in activity" :key="row.id">
-            <span>{{ row.actorName }} {{ phrase(row.action, row.label) }}</span>
+            <span>{{ row.actorName }} {{ phrase(row.action, row.label, row.note) }}</span>
             <span class="ml-2 text-muted">{{
               showWhen(row.createdAt, new Date(), t('time.yesterday'))
             }}</span>

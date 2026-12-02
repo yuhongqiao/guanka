@@ -90,6 +90,59 @@ function resolvedNotes(row: {
     .filter((item) => item.bugs.length > 0)
 }
 
+function gapFor(code: string) {
+  return (review.value?.testGaps ?? []).find((gap) => gap.requirement === code)
+}
+
+type TestingNumbers = {
+  requirement: string
+  caseCount: number
+  executed: number
+  passed: number
+  failed: number
+  blocked: number
+  skipped: number
+  pending: number
+  passRate: number
+  openBugs: number
+}
+
+function factsDiffer(approved: TestingNumbers[], live: TestingNumbers[]) {
+  if (approved.length !== live.length) return true
+  return approved.some((fact) => {
+    const now = live.find((item) => item.requirement === fact.requirement)
+    if (!now) return true
+    return (
+      fact.caseCount !== now.caseCount ||
+      fact.executed !== now.executed ||
+      fact.passed !== now.passed ||
+      fact.failed !== now.failed ||
+      fact.blocked !== now.blocked ||
+      fact.skipped !== now.skipped ||
+      fact.pending !== now.pending ||
+      fact.passRate !== now.passRate ||
+      fact.openBugs !== now.openBugs
+    )
+  })
+}
+
+const testingBlocks = computed(() => {
+  const row = review.value
+  if (!row || (row.phase !== 'testing' && row.phase !== 'release')) return []
+  const live = row.testing ?? []
+  const approved = row.approvedTesting ?? []
+  if (approved.length > 0) {
+    const blocks = [
+      { id: 'testing-approved', title: String(t('review.approvedTesting')), facts: approved },
+    ]
+    if (factsDiffer(approved, live)) {
+      blocks.push({ id: 'testing-now', title: String(t('review.testingNow')), facts: live })
+    }
+    return blocks
+  }
+  return [{ id: 'testing-live', title: '', facts: live }]
+})
+
 function reviewSubject() {
   const row = review.value
   const codes = (row?.items ?? []).map((item) => item.requirement).filter(Boolean)
@@ -254,6 +307,16 @@ async function withdraw() {
                   <span v-else>{{ link }}</span>
                 </li>
               </ul>
+              <p v-if="gapFor(item.requirement)" class="text-sm text-danger" data-testid="test-gap">
+                {{
+                  gapFor(item.requirement)?.kind === 'none'
+                    ? t('review.gapNone', { code: item.requirement })
+                    : t('review.gapNotRun', {
+                        code: item.requirement,
+                        count: gapFor(item.requirement)?.count ?? 0,
+                      })
+                }}
+              </p>
               <p
                 v-if="item.masterDocHint"
                 class="text-sm"
@@ -318,48 +381,58 @@ async function withdraw() {
             </li>
           </ul>
         </section>
-        <section v-if="review.phase === 'testing'" data-testid="review-testing">
+        <section
+          v-if="review.phase === 'testing' || review.phase === 'release'"
+          data-testid="review-testing"
+        >
           <h2 class="font-medium">{{ t('review.testing') }}</h2>
-          <p v-if="(review.testing ?? []).length === 0" class="mt-2 text-sm text-muted">
-            {{ t('review.testingEmpty') }}
-          </p>
-          <table v-else class="mt-2 w-full text-sm">
-            <thead>
-              <tr class="border-b text-left">
-                <th class="p-2">{{ t('review.coverage') }}</th>
-                <th class="p-2">{{ t('review.caseCount') }}</th>
-                <th class="p-2">{{ t('nav.runs') }}</th>
-                <th class="p-2">{{ t('review.passRate') }}</th>
-                <th class="p-2">{{ t('review.openBugs') }}</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="fact in review.testing" :key="fact.requirement" class="border-b">
-                <td class="p-2">{{ fact.requirement }} {{ fact.name }}</td>
-                <td class="p-2">{{ fact.caseCount }}</td>
-                <td class="p-2">
-                  <RouterLink
-                    v-if="fact.run"
-                    class="underline"
-                    :to="`/projects/${project}/test-runs/${fact.run}`"
-                    >{{ fact.run }}</RouterLink
-                  >
-                  <span v-else>{{ t('review.noRun') }}</span>
-                </td>
-                <td class="p-2">
-                  {{
-                    t('review.rateDetail', {
-                      rate:
-                        fact.passed + fact.failed === 0 ? t('review.noRate') : `${fact.passRate}%`,
-                      skipped: fact.skipped,
-                      pending: fact.pending,
-                    })
-                  }}
-                </td>
-                <td class="p-2">{{ fact.openBugs }}</td>
-              </tr>
-            </tbody>
-          </table>
+          <div v-for="block in testingBlocks" :key="block.id" :data-testid="block.id">
+            <h3 v-if="block.title" class="mt-3 text-sm font-medium">
+              {{ block.title }}
+            </h3>
+            <p v-if="block.facts.length === 0" class="mt-2 text-sm text-muted">
+              {{ t('review.testingEmpty') }}
+            </p>
+            <table v-else class="mt-2 w-full text-sm">
+              <thead>
+                <tr class="border-b text-left">
+                  <th class="p-2">{{ t('review.coverage') }}</th>
+                  <th class="p-2">{{ t('review.caseCount') }}</th>
+                  <th class="p-2">{{ t('nav.runs') }}</th>
+                  <th class="p-2">{{ t('review.passRate') }}</th>
+                  <th class="p-2">{{ t('review.openBugs') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="fact in block.facts" :key="fact.requirement" class="border-b">
+                  <td class="p-2">{{ fact.requirement }} {{ fact.name }}</td>
+                  <td class="p-2">{{ fact.caseCount }}</td>
+                  <td class="p-2">
+                    <RouterLink
+                      v-if="fact.run"
+                      class="underline"
+                      :to="`/projects/${project}/test-runs/${fact.run}`"
+                      >{{ fact.run }}</RouterLink
+                    >
+                    <span v-else>{{ t('review.noRun') }}</span>
+                  </td>
+                  <td class="p-2">
+                    {{
+                      t('review.rateDetail', {
+                        rate:
+                          fact.passed + fact.failed === 0
+                            ? t('review.noRate')
+                            : `${fact.passRate}%`,
+                        skipped: fact.skipped,
+                        pending: fact.pending,
+                      })
+                    }}
+                  </td>
+                  <td class="p-2">{{ fact.openBugs }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </section>
         <section v-if="review.phase === 'release'" data-testid="review-release">
           <h2 class="font-medium">{{ t('review.production') }}</h2>

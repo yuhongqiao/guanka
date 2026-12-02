@@ -113,6 +113,7 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
               item.label,
               (key, values) => String(t(key, values ?? {})),
               te,
+              item.note,
             )
           }}
           <time class="text-xs text-muted">{{

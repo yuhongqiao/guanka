@@ -21,7 +21,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { activityPhrase } from '@/lib/activity'
+import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
@@ -248,8 +248,8 @@ function overdue(date: string, status: string) {
   return date < new Date().toISOString().slice(0, 10)
 }
 
-function phrase(action: string, label: string) {
-  return activityPhrase(action, label, translate, te)
+function phrase(action: string, label: string, note?: ActivityNote | null) {
+  return activityPhrase(action, label, translate, te, note)
 }
 
 const reviewItems = computed(() => {
@@ -563,7 +563,7 @@ async function asked(id: string) {
                 :owner="item.ownerName"
               />
               <span class="min-w-0 flex-1 truncate text-muted">{{
-                phrase(item.action, item.label)
+                phrase(item.action, item.label, item.note)
               }}</span>
               <time class="shrink-0 text-xs text-faint">{{
                 showWhen(item.createdAt, new Date(), t('time.yesterday'))

@@ -436,6 +436,58 @@ describe('board page', () => {
     wrapper.unmount()
   })
 
+  it('warns before submit when a testing request has missing or unrun cases', async () => {
+    const testing = ['passed', 'passed', 'passed', 'passed', 'in_progress', 'not_started']
+    const row = (code: string, name: string) => ({
+      code,
+      name,
+      phases: testing,
+      taskDone: 0,
+      taskTotal: 0,
+      blocker: '',
+    })
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/board')) {
+        return json({
+          ...board,
+          currentPhase: 'testing',
+          requirements: [row('REQ-001', '收银'), row('REQ-002', '对账'), row('REQ-003', '导出')],
+        })
+      }
+      if (url.pathname.endsWith('/test-gaps')) {
+        return json({
+          items: [
+            { requirement: 'REQ-001', kind: 'none', message: 'REQ-001 没有用例' },
+            {
+              requirement: 'REQ-002',
+              kind: 'not_run',
+              count: 2,
+              message: 'REQ-002 有 2 条用例还没执行',
+            },
+          ],
+        })
+      }
+      return page(url, undefined, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-003'))
+    const request = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await request?.trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="test-gaps"]').text()).toContain('REQ-001 没有用例'),
+    )
+    const gaps = wrapper.get('[data-testid="test-gaps"]')
+    expect(gaps.text()).toContain('REQ-002 有 2 条用例还没执行')
+    expect(gaps.text()).not.toContain('REQ-003')
+    expect(
+      wrapper.get('[data-testid="request-review-submit"]').attributes('disabled'),
+    ).toBeUndefined()
+    await wrapper.get('[data-testid="request-req-REQ-001"]').setValue(false)
+    expect(wrapper.get('[data-testid="test-gaps"]').text()).not.toContain('没有用例')
+    expect(wrapper.get('[data-testid="test-gaps"]').text()).toContain('还没执行')
+    wrapper.unmount()
+  })
+
   it('stamps only a passed gate and its matrix cell', async () => {
     const passed = {
       ...board,

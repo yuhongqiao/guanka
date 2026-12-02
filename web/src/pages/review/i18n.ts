@@ -47,6 +47,10 @@ const messages: LocaleMessages = {
     hintMissing: '声明影响{kind}，但登记后还没有提交新版本',
     compare: '对比',
     approvedDocs: '批准时的主文档',
+    approvedTesting: '批准时',
+    testingNow: '现在',
+    gapNone: '{code} 没有用例',
+    gapNotRun: '{code} 有 {count} 条用例还没执行',
   },
   en: {
     title: 'Phase review',
@@ -96,6 +100,10 @@ const messages: LocaleMessages = {
       '{kind} was marked as affected, and no new version was submitted after it was registered',
     compare: 'Compare',
     approvedDocs: 'Approved master documents',
+    approvedTesting: 'When approved',
+    testingNow: 'Now',
+    gapNone: '{code} has no test cases',
+    gapNotRun: '{code} has {count} test case(s) not run yet',
   },
 }
 

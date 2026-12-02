@@ -340,6 +340,49 @@ describe('review and navigation', () => {
     wrapper.unmount()
   })
 
+  it('shows a testing gap under the requirement and keeps approved facts beside the live ones', async () => {
+    const numbers = {
+      requirement: 'REQ-001',
+      name: '收银',
+      caseCount: 1,
+      run: 'TR-1',
+      passed: 1,
+      failed: 0,
+      blocked: 0,
+      skipped: 0,
+      pending: 0,
+      executed: 1,
+      passRate: 100,
+      openBugs: 0,
+    }
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) {
+        return json({
+          ...review,
+          phase: 'testing',
+          status: 'passed',
+          allowedActions: [],
+          items: [{ requirement: 'REQ-001', name: '收银', links: [] }],
+          testGaps: [{ requirement: 'REQ-001', kind: 'not_run', count: 2, message: 'ignored' }],
+          approvedTesting: [numbers],
+          testing: [{ ...numbers, passed: 0, failed: 1, passRate: 0 }],
+        })
+      }
+      return reviewFetch(url)
+    })
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="test-gap"]').text()).toContain('有 2 条用例还没执行'),
+    )
+    const approved = wrapper.get('[data-testid="testing-approved"]')
+    const now = wrapper.get('[data-testid="testing-now"]')
+    expect(approved.text()).toContain('批准时')
+    expect(now.text()).toContain('现在')
+    expect(approved.findAll('tbody td')[3]?.text()).toBe('100% · 跳过 0 · 未执行 0')
+    expect(now.findAll('tbody td')[3]?.text()).toBe('0% · 跳过 0 · 未执行 0')
+    wrapper.unmount()
+  })
+
   it('lists production releases on a release review', async () => {
     stubFetch((url) => {
       if (url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')) {

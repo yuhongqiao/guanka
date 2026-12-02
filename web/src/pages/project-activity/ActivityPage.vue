@@ -137,6 +137,7 @@ const canMore = computed(
               item.label,
               (key, values) => String(t(key, values ?? {})),
               te,
+              item.note,
             )
           }}
           <time class="text-xs text-muted">{{

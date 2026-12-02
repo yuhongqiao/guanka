@@ -1,10 +1,54 @@
 type Translate = (key: string, values?: Record<string, unknown>) => string
 type HasKey = (key: string) => boolean
 
+export type ActivityNote = {
+  count?: number
+  conclusion?: string
+  comment?: string
+  status?: string
+  phase?: string
+  reason?: string
+}
+
 /** "完成了 REQ-012/T3". Unknown actions stay as a sentence, never a message key. */
-export function activityPhrase(action: string, label: string, t: Translate, te: HasKey): string {
-  const key = `activity.verbs.${action.replaceAll('.', '_')}`
-  if (te(key)) return t(key, { label })
+export function activityPhrase(
+  action: string,
+  label: string,
+  t: Translate,
+  te: HasKey,
+  note?: ActivityNote | null,
+): string {
+  const base = `activity.verbs.${action.replaceAll('.', '_')}`
+  const phaseName = phaseText(note?.phase, t, te)
+  const values = {
+    label,
+    count: note?.count ?? 0,
+    comment: note?.comment ?? '',
+    phase: phaseName,
+    reason: note?.reason ?? '',
+  }
+  if (action === 'review.voted' && note?.conclusion) {
+    const specific = note.comment
+      ? `${base}_${note.conclusion}`
+      : `${base}_${note.conclusion}_plain`
+    if (te(specific)) return t(specific, values)
+  }
+  if (action === 'review.concluded' && note?.status) {
+    const specific = `${base}_${note.status}`
+    if (te(specific)) return t(specific, values)
+  }
+  if (action === 'phase.skipped') {
+    if (note?.reason && te(base)) return t(base, values)
+    if (phaseName && te(`${base}_phase`)) return t(`${base}_phase`, values)
+    if (te(`${base}_only`)) return t(`${base}_only`, values)
+  }
+  if (te(base)) return t(base, values)
   if (label) return t('activity.verbs.fallback', { label })
   return t('activity.verbs.plain')
+}
+
+function phaseText(phase: string | undefined, t: Translate, te: HasKey) {
+  if (!phase) return ''
+  const key = `phase.${phase}`
+  return te(key) ? String(t(key)) : phase
 }

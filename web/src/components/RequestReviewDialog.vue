@@ -27,13 +27,16 @@ const shared = ref('')
 const extra = ref<Record<string, string>>({})
 const picked = ref<Record<string, boolean>>({})
 const reminders = ref<{ code: string; bugs: string[] }[]>([])
+const gaps = ref<{ requirement: string; kind: string; count?: number }[]>([])
 const error = ref<unknown>(null)
 let ticket = 0
+let gapTicket = 0
 
 const selected = computed(() => props.rows.filter((row) => picked.value[row.code]))
 const shownReminders = computed(() =>
   reminders.value.filter((item) => picked.value[item.code] && item.bugs.length > 0),
 )
+const shownGaps = computed(() => gaps.value.filter((item) => picked.value[item.requirement]))
 const title = computed(() => {
   const phase = props.phase ? translate(`phase.${props.phase}`) : ''
   return props.version
@@ -50,8 +53,10 @@ watch(
     extra.value = {}
     picked.value = Object.fromEntries(props.rows.map((row) => [row.code, true]))
     reminders.value = []
+    gaps.value = []
     error.value = null
     if (props.phase === 'testing' || props.phase === 'release') void loadReminders()
+    if (props.phase === 'testing') void loadGaps()
   },
 )
 
@@ -71,6 +76,27 @@ function linksFor(code: string) {
     out.push(line)
   }
   return out
+}
+
+async function loadGaps() {
+  const mine = ++gapTicket
+  try {
+    const page = await call(
+      api.GET('/api/projects/{project}/test-gaps', {
+        params: {
+          path: { project: props.project },
+          query: {
+            ...(props.version ? { version: props.version } : {}),
+            requirement: props.rows.map((row) => row.code).join(','),
+          },
+        },
+      }),
+    )
+    if (mine !== gapTicket || !props.open) return
+    gaps.value = page.items
+  } catch {
+    return
+  }
 }
 
 async function loadReminders() {
@@ -146,6 +172,15 @@ async function submit() {
         />
         <span>{{ row.code }} {{ row.name }}</span>
       </label>
+      <ul v-if="shownGaps.length" class="space-y-1 text-sm text-danger" data-testid="test-gaps">
+        <li v-for="item in shownGaps" :key="item.requirement">
+          {{
+            item.kind === 'none'
+              ? t('review.gapNone', { code: item.requirement })
+              : t('review.gapNotRun', { code: item.requirement, count: item.count ?? 0 })
+          }}
+        </li>
+      </ul>
       <ul
         v-if="shownReminders.length"
         class="space-y-1 text-sm text-danger"
