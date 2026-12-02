@@ -17,8 +17,9 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, related external dependencies, environments it is deployed to, and the latest comments."}, getRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours. sprint=current lists the sprint in progress."}, listTasks)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. Returns its code and the default document path."}, createRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. If the named version has already passed the requirement gate, the requirement is placed in the backlog instead and placementNote says a project manager decides whether to add it to the version. related and relation link a supplement or a change in the same call; affectedDocs names the master documents it touches. Returns its code and the default document path."}, createRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "update_requirement", Description: "Change a requirement's name, body, acceptance criteria, or document path."}, updateRequirement)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "move_requirement", Description: "Move a requirement to a version, or to the backlog when version is empty. After the requirement gate, only a project manager can move a requirement into or out of that version, and a reason is required. An agent is refused."}, moveRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "start_phase", Description: "Start a requirement phase that is not started."}, startPhase)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
@@ -127,13 +128,18 @@ func getRules(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkm
 }
 
 type createRequirementIn struct {
-	Name       string `json:"name"`
-	Priority   string `json:"priority,omitempty" jsonschema:"low, medium or high"`
-	Version    string `json:"version,omitempty"`
-	DocPath    string `json:"docPath,omitempty"`
-	Pool       bool   `json:"pool,omitempty" jsonschema:"true registers the requirement into the backlog"`
-	Body       string `json:"body,omitempty"`
-	Acceptance string `json:"acceptance,omitempty" jsonschema:"one acceptance line per line"`
+	Name         string   `json:"name"`
+	Priority     string   `json:"priority,omitempty" jsonschema:"low, medium or high"`
+	Version      string   `json:"version,omitempty"`
+	DocPath      string   `json:"docPath,omitempty"`
+	Pool         bool     `json:"pool,omitempty" jsonschema:"true registers the requirement into the backlog"`
+	Body         string   `json:"body,omitempty"`
+	Acceptance   string   `json:"acceptance,omitempty" jsonschema:"one acceptance line per line"`
+	Related      string   `json:"related,omitempty" jsonschema:"original requirement code, together with relation"`
+	Relation     string   `json:"relation,omitempty" jsonschema:"supplement or change"`
+	AffectedDocs []string `json:"affectedDocs,omitempty" jsonschema:"requirements, prototype, design, test_plan, or none"`
+	Join         string   `json:"join,omitempty" jsonschema:"ignored for an agent once the requirement gate has passed; the requirement goes to the backlog"`
+	Reason       string   `json:"reason,omitempty"`
 }
 
 func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRequirementIn) (*sdkmcp.CallToolResult, any, error) {
@@ -143,6 +149,7 @@ func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in create
 	}
 	input := app.RequirementInput{
 		Name: in.Name, Priority: in.Priority, Version: in.Version, DocPath: in.DocPath, Pool: in.Pool,
+		Join: in.Join, Reason: in.Reason,
 	}
 	if in.Body != "" {
 		input.Body = &in.Body
@@ -150,8 +157,41 @@ func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in create
 	if in.Acceptance != "" {
 		input.Acceptance = &in.Acceptance
 	}
+	if in.Related != "" {
+		related := in.Related
+		input.Related = &related
+	}
+	if in.Relation != "" {
+		relation := in.Relation
+		input.Relation = &relation
+	}
+	if in.AffectedDocs != nil {
+		input.AffectedDocs = in.AffectedDocs
+		input.AffectedDocsSet = true
+	}
 	row, err := who.svc.RegisterRequirement(ctx, who.actor, who.project, input)
 	return nil, row, done(ctx, who, err)
+}
+
+type moveRequirementIn struct {
+	Requirement string `json:"requirement"`
+	Version     string `json:"version,omitempty" jsonschema:"empty moves the requirement to the backlog"`
+	Reason      string `json:"reason,omitempty" jsonschema:"required after the requirement gate; an agent cannot make that move"`
+}
+
+func moveRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in moveRequirementIn) (*sdkmcp.CallToolResult, any, error) {
+	who, err := session(ctx)
+	if err != nil {
+		return nil, app.Requirement{}, err
+	}
+	page, err := who.svc.MoveRequirements(ctx, who.actor, who.project, []string{in.Requirement}, in.Version, in.Reason)
+	if err != nil {
+		return nil, app.Requirement{}, done(ctx, who, err)
+	}
+	if len(page.Items) == 0 {
+		return nil, app.Requirement{}, done(ctx, who, app.ErrNotFound)
+	}
+	return nil, page.Items[0], done(ctx, who, nil)
 }
 
 type updateRequirementIn struct {
