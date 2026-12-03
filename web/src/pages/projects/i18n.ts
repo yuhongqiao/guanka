@@ -54,7 +54,7 @@ const messages: LocaleMessages = {
     metricRed: '红色项目',
     metricPending: '待验收的评审',
     metricSevere: '未关闭的严重缺陷',
-    confirmStatus: '把项目"{name}"改成{status}？',
+    confirmStatus: '把项目“{name}”改成{status}？',
     confirmStatusBody: '暂停或关闭之后项目只读，要改回进行中才能再改内容。',
     pauseProject: '暂停项目',
     closeProject: '关闭项目',

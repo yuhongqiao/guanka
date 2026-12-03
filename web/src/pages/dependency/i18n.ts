@@ -3,7 +3,8 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     edit: '编辑外部依赖',
-    confirmTitle: '查看依赖"{dep}"的凭据"{name}"？',
+    confirmTitle: '查看依赖“{dep}”的凭据“{name}”？',
+    missingBack: '回到外部依赖',
     confirmBody: '会留下查看记录。',
     done: '已完成',
     skip: '不做',
@@ -36,7 +37,7 @@ const messages: LocaleMessages = {
     blockers: '关联阻塞',
     blockerOpen: '未解除',
     blockerCleared: '已解除',
-    clearTitle: '一起解除阻塞"{title}"？',
+    clearTitle: '一起解除阻塞“{title}”？',
     clearBody: '解除后，被它挡住的需求回到原来的状态：{codes}。',
     clearBodyPlain: '解除后，被它挡住的需求回到原来的状态。',
     clearTogether: '一起解除',
@@ -45,6 +46,7 @@ const messages: LocaleMessages = {
   en: {
     edit: 'Edit dependency',
     confirmTitle: 'Show credential "{name}" on dependency "{dep}"?',
+    missingBack: 'Back to dependencies',
     confirmBody: 'This leaves a view record.',
     done: 'Done',
     skip: 'Will not do',

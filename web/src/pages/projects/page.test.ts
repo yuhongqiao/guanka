@@ -238,7 +238,7 @@ describe('projects page', () => {
     await fill(wrapper, 'project-status', 'paused')
     await submitProject(wrapper)
     const sheet = overlayPanel(wrapper.element, '编辑项目')
-    const dialog = overlayPanel(wrapper.element, '把项目"门店收银"改成已暂停？')
+    const dialog = overlayPanel(wrapper.element, '把项目“门店收银”改成已暂停？')
     expect(Number(dialog.dataset.overlayOrder)).toBeGreaterThan(Number(sheet.dataset.overlayOrder))
     expect(Number(dialog.style.zIndex)).toBeGreaterThan(Number(sheet.style.zIndex))
     expect(calls.some((item) => item.method === 'PATCH')).toBe(false)
@@ -249,7 +249,7 @@ describe('projects page', () => {
     await flushPromises()
     expect(
       [...wrapper.element.querySelectorAll('[data-overlay]')].some(
-        (item) => item.getAttribute('aria-label') === '把项目"门店收银"改成已暂停？',
+        (item) => item.getAttribute('aria-label') === '把项目“门店收银”改成已暂停？',
       ),
     ).toBe(false)
     expect(overlayPanel(wrapper.element, '编辑项目')).toBeTruthy()
@@ -259,7 +259,7 @@ describe('projects page', () => {
     expect((wrapper.get('#project-status').element as HTMLSelectElement).value).toBe('paused')
 
     await submitProject(wrapper)
-    const again = overlayPanel(wrapper.element, '把项目"门店收银"改成已暂停？')
+    const again = overlayPanel(wrapper.element, '把项目“门店收银”改成已暂停？')
     const save = [...again.querySelectorAll('button')].find(
       (item) => item.textContent?.trim() === '暂停项目',
     )
@@ -287,7 +287,7 @@ describe('projects page', () => {
     await vi.waitFor(() => wrapper.get('#project-status'))
     await fill(wrapper, 'project-status', 'closed')
     await submitProject(wrapper)
-    const dialog = overlayPanel(wrapper.element, '把项目"门店收银"改成已关闭？')
+    const dialog = overlayPanel(wrapper.element, '把项目“门店收银”改成已关闭？')
     expect(dialog.textContent).toContain('暂停或关闭之后项目只读，要改回进行中才能再改内容。')
     expect(dialog.textContent).not.toContain('把项目改成已关闭？')
     const action = [...dialog.querySelectorAll('button')].find(

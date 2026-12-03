@@ -145,7 +145,7 @@ describe('dependency page', () => {
     await wrapper.get('[data-testid="dep-status"]').setValue('received')
     await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
     await flushPromises()
-    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞"等银行测试账号"？'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞“等银行测试账号”？'))
     expect(wrapper.get('[data-testid="dep-clear-prompt"]').text()).toBe(
       '解除后，被它挡住的需求回到原来的状态：REQ-001。',
     )
@@ -226,7 +226,7 @@ describe('dependency page', () => {
     await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
     await wrapper.get('[data-testid="dep-received"]').trigger('click')
     await flushPromises()
-    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞"等银行测试账号"？'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞“等银行测试账号”？'))
     expect(wrapper.get('[data-testid="dep-clear-prompt"]').text()).toBe(
       '解除后，被它挡住的需求回到原来的状态：REQ-001。',
     )
@@ -267,7 +267,7 @@ describe('dependency page', () => {
     await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
     await wrapper.get('[data-testid="dep-received"]').trigger('click')
     await flushPromises()
-    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞"等银行测试账号"？'))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞“等银行测试账号”？'))
     expect(wrapper.get('[data-testid="dep-clear-prompt"]').text()).toBe(
       '解除后，被它挡住的需求回到原来的状态。',
     )

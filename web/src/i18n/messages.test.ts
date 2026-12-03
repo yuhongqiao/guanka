@@ -24,6 +24,24 @@ describe('messages', () => {
     }
   })
 
+  it('uses Chinese quotation marks in Chinese messages', () => {
+    const trees = [
+      common['zh-CN'],
+      ...Object.values(pages).map((module) => module.default['zh-CN']),
+    ]
+    function leaves(tree: MessageTree): string[] {
+      const out: string[] = []
+      for (const value of Object.values(tree)) {
+        if (typeof value === 'string') out.push(value)
+        else out.push(...leaves(value))
+      }
+      return out
+    }
+    for (const tree of trees) {
+      for (const text of leaves(tree)) expect(text, text).not.toMatch(/["「」]/)
+    }
+  })
+
   it('does not let a page directory replace a shared message key', () => {
     const shared = new Set([...Object.keys(common['zh-CN']), ...Object.keys(common.en)])
     for (const path of Object.keys(pages)) {

@@ -47,11 +47,11 @@ describe('requirement page', () => {
       return json({ items: [], total: 0 })
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
-    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    await vi.waitFor(() => expect(page.get('.md-body').text()).toContain('顾客可以退货'))
     expect(page.get('[data-stamp="pass"]').attributes('data-motion')).toBe('still')
     expect(page.find('[data-testid="pass-ripple"]').exists()).toBe(false)
-    expect(page.get('.req-body').html()).toContain('<strong>退货</strong>')
-    expect(page.get('.req-body').text()).not.toContain('#')
+    expect(page.get('.md-body').html()).toContain('<strong>退货</strong>')
+    expect(page.get('.md-body').text()).not.toContain('#')
     expect(page.findAll('.req-acceptance li').map((item) => item.text())).toEqual([
       '退货成功',
       '库存回滚',
@@ -106,7 +106,7 @@ describe('requirement page', () => {
       return json({ items: [], total: 0 })
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
-    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    await vi.waitFor(() => expect(page.get('.md-body').text()).toContain('顾客可以退货'))
     expect(page.find('[data-stamp="pass"]').exists()).toBe(false)
     status = 'passed'
     const client = page.vm.$.appContext.provides.VUE_QUERY_CLIENT as QueryClient
@@ -213,7 +213,7 @@ describe('requirement page operations', () => {
       return json({ items: [], total: 0 })
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
-    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    await vi.waitFor(() => expect(page.get('.md-body').text()).toContain('顾客可以退货'))
     expect(page.text()).toContain(
       '需求阶段已通过，正文和验收标准已锁定。要改内容，在讨论里提出，由项目经理登记补充或变更。',
     )
@@ -226,7 +226,7 @@ describe('requirement page operations', () => {
   it('shows a dash when the source and confirmation are empty', async () => {
     stubFetch((url) => workPage(url))
     const page = await mountApp('/projects/shop/requirements/REQ-001')
-    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    await vi.waitFor(() => expect(page.get('.md-body').text()).toContain('顾客可以退货'))
     expect(page.get('[data-testid="req-raised"]').text()).toContain('—')
     expect(page.get('[data-testid="req-confirmed-by"]').text()).toContain('—')
     expect(page.get('[data-testid="req-via"]').text()).toContain('—')
@@ -470,7 +470,7 @@ describe('requirement page operations', () => {
     const page = await mountApp('/projects/shop/requirements/REQ-001')
     await vi.waitFor(() => expect(page.text()).toContain('影响的主文档'))
     expect(page.text()).toContain('不影响')
-    expect(page.text()).toContain('必须选择影响的主文档')
+    expect(page.text()).toContain('至少选一项；都不影响就勾“不影响”。')
     expect(page.text()).toContain('放到')
     const submit = page.findAll('button').find((item) => item.text() === '登记补充')
     expect(submit?.attributes('disabled')).toBeDefined()

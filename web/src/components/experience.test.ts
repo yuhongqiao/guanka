@@ -11,6 +11,7 @@ import PhaseMark from '@/components/templates/PhaseMark.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Sheet from '@/components/ui/sheet.vue'
+import { ApiError } from '@/api/client'
 import { i18n } from '@/i18n'
 import { onAppKey } from '@/lib/keys'
 import { SKELETON_DELAY } from '@/lib/motion'
@@ -191,6 +192,48 @@ describe('skeleton delay', () => {
     expect(wrapper.find('[data-testid="skeleton"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('内容')
     wrapper.unmount()
+  })
+
+  it('shows an empty card for a missing record and a retry for other errors', () => {
+    const missing = mount(AsyncState, {
+      props: {
+        pending: false,
+        error: new ApiError(404, 'NOT_FOUND', 'gone'),
+        missingTo: '/projects/shop/tasks',
+        missingLabel: '回到任务列表',
+      },
+      global: {
+        plugins: [i18n],
+        stubs: {
+          RouterLink: { props: ['to'], template: '<a class="go-person" :href="to"><slot /></a>' },
+        },
+      },
+    })
+    expect(missing.text()).toContain('没有找到。可能已经删除，或者地址不对。')
+    expect(missing.get('a').text()).toBe('回到任务列表')
+    expect(missing.get('a').attributes('href')).toBe('/projects/shop/tasks')
+    expect(missing.text()).not.toContain('重试')
+    missing.unmount()
+
+    const failed = mount(AsyncState, {
+      props: {
+        pending: false,
+        error: new ApiError(500, 'INTERNAL', 'boom'),
+        missingTo: '/projects/shop/tasks',
+        missingLabel: '回到任务列表',
+      },
+      global: { plugins: [i18n] },
+    })
+    expect(failed.text()).toContain('重试')
+    expect(failed.text()).not.toContain('没有找到')
+    failed.unmount()
+
+    const listed = mount(AsyncState, {
+      props: { pending: false, error: new ApiError(404, 'NOT_FOUND', 'gone') },
+      global: { plugins: [i18n] },
+    })
+    expect(listed.text()).toContain('重试')
+    listed.unmount()
   })
 })
 
@@ -432,17 +475,17 @@ describe('filter labels and confirm titles', () => {
 
   it('puts the object in each confirm title and drops unused copy', () => {
     const titles: [string, string][] = [
-      ['src/pages/org-departments/i18n.ts', '删除部门"{name}"？'],
+      ['src/pages/org-departments/i18n.ts', '删除部门“{name}”？'],
       ['src/pages/versions/i18n.ts', '关闭版本 {code}？'],
       ['src/pages/review/i18n.ts', '提交对 {code} {phase}关的验收意见？'],
       ['src/pages/review/i18n.ts', '撤回对 {code} {phase}关的验收申请？'],
-      ['src/pages/test-run/i18n.ts', '完成测试单"{name}"？'],
-      ['src/pages/dependency/i18n.ts', '查看依赖"{dep}"的凭据"{name}"？'],
-      ['src/pages/environments/i18n.ts', '查看环境"{env}"的凭据"{name}"？'],
-      ['src/pages/project-settings/i18n.ts', '吊销代理"{name}"？'],
+      ['src/pages/test-run/i18n.ts', '完成测试单“{name}”？'],
+      ['src/pages/dependency/i18n.ts', '查看依赖“{dep}”的凭据“{name}”？'],
+      ['src/pages/environments/i18n.ts', '查看环境“{env}”的凭据“{name}”？'],
+      ['src/pages/project-settings/i18n.ts', '吊销代理“{name}”？'],
       ['src/pages/project-settings/i18n.ts', '关闭刚显示的令牌？'],
       ['src/pages/project-settings/i18n.ts', '关闭刚显示的 Webhook 密钥？'],
-      ['src/pages/projects/i18n.ts', '把项目"{name}"改成{status}？'],
+      ['src/pages/projects/i18n.ts', '把项目“{name}”改成{status}？'],
     ]
     for (const [file, title] of titles) expect(readFileSync(resolve(file), 'utf8')).toContain(title)
     expect(readFileSync(resolve('src/pages/bug/i18n.ts'), 'utf8')).not.toContain('confirmClose')

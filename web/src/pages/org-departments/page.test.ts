@@ -170,7 +170,7 @@ describe('departments page', () => {
         .map((item) => item.text()),
     ).toEqual(['删除', '新建下级部门', '取消', '保存'])
     await remove!.trigger('click')
-    await vi.waitFor(() => expect(document.body.textContent).toContain('删除部门"研发"？'))
+    await vi.waitFor(() => expect(document.body.textContent).toContain('删除部门“研发”？'))
     await confirmButton('confirm-cancel').trigger('click')
     await flushPromises()
     expect(seen.some((call) => call.method === 'DELETE')).toBe(false)

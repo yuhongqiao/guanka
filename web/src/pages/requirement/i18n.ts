@@ -3,6 +3,7 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     title: '需求',
+    missingBack: '回到需求列表',
     doc: '文档路径',
     deployed: '已部署到的环境',
     deployedItem: '{name}（{date}）',
@@ -45,7 +46,7 @@ const messages: LocaleMessages = {
     addChange: '登记变更',
     affected: '影响的主文档',
     affectedNone: '不影响',
-    affectedRequired: '必须选择影响的主文档',
+    affectedRequired: '至少选一项；都不影响就勾“不影响”。',
     sourceNone: '未填',
     sourceContract: '合同',
     sourceMeeting: '会议',
@@ -77,6 +78,7 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Requirement',
+    missingBack: 'Back to requirements',
     doc: 'Document path',
     deployed: 'Deployed to',
     deployedItem: '{name} ({date})',
@@ -121,7 +123,7 @@ const messages: LocaleMessages = {
     addChange: 'Register change',
     affected: 'Affected master documents',
     affectedNone: 'None',
-    affectedRequired: 'Choose which master documents this affects',
+    affectedRequired: 'Pick at least one. If none apply, check "None".',
     sourceNone: 'Not set',
     sourceContract: 'Contract',
     sourceMeeting: 'Meeting',

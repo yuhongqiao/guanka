@@ -17,7 +17,7 @@ const messages: LocaleMessages = {
     create: '新建部门',
     save: '保存',
     remove: '删除',
-    confirm: '删除部门"{name}"？',
+    confirm: '删除部门“{name}”？',
     confirmBody: '删除后不能恢复。',
     created: '已新建部门',
     removed: '已删除',
