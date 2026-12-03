@@ -177,8 +177,9 @@ async function remove() {
               <td class="p-2">
                 <button
                   type="button"
-                  class="text-left"
+                  class="cell-clip text-left"
                   :style="{ paddingLeft: `${row.depth * 16}px` }"
+                  :title="row.item.name"
                   :aria-current="row.item.id === selected ? 'true' : undefined"
                   @click="
                     () => {
@@ -190,7 +191,11 @@ async function remove() {
                   {{ row.item.name }}
                 </button>
               </td>
-              <td class="p-2">{{ row.item.leaderName || t('org-departments.none') }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="row.item.leaderName || undefined">{{
+                  row.item.leaderName || t('org-departments.none')
+                }}</span>
+              </td>
               <td class="p-2">{{ t('org-departments.people', { count: row.item.userCount }) }}</td>
             </tr>
           </tbody>
@@ -243,6 +248,9 @@ async function remove() {
         <h3 class="pt-4 font-medium">{{ t('org-departments.members') }}</h3>
         <p v-if="!creating && (members.data.value?.items.length ?? 0) === 0">
           {{ t('org-departments.emptyMembers') }}
+          <RouterLink v-if="canManage" to="/org/users">{{
+            t('org-departments.addPerson')
+          }}</RouterLink>
         </p>
         <ul v-else-if="!creating">
           <li v-for="person in members.data.value?.items ?? []" :key="person.id">

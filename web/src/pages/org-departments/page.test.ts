@@ -80,6 +80,7 @@ describe('departments page', () => {
     install((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (url.pathname.endsWith('/members')) {
+        if (url.pathname.includes(parent.id)) return json({ items: [] })
         return json({
           items: [
             {
@@ -104,12 +105,15 @@ describe('departments page', () => {
     expect(data.text()).toContain('1 人')
     const childButton = data.findAll('button').find((item) => item.text().includes('前端'))
     expect(childButton?.attributes('style')).toContain('padding-left: 16px')
+    expect(childButton?.attributes('title')).toBe('前端')
     await childButton!.trigger('click')
     await vi.waitFor(() => expect(data.text()).toContain('bea@example.com'))
     expect(data.text()).not.toContain('删除')
     const parentButton = data.findAll('button').find((item) => item.text().includes('研发'))
     await parentButton!.trigger('click')
     await flushPromises()
+    expect(data.text()).toContain('这个部门还没有人。')
+    expect(data.text()).toContain('去添加用户')
     expect(data.text()).toContain('新建下级部门')
     expect(data.findAll('button').some((item) => item.text() === '删除')).toBe(false)
     data.unmount()
