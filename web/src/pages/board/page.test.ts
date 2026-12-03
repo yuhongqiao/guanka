@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
@@ -879,6 +881,53 @@ describe('board page', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('退货')
     expect(wrapper.text()).not.toContain('换货')
+    expect(wrapper.get('select[name="owner"]').attributes('aria-label')).toBe('负责人')
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/projects/shop')
+    try {
+      await vi.waitFor(() =>
+        expect(english.get('select[name="owner"]').attributes('aria-label')).toBe('Owner'),
+      )
+    } finally {
+      english.unmount()
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
+  })
+
+  it('clips the matrix name, owner, and blocker on one line', async () => {
+    const name = '这是一条很长的需求名称用来检查单行省略'
+    const owner = '林夏和一位名字比较长的同事'
+    const blocker = '等接口文档到了才能继续联调，摘要不要一个字一行'
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) {
+        return json({
+          ...board,
+          requirements: [{ ...board.requirements[0], name, ownerName: owner, blocker }],
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="matrix-name"]').text()).toBe(name))
+    const nameCell = wrapper.get('[data-testid="matrix-name"]')
+    const ownerCell = wrapper.get('[data-testid="matrix-owner"]')
+    const blockerCell = wrapper.get('[data-testid="matrix-blocker"]')
+    expect(nameCell.attributes('title')).toBe(name)
+    expect(ownerCell.attributes('title')).toBe(owner)
+    expect(blockerCell.attributes('title')).toBe(blocker)
+    for (const cell of [nameCell, ownerCell, blockerCell]) {
+      expect(cell.classes()).toContain('cell-clip')
+    }
+    expect(nameCell.classes()).toContain('board-name-clip')
+    const css = readFileSync(resolve('src/styles/main.css'), 'utf8')
+    const matrix = css.slice(css.indexOf('.board-matrix {'))
+    expect(matrix).toContain('white-space: nowrap;')
+    expect(matrix).toContain('text-overflow: ellipsis;')
+    expect(matrix).toContain('max-width: 16rem;')
+    expect(matrix).toContain('width: 13%;')
     wrapper.unmount()
   })
 })

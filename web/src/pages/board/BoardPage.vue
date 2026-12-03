@@ -541,7 +541,12 @@ async function asked(id: string) {
             :placeholder="t('board.search')"
             @update:model-value="setSearch"
           />
-          <Select :model-value="owner" name="owner" @update:model-value="setOwner">
+          <Select
+            :model-value="owner"
+            name="owner"
+            :aria-label="t('board.owner')"
+            @update:model-value="setOwner"
+          >
             <option value="">{{ t('board.allOwner') }}</option>
             <option v-for="item in owners" :key="item.id" :value="item.id">{{ item.name }}</option>
           </Select>
@@ -557,13 +562,28 @@ async function asked(id: string) {
           }}</Button>
         </EmptyState>
         <div v-else class="overflow-x-auto rounded-lg border border-line bg-white">
-          <table class="w-full text-sm">
+          <table class="board-matrix w-full text-sm">
+            <colgroup>
+              <col class="board-col-code" />
+              <col class="board-col-name" />
+              <col class="board-col-owner" />
+              <col v-for="phase in PHASES" :key="phase" class="board-col-phase" />
+              <col class="board-col-tasks" />
+              <col class="board-col-blocker" />
+            </colgroup>
             <thead>
               <tr class="border-b text-left">
                 <th class="p-2">{{ t('board.requirement') }}</th>
                 <th class="p-2">{{ t('board.name') }}</th>
                 <th class="p-2">{{ t('board.owner') }}</th>
-                <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
+                <th
+                  v-for="phase in PHASES"
+                  :key="phase"
+                  class="board-phase p-2"
+                  :title="t(`phase.${phase}`)"
+                >
+                  {{ t(`phase.${phase}`) }}
+                </th>
                 <th class="p-2">{{ t('board.tasks') }}</th>
                 <th class="p-2">{{ t('board.blocker') }}</th>
               </tr>
@@ -588,17 +608,25 @@ async function asked(id: string) {
                   >
                 </td>
                 <td class="p-2">
-                  <span class="cell-clip" :title="row.name">{{ row.name }}</span>
+                  <span
+                    class="cell-clip board-name-clip"
+                    data-testid="matrix-name"
+                    :title="row.name"
+                    >{{ row.name }}</span
+                  >
                 </td>
                 <td class="p-2">
-                  <span class="cell-clip" :title="row.ownerName || undefined">{{
-                    row.ownerName || t('states.none')
-                  }}</span>
+                  <span
+                    class="cell-clip"
+                    data-testid="matrix-owner"
+                    :title="row.ownerName || t('states.none')"
+                    >{{ row.ownerName || t('states.none') }}</span
+                  >
                 </td>
                 <td
                   v-for="(status, index) in row.phases"
                   :key="PHASES[index]"
-                  class="p-2 text-center"
+                  class="board-phase p-2 text-center"
                   :data-testid="`cell-${row.code}-${PHASES[index]}`"
                 >
                   <PhaseMark
@@ -610,7 +638,7 @@ async function asked(id: string) {
                 </td>
                 <td class="p-2">
                   <span
-                    class="inline-block h-1.5 w-16 overflow-hidden rounded bg-canvas align-middle"
+                    class="inline-block h-1.5 w-10 overflow-hidden rounded bg-canvas align-middle"
                   >
                     <span
                       class="bar-fill block h-full bg-primary"
@@ -622,11 +650,17 @@ async function asked(id: string) {
                   {{ row.taskDone }}/{{ row.taskTotal }}
                 </td>
                 <td class="p-2">
-                  <template v-if="realBlocker(row.blocker) || row.rejection">
-                    <p v-if="realBlocker(row.blocker)">{{ row.blocker }}</p>
+                  <div class="flex min-w-0 items-baseline gap-2">
+                    <span
+                      v-if="realBlocker(row.blocker)"
+                      class="cell-clip"
+                      data-testid="matrix-blocker"
+                      :title="row.blocker"
+                      >{{ row.blocker }}</span
+                    >
                     <RouterLink
                       v-if="row.rejection"
-                      class="text-danger"
+                      class="cell-clip shrink-0 text-danger"
                       data-testid="rejection-link"
                       :to="`/projects/${code}/reviews/${row.rejection.reviewId}`"
                       :title="(row.rejection.comments ?? []).join('\n')"
@@ -634,8 +668,14 @@ async function asked(id: string) {
                         t('board.rejected', { phase: t(`phase.${row.rejection.phase}`) })
                       }}</RouterLink
                     >
-                  </template>
-                  <template v-else>{{ row.blocker || t('states.none') }}</template>
+                    <span
+                      v-if="!realBlocker(row.blocker) && !row.rejection"
+                      class="cell-clip"
+                      data-testid="matrix-blocker"
+                      :title="row.blocker || t('states.none')"
+                      >{{ row.blocker || t('states.none') }}</span
+                    >
+                  </div>
                 </td>
               </tr>
             </tbody>
