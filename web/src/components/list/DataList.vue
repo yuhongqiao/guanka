@@ -66,7 +66,7 @@ function toggleAll(on: boolean) {
       />
       <slot name="filters" />
     </div>
-    <p v-if="rows.length === 0" class="text-neutral-500">{{ empty || t('states.empty') }}</p>
+    <p v-if="rows.length === 0" class="text-muted">{{ empty || t('states.empty') }}</p>
     <table v-else class="w-full text-sm">
       <thead>
         <tr>

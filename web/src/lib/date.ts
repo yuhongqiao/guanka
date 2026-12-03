@@ -37,7 +37,7 @@ function sameDay(left: Date, right: Date) {
  * Today shows the clock time, yesterday shows the given word, and earlier days show YYYY-MM-DD.
  * A value without a time stays as the date that was written.
  */
-export function showWhen(value: string | undefined, now = new Date(), yesterday = '昨天'): string {
+export function showWhen(value: string | undefined, now = new Date(), yesterday = ''): string {
   if (!value) return ''
   if (!value.includes('T')) return value.slice(0, 10)
   const date = new Date(value)

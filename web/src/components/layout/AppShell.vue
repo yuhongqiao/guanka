@@ -342,7 +342,7 @@ async function jump() {
         <LineIcon name="panel" :size="18" />
       </button>
       <RouterLink class="brand" to="/my">
-        <span class="brand-mark" aria-hidden="true">关</span>
+        <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
         <span>{{ t('app.name') }}</span>
       </RouterLink>
       <details ref="switcher" class="menu" @toggle="onMenuToggle">

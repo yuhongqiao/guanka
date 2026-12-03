@@ -80,7 +80,7 @@ async function submit() {
       @submit.prevent="submit"
     >
       <p class="flex items-center gap-2 text-base font-semibold text-ink">
-        <span class="brand-mark" aria-hidden="true">关</span>
+        <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
         {{ t('app.name') }}
       </p>
       <h1 class="text-xl font-semibold text-ink">{{ t('register.title') }}</h1>
