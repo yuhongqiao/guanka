@@ -17,6 +17,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
+import { projectWritable } from '@/lib/phases'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
@@ -66,6 +67,11 @@ const {
     ),
 })
 
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value]),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
 const { data: comments } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'comments', 'bug', code.value]),
   enabled: computed(() => Boolean(bug.value?.id)),
@@ -290,7 +296,13 @@ async function sendComment() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/bugs`"
+    :missing-label="t('bug.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage
       v-if="bug?.code"
       :crumbs="[{ label: t('bug.back'), to: `/projects/${project}/bugs` }]"
@@ -316,7 +328,7 @@ async function sendComment() {
         <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
         <!-- The server already stripped scripts from stepsHtml. -->
         <!-- eslint-disable-next-line vue/no-v-html -->
-        <div v-if="bug.stepsHtml" class="bug-steps" v-html="bug.stepsHtml" />
+        <div v-if="bug.stepsHtml" class="bug-steps md-body" v-html="bug.stepsHtml" />
         <p v-else-if="bug.steps" class="whitespace-pre-wrap text-sm leading-relaxed">
           {{ bug.steps }}
         </p>
@@ -339,17 +351,19 @@ async function sendComment() {
             <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
           </li>
         </ul>
-        <Label for="bug-comment">
-          {{ t('bug.comment') }}
-          <textarea
-            id="bug-comment"
-            v-model="comment"
-            rows="3"
-            data-testid="comment-body"
-            class="w-full rounded-lg border border-line px-3 py-2 text-sm"
-          />
-        </Label>
-        <Button @click="sendComment">{{ t('bug.send') }}</Button>
+        <template v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'">
+          <Label for="bug-comment">
+            {{ t('bug.comment') }}
+            <textarea
+              id="bug-comment"
+              v-model="comment"
+              rows="3"
+              data-testid="comment-body"
+              class="w-full rounded-lg border border-line px-3 py-2 text-sm"
+            />
+          </Label>
+          <Button @click="sendComment">{{ t('bug.send') }}</Button>
+        </template>
         <h2 class="text-base font-semibold">{{ t('bug.history') }}</h2>
         <ul class="space-y-1 text-sm">
           <li v-for="item in history?.items ?? []" :key="item.id">

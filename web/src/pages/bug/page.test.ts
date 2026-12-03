@@ -264,4 +264,32 @@ describe('bug page', () => {
     expect(named.length).toBeGreaterThanOrEqual(2)
     wrapper.unmount()
   })
+
+  it('hides the comment box when the project is closed or the viewer is a guest', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return page(url, init, 'data')
+    })
+    const closed = await mountApp('/projects/shop/bugs/BUG-1')
+    await vi.waitFor(() => expect(closed.text()).toContain('打不开'))
+    expect(closed.find('[data-testid="comment-body"]').exists()).toBe(false)
+    expect(closed.findAll('button').some((button) => button.text() === '发送')).toBe(false)
+    closed.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop')
+        return json({ ...project, status: 'active', myRole: 'guest' })
+      return page(url, init, 'data')
+    })
+    const guest = await mountApp('/projects/shop/bugs/BUG-1')
+    await vi.waitFor(() => expect(guest.text()).toContain('打不开'))
+    expect(guest.find('[data-testid="comment-body"]').exists()).toBe(false)
+    guest.unmount()
+
+    stubFetch((url, init) => page(url, init, 'data'))
+    const open = await mountApp('/projects/shop/bugs/BUG-1')
+    await vi.waitFor(() => expect(open.find('[data-testid="comment-body"]').exists()).toBe(true))
+    expect(open.findAll('button').some((button) => button.text() === '发送')).toBe(true)
+    open.unmount()
+  })
 })

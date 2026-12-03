@@ -1,5 +1,5 @@
 import { QueryClient, VueQueryPlugin } from '@tanstack/vue-query'
-import { mount } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import { i18n } from '@/i18n'
@@ -55,5 +55,65 @@ describe('attachment list', () => {
     expect(wrapper.text()).toContain('2026-11-01')
     expect(wrapper.text()).toContain('2026-11-02')
     wrapper.unmount()
+  })
+
+  function pasted(name: string) {
+    const file = new File(['png'], name, { type: 'image/png' })
+    const event = new Event('paste', { cancelable: true })
+    Object.defineProperty(event, 'clipboardData', { value: { files: [file] } })
+    window.dispatchEvent(event)
+  }
+
+  function posted() {
+    return vi.mocked(fetch).mock.calls.some((call) => {
+      const url = String(call[0] instanceof Request ? call[0].url : call[0])
+      const method =
+        call[0] instanceof Request ? call[0].method : (call[1] as RequestInit | undefined)?.method
+      return url.includes('/attachments') && method === 'POST'
+    })
+  }
+
+  it('uploads a pasted screenshot on an open project and ignores paste when it is closed', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/projects/shop') return json(project)
+      return json({ items: [], total: 0 })
+    })
+    const openClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const open = mount(AttachmentList, {
+      props: { project: 'shop', objectType: 'bug', objectId: 'bug-1' },
+      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: openClient }]] },
+    })
+    await vi.waitFor(() => expect(open.text()).toContain('也可以直接粘贴截图。'))
+    pasted('shot.png')
+    await flushPromises()
+    expect(posted()).toBe(true)
+    open.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return json({ items: [], total: 0 })
+    })
+    const closedClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const closed = mount(AttachmentList, {
+      props: { project: 'shop', objectType: 'bug', objectId: 'bug-1' },
+      global: { plugins: [i18n, [VueQueryPlugin, { queryClient: closedClient }]] },
+    })
+    await vi.waitFor(() =>
+      expect(
+        vi
+          .mocked(fetch)
+          .mock.calls.some((call) =>
+            String(call[0] instanceof Request ? call[0].url : call[0]).includes(
+              '/api/projects/shop',
+            ),
+          ),
+      ).toBe(true),
+    )
+    await flushPromises()
+    expect(closed.text()).not.toContain('也可以直接粘贴截图。')
+    pasted('closed.png')
+    await flushPromises()
+    expect(posted()).toBe(false)
+    closed.unmount()
   })
 })
