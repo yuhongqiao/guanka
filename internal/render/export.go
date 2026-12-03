@@ -262,7 +262,7 @@ const reviewSrc = `<!DOCTYPE html>
 <h1>{{.ProjectName}}（{{.Project}}）验收单 / Acceptance form</h1>
 <p>结论 / Conclusion：{{.Status}}</p>
 <p>申请人 / Applicant：{{.Applicant}}{{if .RequestedAt}} · {{.RequestedAt}}{{end}}</p>
-{{range .Votes}}<p>{{.Name}} · {{if .VotedAt}}{{.VotedAt}}{{else}}—{{end}}</p>{{end}}
+{{if .Votes}}<p>投票时间 / Voted：{{range $i, $v := .Votes}}{{if $i}}；{{end}}{{$v.Name}} {{if $v.VotedAt}}{{$v.VotedAt}}{{else}}—{{end}}{{end}}</p>{{end}}
 <p>版本 / Version：{{.Version}} · 阶段 / Phase：{{.Phase}}</p>
 <p>自查 / Self check：{{.SelfCheck}}</p>
 <h2>覆盖需求 / Requirements</h2>

@@ -102,6 +102,9 @@ func TestDeliveryCSVQuotesAndReviewHTMLSigns(t *testing.T) {
 	if !strings.Contains(html, "<th>林夏") || !strings.Contains(html, "2026-12-03 10:42") || !strings.Contains(html, "张三") {
 		t.Fatalf("header %s", html)
 	}
+	if !strings.Contains(html, "投票时间 / Voted：林夏 2026-12-03 10:42") {
+		t.Fatalf("vote time %s", html)
+	}
 }
 
 func TestReviewHTMLOmitsEmptyLeftovers(t *testing.T) {
@@ -127,7 +130,23 @@ func TestReviewHTMLOmitsEmptyLeftovers(t *testing.T) {
 	if !strings.Contains(html, "<th>林夏") || !strings.Contains(html, "<th>王五") || !strings.Contains(html, "不通过") || !strings.Contains(html, "—") {
 		t.Fatalf("columns %s", html)
 	}
+	if !strings.Contains(html, "投票时间 / Voted：林夏 2026-12-03 10:42；王五 —") {
+		t.Fatalf("vote times %s", html)
+	}
 	if !strings.Contains(html, "background:#fff") || !strings.Contains(html, "color-scheme:light") {
 		t.Fatal(html)
+	}
+}
+
+func TestReviewHTMLOmitsVoteTimesWhenNobodyIsAsked(t *testing.T) {
+	page, err := ReviewHTML(ReviewDoc{
+		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Phase: "需求",
+		Status: "待审", Applicant: "张三",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(page), "投票时间 / Voted") {
+		t.Fatalf("printed a vote line with no approvers: %s", page)
 	}
 }
