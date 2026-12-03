@@ -8,6 +8,6 @@ const { t } = useI18n()
 <template>
   <EmptyState>
     <p class="text-base font-medium">{{ t('not-found.title') }}</p>
-    <RouterLink class="go-person" to="/">{{ t('not-found.home') }}</RouterLink>
+    <RouterLink class="go-person" to="/my">{{ t('not-found.home') }}</RouterLink>
   </EmptyState>
 </template>

@@ -43,7 +43,7 @@ describe('App', () => {
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(wrapper.text()).toContain('页面不存在')
     const home = wrapper.findAll('a').find((link) => link.text().includes('回到工作台'))
-    expect(home?.attributes('href')).toBe('/')
+    expect(home?.attributes('href')).toBe('/my')
 
     const language = wrapper.findAll('button').find((button) => button.text() === 'English')
     await language?.trigger('click')

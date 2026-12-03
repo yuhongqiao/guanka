@@ -17,7 +17,7 @@ describe('not-found page', () => {
     expect(card.get('p').classes()).toContain('font-medium')
     expect(card.get('p').text()).toBe('页面不存在')
     const back = card.get('a.go-person')
-    expect(back.attributes('href')).toBe('/')
+    expect(back.attributes('href')).toBe('/my')
     expect(back.text()).toBe('回到工作台')
     wrapper.unmount()
   })
