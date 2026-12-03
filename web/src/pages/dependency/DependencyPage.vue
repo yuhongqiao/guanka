@@ -26,7 +26,7 @@ const kinds = ['payment', 'invoice', 'hardware', 'system', 'data', 'other'] as c
 const openStatuses = ['waiting', 'received', 'developing', 'integrating'] as const
 const statuses = [...openStatuses, 'done', 'wont'] as const
 const route = useRoute()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
 const dependencyId = computed(() => String(route.params.dependencyId ?? ''))
@@ -42,7 +42,9 @@ const revealOpen = ref(false)
 const revealed = ref('')
 const blockerSummary = ref('')
 const blockerWaiting = ref('')
-const pendingClear = ref<{ id: string; summary: string }[]>([])
+const pendingClear = ref<
+  { id: string; summary: string; requirements?: { code: string; name: string }[] }[]
+>([])
 const picked = ref<string[]>([])
 const form = reactive({
   name: '',
@@ -112,13 +114,30 @@ const { data: members } = useQuery({
 })
 
 const allows = (action: string) => item.value?.allowedActions.includes(action) ?? false
-const clearPrompt = computed(() =>
+function listSep() {
+  return String(locale.value).startsWith('en') ? ', ' : '、'
+}
+
+const clearTitleText = computed(() =>
   String(
-    t('dependency.clearPrompt', {
-      names: pendingClear.value.map((row) => row.summary).join('、'),
+    t('dependency.clearTitle', {
+      title: pendingClear.value.map((row) => row.summary).join(listSep()),
     }),
   ),
 )
+const clearBodyText = computed(() => {
+  const seen = new Set<string>()
+  const codes: string[] = []
+  for (const row of pendingClear.value) {
+    for (const req of row.requirements ?? []) {
+      if (!req.code || seen.has(req.code)) continue
+      seen.add(req.code)
+      codes.push(req.code)
+    }
+  }
+  if (codes.length === 0) return String(t('dependency.clearBodyPlain'))
+  return String(t('dependency.clearBody', { codes: codes.join(listSep()) }))
+})
 const statusEditable = computed(() =>
   openStatuses.includes(form.status as (typeof openStatuses)[number]),
 )
@@ -214,12 +233,24 @@ function arrived(status: string) {
 
 function askClear(
   previous: string,
-  saved: { status: string; blockers?: { id: string; summary: string; status: string }[] },
+  saved: {
+    status: string
+    blockers?: {
+      id: string
+      summary: string
+      status: string
+      requirements?: { code: string; name: string }[]
+    }[]
+  },
 ) {
   if (!arrived(saved.status) || arrived(previous)) return
   const open = (saved.blockers ?? []).filter((row) => row.status === 'open')
   if (open.length === 0) return
-  pendingClear.value = open.map((row) => ({ id: row.id, summary: row.summary }))
+  pendingClear.value = open.map((row) => ({
+    id: row.id,
+    summary: row.summary,
+    requirements: row.requirements,
+  }))
 }
 
 function leaveBlockers() {
@@ -425,9 +456,13 @@ async function reportBlocker() {
           @click="markReceived"
           >{{ t('dependency.received') }}</Button
         >
-        <Button v-if="allows('complete')" data-testid="dep-done" @click="showDone = true">{{
-          t('dependency.done')
-        }}</Button>
+        <Button
+          v-if="allows('complete')"
+          data-testid="dep-done"
+          :variant="item.status === 'waiting' ? 'ghost' : 'primary'"
+          @click="showDone = true"
+          >{{ t('dependency.done') }}</Button
+        >
         <Button
           v-if="allows('skip')"
           variant="ghost"
@@ -668,12 +703,8 @@ async function reportBlocker() {
     </template>
   </Dialog>
 
-  <Dialog
-    :open="pendingClear.length > 0"
-    :title="t('dependency.clearTitle')"
-    @close="leaveBlockers"
-  >
-    <p data-testid="dep-clear-prompt">{{ clearPrompt }}</p>
+  <Dialog :open="pendingClear.length > 0" :title="clearTitleText" @close="leaveBlockers">
+    <p data-testid="dep-clear-prompt">{{ clearBodyText }}</p>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <template #footer>
       <Button variant="ghost" type="button" data-testid="dep-clear-later" @click="leaveBlockers">{{

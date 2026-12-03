@@ -70,6 +70,7 @@ describe('dependency page', () => {
     expect(wrapper.text()).toContain('测试商户')
     expect(wrapper.text()).toContain('逾期 4 天')
     expect(wrapper.find('[data-testid="dep-received"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="dep-done"]').classes()).toContain('bg-primary')
     expect(wrapper.get('[data-testid="dep-overdue"]').classes()).toContain('text-danger')
     expect(wrapper.text()).not.toContain('显示')
     const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑外部依赖')
@@ -144,8 +145,9 @@ describe('dependency page', () => {
     await wrapper.get('[data-testid="dep-status"]').setValue('received')
     await wrapper.get('[data-testid="dep-edit-form"]').trigger('submit')
     await flushPromises()
-    await vi.waitFor(() =>
-      expect(wrapper.text()).toContain("关联的阻塞'等银行测试账号'还开着，要一起解除吗？"),
+    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞"等银行测试账号"？'))
+    expect(wrapper.get('[data-testid="dep-clear-prompt"]').text()).toBe(
+      '解除后，被它挡住的需求回到原来的状态：REQ-001。',
     )
     await wrapper.get('[data-testid="dep-clear-later"]').trigger('click')
     await flushPromises()
@@ -184,6 +186,8 @@ describe('dependency page', () => {
       '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
     )
     await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
+    expect(wrapper.get('[data-testid="dep-received"]').classes()).toContain('bg-primary')
+    expect(wrapper.get('[data-testid="dep-done"]').classes()).not.toContain('bg-primary')
     await wrapper.get('[data-testid="dep-received"]').trigger('click')
     await flushPromises()
     await vi.waitFor(() => expect(bodies.length).toBeGreaterThan(0))
@@ -222,8 +226,9 @@ describe('dependency page', () => {
     await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
     await wrapper.get('[data-testid="dep-received"]').trigger('click')
     await flushPromises()
-    await vi.waitFor(() =>
-      expect(wrapper.text()).toContain("关联的阻塞'等银行测试账号'还开着，要一起解除吗？"),
+    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞"等银行测试账号"？'))
+    expect(wrapper.get('[data-testid="dep-clear-prompt"]').text()).toBe(
+      '解除后，被它挡住的需求回到原来的状态：REQ-001。',
     )
     await wrapper.get('[data-testid="dep-clear-later"]').trigger('click')
     await flushPromises()
@@ -236,6 +241,35 @@ describe('dependency page', () => {
     await flushPromises()
     await vi.waitFor(() =>
       expect(clears.some((path) => path.endsWith('/blockers/b1/clear'))).toBe(true),
+    )
+    wrapper.unmount()
+  })
+
+  it('says what clearing does when the blocker names no requirements', async () => {
+    const blocker = {
+      id: 'b1',
+      summary: '等银行测试账号',
+      status: 'open',
+      requirements: [] as { code: string; name: string }[],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.includes('/dependencies/') && init?.method === 'PATCH') {
+        return json({ ...item, status: 'received', blockers: [blocker] })
+      }
+      if (url.pathname.includes('/dependencies/')) {
+        return json({ ...item, status: 'waiting', blockers: [blocker] })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => wrapper.get('[data-testid="dep-received"]'))
+    await wrapper.get('[data-testid="dep-received"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('一起解除阻塞"等银行测试账号"？'))
+    expect(wrapper.get('[data-testid="dep-clear-prompt"]').text()).toBe(
+      '解除后，被它挡住的需求回到原来的状态。',
     )
     wrapper.unmount()
   })
