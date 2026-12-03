@@ -4,6 +4,8 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '文档',
     empty: '还没有在线文档。',
+    noMatch: '没有符合条件的在线文档。',
+    search: '搜索',
     root: '（根）',
     path: '目录',
     name: '标题',
@@ -14,6 +16,7 @@ const messages: LocaleMessages = {
     repo: '仓库文档',
     repoEmpty: '还没有绑定仓库。',
     repoNone: '仓库里还没有文档。',
+    repoNoMatch: '没有符合条件的仓库文档。',
     pick: '从左侧选择一篇文档。',
     neverSynced: '还没有同步过。',
     synced: '最近一次同步：{time} · {result} · 变更 {count} 个文件',
@@ -38,6 +41,8 @@ const messages: LocaleMessages = {
   en: {
     title: 'Documents',
     empty: 'No online documents yet.',
+    noMatch: 'No online documents match.',
+    search: 'Search',
     root: '(root)',
     path: 'Path',
     name: 'Title',
@@ -48,6 +53,7 @@ const messages: LocaleMessages = {
     repo: 'Repository documents',
     repoEmpty: 'No repository is bound yet.',
     repoNone: 'The repository has no documents yet.',
+    repoNoMatch: 'No repository documents match.',
     pick: 'Choose a document on the left.',
     neverSynced: 'Not synced yet.',
     synced: 'Last sync: {time} · {result} · {count} files changed',

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -28,6 +29,7 @@ const error = ref<unknown>(null)
 const creating = ref(false)
 const showPreview = ref(false)
 const form = reactive({ path: '', title: '', body: '' })
+const searchText = ref(queryText(route.query.q))
 
 const repoPath = computed(() => {
   const value = route.params.docPath
@@ -98,10 +100,39 @@ function groupByDir<T extends { path: string }>(items: T[]) {
   return [...map.entries()].sort(([a], [b]) => a.localeCompare(b, 'zh'))
 }
 
-const groups = computed(() => groupByDir(docs.value?.items ?? []))
-const repoItems = computed(() => repoDocs.value?.items ?? [])
+const needle = computed(() => queryText(route.query.q).trim().toLowerCase())
+const groups = computed(() =>
+  groupByDir((docs.value?.items ?? []).filter((item) => matchesDoc(item.title, item.path))),
+)
+const visibleCount = computed(() =>
+  groups.value.reduce((count, [, items]) => count + items.length, 0),
+)
+const repoItems = computed(() =>
+  (repoDocs.value?.items ?? []).filter((item) => matchesDoc(item.title || '', item.path)),
+)
 const repoGroups = computed(() => groupByDir(repoItems.value))
 const looseIssues = computed(() => repoDocs.value?.issues ?? [])
+
+function queryText(value: unknown) {
+  return typeof value === 'string' ? value : ''
+}
+
+function setQuery(patch: Record<string, string | undefined>) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  void router.replace({ query: next })
+}
+
+function matchesDoc(title: string, path: string) {
+  if (!needle.value) return true
+  return `${title} ${path}`.toLowerCase().includes(needle.value)
+}
 
 function repoTo(path: string) {
   const encoded = path
@@ -149,9 +180,22 @@ async function create() {
 </script>
 
 <template>
-  <ListPage :title="t('docs.title')" :total="docs?.total">
+  <ListPage :title="t('docs.title')" :total="needle && docs ? visibleCount : docs?.total">
     <template v-if="editor" #actions>
       <Button @click="creating = true">{{ t('docs.create') }}</Button>
+    </template>
+    <template #filters>
+      <FilterBar>
+        <Input
+          v-model="searchText"
+          data-testid="doc-search"
+          :aria-label="t('docs.search')"
+          @keydown.enter="setQuery({ q: searchText || undefined })"
+        />
+        <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
+          t('docs.search')
+        }}</Button>
+      </FilterBar>
     </template>
     <Alert v-if="error && !creating">{{ errorText(translate, error) }}</Alert>
     <div class="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
@@ -159,9 +203,11 @@ async function create() {
         <section class="rounded-lg border border-line bg-white p-2">
           <h2 class="px-2 py-1 text-xs font-semibold text-muted">{{ t('docs.online') }}</h2>
           <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
-            <EmptyState v-if="(docs?.items.length ?? 0) === 0" class="m-2">
-              <p>{{ t('docs.empty') }}</p>
-              <Button v-if="editor" @click="creating = true">{{ t('docs.create') }}</Button>
+            <EmptyState v-if="groups.length === 0" class="m-2">
+              <p>{{ needle ? t('docs.noMatch') : t('docs.empty') }}</p>
+              <Button v-if="editor && !needle" @click="creating = true">{{
+                t('docs.create')
+              }}</Button>
             </EmptyState>
             <div v-for="[dir, items] in groups" :key="dir || 'root'" class="px-2 py-2">
               <h3 class="px-2 text-xs font-semibold text-muted">
@@ -173,8 +219,14 @@ async function create() {
                     class="quiet-link flex items-baseline justify-between gap-3 rounded-lg px-2 py-2 no-underline hover:bg-canvas"
                     :to="`/projects/${project}/docs/${doc.id}`"
                   >
-                    <span class="font-medium text-ink">{{ doc.title }}</span>
-                    <span class="truncate text-xs text-muted">{{ doc.path }}</span>
+                    <span
+                      class="cell-clip min-w-0 max-w-full font-medium text-ink"
+                      :title="doc.title"
+                      >{{ doc.title }}</span
+                    >
+                    <span class="min-w-0 truncate text-xs text-muted" :title="doc.path">{{
+                      doc.path
+                    }}</span>
                   </RouterLink>
                 </li>
               </ul>
@@ -189,7 +241,7 @@ async function create() {
               <p>{{ t('docs.repoEmpty') }}</p>
             </EmptyState>
             <EmptyState v-else-if="repoItems.length === 0" class="m-2">
-              <p>{{ t('docs.repoNone') }}</p>
+              <p>{{ needle ? t('docs.repoNoMatch') : t('docs.repoNone') }}</p>
             </EmptyState>
             <div v-for="[dir, items] in repoGroups" :key="dir || 'repo-root'" class="px-2 py-2">
               <h3 class="px-2 text-xs font-semibold text-muted">
@@ -201,7 +253,11 @@ async function create() {
                     class="quiet-link block rounded-lg px-2 py-2 no-underline hover:bg-canvas"
                     :to="repoTo(item.path)"
                   >
-                    <span class="font-medium text-ink">{{ item.title || item.path }}</span>
+                    <span
+                      class="cell-clip min-w-0 max-w-full font-medium text-ink"
+                      :title="item.title || item.path"
+                      >{{ item.title || item.path }}</span
+                    >
                     <span
                       v-for="issue in item.issues"
                       :key="issue.rule"

@@ -167,7 +167,8 @@ async function compare() {
         <ul>
           <li v-for="item in doc.requirements" :key="item.code">
             <RouterLink class="underline" :to="`/projects/${project}/requirements/${item.code}`">
-              {{ item.code }} {{ item.name }}
+              {{ item.code }}
+              <span class="cell-clip" :title="item.name">{{ item.name }}</span>
             </RouterLink>
           </li>
         </ul>
@@ -177,7 +178,9 @@ async function compare() {
         <h2 class="font-medium">{{ t('doc.history') }}</h2>
         <ul class="text-sm">
           <li v-for="item in versions ?? []" :key="item.number">
-            {{ item.number }} · {{ item.title }} · {{ item.editorName }}
+            {{ item.number }} ·
+            <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+            · {{ item.editorName }}
           </li>
         </ul>
         <div class="flex flex-wrap items-end gap-2">
