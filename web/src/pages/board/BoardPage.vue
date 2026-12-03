@@ -57,7 +57,8 @@ const code = computed(() => String(route.params.project))
 const version = computed(() => (typeof route.query.version === 'string' ? route.query.version : ''))
 const stuck = computed(() => route.query.stuck === '1')
 const gate = computed(() => (typeof route.query.gate === 'string' ? route.query.gate : ''))
-const needle = ref('')
+const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
+const owner = computed(() => (typeof route.query.owner === 'string' ? route.query.owner : ''))
 const error = ref<unknown>(null)
 const showCreate = ref(false)
 const showReview = ref(false)
@@ -209,12 +210,20 @@ const missingApprover = computed(
     (currentGate.value?.approvers.length ?? 0) === 0,
 )
 const canManage = computed(() => canManageProject(projectInfo.value))
+const owners = computed(() => {
+  const seen = new Map<string, string>()
+  for (const row of board.value?.requirements ?? []) {
+    if (row.ownerId) seen.set(row.ownerId, row.ownerName || row.ownerId)
+  }
+  return [...seen.entries()].map(([id, name]) => ({ id, name }))
+})
 const visibleRows = computed(() => {
   const index = PHASES.indexOf(gate.value as (typeof PHASES)[number])
-  const text = needle.value.trim().toLowerCase()
+  const text = q.value.trim().toLowerCase()
   return (board.value?.requirements ?? []).filter((row) => {
     if (index >= 0 && (row.phases[index] === 'passed' || row.phases[index] === 'skipped'))
       return false
+    if (owner.value && row.ownerId !== owner.value) return false
     if (!text) return true
     return row.code.toLowerCase().includes(text) || row.name.toLowerCase().includes(text)
   })
@@ -308,6 +317,14 @@ function realBlocker(blocker: string | undefined) {
 
 function setVersion(next: string) {
   void router.replace({ query: { ...route.query, version: next || undefined } })
+}
+
+function setSearch(next: string) {
+  void router.replace({ query: { ...route.query, q: next || undefined } })
+}
+
+function setOwner(next: string) {
+  void router.replace({ query: { ...route.query, owner: next || undefined } })
 }
 
 function toggleStuck(event: Event) {
@@ -515,14 +532,19 @@ async function asked(id: string) {
             </button>
           </li>
         </ol>
-        <div class="mb-3 flex flex-wrap items-center gap-3">
+        <div class="filter-bar mb-3 flex flex-wrap items-center gap-3">
           <h2 class="text-base font-semibold">{{ t('board.matrix') }}</h2>
           <Input
-            v-model="needle"
             class="max-w-56"
+            :model-value="q"
             :aria-label="t('board.search')"
             :placeholder="t('board.search')"
+            @update:model-value="setSearch"
           />
+          <Select :model-value="owner" name="owner" @update:model-value="setOwner">
+            <option value="">{{ t('board.allOwner') }}</option>
+            <option v-for="item in owners" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </Select>
           <label class="flex items-center gap-2 text-sm">
             <Checkbox :checked="stuck" @change="toggleStuck" />
             {{ t('board.stuck') }}
@@ -540,12 +562,18 @@ async function asked(id: string) {
               <tr class="border-b text-left">
                 <th class="p-2">{{ t('board.requirement') }}</th>
                 <th class="p-2">{{ t('board.name') }}</th>
+                <th class="p-2">{{ t('board.owner') }}</th>
                 <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
                 <th class="p-2">{{ t('board.tasks') }}</th>
                 <th class="p-2">{{ t('board.blocker') }}</th>
               </tr>
             </thead>
             <tbody>
+              <tr v-if="visibleRows.length === 0">
+                <td class="p-3 text-muted" :colspan="PHASES.length + 4">
+                  {{ t('board.noMatch') }}
+                </td>
+              </tr>
               <tr v-for="row in visibleRows" :key="row.code" class="border-b">
                 <td class="p-2 whitespace-nowrap">
                   <RouterLink :to="`/projects/${code}/requirements/${row.code}`">{{
@@ -559,7 +587,14 @@ async function asked(id: string) {
                     >{{ t('scope.appended') }}</span
                   >
                 </td>
-                <td class="p-2">{{ row.name }}</td>
+                <td class="p-2">
+                  <span class="cell-clip" :title="row.name">{{ row.name }}</span>
+                </td>
+                <td class="p-2">
+                  <span class="cell-clip" :title="row.ownerName || undefined">{{
+                    row.ownerName || t('states.none')
+                  }}</span>
+                </td>
                 <td
                   v-for="(status, index) in row.phases"
                   :key="PHASES[index]"
@@ -662,9 +697,11 @@ async function asked(id: string) {
                 :kind="item.actorKind"
                 :owner="item.ownerName"
               />
-              <span class="min-w-0 flex-1 truncate text-muted">{{
-                phrase(item.action, item.label, item.note)
-              }}</span>
+              <span
+                class="min-w-0 flex-1 truncate text-muted"
+                :title="phrase(item.action, item.label, item.note)"
+                >{{ phrase(item.action, item.label, item.note) }}</span
+              >
               <time class="shrink-0 text-xs text-faint">{{
                 showWhen(item.createdAt, new Date(), t('time.yesterday'))
               }}</time>

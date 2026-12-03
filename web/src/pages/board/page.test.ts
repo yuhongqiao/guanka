@@ -854,4 +854,31 @@ describe('board page', () => {
       i18n.global.locale.value = 'zh-CN'
     }
   })
+
+  it('hides rows that belong to someone else', async () => {
+    const rows = [
+      { ...board.requirements[0], ownerId: 'owner-a', ownerName: '林夏' },
+      {
+        code: 'REQ-002',
+        name: '换货',
+        phases,
+        taskDone: 0,
+        taskTotal: 0,
+        blocker: '',
+        ownerId: 'owner-b',
+        ownerName: '严川',
+      },
+    ]
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json({ ...board, requirements: rows })
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('换货'))
+    await wrapper.get('select[name="owner"]').setValue('owner-a')
+    await flushPromises()
+    expect(wrapper.text()).toContain('退货')
+    expect(wrapper.text()).not.toContain('换货')
+    wrapper.unmount()
+  })
 })
