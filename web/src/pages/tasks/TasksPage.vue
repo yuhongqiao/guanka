@@ -6,6 +6,9 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
+import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -18,6 +21,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { sprintWithVersion } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork, projectWritable } from '@/lib/phases'
@@ -67,10 +71,7 @@ const filters = computed(() => ({
   sort: queryText(route.query.sort),
   order: queryText(route.query.order) === 'desc' ? 'desc' : 'asc',
 }))
-const offset = computed(() => {
-  const n = Number(queryText(route.query.offset))
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
-})
+const offset = computed(() => listOffset(route.query.offset))
 const taskViews = computed(() => [
   { id: 'list', label: t('tasks.list') },
   { id: 'board', label: t('tasks.board') },
@@ -117,13 +118,15 @@ function clearFilters() {
 }
 
 function toggleSort(key: string) {
-  const order = filters.value.sort === key && filters.value.order === 'asc' ? 'desc' : 'asc'
-  setQuery({ sort: key, order })
+  setQuery(nextSort(filters.value.sort, queryText(route.query.order), key))
 }
 
-function ariaSort(key: string) {
-  if (filters.value.sort !== key) return 'none'
-  return filters.value.order === 'desc' ? 'descending' : 'ascending'
+function headerSort(key: string) {
+  return ariaSort(filters.value.sort, queryText(route.query.order), key)
+}
+
+function setOffset(next: number) {
+  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
 }
 const draft = reactive({
   version: '',
@@ -217,6 +220,7 @@ const worker = computed(
   () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
 )
 const items = computed(() => page.value?.items ?? [])
+const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
 const people = computed(() =>
   (members.value?.items ?? []).filter((item) => item.status === 'active'),
 )
@@ -475,12 +479,10 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     </template>
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearFilters">
-        <Input
+        <SearchField
           :model-value="filters.q"
-          name="q"
-          :placeholder="t('tasks.search')"
-          :aria-label="t('tasks.search')"
-          @update:model-value="setQuery({ q: $event || undefined })"
+          :label="t('tasks.search')"
+          @search="setQuery({ q: $event || undefined })"
         />
         <Select
           :model-value="filters.sprint"
@@ -596,23 +598,21 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2" :aria-sort="ariaSort('ref')">
-                <button type="button" @click="toggleSort('ref')">{{ t('tasks.name') }}</button>
-              </th>
+              <SortHeader :order="headerSort('ref')" @sort="toggleSort('ref')">
+                {{ t('tasks.name') }}
+              </SortHeader>
               <th class="p-2">{{ t('tasks.requirement') }}</th>
               <th class="p-2">{{ t('tasks.phase') }}</th>
               <th class="p-2">{{ t('tasks.assignee') }}</th>
-              <th class="p-2" :aria-sort="ariaSort('status')">
-                <button type="button" @click="toggleSort('status')">{{ t('tasks.status') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="ariaSort('priority')">
-                <button type="button" @click="toggleSort('priority')">
-                  {{ t('tasks.priority') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="ariaSort('due')">
-                <button type="button" @click="toggleSort('due')">{{ t('tasks.due') }}</button>
-              </th>
+              <SortHeader :order="headerSort('status')" @sort="toggleSort('status')">
+                {{ t('tasks.status') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('priority')" @sort="toggleSort('priority')">
+                {{ t('tasks.priority') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('due')" @sort="toggleSort('due')">
+                {{ t('tasks.due') }}
+              </SortHeader>
               <th class="p-2">{{ t('tasks.estimate') }}</th>
               <th class="p-2">{{ t('tasks.spent') }}</th>
               <th class="p-2">{{ t('tasks.remaining') }}</th>
@@ -696,25 +696,13 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         </section>
       </div>
     </AsyncState>
-    <template v-if="view === 'list' && (offset > 0 || (page?.total ?? 0) > pageSize)" #pager>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset <= 0"
-        @click="
-          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
-        "
-      >
-        {{ t('nav.prev') }}
-      </Button>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset + pageSize >= (page?.total ?? 0)"
-        @click="setQuery({ offset: String(offset + pageSize) }, false)"
-      >
-        {{ t('nav.next') }}
-      </Button>
+    <template v-if="view === 'list' && pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="page?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
   </ListPage>
 
