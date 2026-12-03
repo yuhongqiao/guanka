@@ -11,6 +11,7 @@ import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
+import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
@@ -28,10 +29,13 @@ const formError = ref('')
 const adding = ref(false)
 const handed = ref<{ id: string; name: string; email: string; password: string } | null>(null)
 const batching = ref(false)
+const batchDone = ref(false)
 const batchText = ref('')
 const copied = ref(false)
 const batchPassword = ref('')
 const batchLines = ref<{ line: number; ok: boolean; code?: string }[]>([])
+const batchOk = computed(() => batchLines.value.filter((line) => line.ok).length)
+const batchBad = computed(() => batchLines.value.length - batchOk.value)
 const draft = ref({
   id: '',
   name: '',
@@ -168,11 +172,29 @@ async function submitBatch() {
       }),
     )
     batchLines.value = report.items
+    batchDone.value = true
     succeeded(translate('org-users.batched'))
     await refresh()
   } catch (err) {
     formError.value = errorText(translate, err)
   }
+}
+
+function openBatch() {
+  batchDone.value = false
+  batchText.value = ''
+  batchPassword.value = ''
+  batchLines.value = []
+  formError.value = ''
+  batching.value = true
+}
+
+function anotherBatch() {
+  batchDone.value = false
+  batchText.value = ''
+  batchPassword.value = ''
+  batchLines.value = []
+  formError.value = ''
 }
 
 async function readFile(event: Event) {
@@ -186,7 +208,7 @@ async function readFile(event: Event) {
   <ListPage :title="t('org-users.title')" :total="users.data.value?.total">
     <p class="text-sm text-muted">{{ t('org-users.lead') }}</p>
     <template v-if="canManage" #actions>
-      <Button variant="ghost" @click="batching = true">{{ t('org-users.batch') }}</Button>
+      <Button variant="ghost" @click="openBatch">{{ t('org-users.batch') }}</Button>
       <Button @click="openAdd">{{ t('org-users.add') }}</Button>
     </template>
     <template #filters>
@@ -329,9 +351,9 @@ async function readFile(event: Event) {
           <Input v-model="draft.email" name="email" type="email" required />
         </label>
         <div class="field">
-          <span>{{ t('org-users.password') }}</span>
+          <Label for="add-password">{{ t('org-users.password') }}</Label>
           <div class="secret-row">
-            <Input v-model="draft.password" name="password" required />
+            <Input id="add-password" v-model="draft.password" name="password" required />
             <Button type="button" variant="ghost" @click="draft.password = suggestPassword()">{{
               t('org-users.suggest')
             }}</Button>
@@ -381,26 +403,32 @@ async function readFile(event: Event) {
       </template>
     </Sheet>
     <Dialog :open="batching" :title="t('org-users.batch')" @close="batching = false">
-      <form id="batch-users" class="grid gap-3" @submit.prevent="submitBatch">
+      <form v-if="!batchDone" id="batch-users" class="grid gap-3" @submit.prevent="submitBatch">
         <div class="field">
-          <span>{{ t('org-users.password') }}</span>
+          <Label for="batch-password">{{ t('org-users.password') }}</Label>
           <div class="secret-row">
-            <Input v-model="batchPassword" name="batch-password" required />
+            <Input id="batch-password" v-model="batchPassword" name="batch-password" required />
             <Button type="button" variant="ghost" @click="batchPassword = suggestPassword()">{{
               t('org-users.suggest')
             }}</Button>
           </div>
           <p class="hint">{{ t('org-users.passwordHint') }}</p>
         </div>
-        <label class="field">
-          <span>{{ t('org-users.paste') }}</span>
-          <Textarea v-model="batchText" name="batch-text" rows="6" required />
-        </label>
-        <label class="field">
-          <span>{{ t('org-users.file') }}</span>
-          <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
-        </label>
-        <ul class="space-y-1 text-sm">
+        <div class="field">
+          <Label for="batch-text">{{ t('org-users.paste') }}</Label>
+          <Textarea id="batch-text" v-model="batchText" name="batch-text" rows="6" required />
+        </div>
+        <div class="field">
+          <Label for="batch-file">{{ t('org-users.file') }}</Label>
+          <input id="batch-file" type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
+        </div>
+        <p v-if="formError" role="alert">{{ formError }}</p>
+      </form>
+      <div v-else>
+        <p data-testid="batch-summary">
+          {{ t('org-users.batchSummary', { ok: batchOk, bad: batchBad }) }}
+        </p>
+        <ul class="mt-2 space-y-1 text-sm">
           <li v-for="line in batchLines" :key="line.line">
             {{
               line.ok
@@ -409,12 +437,20 @@ async function readFile(event: Event) {
             }}
           </li>
         </ul>
-      </form>
+      </div>
       <template #footer>
-        <Button variant="ghost" type="button" @click="batching = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="submit" form="batch-users">{{ t('org-users.batch') }}</Button>
+        <template v-if="batchDone">
+          <Button variant="ghost" type="button" @click="anotherBatch">{{
+            t('org-users.batchAgain')
+          }}</Button>
+          <Button type="button" @click="batching = false">{{ t('org-users.done') }}</Button>
+        </template>
+        <template v-else>
+          <Button variant="ghost" type="button" @click="batching = false">{{
+            t('actions.cancel')
+          }}</Button>
+          <Button type="submit" form="batch-users">{{ t('org-users.batch') }}</Button>
+        </template>
       </template>
     </Dialog>
   </ListPage>

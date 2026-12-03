@@ -2,7 +2,7 @@ import type { VueWrapper } from '@vue/test-utils'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { showWhen } from '@/lib/date'
-import { me, mountApp } from '@/test/mount'
+import { me, mountApp, overlayPanel } from '@/test/mount'
 
 const ada = {
   ...me,
@@ -210,9 +210,46 @@ describe('users page', () => {
     setField(wrapper, 'batch-password', 'correct-horse-1')
     submitNamed(wrapper, 'batch-text')
     await flushPromises()
-    expect(wrapper.text()).toContain('第 1 行已添加')
-    expect(wrapper.text()).toContain('第 2 行失败')
-    expect(wrapper.text()).toContain('请检查标出的内容')
+    const dialog = overlayPanel(wrapper.element, '批量添加')
+    expect(dialog.textContent).toContain('成功 1 条，失败 1 条')
+    expect(dialog.textContent).toContain('第 1 行已添加')
+    expect(dialog.textContent).toContain('第 2 行失败')
+    expect(dialog.querySelector('textarea')).toBeNull()
+    expect(
+      [...dialog.querySelectorAll('button')].some(
+        (item) => item.textContent?.trim() === '批量添加',
+      ),
+    ).toBe(false)
+    const again = [...dialog.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '再加一批',
+    )
+    again?.click()
+    await flushPromises()
+    expect((wrapper.get('textarea[name="batch-text"]').element as HTMLTextAreaElement).value).toBe(
+      '',
+    )
+    expect((wrapper.get('#batch-password').element as HTMLInputElement).value).toBe('')
+    setField(wrapper, 'batch-text', '甲,jia@example.com,研发')
+    setField(wrapper, 'batch-password', 'correct-horse-1')
+    submitNamed(wrapper, 'batch-text')
+    await flushPromises()
+    const finished = overlayPanel(wrapper.element, '批量添加')
+    const done = [...finished.querySelectorAll('button')].find(
+      (item) => item.textContent?.trim() === '完成',
+    )
+    expect(done).toBeTruthy()
+    done?.click()
+    await flushPromises()
+    expect(
+      [...wrapper.element.querySelectorAll('[data-overlay]')].some(
+        (item) => item.getAttribute('aria-label') === '批量添加',
+      ),
+    ).toBe(false)
+    await clickText(wrapper, '批量添加')
+    await vi.waitFor(() => expect(wrapper.find('textarea[name="batch-text"]').exists()).toBe(true))
+    expect((wrapper.get('textarea[name="batch-text"]').element as HTMLTextAreaElement).value).toBe(
+      '',
+    )
     wrapper.unmount()
   })
 
