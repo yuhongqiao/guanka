@@ -1086,6 +1086,8 @@ func registerCollab(api huma.API, deps Deps) {
 			AgentID    string `query:"agentId"`
 			ObjectType string `query:"objectType"`
 			ObjectID   string `query:"objectId"`
+			From       string `query:"from" doc:"YYYY-MM-DD, inclusive, in the service time zone."`
+			To         string `query:"to" doc:"YYYY-MM-DD, inclusive, in the service time zone."`
 			Limit      string `query:"limit"`
 			Offset     string `query:"offset"`
 		}) (*body[app.Page[app.Activity]], error) {
@@ -1114,7 +1116,8 @@ func registerCollab(api huma.API, deps Deps) {
 				return nil, fail(ctx, err)
 			}
 			value, err := svc.ListActivity(ctx, who, in.Project, app.ActivityFilter{
-				UserID: userID, AgentID: agentID, ObjectType: in.ObjectType, ObjectID: objectID, Limit: limit, Offset: offset,
+				UserID: userID, AgentID: agentID, ObjectType: in.ObjectType, ObjectID: objectID,
+				From: in.From, To: in.To, Limit: limit, Offset: offset,
 			})
 			if err == nil {
 				for i := range value.Items {

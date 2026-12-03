@@ -127,6 +127,8 @@ WHERE a.project_id = sqlc.arg('project_id')
   AND (sqlc.narg('actor_agent_id')::uuid IS NULL OR a.actor_agent_id = sqlc.narg('actor_agent_id'))
   AND (sqlc.narg('object_type')::text IS NULL OR a.object_type = sqlc.narg('object_type'))
   AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'))
+  AND (sqlc.narg('created_from')::timestamptz IS NULL OR a.created_at >= sqlc.narg('created_from')::timestamptz)
+  AND (sqlc.narg('created_to')::timestamptz IS NULL OR a.created_at < sqlc.narg('created_to')::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 
@@ -141,7 +143,9 @@ WHERE a.project_id = sqlc.arg('project_id')
   )
   AND (sqlc.narg('actor_agent_id')::uuid IS NULL OR a.actor_agent_id = sqlc.narg('actor_agent_id'))
   AND (sqlc.narg('object_type')::text IS NULL OR a.object_type = sqlc.narg('object_type'))
-  AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'));
+  AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'))
+  AND (sqlc.narg('created_from')::timestamptz IS NULL OR a.created_at >= sqlc.narg('created_from')::timestamptz)
+  AND (sqlc.narg('created_to')::timestamptz IS NULL OR a.created_at < sqlc.narg('created_to')::timestamptz);
 
 -- name: InsertAgentRow :one
 INSERT INTO agent (project_id, name, kind, owner_id, token_hash, enabled)

@@ -55,6 +55,32 @@ func (s *Service) parseDate(value string) (time.Time, error) {
 	return parsed, nil
 }
 
+// activitySpan turns optional YYYY-MM-DD values into an inclusive start and an
+// exclusive end (the next midnight). empty is true when from is after to.
+func (s *Service) activitySpan(from, to string) (start, end *time.Time, empty bool, err error) {
+	from = trim(from)
+	to = trim(to)
+	if from != "" {
+		day, parseErr := s.parseDate(from)
+		if parseErr != nil {
+			return nil, nil, false, invalid("query.from", "from must be YYYY-MM-DD")
+		}
+		start = &day
+	}
+	if to != "" {
+		day, parseErr := s.parseDate(to)
+		if parseErr != nil {
+			return nil, nil, false, invalid("query.to", "to must be YYYY-MM-DD")
+		}
+		next := day.AddDate(0, 0, 1)
+		end = &next
+	}
+	if start != nil && end != nil && !start.Before(*end) {
+		empty = true
+	}
+	return start, end, empty, nil
+}
+
 func (s *Service) beforeToday(day time.Time) bool {
 	y, m, d := day.In(s.Now().Location()).Date()
 	got := time.Date(y, m, d, 0, 0, 0, 0, s.Now().Location())

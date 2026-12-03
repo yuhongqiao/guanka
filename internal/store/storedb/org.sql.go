@@ -32,15 +32,24 @@ WHERE ($1::uuid IS NULL OR a.project_id = $1)
         OR a.actor_user_id = $2
         OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = $2)
     )
+    AND ($3::timestamptz IS NULL OR a.created_at >= $3::timestamptz)
+    AND ($4::timestamptz IS NULL OR a.created_at < $4::timestamptz)
 `
 
 type CountCompanyActivityParams struct {
 	ProjectID   *uuid.UUID
 	ActorUserID *uuid.UUID
+	CreatedFrom *time.Time
+	CreatedTo   *time.Time
 }
 
 func (q *Queries) CountCompanyActivity(ctx context.Context, arg CountCompanyActivityParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countCompanyActivity, arg.ProjectID, arg.ActorUserID)
+	row := q.db.QueryRow(ctx, countCompanyActivity,
+		arg.ProjectID,
+		arg.ActorUserID,
+		arg.CreatedFrom,
+		arg.CreatedTo,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -229,13 +238,17 @@ WHERE ($1::uuid IS NULL OR a.project_id = $1)
         OR a.actor_user_id = $2
         OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = $2)
     )
+    AND ($3::timestamptz IS NULL OR a.created_at >= $3::timestamptz)
+    AND ($4::timestamptz IS NULL OR a.created_at < $4::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
-LIMIT $4 OFFSET $3
+LIMIT $6 OFFSET $5
 `
 
 type ListCompanyActivityParams struct {
 	ProjectID   *uuid.UUID
 	ActorUserID *uuid.UUID
+	CreatedFrom *time.Time
+	CreatedTo   *time.Time
 	RowOffset   int32
 	RowLimit    int32
 }
@@ -262,6 +275,8 @@ func (q *Queries) ListCompanyActivity(ctx context.Context, arg ListCompanyActivi
 	rows, err := q.db.Query(ctx, listCompanyActivity,
 		arg.ProjectID,
 		arg.ActorUserID,
+		arg.CreatedFrom,
+		arg.CreatedTo,
 		arg.RowOffset,
 		arg.RowLimit,
 	)

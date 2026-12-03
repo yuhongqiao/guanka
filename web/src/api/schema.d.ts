@@ -4440,6 +4440,10 @@ export interface operations {
             query?: {
                 project?: string;
                 userId?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                from?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                to?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -5644,6 +5648,10 @@ export interface operations {
                 agentId?: string;
                 objectType?: string;
                 objectId?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                from?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                to?: string;
                 limit?: string;
                 offset?: string;
             };

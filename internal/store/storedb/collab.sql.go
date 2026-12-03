@@ -45,6 +45,8 @@ WHERE a.project_id = $1
   AND ($3::uuid IS NULL OR a.actor_agent_id = $3)
   AND ($4::text IS NULL OR a.object_type = $4)
   AND ($5::uuid IS NULL OR a.object_id = $5)
+  AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR a.created_at < $7::timestamptz)
 `
 
 type CountActivityFilteredParams struct {
@@ -53,6 +55,8 @@ type CountActivityFilteredParams struct {
 	ActorAgentID *uuid.UUID
 	ObjectType   *string
 	ObjectID     *uuid.UUID
+	CreatedFrom  *time.Time
+	CreatedTo    *time.Time
 }
 
 func (q *Queries) CountActivityFiltered(ctx context.Context, arg CountActivityFilteredParams) (int64, error) {
@@ -62,6 +66,8 @@ func (q *Queries) CountActivityFiltered(ctx context.Context, arg CountActivityFi
 		arg.ActorAgentID,
 		arg.ObjectType,
 		arg.ObjectID,
+		arg.CreatedFrom,
+		arg.CreatedTo,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -442,8 +448,10 @@ WHERE a.project_id = $1
   AND ($3::uuid IS NULL OR a.actor_agent_id = $3)
   AND ($4::text IS NULL OR a.object_type = $4)
   AND ($5::uuid IS NULL OR a.object_id = $5)
+  AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR a.created_at < $7::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $9 OFFSET $8
 `
 
 type ListActivityFilteredParams struct {
@@ -452,6 +460,8 @@ type ListActivityFilteredParams struct {
 	ActorAgentID *uuid.UUID
 	ObjectType   *string
 	ObjectID     *uuid.UUID
+	CreatedFrom  *time.Time
+	CreatedTo    *time.Time
 	RowOffset    int32
 	RowLimit     int32
 }
@@ -480,6 +490,8 @@ func (q *Queries) ListActivityFiltered(ctx context.Context, arg ListActivityFilt
 		arg.ActorAgentID,
 		arg.ObjectType,
 		arg.ObjectID,
+		arg.CreatedFrom,
+		arg.CreatedTo,
 		arg.RowOffset,
 		arg.RowLimit,
 	)

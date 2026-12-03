@@ -485,11 +485,14 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 }
 
 // ActivityFilter selects activity. UserID includes that person's agents.
+// From and To are YYYY-MM-DD, inclusive, in the service time zone. Either may be empty.
 type ActivityFilter struct {
 	UserID     *uuid.UUID
 	AgentID    *uuid.UUID
 	ObjectType string
 	ObjectID   *uuid.UUID
+	From       string
+	To         string
 	Limit      int
 	Offset     int
 }
@@ -509,20 +512,29 @@ func (s *Service) ListActivity(ctx context.Context, actor Actor, project string,
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
+		start, end, empty, err := s.activitySpan(filter.From, filter.To)
+		if err != nil {
+			return err
+		}
+		if empty {
+			out = Page[Activity]{Items: []Activity{}, Total: 0}
+			return nil
+		}
 		var objectType *string
 		if filter.ObjectType != "" {
 			objectType = &filter.ObjectType
 		}
 		rows, err := q.ListActivityFiltered(ctx, storedb.ListActivityFilteredParams{
 			ProjectID: &m.Project.ID, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
-			ObjectType: objectType, ObjectID: filter.ObjectID, RowLimit: lim, RowOffset: off,
+			ObjectType: objectType, ObjectID: filter.ObjectID, CreatedFrom: start, CreatedTo: end,
+			RowLimit: lim, RowOffset: off,
 		})
 		if err != nil {
 			return err
 		}
 		total, err := q.CountActivityFiltered(ctx, storedb.CountActivityFilteredParams{
 			ProjectID: &m.Project.ID, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
-			ObjectType: objectType, ObjectID: filter.ObjectID,
+			ObjectType: objectType, ObjectID: filter.ObjectID, CreatedFrom: start, CreatedTo: end,
 		})
 		if err != nil {
 			return err

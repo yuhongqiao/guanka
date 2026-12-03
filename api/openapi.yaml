@@ -5531,6 +5531,20 @@ paths:
           name: userId
           schema:
             type: string
+        - description: YYYY-MM-DD, inclusive, in the service time zone.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: YYYY-MM-DD, inclusive, in the service time zone.
+            type: string
+        - description: YYYY-MM-DD, inclusive, in the service time zone.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: YYYY-MM-DD, inclusive, in the service time zone.
+            type: string
         - explode: false
           in: query
           name: limit
@@ -6466,6 +6480,20 @@ paths:
           in: query
           name: objectId
           schema:
+            type: string
+        - description: YYYY-MM-DD, inclusive, in the service time zone.
+          explode: false
+          in: query
+          name: from
+          schema:
+            description: YYYY-MM-DD, inclusive, in the service time zone.
+            type: string
+        - description: YYYY-MM-DD, inclusive, in the service time zone.
+          explode: false
+          in: query
+          name: to
+          schema:
+            description: YYYY-MM-DD, inclusive, in the service time zone.
             type: string
         - explode: false
           in: query

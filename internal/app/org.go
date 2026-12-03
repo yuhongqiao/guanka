@@ -648,9 +648,12 @@ func departmentConstraints() map[string]string {
 }
 
 // CompanyFilter selects the company-wide activity feed.
+// From and To are YYYY-MM-DD, inclusive, in the service time zone. Either may be empty.
 type CompanyFilter struct {
 	Project string
 	UserID  *uuid.UUID
+	From    string
+	To      string
 	Limit   int
 	Offset  int
 }
@@ -677,13 +680,24 @@ func (s *Service) ListCompanyActivity(ctx context.Context, actor Actor, filter C
 			}
 			projectID = &project.ID
 		}
+		start, end, empty, err := s.activitySpan(filter.From, filter.To)
+		if err != nil {
+			return err
+		}
+		if empty {
+			out = Page[Activity]{Items: []Activity{}, Total: 0}
+			return nil
+		}
 		rows, err := q.ListCompanyActivity(ctx, storedb.ListCompanyActivityParams{
-			ProjectID: projectID, ActorUserID: filter.UserID, RowLimit: lim, RowOffset: off,
+			ProjectID: projectID, ActorUserID: filter.UserID, CreatedFrom: start, CreatedTo: end,
+			RowLimit: lim, RowOffset: off,
 		})
 		if err != nil {
 			return err
 		}
-		total, err := q.CountCompanyActivity(ctx, storedb.CountCompanyActivityParams{ProjectID: projectID, ActorUserID: filter.UserID})
+		total, err := q.CountCompanyActivity(ctx, storedb.CountCompanyActivityParams{
+			ProjectID: projectID, ActorUserID: filter.UserID, CreatedFrom: start, CreatedTo: end,
+		})
 		if err != nil {
 			return err
 		}

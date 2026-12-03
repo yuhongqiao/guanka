@@ -263,6 +263,8 @@ func registerOrg(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `query:"project"`
 			UserID  string `query:"userId"`
+			From    string `query:"from" doc:"YYYY-MM-DD, inclusive, in the service time zone."`
+			To      string `query:"to" doc:"YYYY-MM-DD, inclusive, in the service time zone."`
 			Limit   string `query:"limit"`
 			Offset  string `query:"offset"`
 		}) (*body[app.Page[app.Activity]], error) {
@@ -283,7 +285,7 @@ func registerOrg(api huma.API, deps Deps) {
 				return nil, fail(ctx, err)
 			}
 			value, err := svc.ListCompanyActivity(ctx, who, app.CompanyFilter{
-				Project: in.Project, UserID: userID, Limit: limit, Offset: offset,
+				Project: in.Project, UserID: userID, From: in.From, To: in.To, Limit: limit, Offset: offset,
 			})
 			return result(ctx, value, err)
 		})

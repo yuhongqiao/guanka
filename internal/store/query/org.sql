@@ -137,6 +137,8 @@ WHERE (sqlc.narg('project_id')::uuid IS NULL OR a.project_id = sqlc.narg('projec
         OR a.actor_user_id = sqlc.narg('actor_user_id')
         OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = sqlc.narg('actor_user_id'))
     )
+    AND (sqlc.narg('created_from')::timestamptz IS NULL OR a.created_at >= sqlc.narg('created_from')::timestamptz)
+    AND (sqlc.narg('created_to')::timestamptz IS NULL OR a.created_at < sqlc.narg('created_to')::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 
@@ -148,4 +150,6 @@ WHERE (sqlc.narg('project_id')::uuid IS NULL OR a.project_id = sqlc.narg('projec
         sqlc.narg('actor_user_id')::uuid IS NULL
         OR a.actor_user_id = sqlc.narg('actor_user_id')
         OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = sqlc.narg('actor_user_id'))
-    );
+    )
+    AND (sqlc.narg('created_from')::timestamptz IS NULL OR a.created_at >= sqlc.narg('created_from')::timestamptz)
+    AND (sqlc.narg('created_to')::timestamptz IS NULL OR a.created_at < sqlc.narg('created_to')::timestamptz);
