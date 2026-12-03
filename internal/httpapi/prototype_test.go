@@ -67,4 +67,10 @@ func TestPreviewRejectsABadTokenWithANote(t *testing.T) {
 	if strings.Contains(rec.Body.String(), "<script") {
 		t.Fatal(rec.Body.String())
 	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatal(rec.Header().Get("Access-Control-Allow-Origin"))
+	}
+	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "connect-src 'none'") {
+		t.Fatal(rec.Header().Get("Content-Security-Policy"))
+	}
 }

@@ -42,6 +42,10 @@ func PrototypeHandler(svc *app.Service, publicURL, prototypeURL, appSecret strin
 			return
 		}
 		h.Set("Content-Type", prototypeMedia(r.PathValue("path")))
+		// The sandboxed preview page has a null origin. Module scripts and fonts
+		// are cross-origin from there, so the file response needs this header.
+		// The note pages (401, 404) do not. This server does not use cookies.
+		h.Set("Access-Control-Allow-Origin", "*")
 		_, _ = w.Write(data)
 	})
 	return mux

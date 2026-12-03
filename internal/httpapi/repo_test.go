@@ -125,7 +125,7 @@ func TestRepoBindSyncAndHooks(t *testing.T) {
 	}
 	defer res.Body.Close()
 	page, _ := io.ReadAll(res.Body)
-	if res.StatusCode != http.StatusOK || res.Header.Get("Set-Cookie") != "" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "sandbox allow-scripts") || !strings.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'none'") || !strings.Contains(string(page), "收银原型") {
+	if res.StatusCode != http.StatusOK || res.Header.Get("Set-Cookie") != "" || res.Header.Get("Access-Control-Allow-Origin") != "*" || !strings.Contains(res.Header.Get("Content-Security-Policy"), "sandbox allow-scripts") || !strings.Contains(res.Header.Get("Content-Security-Policy"), "connect-src 'none'") || !strings.Contains(string(page), "收银原型") {
 		t.Fatalf("preview %d cookie %q csp %q body %s", res.StatusCode, res.Header.Get("Set-Cookie"), res.Header.Get("Content-Security-Policy"), page)
 	}
 	mainPage := serve(handler, apiJSON(http.MethodGet, "/p/not-a-token/2_原型/REQ-001-收银.html", "", admin))
@@ -148,7 +148,7 @@ func TestRepoBindSyncAndHooks(t *testing.T) {
 	}
 	expiredBody, _ := io.ReadAll(expired.Body)
 	expired.Body.Close()
-	if expired.StatusCode != http.StatusUnauthorized || !strings.Contains(string(expiredBody), "预览已过期。回到关卡重新打开原型。") || !strings.Contains(string(expiredBody), "This preview has expired. Go back to Guanka and open the prototype again.") {
+	if expired.StatusCode != http.StatusUnauthorized || expired.Header.Get("Access-Control-Allow-Origin") != "" || !strings.Contains(string(expiredBody), "预览已过期。回到关卡重新打开原型。") || !strings.Contains(string(expiredBody), "This preview has expired. Go back to Guanka and open the prototype again.") {
 		t.Fatalf("expired preview %d %s", expired.StatusCode, expiredBody)
 	}
 	svc.SetNow(func() time.Time { return openedAt })
@@ -163,7 +163,7 @@ func TestRepoBindSyncAndHooks(t *testing.T) {
 	}
 	missingBody, _ := io.ReadAll(missing.Body)
 	missing.Body.Close()
-	if missing.StatusCode != http.StatusNotFound || !strings.Contains(string(missingBody), "原型里没有这个文件。") || !strings.Contains(string(missingBody), "This file is not in the prototype.") {
+	if missing.StatusCode != http.StatusNotFound || missing.Header.Get("Access-Control-Allow-Origin") != "" || !strings.Contains(string(missingBody), "原型里没有这个文件。") || !strings.Contains(string(missingBody), "This file is not in the prototype.") {
 		t.Fatalf("missing file %d %s", missing.StatusCode, missingBody)
 	}
 
