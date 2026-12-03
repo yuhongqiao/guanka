@@ -828,7 +828,9 @@ func (s *Service) phaseConfigs(ctx context.Context, q *storedb.Queries, projectI
 	for _, row := range approvers {
 		item := byPhase[row.Phase]
 		id := row.UserID
-		item.Approvers = append(item.Approvers, Member{Kind: "human", Name: row.Name, Email: row.Email, UserID: &id, Status: "active"})
+		item.Approvers = append(item.Approvers, Member{
+			ID: row.MemberID, Kind: "human", Role: row.Role, Name: row.Name, Email: row.Email, UserID: &id, Status: "active",
+		})
 		byPhase[row.Phase] = item
 	}
 	out := make([]PhaseConfig, 0, len(domain.AllPhases()))

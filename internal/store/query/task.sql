@@ -25,11 +25,18 @@ JOIN version v ON v.id = t.version_id
 WHERE v.project_id = $1 AND v.code = $2 AND t.requirement_id IS NULL AND t.number = $3;
 
 -- name: ListTasksInProject :many
+-- Same created_at (one batch) follows the requirement number, then the task
+-- number. A version-level task comes after the requirement tasks of that moment.
 SELECT t.*
 FROM task t
 JOIN version v ON v.id = t.version_id
+LEFT JOIN requirement r ON r.id = t.requirement_id
 WHERE v.project_id = $1
-ORDER BY t.created_at, t.id;
+ORDER BY t.created_at,
+    CASE WHEN t.requirement_id IS NULL THEN 1 ELSE 0 END,
+    r.number NULLS LAST,
+    t.number,
+    t.id;
 
 -- name: ClaimTask :one
 UPDATE task

@@ -25,6 +25,7 @@ type Deployment struct {
 	DeployedAt    string                  `json:"deployedAt"`
 	ActorKind     string                  `json:"actorKind"`
 	ActorName     string                  `json:"actorName,omitempty"`
+	ActorOwner    string                  `json:"actorOwner,omitempty"`
 	Requirements  []DeploymentRequirement `json:"requirements"`
 }
 
@@ -392,7 +393,7 @@ func (s *Service) deploymentsFrom(rows []storedb.ListDeploymentsRow) []Deploymen
 		items = append(items, Deployment{
 			ID: row.ID, EnvironmentID: row.EnvironmentID, Environment: row.EnvironmentName, Purpose: row.EnvironmentPurpose,
 			Version: row.VersionCode, Commit: row.CommitRef, Result: row.Result, Note: row.Note,
-			DeployedAt: s.zonedTime(row.DeployedAt), ActorKind: row.ActorKind, ActorName: row.ActorName,
+			DeployedAt: s.zonedTime(row.DeployedAt), ActorKind: row.ActorKind, ActorName: row.ActorName, ActorOwner: row.ActorOwner,
 			Requirements: []DeploymentRequirement{},
 		})
 	}

@@ -630,10 +630,17 @@ const listTasksInProject = `-- name: ListTasksInProject :many
 SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at, t.priority, t.due_on, t.estimate_hours, t.spent_hours, t.remaining_hours, t.sprint_id
 FROM task t
 JOIN version v ON v.id = t.version_id
+LEFT JOIN requirement r ON r.id = t.requirement_id
 WHERE v.project_id = $1
-ORDER BY t.created_at, t.id
+ORDER BY t.created_at,
+    CASE WHEN t.requirement_id IS NULL THEN 1 ELSE 0 END,
+    r.number NULLS LAST,
+    t.number,
+    t.id
 `
 
+// Same created_at (one batch) follows the requirement number, then the task
+// number. A version-level task comes after the requirement tasks of that moment.
 func (q *Queries) ListTasksInProject(ctx context.Context, projectID uuid.UUID) ([]Task, error) {
 	rows, err := q.db.Query(ctx, listTasksInProject, projectID)
 	if err != nil {

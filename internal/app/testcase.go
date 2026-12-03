@@ -24,14 +24,15 @@ type CaseStep struct {
 
 // CaseExecution is one case inside one run. Steps are the text stored at execution.
 type CaseExecution struct {
-	Run          string     `json:"run"`
-	Result       string     `json:"result"`
-	Actual       string     `json:"actual,omitempty"`
-	ExecutorKind string     `json:"executorKind,omitempty"`
-	ExecutorName string     `json:"executorName,omitempty"`
-	ExecutedAt   string     `json:"executedAt,omitempty"`
-	Steps        []CaseStep `json:"steps"`
-	Bug          string     `json:"bug,omitempty"`
+	Run           string     `json:"run"`
+	Result        string     `json:"result"`
+	Actual        string     `json:"actual,omitempty"`
+	ExecutorKind  string     `json:"executorKind,omitempty"`
+	ExecutorName  string     `json:"executorName,omitempty"`
+	ExecutorOwner string     `json:"executorOwner,omitempty"`
+	ExecutedAt    string     `json:"executedAt,omitempty"`
+	Steps         []CaseStep `json:"steps"`
+	Bug           string     `json:"bug,omitempty"`
 }
 
 // TestCase is one case. Executions and Bugs are filled on the detail.
@@ -289,7 +290,7 @@ func (s *Service) ListCases(ctx context.Context, actor Actor, project string, fi
 			}
 		}
 		slices.SortFunc(matched, func(a, b storedb.TestCase) int {
-			return caseOrder(a, b, query.sort, query.order)
+			return caseOrder(g, a, b, query.sort, query.order)
 		})
 		items := []TestCase{}
 		if query.offset < len(matched) {
@@ -424,6 +425,7 @@ func presentCaseView(m membership, row storedb.TestCase, g testGraph, full bool,
 		}
 		name := ""
 		kind := ""
+		owner := ""
 		if link.ExecutorKind != nil {
 			kind = *link.ExecutorKind
 		}
@@ -431,6 +433,7 @@ func presentCaseView(m membership, row storedb.TestCase, g testGraph, full bool,
 			name = g.users[*link.ExecutorUserID]
 		} else if link.ExecutorAgentID != nil {
 			name = g.agents[*link.ExecutorAgentID]
+			owner = g.owners[*link.ExecutorAgentID]
 		}
 		bug := ""
 		if link.BugID != nil {
@@ -440,7 +443,7 @@ func presentCaseView(m membership, row storedb.TestCase, g testGraph, full bool,
 		}
 		executions = append(executions, CaseExecution{
 			Run: run.Code, Result: link.Result, Actual: link.Actual, ExecutorKind: kind, ExecutorName: name,
-			ExecutedAt: stamp(link.ExecutedAt), Steps: shot, Bug: bug,
+			ExecutorOwner: owner, ExecutedAt: stamp(link.ExecutedAt), Steps: shot, Bug: bug,
 		})
 	}
 	slices.SortFunc(executions, func(a, b CaseExecution) int {
@@ -615,23 +618,54 @@ func caseVisible(row storedb.TestCase, g testGraph, query caseQuery, runID *uuid
 	return true
 }
 
-func caseOrder(a, b storedb.TestCase, sortKey, order string) int {
-	cmp := 0
+func caseOrder(g testGraph, a, b storedb.TestCase, sortKey, order string) int {
 	if sortKey == "updated" {
-		cmp = a.UpdatedAt.Compare(b.UpdatedAt)
-	}
-	if cmp == 0 {
-		switch {
-		case a.Number < b.Number:
-			cmp = -1
-		case a.Number > b.Number:
-			cmp = 1
+		cmp := a.UpdatedAt.Compare(b.UpdatedAt)
+		if order == "desc" {
+			cmp = -cmp
 		}
+		if cmp != 0 {
+			return cmp
+		}
+		// A shared timestamp keeps requirement number, then case number, ascending.
+		return caseTie(g, a, b)
 	}
+	cmp := cmp32(a.Number, b.Number)
 	if order == "desc" {
 		return -cmp
 	}
 	return cmp
+}
+
+func caseTie(g testGraph, a, b storedb.TestCase) int {
+	if cmp := cmp32(reqNumber(g, a.RequirementID), reqNumber(g, b.RequirementID)); cmp != 0 {
+		return cmp
+	}
+	if cmp := cmp32(a.Number, b.Number); cmp != 0 {
+		return cmp
+	}
+	return strings.Compare(a.ID.String(), b.ID.String())
+}
+
+func reqNumber(g testGraph, id *uuid.UUID) int32 {
+	if id == nil {
+		return 1<<31 - 1
+	}
+	if req, ok := g.reqByID[*id]; ok {
+		return req.Number
+	}
+	return 1<<31 - 1
+}
+
+func cmp32(a, b int32) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	default:
+		return 0
+	}
 }
 
 func (s *Service) cleanCase(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, in CaseInput, update bool) (caseDraft, error) {

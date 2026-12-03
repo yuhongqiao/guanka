@@ -73,7 +73,7 @@ func (s *Service) CreateVersion(ctx context.Context, actor Actor, project string
 		}); err != nil {
 			return err
 		}
-		out, err = s.loadVersion(ctx, q, row, versionActions(m))
+		out, err = s.loadVersion(ctx, q, row, versionActions(m, row.Status))
 		return err
 	})
 	return out, err
@@ -94,10 +94,9 @@ func (s *Service) ListVersions(ctx context.Context, actor Actor, project string)
 		if err != nil {
 			return err
 		}
-		actions := versionActions(m)
 		items := make([]Version, 0, len(rows))
 		for _, row := range rows {
-			item, err := s.loadVersion(ctx, q, row, actions)
+			item, err := s.loadVersion(ctx, q, row, versionActions(m, row.Status))
 			if err != nil {
 				return err
 			}
@@ -204,7 +203,7 @@ func (s *Service) UpdateVersion(ctx context.Context, actor Actor, project, code 
 				return err
 			}
 		}
-		out, err = s.loadVersion(ctx, q, locked, versionActions(m))
+		out, err = s.loadVersion(ctx, q, locked, versionActions(m, locked.Status))
 		return err
 	})
 	return out, err
@@ -463,11 +462,17 @@ func (s *Service) loadVersion(ctx context.Context, q *storedb.Queries, row store
 	}, nil
 }
 
-func versionActions(m membership) []string {
-	if m.can(domain.ActionManage, false) == nil {
-		return m.shown([]string{"edit"})
+func versionActions(m membership, status string) []string {
+	if m.can(domain.ActionManage, false) != nil {
+		return []string{}
 	}
-	return []string{}
+	actions := []string{"edit"}
+	if status == "closed" {
+		actions = append(actions, "reopen")
+	} else {
+		actions = append(actions, "close")
+	}
+	return m.shown(actions)
 }
 
 func phaseLabel(phase domain.Phase) string {

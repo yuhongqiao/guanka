@@ -360,10 +360,12 @@ func (q *Queries) ListAllProjects(ctx context.Context, userID *uuid.UUID) ([]Lis
 }
 
 const listPhaseApproverRows = `-- name: ListPhaseApproverRows :many
-SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase
+SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase,
+    m.id AS member_id, m.role
 FROM phase_approver a
 JOIN phase_config p ON p.id = a.phase_config_id
 JOIN "user" u ON u.id = a.user_id
+JOIN member m ON m.project_id = p.project_id AND m.user_id = a.user_id AND m.kind = 'human'
 WHERE p.project_id = $1
 ORDER BY u.name, a.user_id
 `
@@ -374,6 +376,8 @@ type ListPhaseApproverRowsRow struct {
 	Name          string
 	Email         string
 	Phase         string
+	MemberID      uuid.UUID
+	Role          string
 }
 
 func (q *Queries) ListPhaseApproverRows(ctx context.Context, projectID uuid.UUID) ([]ListPhaseApproverRowsRow, error) {
@@ -391,6 +395,8 @@ func (q *Queries) ListPhaseApproverRows(ctx context.Context, projectID uuid.UUID
 			&i.Name,
 			&i.Email,
 			&i.Phase,
+			&i.MemberID,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}

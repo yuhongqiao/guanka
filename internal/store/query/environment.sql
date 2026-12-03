@@ -77,12 +77,14 @@ SELECT d.id, d.project_id, d.environment_id, d.version_id, d.commit_ref, d.deplo
     e.name AS environment_name,
     e.purpose AS environment_purpose,
     coalesce(v.code, '')::text AS version_code,
-    coalesce(u.name, ag.name, '')::text AS actor_name
+    coalesce(u.name, ag.name, '')::text AS actor_name,
+    coalesce(owner.name, '')::text AS actor_owner
 FROM deployment d
 JOIN environment e ON e.id = d.environment_id
 LEFT JOIN version v ON v.id = d.version_id
 LEFT JOIN "user" u ON u.id = d.actor_user_id
 LEFT JOIN agent ag ON ag.id = d.actor_agent_id
+LEFT JOIN "user" owner ON owner.id = ag.owner_id
 WHERE d.project_id = sqlc.arg('project_id')
   AND (sqlc.narg('environment_id')::uuid IS NULL OR d.environment_id = sqlc.narg('environment_id'))
   AND (sqlc.narg('version_id')::uuid IS NULL OR d.version_id = sqlc.narg('version_id'))

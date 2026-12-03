@@ -593,6 +593,8 @@ components:
           type: string
         assigneeName:
           type: string
+        assigneeOwner:
+          type: string
         closedAt:
           type: string
         closerName:
@@ -617,6 +619,8 @@ components:
         reporterKind:
           type: string
         reporterName:
+          type: string
+        reporterOwner:
           type: string
         requirement:
           type: string
@@ -809,6 +813,8 @@ components:
         executorKind:
           type: string
         executorName:
+          type: string
+        executorOwner:
           type: string
         result:
           type: string
@@ -1849,6 +1855,8 @@ components:
           type: string
         actorName:
           type: string
+        actorOwner:
+          type: string
         commit:
           type: string
         deployedAt:
@@ -2115,6 +2123,8 @@ components:
         actorKind:
           type: string
         actorName:
+          type: string
+        actorOwner:
           type: string
         hours:
           format: double
@@ -4855,6 +4865,8 @@ components:
         assigneeKind:
           type: string
         assigneeName:
+          type: string
+        assigneeOwner:
           type: string
         code:
           type: string

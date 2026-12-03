@@ -37,9 +37,11 @@ type Bug struct {
 	SourceCase     string    `json:"sourceCase,omitempty"`
 	AssigneeKind   string    `json:"assigneeKind,omitempty"`
 	AssigneeName   string    `json:"assigneeName,omitempty"`
+	AssigneeOwner  string    `json:"assigneeOwner,omitempty"`
 	AssigneeID     string    `json:"assigneeId,omitempty"`
 	ReporterKind   string    `json:"reporterKind"`
 	ReporterName   string    `json:"reporterName,omitempty"`
+	ReporterOwner  string    `json:"reporterOwner,omitempty"`
 	ReporterID     string    `json:"reporterId,omitempty"`
 	DueOn          string    `json:"dueOn,omitempty"`
 	Activations    int       `json:"activations"`
@@ -874,6 +876,8 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 	}
 	assigneeName, assigneeID := partyName(names, row.AssigneeUserID, row.AssigneeAgentID)
 	reporterName, reporterID := partyName(names, row.ReporterUserID, row.ReporterAgentID)
+	assigneeOwner := partyOwner(names, row.AssigneeAgentID)
+	reporterOwner := partyOwner(names, row.ReporterAgentID)
 	assigneeKind := ""
 	if row.AssigneeKind != nil {
 		assigneeKind = *row.AssigneeKind
@@ -895,8 +899,8 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 		ID: row.ID, Code: row.Code, Title: row.Title, Steps: steps, StepsHTML: html,
 		Severity: int(row.Severity), Priority: int(row.Priority), Kind: row.Kind, Status: row.Status,
 		Resolution: row.Resolution, DuplicateOf: dup, Version: version, Sprint: sprint, Requirement: requirement, Task: task, SourceCase: source,
-		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeID: assigneeID,
-		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterID: reporterID,
+		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeOwner: assigneeOwner, AssigneeID: assigneeID,
+		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterOwner: reporterOwner, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),
 		AllowedActions: actions, ResolverKind: resolverKind, ResolverName: resolver, ResolverOwner: resolverOwner,
 		ResolvedAt: stamp(row.ResolvedAt),
@@ -1170,6 +1174,13 @@ func partyName(names bugNames, userID, agentID *uuid.UUID) (string, string) {
 		return names.agents[*agentID], agentID.String()
 	}
 	return "", ""
+}
+
+func partyOwner(names bugNames, agentID *uuid.UUID) string {
+	if agentID == nil {
+		return ""
+	}
+	return names.owners[*agentID]
 }
 
 func bugCode(n int32) string { return "BUG-" + strconv.FormatInt(int64(n), 10) }

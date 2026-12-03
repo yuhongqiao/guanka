@@ -2480,6 +2480,7 @@ export interface components {
             assigneeId?: string;
             assigneeKind?: string;
             assigneeName?: string;
+            assigneeOwner?: string;
             closedAt?: string;
             closerName?: string;
             code: string;
@@ -2493,6 +2494,7 @@ export interface components {
             reporterId?: string;
             reporterKind: string;
             reporterName?: string;
+            reporterOwner?: string;
             requirement?: string;
             resolution?: string;
             resolvedAt?: string;
@@ -2577,6 +2579,7 @@ export interface components {
             executedAt?: string;
             executorKind?: string;
             executorName?: string;
+            executorOwner?: string;
             result: string;
             run: string;
             steps: components["schemas"]["CaseStep"][];
@@ -3008,6 +3011,7 @@ export interface components {
         Deployment: {
             actorKind: string;
             actorName?: string;
+            actorOwner?: string;
             commit: string;
             deployedAt: string;
             environment: string;
@@ -3110,6 +3114,7 @@ export interface components {
         Effort: {
             actorKind: string;
             actorName: string;
+            actorOwner?: string;
             /** Format: double */
             hours: number;
             id: string;
@@ -4150,6 +4155,7 @@ export interface components {
             assigneeId?: string;
             assigneeKind?: string;
             assigneeName?: string;
+            assigneeOwner?: string;
             code: string;
             doneWhen: string;
             dueOn?: string;

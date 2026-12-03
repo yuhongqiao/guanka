@@ -469,6 +469,7 @@ type Task struct {
 	Version        string    `json:"version"`
 	AssigneeKind   string    `json:"assigneeKind,omitempty"`
 	AssigneeName   string    `json:"assigneeName,omitempty"`
+	AssigneeOwner  string    `json:"assigneeOwner,omitempty"`
 	AssigneeID     string    `json:"assigneeId,omitempty"`
 	Priority       int       `json:"priority"`
 	DueOn          string    `json:"dueOn,omitempty"`
@@ -485,6 +486,7 @@ type Effort struct {
 	ID             uuid.UUID `json:"id"`
 	ActorKind      string    `json:"actorKind"`
 	ActorName      string    `json:"actorName"`
+	ActorOwner     string    `json:"actorOwner,omitempty"`
 	SpentOn        string    `json:"spentOn"`
 	Hours          float64   `json:"hours"`
 	RemainingHours *float64  `json:"remainingHours,omitempty"`

@@ -133,9 +133,10 @@ func (s *Service) ListEfforts(ctx context.Context, actor Actor, project, ref str
 			return err
 		}
 		users, agents := assigneeMaps(members)
+		owners := ownerMap(members)
 		out = make([]Effort, 0, len(entries))
 		for _, entry := range entries {
-			out = append(out, effortView(entry, users, agents))
+			out = append(out, effortView(entry, users, agents, owners))
 		}
 		return nil
 	})
@@ -240,6 +241,7 @@ func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Acto
 		reqCode[req.ID] = req.Code
 	}
 	users, agents := assigneeMaps(members)
+	owners := ownerMap(members)
 	matched := make([]Task, 0)
 	for _, row := range rows {
 		ref, req := taskRef(row, reqCode[deref(row.RequirementID)], versionCode[row.VersionID])
@@ -273,6 +275,7 @@ func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Acto
 		}
 		name, _ := assigneeOf(users, agents, row)
 		view := taskView(m, row, ref, req, versionCode[row.VersionID], name)
+		view.AssigneeOwner = agentOwner(owners, row.AssigneeAgentID)
 		if filter.Overdue && !view.Overdue {
 			continue
 		}
@@ -380,9 +383,32 @@ func (s *Service) prepareRequirementTask(ctx context.Context, q *storedb.Queries
 		return storedb.Requirement{}, storedb.Version{}, v
 	}
 	if v := domain.CanCreateTask(gate, false, m.Role == domain.RoleManager, m.Agent, ""); v != nil {
-		return storedb.Requirement{}, storedb.Version{}, v
+		return storedb.Requirement{}, storedb.Version{}, annotateBlockingPhase(v, phases, domain.Phase(phase))
 	}
 	return req, version, nil
+}
+
+// annotateBlockingPhase names the earliest earlier phase that is still closed,
+// so create_task can tell an agent which gate to pass first.
+func annotateBlockingPhase(v *domain.Violation, phases []storedb.RequirementPhase, target domain.Phase) *domain.Violation {
+	if v == nil || v.Code != domain.CodePreviousPhaseNotPassed {
+		return v
+	}
+	statusOf := map[string]domain.Status{}
+	for _, row := range phases {
+		statusOf[row.Phase] = domain.Status(row.Status)
+	}
+	for _, item := range domain.AllPhases() {
+		if item == target {
+			break
+		}
+		status := statusOf[string(item)]
+		if status != domain.StatusPassed && status != domain.StatusSkipped {
+			v.Details = append(v.Details, domain.Detail{Location: "phase", Message: string(item)})
+			break
+		}
+	}
+	return v
 }
 
 func (s *Service) prepareVersionTask(ctx context.Context, q *storedb.Queries, m membership, versionCode, phase string) (storedb.Version, error) {
@@ -550,6 +576,7 @@ func (s *Service) presentTask(ctx context.Context, q *storedb.Queries, m members
 	users, agents := assigneeMaps(members)
 	name, _ := assigneeOf(users, agents, row)
 	view := taskView(m, row, label, req, version.Code, name)
+	view.AssigneeOwner = agentOwner(ownerMap(members), row.AssigneeAgentID)
 	if row.SprintID != nil {
 		sprintRow, err := q.GetSprint(ctx, storedb.GetSprintParams{ID: *row.SprintID, ProjectID: m.Project.ID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -560,6 +587,23 @@ func (s *Service) presentTask(ctx context.Context, q *storedb.Queries, m members
 		}
 	}
 	return view, nil
+}
+
+func ownerMap(rows []storedb.ListProjectMembersRow) map[uuid.UUID]string {
+	owners := map[uuid.UUID]string{}
+	for _, row := range rows {
+		if row.AgentID != nil {
+			owners[*row.AgentID] = row.OwnerName
+		}
+	}
+	return owners
+}
+
+func agentOwner(owners map[uuid.UUID]string, agentID *uuid.UUID) string {
+	if agentID == nil {
+		return ""
+	}
+	return owners[*agentID]
 }
 
 func assigneeMaps(rows []storedb.ListProjectMembersRow) (map[uuid.UUID]string, map[uuid.UUID]string) {
@@ -599,16 +643,18 @@ func memberActive(row storedb.ListProjectMembersRow) bool {
 	return false
 }
 
-func effortView(row storedb.Effort, users, agents map[uuid.UUID]string) Effort {
+func effortView(row storedb.Effort, users, agents, owners map[uuid.UUID]string) Effort {
 	name := ""
+	owner := ""
 	if row.UserID != nil {
 		name = users[*row.UserID]
 	}
 	if row.AgentID != nil {
 		name = agents[*row.AgentID]
+		owner = owners[*row.AgentID]
 	}
 	return Effort{
-		ID: row.ID, ActorKind: row.ActorKind, ActorName: name, SpentOn: formatDate(&row.SpentOn),
+		ID: row.ID, ActorKind: row.ActorKind, ActorName: name, ActorOwner: owner, SpentOn: formatDate(&row.SpentOn),
 		Hours: row.Hours, RemainingHours: row.RemainingHours, Note: row.Note,
 	}
 }

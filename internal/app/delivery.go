@@ -179,7 +179,7 @@ func (s *Service) versionForRead(ctx context.Context, q *storedb.Queries, actor 
 	if err != nil {
 		return membership{}, Version{}, storedb.Version{}, err
 	}
-	view, err := s.loadVersion(ctx, q, row, versionActions(m))
+	view, err := s.loadVersion(ctx, q, row, versionActions(m, row.Status))
 	if err != nil {
 		return membership{}, Version{}, storedb.Version{}, err
 	}
