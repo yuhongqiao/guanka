@@ -695,7 +695,12 @@ async function revoke(agent: { id: string; name: string }) {
           @save="saveProfile"
         />
         <div class="flex flex-wrap items-center gap-3">
-          <Button type="button" data-testid="template-download" @click="downloadTemplate">
+          <Button
+            type="button"
+            variant="ghost"
+            data-testid="template-download"
+            @click="downloadTemplate"
+          >
             {{ t('project-settings.downloadTemplate') }}
           </Button>
           <RouterLink v-if="info?.onboarding" :to="`/projects/${project}/onboarding`">

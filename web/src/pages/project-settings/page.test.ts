@@ -363,6 +363,7 @@ describe('project settings page', () => {
     expect(save.element.parentElement?.className).toContain('justify-end')
     expect(data.text()).toContain('项目设置')
     expect(data.text()).toContain('下载仓库模板')
+    expect(data.get('[data-testid="template-download"]').classes()).not.toContain('bg-primary')
     expect(data.text()).toContain('继续接入')
     data.unmount()
   })
