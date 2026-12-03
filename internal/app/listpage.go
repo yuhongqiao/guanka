@@ -2,7 +2,10 @@ package app
 
 import (
 	"slices"
+	"strconv"
 	"strings"
+
+	"guanka/internal/domain"
 )
 
 // cut returns every item when limit and offset are both zero.
@@ -85,7 +88,7 @@ func compareRequirement(a, b Requirement, key string) int {
 	case "updated":
 		return strings.Compare(a.UpdatedAt, b.UpdatedAt)
 	default:
-		return strings.Compare(a.Code, b.Code)
+		return compareCodeNumber(a.Code, b.Code, "REQ-")
 	}
 }
 
@@ -121,13 +124,29 @@ func orderTasks(items []Task, sortKey, order string) ([]Task, error) {
 		return nil, err
 	}
 	out := append([]Task{}, items...)
-	slices.SortStableFunc(out, func(a, b Task) int {
-		cmp := compareTask(a, b, sortKey)
+	type placed struct {
+		task  Task
+		index int
+	}
+	ranked := make([]placed, len(out))
+	for i := range out {
+		ranked[i] = placed{out[i], i}
+	}
+	slices.SortStableFunc(ranked, func(a, b placed) int {
+		var cmp int
+		if sortKey == "ref" || sortKey == "code" {
+			cmp = compareTaskRef(a.task, b.task, a.index, b.index)
+		} else {
+			cmp = compareTask(a.task, b.task, sortKey)
+		}
 		if cmp == 0 {
-			return strings.Compare(a.Ref, b.Ref)
+			return strings.Compare(a.task.Ref, b.task.Ref)
 		}
 		return applyOrder(cmp, dir)
 	})
+	for i := range ranked {
+		out[i] = ranked[i].task
+	}
 	return out, nil
 }
 
@@ -140,9 +159,71 @@ func compareTask(a, b Task, key string) int {
 	case "due":
 		return compareOptionalText(a.DueOn, b.DueOn)
 	case "status":
-		return strings.Compare(a.Status, b.Status)
+		return taskStatusRank(a.Status) - taskStatusRank(b.Status)
 	default:
 		return strings.Compare(a.Ref, b.Ref)
+	}
+}
+
+// compareTaskRef orders requirement tasks by requirement number, then task
+// number. A version-level task (no requirement) keeps its place in the unsorted
+// list, after every requirement task. Descending flips that whole comparison.
+func compareTaskRef(a, b Task, aIndex, bIndex int) int {
+	if versionTask(a) != versionTask(b) {
+		if versionTask(a) {
+			return 1
+		}
+		return -1
+	}
+	if versionTask(a) {
+		return compareInt(aIndex, bIndex)
+	}
+	if cmp := compareCodeNumber(a.Requirement, b.Requirement, "REQ-"); cmp != 0 {
+		return cmp
+	}
+	return compareCodeNumber(a.Code, b.Code, "T")
+}
+
+func versionTask(task Task) bool { return task.Requirement == "" }
+
+func taskStatusRank(status string) int {
+	for i, item := range domain.AllTaskStatuses() {
+		if string(item) == status {
+			return i
+		}
+	}
+	return len(domain.AllTaskStatuses())
+}
+
+func compareCodeNumber(a, b, prefix string) int {
+	an, aok := codeNumber(a, prefix)
+	bn, bok := codeNumber(b, prefix)
+	if aok && bok {
+		return compareInt(an, bn)
+	}
+	return strings.Compare(a, b)
+}
+
+func codeNumber(value, prefix string) (int, bool) {
+	rest, ok := strings.CutPrefix(value, prefix)
+	if !ok || rest == "" {
+		return 0, false
+	}
+	n, err := strconv.Atoi(rest)
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+func compareInt(a, b int) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	default:
+		return 0
 	}
 }
 
