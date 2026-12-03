@@ -6,12 +6,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
-import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
+import { listOffset, pagerState } from '@/lib/list-query'
 import { PHASES, projectWritable } from '@/lib/phases'
 
 const pageSize = 20
@@ -39,10 +41,7 @@ const sort = computed(() =>
     : 'created',
 )
 const order = computed(() => (queryText(route.query.order) === 'asc' ? 'asc' : 'desc'))
-const offset = computed(() => {
-  const n = Number(queryText(route.query.offset))
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
-})
+const offset = computed(() => listOffset(route.query.offset))
 const view = computed(() => {
   if (mine.value) return 'mine'
   if (status.value === 'pending') return 'pending'
@@ -69,6 +68,10 @@ function setQuery(patch: Record<string, string | undefined>, resetOffset = true)
   }
   if (resetOffset) delete next.offset
   void router.replace({ query: next })
+}
+
+function setOffset(next: number) {
+  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
 }
 
 function setView(next: string) {
@@ -166,6 +169,7 @@ const rows = computed(() => {
   return items
 })
 const pageRows = computed(() => rows.value.slice(offset.value, offset.value + pageSize))
+const pager = computed(() => pagerState(offset.value, rows.value.length, pageSize))
 
 const views = computed(() => [
   { id: 'all', label: t('reviews.all') },
@@ -184,12 +188,10 @@ const views = computed(() => [
   >
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearFilters">
-        <Input
+        <SearchField
           :model-value="q"
-          name="q"
-          :placeholder="t('reviews.search')"
-          :aria-label="t('reviews.search')"
-          @update:model-value="setQuery({ q: $event || undefined })"
+          :label="t('reviews.search')"
+          @search="setQuery({ q: $event || undefined })"
         />
         <Select
           :model-value="version"
@@ -289,25 +291,13 @@ const views = computed(() => [
         </li>
       </ul>
     </AsyncState>
-    <template v-if="offset > 0 || rows.length > pageSize" #pager>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset <= 0"
-        @click="
-          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
-        "
-      >
-        {{ t('nav.prev') }}
-      </Button>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset + pageSize >= rows.length"
-        @click="setQuery({ offset: String(offset + pageSize) }, false)"
-      >
-        {{ t('nav.next') }}
-      </Button>
+    <template v-if="pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="rows.length"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
   </ListPage>
 </template>
