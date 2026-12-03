@@ -15,5 +15,6 @@ export default defineConfig({
   test: {
     name: 'web',
     environment: 'jsdom',
+    include: ['src/**/*.{test,spec}.ts'],
   },
 })

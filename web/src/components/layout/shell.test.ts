@@ -124,4 +124,16 @@ describe('shell', () => {
     expect(wrapper.text()).toContain('全公司动态')
     expect(wrapper.text()).not.toContain('后台')
   })
+
+  it('exposes the account menu as a button', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Ada'))
+    const summary = wrapper.findAll('header summary').find((item) => item.text().includes('Ada'))
+    expect(summary?.attributes('role')).toBe('button')
+    expect(summary?.text()).toContain('Ada')
+  })
 })

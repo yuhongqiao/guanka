@@ -8,7 +8,14 @@ import tseslint from 'typescript-eslint'
 export default defineConfig(
   {
     // schema.d.ts is generated from ../api/openapi.yaml by `pnpm gen:api`.
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**', 'src/api/schema.d.ts'],
+    ignores: [
+      'dist/**',
+      'coverage/**',
+      'node_modules/**',
+      'src/api/schema.d.ts',
+      'playwright-report/**',
+      'test-results/**',
+    ],
   },
   js.configs.recommended,
   tseslint.configs.recommended,

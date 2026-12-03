@@ -397,7 +397,8 @@ async function jump() {
         <div class="menu-panel right-0 w-64 p-3 text-sm text-ink">{{ t('nav.helpBody') }}</div>
       </details>
       <details v-if="props.me" ref="account" class="menu" @toggle="onMenuToggle">
-        <summary class="account-trigger">
+        <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
+        <summary class="account-trigger" role="button">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
           <span class="max-sm:hidden">{{ props.me.name }}</span>
         </summary>
