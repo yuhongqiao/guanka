@@ -48,6 +48,20 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+describe('review status', () => {
+  it('calls a rejected review 不通过', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({ ...review, status: 'rejected' })
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('不通过'))
+    expect(wrapper.text()).not.toContain('未通过')
+    wrapper.unmount()
+  })
+})
+
 describe('review master documents', () => {
   it('warns when the affected document was not updated, then links the new version', async () => {
     stubFetch((url) =>
@@ -204,6 +218,7 @@ describe('review vote stamp', () => {
       expect(document.querySelector('[data-testid="confirm-action"]')).not.toBeNull(),
     )
     expect(document.body.textContent).toContain('提交对 REQ-001 需求关的验收意见？')
+    expect(document.body.textContent).toContain('结论是“通过”，提交后不能修改。')
     await confirmButton('confirm-action').trigger('click')
     return wrapper
   }

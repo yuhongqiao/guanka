@@ -539,12 +539,16 @@ const agentOwners = computed(() =>
     )
     .map((item) => ({ id: item.userId ?? '', name: item.name })),
 )
-watch([agentOwners, () => meQuery.data.value?.id], () => {
-  const options = agentOwners.value
-  const self = meQuery.data.value?.id ?? ''
-  if (agentOwner.value && options.some((item) => item.id === agentOwner.value)) return
-  agentOwner.value = self && options.some((item) => item.id === self) ? self : ''
-})
+watch(
+  [agentOwners, () => meQuery.data.value?.id],
+  () => {
+    const options = agentOwners.value
+    const self = meQuery.data.value?.id ?? ''
+    if (agentOwner.value && options.some((item) => item.id === agentOwner.value)) return
+    agentOwner.value = self && options.some((item) => item.id === self) ? self : ''
+  },
+  { immediate: true },
+)
 
 async function createAgent() {
   if (!agentOwner.value) return

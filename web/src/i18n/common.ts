@@ -106,7 +106,7 @@ export const common = {
       pending: '待审',
       passed: '已通过',
       conditional: '有条件通过',
-      rejected: '未通过',
+      rejected: '不通过',
       withdrawn: '已撤回',
     },
     conclusion: {

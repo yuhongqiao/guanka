@@ -171,7 +171,8 @@ describe('users page', () => {
         return json({
           items: [
             { line: 1, email: 'jia@example.com', ok: true },
-            { line: 2, email: 'bad', ok: false, code: 'VALIDATION_FAILED' },
+            { line: 2, email: 'bad@example.com', ok: false, code: 'VALIDATION_FAILED' },
+            { line: 3, ok: false, code: 'VALIDATION_FAILED' },
           ],
         })
       }
@@ -211,9 +212,11 @@ describe('users page', () => {
     submitNamed(wrapper, 'batch-text')
     await flushPromises()
     const dialog = overlayPanel(wrapper.element, '批量添加')
-    expect(dialog.textContent).toContain('成功 1 条，失败 1 条')
-    expect(dialog.textContent).toContain('第 1 行已添加')
-    expect(dialog.textContent).toContain('第 2 行失败')
+    expect(dialog.textContent).toContain('成功 1 条，失败 2 条')
+    expect(dialog.textContent).toContain('第 1 行 jia@example.com 已添加')
+    expect(dialog.textContent).toContain('第 2 行 bad@example.com：请检查标出的内容')
+    expect(dialog.textContent).toContain('第 3 行：请检查标出的内容')
+    expect(dialog.textContent).not.toContain('第 3 行 ')
     expect(dialog.querySelector('textarea')).toBeNull()
     expect(
       [...dialog.querySelectorAll('button')].some(

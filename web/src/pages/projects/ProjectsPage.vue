@@ -813,8 +813,16 @@ function whenText(value: string | undefined) {
       <form v-else id="project-form" class="grid gap-3" @submit.prevent="save">
         <div>
           <Label for="project-code">{{ t('projects.code') }}</Label>
-          <Input id="project-code" v-model="code" class="mt-1" required />
+          <Input
+            id="project-code"
+            v-model="code"
+            class="mt-1"
+            required
+            aria-describedby="project-code-hint"
+            :aria-invalid="codeHintBad ? 'true' : undefined"
+          />
           <p
+            id="project-code-hint"
             data-testid="project-code-hint"
             class="mt-1 text-sm"
             :class="codeHintBad ? 'text-danger' : 'text-muted'"

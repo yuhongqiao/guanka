@@ -54,12 +54,12 @@ export function confirmButton(id: 'confirm-cancel' | 'confirm-action') {
   return new DOMWrapper(node)
 }
 
-export async function mountApp(path: string): Promise<VueWrapper> {
+export async function mountApp(path: string, queryClient?: QueryClient): Promise<VueWrapper> {
   const router = createRouter({ history: createMemoryHistory(), routes })
   await router.push(path)
   await router.isReady()
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  const client = queryClient ?? new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return mount(App, {
-    global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient }]] },
+    global: { plugins: [i18n, router, [VueQueryPlugin, { queryClient: client }]] },
   })
 }

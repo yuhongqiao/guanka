@@ -240,7 +240,7 @@ function markdownSide(doc: Doc | null | undefined) {
           @submit.prevent="goVersions"
         >
           <h2 class="text-base font-semibold">{{ t('master-docs.pickVersions') }}</h2>
-          <Label for="compare-kind">{{ t('master-docs.tab.design') }}</Label>
+          <Label for="compare-kind">{{ t('master-docs.category') }}</Label>
           <Select id="compare-kind" v-model="pickKind">
             <option v-for="item in kinds" :key="item" :value="item">
               {{ t(`master-docs.kind.${item}`) }}

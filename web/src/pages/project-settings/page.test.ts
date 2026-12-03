@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/vue-query'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { confirmButton, json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
@@ -30,7 +31,73 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+function agentShell(members: unknown) {
+  stubFetch((url, init) => {
+    if (url.pathname === '/api/auth/me') return json(me)
+    if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+    if (url.pathname === '/api/projects/shop' && init?.method === 'GET') return json(project)
+    if (url.pathname === '/api/projects/shop/members') return json(members)
+    if (url.pathname === '/api/projects/shop/phases') return json([])
+    if (url.pathname === '/api/projects/shop/agents') return json({ items: [], total: 0 })
+    return json({ items: [], total: 0 })
+  })
+}
+
 describe('agent connection guide', () => {
+  it('defaults the owner to me when members are already cached', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    client.setQueryData(['me'], me)
+    client.setQueryData(['projects', 'shop', 'members'], {
+      items: [
+        {
+          id: 'm1',
+          kind: 'human',
+          userId: me.id,
+          name: 'Ada',
+          role: 'manager',
+          status: 'active',
+        },
+      ],
+      total: 1,
+    })
+    agentShell({ items: [], total: 0 })
+    const wrapper = await mountApp('/projects/shop/settings?tab=agents', client)
+    await vi.waitFor(() => wrapper.get('#agent-owner'))
+    expect((wrapper.get('#agent-owner').element as HTMLSelectElement).value).toBe(me.id)
+    const add = wrapper.findAll('button').find((button) => button.text() === '添加代理')
+    expect(add?.attributes('disabled')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('does not preselect an owner when me is not an option', async () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: Infinity } },
+    })
+    client.setQueryData(['me'], me)
+    client.setQueryData(['projects', 'shop', 'members'], {
+      items: [
+        {
+          id: 'm-biz',
+          kind: 'human',
+          userId: '00000000-0000-0000-0000-000000000099',
+          name: '业务员',
+          role: 'business',
+          status: 'active',
+        },
+      ],
+      total: 1,
+    })
+    agentShell({ items: [], total: 0 })
+    const wrapper = await mountApp('/projects/shop/settings?tab=agents', client)
+    await vi.waitFor(() => wrapper.get('#agent-owner'))
+    expect((wrapper.get('#agent-owner').element as HTMLSelectElement).value).toBe('')
+    const add = wrapper.findAll('button').find((button) => button.text() === '添加代理')
+    expect(add?.attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('shows who is waiting, who is connected, and a config for each tool', async () => {
     stubFetch((url, init) => {
       if (url.pathname === '/api/auth/me') return json(me)
@@ -290,9 +357,10 @@ describe('project settings page', () => {
     await vi.waitFor(() =>
       expect(data.get('#project-name').element).toHaveProperty('value', '门店'),
     )
-    expect(data.get('[data-testid="project-profile-form"]').attributes('data-testid')).toBe(
-      'project-profile-form',
-    )
+    const form = data.get('[data-testid="project-profile-form"]')
+    const save = form.get('button')
+    expect(save.classes()).not.toContain('w-full')
+    expect(save.element.parentElement?.className).toContain('justify-end')
     expect(data.text()).toContain('项目设置')
     expect(data.text()).toContain('下载仓库模板')
     expect(data.text()).toContain('继续接入')

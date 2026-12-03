@@ -584,7 +584,7 @@ describe('version plan changes', () => {
     await close?.trigger('click')
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.text()).toContain('还没做完的需求'))
-    expect(wrapper.text()).toContain("没有别的打开的版本，先关掉这个对话框，点'建版本'建一个。")
+    expect(wrapper.text()).toContain('没有别的打开的版本，先关掉这个对话框，点“建版本”建一个。')
     expect(wrapper.text()).toContain('标不做')
     expect(wrapper.find('[data-testid="version-move-target"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="version-move"]').exists()).toBe(false)

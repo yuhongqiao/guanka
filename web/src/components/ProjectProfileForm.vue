@@ -204,7 +204,9 @@ function askSave() {
       />
     </div>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Button v-if="showSave && editable" type="submit">{{ t('actions.save') }}</Button>
+    <div v-if="showSave && editable" class="flex justify-end">
+      <Button type="submit">{{ t('actions.save') }}</Button>
+    </div>
   </form>
   <Dialog
     :open="confirming"

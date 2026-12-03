@@ -4,6 +4,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
+import EmptyState from '@/components/EmptyState.vue'
 import LineIcon from '@/components/LineIcon.vue'
 
 const props = defineProps<{
@@ -570,10 +571,10 @@ async function jump() {
     </aside>
     <main class="app-main">
       <p class="sr-only" data-testid="shell-path" aria-hidden="true">{{ route.fullPath }}</p>
-      <div v-if="projectMissing" class="mx-auto max-w-lg p-8" data-testid="project-missing">
-        <p>{{ t('nav.projectMissing') }}</p>
-        <RouterLink class="go-person mt-4" to="/projects">{{ t('nav.backToProjects') }}</RouterLink>
-      </div>
+      <EmptyState v-if="projectMissing" data-testid="project-missing">
+        <p class="text-base font-medium">{{ t('nav.projectMissing') }}</p>
+        <RouterLink class="go-person" to="/projects">{{ t('nav.backToProjects') }}</RouterLink>
+      </EmptyState>
       <slot v-else />
     </main>
   </div>

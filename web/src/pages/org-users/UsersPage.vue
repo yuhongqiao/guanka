@@ -33,7 +33,7 @@ const batchDone = ref(false)
 const batchText = ref('')
 const copied = ref(false)
 const batchPassword = ref('')
-const batchLines = ref<{ line: number; ok: boolean; code?: string }[]>([])
+const batchLines = ref<{ line: number; email?: string; ok: boolean; code?: string }[]>([])
 const batchOk = computed(() => batchLines.value.filter((line) => line.ok).length)
 const batchBad = computed(() => batchLines.value.length - batchOk.value)
 const draft = ref({
@@ -161,6 +161,18 @@ async function createUser() {
   } catch (err) {
     formError.value = errorText(translate, err)
   }
+}
+
+function batchLineText(line: { line: number; email?: string; ok: boolean; code?: string }) {
+  const reason = line.code ? String(t('errors.' + line.code)) : String(t('org-users.lineFailed'))
+  if (line.ok) {
+    return line.email
+      ? t('org-users.lineOk', { line: line.line, email: line.email })
+      : t('org-users.lineOkBare', { line: line.line })
+  }
+  return line.email
+    ? t('org-users.lineBad', { line: line.line, email: line.email, reason })
+    : t('org-users.lineBadBare', { line: line.line, reason })
 }
 
 async function submitBatch() {
@@ -430,11 +442,7 @@ async function readFile(event: Event) {
         </p>
         <ul class="mt-2 space-y-1 text-sm">
           <li v-for="line in batchLines" :key="line.line">
-            {{
-              line.ok
-                ? t('org-users.lineOk', { line: line.line })
-                : `${t('org-users.lineBad', { line: line.line })} ${line.code ? t('errors.' + line.code) : ''}`
-            }}
+            {{ batchLineText(line) }}
           </li>
         </ul>
       </div>

@@ -83,7 +83,11 @@ describe('shell', () => {
         '没有这个项目，或你不是它的成员。',
       ),
     )
-    const back = missing.get('[data-testid="project-missing"]').get('a[href="/projects"]')
+    const card = missing.get('[data-testid="project-missing"]')
+    expect(card.classes()).toContain('empty-next')
+    expect(card.get('p').classes()).toContain('font-medium')
+    const back = card.get('a.go-person')
+    expect(back.attributes('href')).toBe('/projects')
     expect(back.text()).toContain('回到项目列表')
     expect(missing.text()).not.toContain('需求池')
     expect(missing.text()).not.toContain('重试')
@@ -101,6 +105,7 @@ describe('shell', () => {
     })
     const failed = await mountApp('/projects/shop')
     await vi.waitFor(() => expect(failed.text()).toContain('重试'))
+    expect(failed.find('[data-testid="project-missing"]').exists()).toBe(false)
     expect(failed.text()).toContain('需求池')
     failed.unmount()
   })
