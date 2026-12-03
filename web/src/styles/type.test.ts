@@ -5,9 +5,7 @@ import { describe, expect, it } from 'vitest'
 describe('type scale', () => {
   it('sets every font size in main.css to a §15.14 step', () => {
     const css = readFileSync(resolve('src/styles/main.css'), 'utf8')
-    const sizes = css
-      .split('\n')
-      .filter((line) => /font-size:/.test(line) && /rem/.test(line))
+    const sizes = css.split('\n').filter((line) => /font-size:/.test(line) && /rem/.test(line))
     expect(sizes).toEqual([])
   })
 

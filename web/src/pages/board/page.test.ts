@@ -966,7 +966,14 @@ describe('board page', () => {
     try {
       await vi.waitFor(() => expect(chinese.text()).toContain('REQ-001'))
       const heads = chinese.findAll('th.board-phase')
-      expect(heads.map((head) => head.text())).toEqual(['需求', '原型', '方案', '开发', '测试', '上线'])
+      expect(heads.map((head) => head.text())).toEqual([
+        '需求',
+        '原型',
+        '方案',
+        '开发',
+        '测试',
+        '上线',
+      ])
       expect(heads.map((head) => head.attributes('title'))).toEqual([
         '需求',
         '原型',
