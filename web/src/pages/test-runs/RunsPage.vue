@@ -257,26 +257,26 @@ async function createRun() {
   <Sheet :open="showCreate" :title="t('test-runs.create')" @close="showCreate = false">
     <form id="create-run" class="grid gap-4" @submit.prevent="createRun">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('test-runs.name') }}</Label>
-      <Input v-model="form.name" required data-testid="run-name" />
-      <Label>{{ t('test-runs.version') }}</Label>
-      <Select v-model="form.version" required data-testid="run-version">
+      <Label for="run-name">{{ t('test-runs.name') }}</Label>
+      <Input id="run-name" v-model="form.name" required data-testid="run-name" />
+      <Label for="run-version">{{ t('test-runs.version') }}</Label>
+      <Select id="run-version" v-model="form.version" required data-testid="run-version">
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
       </Select>
-      <Label>{{ t('test-runs.owner') }}</Label>
-      <Select v-model="form.ownerId" data-testid="run-owner">
+      <Label for="run-owner">{{ t('test-runs.owner') }}</Label>
+      <Select id="run-owner" v-model="form.ownerId" data-testid="run-owner">
         <option value="">{{ t('test-runs.me') }}</option>
         <option v-for="person in people" :key="person.userId" :value="person.userId">
           {{ person.name }}
         </option>
       </Select>
-      <Label>{{ t('test-runs.startsOn') }}</Label>
-      <Input v-model="form.startsOn" type="date" />
-      <Label>{{ t('test-runs.endsOn') }}</Label>
-      <Input v-model="form.endsOn" type="date" />
+      <Label for="run-start">{{ t('test-runs.startsOn') }}</Label>
+      <Input id="run-start" v-model="form.startsOn" type="date" />
+      <Label for="run-end">{{ t('test-runs.endsOn') }}</Label>
+      <Input id="run-end" v-model="form.endsOn" type="date" />
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="showCreate = false">{{

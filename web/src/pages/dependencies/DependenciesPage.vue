@@ -339,42 +339,42 @@ async function createDependency() {
       @submit.prevent="createDependency"
     >
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('dependencies.name') }}</Label>
-      <Input v-model="form.name" required data-testid="dep-name" />
-      <Label>{{ t('dependencies.party') }}</Label>
-      <Input v-model="form.party" required data-testid="dep-party" />
-      <Label>{{ t('dependencies.contact') }}</Label>
-      <Input v-model="form.contact" />
+      <Label for="dep-name">{{ t('dependencies.name') }}</Label>
+      <Input id="dep-name" v-model="form.name" required data-testid="dep-name" />
+      <Label for="dep-party">{{ t('dependencies.party') }}</Label>
+      <Input id="dep-party" v-model="form.party" required data-testid="dep-party" />
+      <Label for="dep-contact">{{ t('dependencies.contact') }}</Label>
+      <Input id="dep-contact" v-model="form.contact" />
       <p class="text-xs text-muted">{{ t('dependencies.noPassword') }}</p>
-      <Label>{{ t('dependencies.kind') }}</Label>
-      <Select v-model="form.kind">
+      <Label for="dep-kind">{{ t('dependencies.kind') }}</Label>
+      <Select id="dep-kind" v-model="form.kind">
         <option v-for="kind in kinds" :key="kind" :value="kind">
           {{ t(`dependencies.kindValue.${kind}`) }}
         </option>
       </Select>
-      <Label>{{ t('dependencies.status') }}</Label>
-      <Select v-model="form.status">
+      <Label for="dep-status">{{ t('dependencies.status') }}</Label>
+      <Select id="dep-status" v-model="form.status">
         <option v-for="status in statuses" :key="status" :value="status">
           {{ t(`dependencies.statusValue.${status}`) }}
         </option>
       </Select>
-      <Label v-if="form.status === 'done'">{{ t('dependency.verify') }}</Label>
-      <Textarea v-if="form.status === 'done'" v-model="form.verifyNote" required />
-      <Label v-if="form.status === 'wont'">{{ t('dependency.reason') }}</Label>
-      <Textarea v-if="form.status === 'wont'" v-model="form.skipReason" required />
-      <Label>{{ t('dependencies.agreed') }}</Label>
-      <Input v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
-      <Label>{{ t('dependencies.owner') }}</Label>
-      <Select v-model="form.ownerId">
+      <Label v-if="form.status === 'done'" for="dep-verify">{{ t('dependency.verify') }}</Label>
+      <Textarea v-if="form.status === 'done'" id="dep-verify" v-model="form.verifyNote" required />
+      <Label v-if="form.status === 'wont'" for="dep-reason">{{ t('dependency.reason') }}</Label>
+      <Textarea v-if="form.status === 'wont'" id="dep-reason" v-model="form.skipReason" required />
+      <Label for="dep-agreed">{{ t('dependencies.agreed') }}</Label>
+      <Input id="dep-agreed" v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
+      <Label for="dep-owner">{{ t('dependencies.owner') }}</Label>
+      <Select id="dep-owner" v-model="form.ownerId">
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="person in people" :key="person.userId" :value="person.userId">
           {{ person.name }}
         </option>
       </Select>
-      <Label>{{ t('dependencies.needed') }}</Label>
-      <Textarea v-model="form.needed" />
-      <Label>{{ t('dependencies.progress') }}</Label>
-      <Textarea v-model="form.progress" />
+      <Label for="dep-needed">{{ t('dependencies.needed') }}</Label>
+      <Textarea id="dep-needed" v-model="form.needed" />
+      <Label for="dep-progress">{{ t('dependencies.progress') }}</Label>
+      <Textarea id="dep-progress" v-model="form.progress" />
       <p class="text-sm font-medium">{{ t('dependencies.requirements') }}</p>
       <label v-for="item in requirements?.items ?? []" :key="item.id" class="flex gap-2 text-sm">
         <input

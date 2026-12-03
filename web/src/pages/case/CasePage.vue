@@ -252,38 +252,38 @@ async function save() {
   <Sheet :open="showEdit" :title="t('case.edit')" @close="showEdit = false">
     <form id="edit-case" class="grid gap-4" @submit.prevent="save">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('nav.cases') }}</Label>
-      <Input v-model="form.title" required data-testid="case-title" />
-      <Label>{{ t('case.requirement') }}</Label>
-      <Select v-model="form.requirement" required>
+      <Label for="case-title">{{ t('nav.cases') }}</Label>
+      <Input id="case-title" v-model="form.title" required data-testid="case-title" />
+      <Label for="case-requirement">{{ t('case.requirement') }}</Label>
+      <Select id="case-requirement" v-model="form.requirement" required>
         <option v-for="req in requirements?.items ?? []" :key="req.id" :value="req.code">
           {{ req.code }} {{ req.name }}
         </option>
       </Select>
-      <Label>{{ t('case.kind') }}</Label>
-      <Select v-model="form.kind">
+      <Label for="case-kind">{{ t('case.kind') }}</Label>
+      <Select id="case-kind" v-model="form.kind">
         <option v-for="kind in kinds" :key="kind" :value="kind">
           {{ t(`case.kindValue.${kind}`) }}
         </option>
       </Select>
-      <Label>{{ t('case.priority') }}</Label>
-      <Select v-model="form.priority">
+      <Label for="case-priority">{{ t('case.priority') }}</Label>
+      <Select id="case-priority" v-model="form.priority">
         <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
           {{ level }}
         </option>
       </Select>
-      <Label>{{ t('case.status') }}</Label>
-      <Select v-model="form.status">
+      <Label for="case-status">{{ t('case.status') }}</Label>
+      <Select id="case-status" v-model="form.status">
         <option value="active">{{ t('case.statusValue.active') }}</option>
         <option value="obsolete">{{ t('case.statusValue.obsolete') }}</option>
       </Select>
-      <Label>{{ t('case.precondition') }}</Label>
-      <Textarea v-model="form.precondition" />
+      <Label for="case-precondition">{{ t('case.precondition') }}</Label>
+      <Textarea id="case-precondition" v-model="form.precondition" />
       <div v-for="(step, index) in steps" :key="index" class="grid gap-2">
-        <Label>{{ t('case.action') }} {{ index + 1 }}</Label>
-        <Input v-model="step.action" />
-        <Label>{{ t('case.expected') }} {{ index + 1 }}</Label>
-        <Input v-model="step.expected" />
+        <Label :for="`step-action-${index}`">{{ t('case.action') }} {{ index + 1 }}</Label>
+        <Input :id="`step-action-${index}`" v-model="step.action" />
+        <Label :for="`step-expected-${index}`">{{ t('case.expected') }} {{ index + 1 }}</Label>
+        <Input :id="`step-expected-${index}`" v-model="step.expected" />
         <Button
           v-if="steps.length > 1"
           type="button"

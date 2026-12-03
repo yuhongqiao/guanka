@@ -618,9 +618,15 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
 
   <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
     <form class="grid gap-3" @submit.prevent="runImport(false)">
-      <p class="text-sm text-muted">{{ t('tasks.columns') }}</p>
-      <Textarea v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
-      <input type="file" accept=".csv,text/csv,text/plain" @change="readFile" />
+      <Label for="task-import">{{ t('tasks.columns') }}</Label>
+      <Textarea id="task-import" v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
+      <Label for="task-import-file">{{ t('tasks.paste') }}</Label>
+      <input
+        id="task-import-file"
+        type="file"
+        accept=".csv,text/csv,text/plain"
+        @change="readFile"
+      />
     </form>
     <ul v-if="preview.length" class="mt-4 space-y-1 text-sm">
       <li v-for="line in preview" :key="line.line">

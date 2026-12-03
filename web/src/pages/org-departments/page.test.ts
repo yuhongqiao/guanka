@@ -134,6 +134,8 @@ describe('departments page', () => {
     const create = wrapper.findAll('button').find((item) => item.text() === '新建部门')
     await create!.trigger('click')
     await flushPromises()
+    expect(wrapper.get('label[for="department-name"]').attributes('for')).toBe('department-name')
+    expect(wrapper.get('#department-name').attributes('id')).toBe('department-name')
     const name = wrapper.get('input[name="name"]')
     await name.setValue('市场')
     await name.element

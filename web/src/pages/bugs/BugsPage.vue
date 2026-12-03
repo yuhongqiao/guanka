@@ -626,13 +626,14 @@ async function runResolve() {
       {{ created.code }} {{ t('bugs.openDetail') }}
     </RouterLink>
     <form v-if="!created" id="bug-form" class="mt-4 space-y-3" @submit.prevent="saveBug">
-      <Label>
+      <Label for="bug-title">
         {{ t('bugs.name') }}
-        <Input v-model="form.title" data-testid="bug-title" />
+        <Input id="bug-title" v-model="form.title" data-testid="bug-title" />
       </Label>
-      <Label>
+      <Label for="bug-steps">
         {{ t('bugs.steps') }}
         <textarea
+          id="bug-steps"
           v-model="form.steps"
           rows="6"
           class="w-full rounded-lg border border-line px-3 py-2 text-sm"
@@ -643,17 +644,17 @@ async function runResolve() {
         <li v-for="file in staged" :key="file.name">{{ file.name }}</li>
       </ul>
       <div class="flex flex-wrap gap-2">
-        <Select v-model="form.severity">
+        <Select id="bug-severity" v-model="form.severity" :aria-label="t('bugs.severity')">
           <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
             {{ t(`bugs.severityLevel.${level}`) }}
           </option>
         </Select>
-        <Select v-model="form.priority">
+        <Select id="bug-priority" v-model="form.priority" :aria-label="t('bugs.priority')">
           <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
             {{ level }}
           </option>
         </Select>
-        <Select v-model="form.kind">
+        <Select id="bug-kind" v-model="form.kind" :aria-label="t('bugs.kind')">
           <option
             v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
             :key="kind"
@@ -663,31 +664,31 @@ async function runResolve() {
           </option>
         </Select>
       </div>
-      <Label>
+      <Label for="bug-version">
         {{ t('bugs.version') }}
-        <Select v-model="form.version">
+        <Select id="bug-version" v-model="form.version">
           <option value="">{{ t('states.notSet') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
         </Select>
       </Label>
-      <Label>
+      <Label for="bug-requirement">
         {{ t('bugs.requirement') }}
-        <Select v-model="form.requirement">
+        <Select id="bug-requirement" v-model="form.requirement">
           <option value="">{{ t('states.notSet') }}</option>
           <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
         </Select>
       </Label>
-      <Label>
+      <Label for="bug-task">
         {{ t('bugs.task') }}
-        <Input v-model="form.task" />
+        <Input id="bug-task" v-model="form.task" />
       </Label>
-      <Label>
+      <Label for="bug-assignee">
         {{ t('bugs.assignee') }}
-        <Select v-model="form.assignee">
+        <Select id="bug-assignee" v-model="form.assignee">
           <option value="">{{ t('states.notSet') }}</option>
           <option
             v-for="member in people"
@@ -698,9 +699,9 @@ async function runResolve() {
           </option>
         </Select>
       </Label>
-      <Label>
+      <Label for="bug-due">
         {{ t('bugs.due') }}
-        <Input v-model="form.dueOn" type="date" />
+        <Input id="bug-due" v-model="form.dueOn" type="date" />
       </Label>
     </form>
     <div v-if="created" class="mt-4">
@@ -718,7 +719,8 @@ async function runResolve() {
 
   <Dialog :open="showAssign" :title="t('bugs.batchAssign')" @close="showAssign = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Select v-model="assignTo" class="mt-3" data-testid="assign-person">
+    <Label class="sr-only" for="assign-person">{{ t('bugs.assignee') }}</Label>
+    <Select id="assign-person" v-model="assignTo" class="mt-3" data-testid="assign-person">
       <option value="">{{ t('states.notSet') }}</option>
       <option
         v-for="member in people"
@@ -738,7 +740,8 @@ async function runResolve() {
 
   <Dialog :open="showResolve" :title="t('bugs.batchResolve')" @close="showResolve = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Select v-model="resolution" class="mt-3" data-testid="resolve-kind">
+    <Label class="sr-only" for="resolve-kind">{{ t('bugs.batchResolve') }}</Label>
+    <Select id="resolve-kind" v-model="resolution" class="mt-3" data-testid="resolve-kind">
       <option
         v-for="item in [
           'fixed',
@@ -755,9 +758,9 @@ async function runResolve() {
         {{ t(`bugs.resolutionValue.${item}`) }}
       </option>
     </Select>
-    <Label v-if="resolution === 'duplicate'" class="mt-3">
+    <Label v-if="resolution === 'duplicate'" class="mt-3" for="bug-duplicate">
       {{ t('bugs.duplicate') }}
-      <Input v-model="duplicateOf" />
+      <Input id="bug-duplicate" v-model="duplicateOf" />
     </Label>
     <template #footer>
       <Button variant="ghost" type="button" @click="showResolve = false">{{

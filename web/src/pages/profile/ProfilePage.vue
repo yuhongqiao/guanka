@@ -121,16 +121,26 @@ async function changePassword() {
         class="space-y-4 rounded-lg border border-line bg-white p-5"
         @submit.prevent="save"
       >
-        <Label>{{ t('profile.name') }}</Label>
-        <Input v-model="name" name="name" required />
-        <Label>{{ t('profile.email') }}</Label>
-        <Input :model-value="profile.data.value?.email ?? ''" name="email" disabled />
-        <Label>{{ t('profile.department') }}</Label>
-        <Input :model-value="profile.data.value?.departmentName ?? ''" name="department" disabled />
-        <Label>{{ t('profile.job') }}</Label>
-        <Input v-model="jobTitle" name="job" />
-        <Label>{{ t('profile.phone') }}</Label>
-        <Input v-model="phone" name="phone" />
+        <Label for="profile-name">{{ t('profile.name') }}</Label>
+        <Input id="profile-name" v-model="name" name="name" required />
+        <Label for="profile-email">{{ t('profile.email') }}</Label>
+        <Input
+          id="profile-email"
+          :model-value="profile.data.value?.email ?? ''"
+          name="email"
+          disabled
+        />
+        <Label for="profile-department">{{ t('profile.department') }}</Label>
+        <Input
+          id="profile-department"
+          :model-value="profile.data.value?.departmentName ?? ''"
+          name="department"
+          disabled
+        />
+        <Label for="profile-job">{{ t('profile.job') }}</Label>
+        <Input id="profile-job" v-model="jobTitle" name="job" />
+        <Label for="profile-phone">{{ t('profile.phone') }}</Label>
+        <Input id="profile-phone" v-model="phone" name="phone" />
         <label class="flex items-center gap-2 text-sm">
           <input v-model="emailNotify" type="checkbox" />
           {{ t('profile.mail') }}
@@ -144,12 +154,33 @@ async function changePassword() {
       @submit.prevent="changePassword"
     >
       <h2 class="text-lg font-medium">{{ t('profile.change') }}</h2>
-      <Label>{{ t('profile.old') }}</Label>
-      <Input v-model="oldPassword" name="old-password" type="password" required />
-      <Label>{{ t('profile.next') }}</Label>
-      <Input v-model="nextPassword" name="new-password" type="password" required />
-      <Label>{{ t('profile.confirm') }}</Label>
-      <Input v-model="confirmPassword" name="confirm-password" type="password" required />
+      <Label for="old-password">{{ t('profile.old') }}</Label>
+      <Input
+        id="old-password"
+        v-model="oldPassword"
+        name="old-password"
+        type="password"
+        autocomplete="current-password"
+        required
+      />
+      <Label for="new-password">{{ t('profile.next') }}</Label>
+      <Input
+        id="new-password"
+        v-model="nextPassword"
+        name="new-password"
+        type="password"
+        autocomplete="new-password"
+        required
+      />
+      <Label for="confirm-password">{{ t('profile.confirm') }}</Label>
+      <Input
+        id="confirm-password"
+        v-model="confirmPassword"
+        name="confirm-password"
+        type="password"
+        autocomplete="new-password"
+        required
+      />
       <Button type="submit">{{ t('profile.change') }}</Button>
     </form>
     <p v-if="formError" role="alert">{{ formError }}</p>

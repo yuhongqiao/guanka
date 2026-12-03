@@ -79,9 +79,10 @@ const canMore = computed(
         :clearable="Boolean(route.query.userId || route.query.agentId || route.query.object)"
         @clear="clearFilters"
       >
-        <label>
+        <label for="activity-person">
           {{ t('project-activity.person') }}
           <select
+            id="activity-person"
             :value="String(route.query.userId ?? '')"
             :aria-label="t('project-activity.person')"
             @change="setFilter('userId', ($event.target as HTMLSelectElement).value)"
@@ -92,9 +93,10 @@ const canMore = computed(
             </option>
           </select>
         </label>
-        <label>
+        <label for="activity-agent">
           {{ t('project-activity.agent') }}
           <select
+            id="activity-agent"
             :value="String(route.query.agentId ?? '')"
             @change="setFilter('agentId', ($event.target as HTMLSelectElement).value)"
           >
@@ -104,9 +106,10 @@ const canMore = computed(
             </option>
           </select>
         </label>
-        <label>
+        <label for="activity-object">
           {{ t('project-activity.object') }}
           <select
+            id="activity-object"
             :value="String(route.query.object ?? '')"
             @change="setFilter('object', ($event.target as HTMLSelectElement).value)"
           >

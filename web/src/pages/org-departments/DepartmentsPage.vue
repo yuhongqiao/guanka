@@ -213,10 +213,10 @@ async function remove() {
         class="max-w-lg space-y-3"
         @submit.prevent="save"
       >
-        <Label>{{ t('org-departments.name') }}</Label>
-        <Input v-model="name" name="name" required />
-        <Label>{{ t('org-departments.parent') }}</Label>
-        <Select v-model="parentId" :aria-label="t('org-departments.parent')">
+        <Label for="department-name">{{ t('org-departments.name') }}</Label>
+        <Input id="department-name" v-model="name" name="name" required />
+        <Label for="department-parent">{{ t('org-departments.parent') }}</Label>
+        <Select id="department-parent" v-model="parentId" :aria-label="t('org-departments.parent')">
           <option value="">{{ t('states.notSet') }}</option>
           <option
             v-for="row in flat.filter((item) => item.item.id !== selected)"
@@ -226,8 +226,8 @@ async function remove() {
             {{ row.item.name }}
           </option>
         </Select>
-        <Label>{{ t('org-departments.leader') }}</Label>
-        <Select v-model="leaderId" :aria-label="t('org-departments.leader')">
+        <Label for="department-leader">{{ t('org-departments.leader') }}</Label>
+        <Select id="department-leader" v-model="leaderId" :aria-label="t('org-departments.leader')">
           <option value="">{{ t('states.notSet') }}</option>
           <option
             v-for="person in users.data.value?.items ?? []"
@@ -237,8 +237,8 @@ async function remove() {
             {{ person.name }}
           </option>
         </Select>
-        <Label>{{ t('org-departments.sort') }}</Label>
-        <Input v-model="sortOrder" name="sort" type="number" />
+        <Label for="department-sort">{{ t('org-departments.sort') }}</Label>
+        <Input id="department-sort" v-model="sortOrder" name="sort" type="number" />
         <p v-if="formError" role="alert">{{ formError }}</p>
         <h3 class="pt-4 font-medium">{{ t('org-departments.members') }}</h3>
         <p v-if="!creating && (members.data.value?.items.length ?? 0) === 0">

@@ -496,8 +496,9 @@ async function reportBlocker() {
             </li>
           </ul>
           <form v-if="canComment" class="mt-3 grid gap-2" @submit.prevent="sendComment">
-            <Label>{{ t('dependency.comment') }}</Label>
+            <Label for="dep-comment">{{ t('dependency.comment') }}</Label>
             <textarea
+              id="dep-comment"
               v-model="comment"
               rows="3"
               required
@@ -623,40 +624,40 @@ async function reportBlocker() {
       @submit.prevent="save"
     >
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('dependencies.name') }}</Label>
-      <Input v-model="form.name" required data-testid="dep-name" />
-      <Label>{{ t('dependency.party') }}</Label>
-      <Input v-model="form.party" required />
-      <Label>{{ t('dependency.contact') }}</Label>
-      <Input v-model="form.contact" />
+      <Label for="dep-name">{{ t('dependencies.name') }}</Label>
+      <Input id="dep-name" v-model="form.name" required data-testid="dep-name" />
+      <Label for="dep-party">{{ t('dependency.party') }}</Label>
+      <Input id="dep-party" v-model="form.party" required />
+      <Label for="dep-contact">{{ t('dependency.contact') }}</Label>
+      <Input id="dep-contact" v-model="form.contact" />
       <p class="text-xs text-muted">{{ t('dependency.noPassword') }}</p>
-      <Label>{{ t('dependency.kind') }}</Label>
-      <Select v-model="form.kind">
+      <Label for="dep-kind">{{ t('dependency.kind') }}</Label>
+      <Select id="dep-kind" v-model="form.kind">
         <option v-for="kind in kinds" :key="kind" :value="kind">
           {{ t(`dependencies.kindValue.${kind}`) }}
         </option>
       </Select>
       <template v-if="statusEditable">
-        <Label>{{ t('dependency.status') }}</Label>
-        <Select v-model="form.status" data-testid="dep-status">
+        <Label for="dep-status">{{ t('dependency.status') }}</Label>
+        <Select id="dep-status" v-model="form.status" data-testid="dep-status">
           <option v-for="status in openStatuses" :key="status" :value="status">
             {{ t(`dependencies.statusValue.${status}`) }}
           </option>
         </Select>
       </template>
-      <Label>{{ t('dependencies.agreed') }}</Label>
-      <Input v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
-      <Label>{{ t('dependency.owner') }}</Label>
-      <Select v-model="form.ownerId" data-testid="dep-owner">
+      <Label for="dep-agreed">{{ t('dependencies.agreed') }}</Label>
+      <Input id="dep-agreed" v-model="form.agreedOn" type="date" data-testid="dep-agreed" />
+      <Label for="dep-owner">{{ t('dependency.owner') }}</Label>
+      <Select id="dep-owner" v-model="form.ownerId" data-testid="dep-owner">
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="person in people" :key="person.userId" :value="person.userId">
           {{ person.name }}
         </option>
       </Select>
-      <Label>{{ t('dependency.needed') }}</Label>
-      <Textarea v-model="form.needed" />
-      <Label>{{ t('dependency.progress') }}</Label>
-      <Textarea v-model="form.progress" />
+      <Label for="dep-needed">{{ t('dependency.needed') }}</Label>
+      <Textarea id="dep-needed" v-model="form.needed" />
+      <Label for="dep-progress">{{ t('dependency.progress') }}</Label>
+      <Textarea id="dep-progress" v-model="form.progress" />
       <p class="text-sm font-medium">{{ t('dependency.requirements') }}</p>
       <label v-for="req in requirements?.items ?? []" :key="req.id" class="flex gap-2 text-sm">
         <input
@@ -678,8 +679,8 @@ async function reportBlocker() {
   <Dialog :open="showDone" :title="t('dependency.done')" @close="showDone = false">
     <form id="dep-done" class="grid gap-3" @submit.prevent="markDone">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('dependency.verify') }}</Label>
-      <Textarea v-model="verifyNote" required data-testid="dep-verify" />
+      <Label for="dep-verify">{{ t('dependency.verify') }}</Label>
+      <Textarea id="dep-verify" v-model="verifyNote" required data-testid="dep-verify" />
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="showDone = false">{{
@@ -692,8 +693,8 @@ async function reportBlocker() {
   <Dialog :open="showSkip" :title="t('dependency.skip')" @close="showSkip = false">
     <form id="dep-skip" class="grid gap-3" @submit.prevent="markSkipped">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('dependency.reason') }}</Label>
-      <Textarea v-model="skipReason" required data-testid="dep-reason" />
+      <Label for="dep-reason">{{ t('dependency.reason') }}</Label>
+      <Textarea id="dep-reason" v-model="skipReason" required data-testid="dep-reason" />
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="showSkip = false">{{
@@ -723,10 +724,15 @@ async function reportBlocker() {
         {{ t('dependency.noRequirements') }}
       </p>
       <template v-else>
-        <Label>{{ t('dependency.summary') }}</Label>
-        <Input v-model="blockerSummary" required data-testid="dep-blocker-summary" />
-        <Label>{{ t('dependency.waiting') }}</Label>
-        <Input v-model="blockerWaiting" />
+        <Label for="dep-blocker-summary">{{ t('dependency.summary') }}</Label>
+        <Input
+          id="dep-blocker-summary"
+          v-model="blockerSummary"
+          required
+          data-testid="dep-blocker-summary"
+        />
+        <Label for="dep-blocker-waiting">{{ t('dependency.waiting') }}</Label>
+        <Input id="dep-blocker-waiting" v-model="blockerWaiting" />
       </template>
     </form>
     <template #footer>

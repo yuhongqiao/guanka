@@ -62,9 +62,10 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
         :clearable="project !== '' || userId !== ''"
         @clear="write({ project: '', userId: '' })"
       >
-        <label>
+        <label for="org-activity-project">
           {{ t('org-activity.project') }}
           <select
+            id="org-activity-project"
             :value="project"
             :aria-label="t('org-activity.project')"
             @change="write({ project: ($event.target as HTMLSelectElement).value })"
@@ -79,9 +80,10 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
             </option>
           </select>
         </label>
-        <label>
+        <label for="org-activity-person">
           {{ t('org-activity.person') }}
           <select
+            id="org-activity-person"
             :value="userId"
             :aria-label="t('org-activity.person')"
             @change="write({ userId: ($event.target as HTMLSelectElement).value })"

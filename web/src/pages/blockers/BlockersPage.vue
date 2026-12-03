@@ -214,12 +214,12 @@ async function addDecision() {
     </AsyncState>
     <Sheet :open="reporting" :title="t('blockers.report')" @close="reporting = false">
       <form id="report-blocker" class="space-y-2" @submit.prevent="report">
-        <Label>{{ t('blockers.summary') }}</Label>
-        <Input v-model="summary" name="summary" required />
-        <Label>{{ t('blockers.waiting') }}</Label>
-        <Input v-model="waiting" name="waiting" />
-        <Label>{{ t('blockers.requirements') }}</Label>
-        <Textarea v-model="requirements" name="requirements" rows="3" />
+        <Label for="blocker-summary">{{ t('blockers.summary') }}</Label>
+        <Input id="blocker-summary" v-model="summary" name="summary" required />
+        <Label for="blocker-waiting">{{ t('blockers.waiting') }}</Label>
+        <Input id="blocker-waiting" v-model="waiting" name="waiting" />
+        <Label for="blocker-requirements">{{ t('blockers.requirements') }}</Label>
+        <Textarea id="blocker-requirements" v-model="requirements" name="requirements" rows="3" />
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="reporting = false">{{
@@ -230,12 +230,12 @@ async function addDecision() {
     </Sheet>
     <Sheet :open="deciding" :title="t('blockers.add')" @close="deciding = false">
       <form id="add-decision" class="space-y-2" @submit.prevent="addDecision">
-        <Label>{{ t('blockers.summary') }}</Label>
-        <Input v-model="decisionSummary" name="decision-summary" required />
-        <Label>{{ t('blockers.reason') }}</Label>
-        <Input v-model="decisionReason" name="decision-reason" required />
-        <Label>{{ t('blockers.impact') }}</Label>
-        <Input v-model="decisionImpact" name="decision-impact" />
+        <Label for="decision-summary">{{ t('blockers.summary') }}</Label>
+        <Input id="decision-summary" v-model="decisionSummary" name="decision-summary" required />
+        <Label for="decision-reason">{{ t('blockers.reason') }}</Label>
+        <Input id="decision-reason" v-model="decisionReason" name="decision-reason" required />
+        <Label for="decision-impact">{{ t('blockers.impact') }}</Label>
+        <Input id="decision-impact" v-model="decisionImpact" name="decision-impact" />
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="deciding = false">{{

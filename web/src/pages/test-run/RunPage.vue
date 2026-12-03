@@ -337,8 +337,9 @@ async function saveRun() {
       </EmptyState>
       <div v-else class="grid gap-4 lg:grid-cols-[16rem_1fr]">
         <div>
-          <Label>{{ t('test-run.filter') }}</Label>
+          <Label for="filter-result">{{ t('test-run.filter') }}</Label>
           <Select
+            id="filter-result"
             :model-value="resultFilter"
             data-testid="filter-result"
             @update:model-value="setResult"
@@ -417,8 +418,8 @@ async function saveRun() {
                 </label>
               </div>
             </fieldset>
-            <Label>{{ t('test-run.actual') }}</Label>
-            <Textarea v-model="actual" data-testid="actual" />
+            <Label for="actual">{{ t('test-run.actual') }}</Label>
+            <Textarea id="actual" v-model="actual" data-testid="actual" />
             <label v-if="draft === 'fail'" class="text-sm">
               <input
                 type="checkbox"
@@ -474,15 +475,16 @@ async function saveRun() {
   <Sheet :open="showAdd" :title="t('test-run.add')" @close="showAdd = false">
     <form id="add-cases" class="grid gap-4" @submit.prevent="addCases">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('test-run.requirement') }}</Label>
-      <Select v-model="addForm.requirement" data-testid="add-requirement">
+      <Label for="add-requirement">{{ t('test-run.requirement') }}</Label>
+      <Select id="add-requirement" v-model="addForm.requirement" data-testid="add-requirement">
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }} {{ item.name }}
         </option>
       </Select>
-      <Label>{{ t('test-run.cases') }}</Label>
+      <Label for="add-cases">{{ t('test-run.cases') }}</Label>
       <Textarea
+        id="add-cases"
         v-model="addForm.cases"
         data-testid="add-cases"
         :placeholder="t('test-run.casesHint')"
@@ -499,19 +501,19 @@ async function saveRun() {
   <Sheet :open="showEdit" :title="t('test-run.edit')" @close="showEdit = false">
     <form id="edit-run" class="grid gap-4" @submit.prevent="saveRun">
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <Label>{{ t('test-run.name') }}</Label>
-      <Input v-model="editForm.name" required data-testid="run-name" />
-      <Label>{{ t('test-run.owner') }}</Label>
-      <Select v-model="editForm.ownerId">
+      <Label for="run-name">{{ t('test-run.name') }}</Label>
+      <Input id="run-name" v-model="editForm.name" required data-testid="run-name" />
+      <Label for="run-owner">{{ t('test-run.owner') }}</Label>
+      <Select id="run-owner" v-model="editForm.ownerId">
         <option value="">{{ t('test-run.me') }}</option>
         <option v-for="person in people" :key="person.userId" :value="person.userId">
           {{ person.name }}
         </option>
       </Select>
-      <Label>{{ t('test-run.startsOn') }}</Label>
-      <Input v-model="editForm.startsOn" type="date" />
-      <Label>{{ t('test-run.endsOn') }}</Label>
-      <Input v-model="editForm.endsOn" type="date" />
+      <Label for="run-start">{{ t('test-run.startsOn') }}</Label>
+      <Input id="run-start" v-model="editForm.startsOn" type="date" />
+      <Label for="run-end">{{ t('test-run.endsOn') }}</Label>
+      <Input id="run-end" v-model="editForm.endsOn" type="date" />
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="showEdit = false">{{

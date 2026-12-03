@@ -71,6 +71,8 @@ describe('profile page', () => {
     await vi.waitFor(() =>
       expect(data.get('input[name="name"]').element).toHaveProperty('value', 'Ada'),
     )
+    expect(data.get('label[for="profile-name"]').attributes('for')).toBe('profile-name')
+    expect(data.get('#profile-name').attributes('id')).toBe('profile-name')
     expect(data.get('input[name="email"]').attributes('disabled')).toBeDefined()
     expect(data.get('input[name="department"]').element).toHaveProperty('value', '研发')
     await data.get('input[name="name"]').setValue('Ada Lovelace')
@@ -94,6 +96,10 @@ describe('profile page', () => {
     })
     const wrapper = await mountApp('/profile')
     await vi.waitFor(() => expect(wrapper.text()).toContain('修改密码'))
+    expect(wrapper.get('label[for="old-password"]').attributes('for')).toBe('old-password')
+    expect(wrapper.get('#old-password').attributes('autocomplete')).toBe('current-password')
+    expect(wrapper.get('#new-password').attributes('autocomplete')).toBe('new-password')
+    expect(wrapper.get('#confirm-password').attributes('autocomplete')).toBe('new-password')
     await wrapper.get('input[name="old-password"]').setValue('correct-horse-1')
     await wrapper.get('input[name="new-password"]').setValue('correct-horse-2')
     await wrapper.get('input[name="confirm-password"]').setValue('correct-horse-3')

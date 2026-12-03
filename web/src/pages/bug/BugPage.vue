@@ -336,9 +336,10 @@ async function sendComment() {
             <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
           </li>
         </ul>
-        <Label>
+        <Label for="bug-comment">
           {{ t('bug.comment') }}
           <textarea
+            id="bug-comment"
             v-model="comment"
             rows="3"
             data-testid="comment-body"
@@ -458,26 +459,29 @@ async function sendComment() {
   <Dialog :open="showEdit" :title="t('bug.edit')" @close="showEdit = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <div class="mt-3 space-y-3">
-      <Label>{{ t('bugs.name') }}<Input v-model="edit.title" data-testid="bug-title" /></Label>
-      <Label>
+      <Label for="bug-title"
+        >{{ t('bugs.name') }}<Input id="bug-title" v-model="edit.title" data-testid="bug-title"
+      /></Label>
+      <Label for="bug-steps">
         {{ t('bug.steps') }}
         <textarea
+          id="bug-steps"
           v-model="edit.steps"
           rows="6"
           class="w-full rounded-lg border border-line px-3 py-2 text-sm"
         />
       </Label>
-      <Select v-model="edit.severity">
+      <Select id="bug-severity" v-model="edit.severity" :aria-label="t('bug.severity')">
         <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
           {{ t(`bug.severityLevel.${level}`) }}
         </option>
       </Select>
-      <Select v-model="edit.priority">
+      <Select id="bug-priority" v-model="edit.priority" :aria-label="t('bug.priority')">
         <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
           {{ level }}
         </option>
       </Select>
-      <Select v-model="edit.kind">
+      <Select id="bug-kind" v-model="edit.kind" :aria-label="t('bug.kind')">
         <option
           v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
           :key="kind"
@@ -486,20 +490,22 @@ async function sendComment() {
           {{ t(`bug.kindValue.${kind}`) }}
         </option>
       </Select>
-      <Select v-model="edit.version">
+      <Select id="bug-version" v-model="edit.version" :aria-label="t('bug.version')">
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
       </Select>
-      <Select v-model="edit.requirement">
+      <Select id="bug-requirement" v-model="edit.requirement" :aria-label="t('bug.requirement')">
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
       </Select>
-      <Label>{{ t('bug.task') }}<Input v-model="edit.task" /></Label>
-      <Label>{{ t('bug.due') }}<Input v-model="edit.dueOn" type="date" /></Label>
+      <Label for="bug-task">{{ t('bug.task') }}<Input id="bug-task" v-model="edit.task" /></Label>
+      <Label for="bug-due"
+        >{{ t('bug.due') }}<Input id="bug-due" v-model="edit.dueOn" type="date"
+      /></Label>
     </div>
     <template #footer>
       <Button variant="ghost" type="button" @click="showEdit = false">{{
@@ -511,7 +517,8 @@ async function sendComment() {
 
   <Dialog :open="showAssign" :title="t('bug.assign')" @close="showAssign = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Select v-model="assignTo" class="mt-3" data-testid="assign-person">
+    <Label class="sr-only" for="assign-person">{{ t('bug.assign') }}</Label>
+    <Select id="assign-person" v-model="assignTo" class="mt-3" data-testid="assign-person">
       <option value="">{{ t('states.notSet') }}</option>
       <option
         v-for="member in people"
@@ -531,7 +538,8 @@ async function sendComment() {
 
   <Dialog :open="showResolve" :title="t('bug.resolve')" @close="showResolve = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Select v-model="resolution" class="mt-3" data-testid="resolve-kind">
+    <Label class="sr-only" for="resolve-kind">{{ t('bug.resolve') }}</Label>
+    <Select id="resolve-kind" v-model="resolution" class="mt-3" data-testid="resolve-kind">
       <option
         v-for="item in [
           'fixed',
@@ -548,9 +556,9 @@ async function sendComment() {
         {{ t(`bug.resolutionValue.${item}`) }}
       </option>
     </Select>
-    <Label v-if="resolution === 'duplicate'" class="mt-3">
+    <Label v-if="resolution === 'duplicate'" class="mt-3" for="bug-duplicate">
       {{ t('bug.duplicate') }}
-      <Input v-model="duplicateOf" />
+      <Input id="bug-duplicate" v-model="duplicateOf" />
     </Label>
     <template #footer>
       <Button variant="ghost" type="button" @click="showResolve = false">{{
@@ -573,9 +581,9 @@ async function sendComment() {
 
   <Dialog :open="showReactivate" :title="t('bug.reactivate')" @close="showReactivate = false">
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <Label class="mt-3">
+    <Label class="mt-3" for="reactivate-reason">
       {{ t('bug.reason') }}
-      <Input v-model="reason" data-testid="reactivate-reason" />
+      <Input id="reactivate-reason" v-model="reason" data-testid="reactivate-reason" />
     </Label>
     <template #footer>
       <Button variant="ghost" type="button" @click="showReactivate = false">{{
