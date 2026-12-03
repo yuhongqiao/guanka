@@ -214,7 +214,7 @@ func TestDepartmentsBatchProfileAndCompanyActivity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lines) != 3 || !lines[0].OK || lines[1].Code != "VALIDATION_FAILED" || lines[2].Code != "NOT_FOUND" {
+	if len(lines) != 3 || !lines[0].OK || lines[1].Code != "BAD_LINE" || lines[2].Code != "DEPARTMENT_NOT_FOUND" {
 		t.Fatalf("batch: %+v", lines)
 	}
 	logged, err := svc.Login(ctx, "jia@example.com", otherPass, "10.4.0.1")
@@ -253,6 +253,47 @@ func TestDepartmentsBatchProfileAndCompanyActivity(t *testing.T) {
 	}
 	if _, err := svc.ListDepartments(ctx, Human(made.ID, SourceWeb)); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("user departments: %v", err)
+	}
+}
+
+func TestBatchLineCodes(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	company, err := svc.CreateDepartment(ctx, admin, DepartmentInput{Name: "公司"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateDepartment(ctx, admin, DepartmentInput{Name: "市场"}); err != nil {
+		t.Fatal(err)
+	}
+	// The same name can sit under another parent. The import cannot tell which one.
+	if _, err := svc.CreateDepartment(ctx, admin, DepartmentInput{Name: "市场", ParentID: &company.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateAccount(ctx, admin, AccountInput{Email: "old@example.com", Name: "旧", Password: otherPass}); err != nil {
+		t.Fatal(err)
+	}
+	lines, err := svc.BatchCreateUsers(ctx, admin, otherPass, "只有名字\n乙,yi@example.com,没有\n丙,bing@example.com,市场\n丁,old@example.com,公司")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		email string
+		code  string
+	}{
+		{"", "BAD_LINE"},
+		{"yi@example.com", "DEPARTMENT_NOT_FOUND"},
+		{"bing@example.com", "DEPARTMENT_AMBIGUOUS"},
+		{"old@example.com", "ALREADY_EXISTS"},
+	}
+	if len(lines) != len(want) {
+		t.Fatalf("lines: %+v", lines)
+	}
+	for i, item := range want {
+		if lines[i].OK || lines[i].Email != item.email || lines[i].Code != item.code {
+			t.Fatalf("line %d: %+v", i+1, lines[i])
+		}
 	}
 }
 

@@ -106,7 +106,7 @@ func TestOrgHTTP(t *testing.T) {
 		t.Fatalf("short batch password %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/users/batch", `{"password":"correct-horse-1","text":"甲,jia@example.com,研发\n坏,nope,研发"}`, admin))
-	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"ok":true`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`VALIDATION_FAILED`)) {
+	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte(`"ok":true`)) || !bytes.Contains(rec.Body.Bytes(), []byte(`BAD_LINE`)) {
 		t.Fatalf("batch %d %s", rec.Code, rec.Body.String())
 	}
 

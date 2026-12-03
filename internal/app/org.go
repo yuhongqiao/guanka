@@ -123,7 +123,7 @@ func (s *Service) BatchCreateUsers(ctx context.Context, actor Actor, password, t
 				return err
 			}
 			if trim(row.name) == "" || !validEmail(line.Email) {
-				return invalid("body.text", "each line is name, email, department")
+				return errBatchBadLine
 			}
 			var departmentID *uuid.UUID
 			if trim(row.department) != "" {
@@ -132,10 +132,10 @@ func (s *Service) BatchCreateUsers(ctx context.Context, actor Actor, password, t
 					return err
 				}
 				if len(found) == 0 {
-					return ErrNotFound
+					return errBatchDepartmentMissing
 				}
 				if len(found) > 1 {
-					return invalid("body.text", "that department name is used more than once")
+					return errBatchDepartmentAmbiguous
 				}
 				departmentID = &found[0].ID
 			}
@@ -201,7 +201,22 @@ func parseBatch(text string) ([]batchRow, error) {
 	return rows, nil
 }
 
+// batchLineError is one row's failure. The text is the code on that row, not an API error code.
+type batchLineError string
+
+func (e batchLineError) Error() string { return string(e) }
+
+const (
+	errBatchBadLine             batchLineError = "BAD_LINE"
+	errBatchDepartmentMissing   batchLineError = "DEPARTMENT_NOT_FOUND"
+	errBatchDepartmentAmbiguous batchLineError = "DEPARTMENT_AMBIGUOUS"
+)
+
 func batchCode(err error) string {
+	var line batchLineError
+	if errors.As(err, &line) {
+		return string(line)
+	}
 	var invalid *ValidationError
 	if errors.As(err, &invalid) {
 		return "VALIDATION_FAILED"
