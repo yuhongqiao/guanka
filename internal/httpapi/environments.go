@@ -82,7 +82,8 @@ func registerEnvironments(api huma.API, deps Deps) {
 				return nil, fail(ctx, err)
 			}
 			value, err := svc.ListDeployments(ctx, who, in.Project, app.DeploymentFilter{
-				EnvironmentID: environmentID, Version: in.Version, Purpose: in.Purpose, Limit: limit, Offset: offset,
+				EnvironmentID: environmentID, Version: in.Version, Purpose: in.Purpose,
+				Search: in.Search, Sort: in.Sort, Order: in.Order, Limit: limit, Offset: offset,
 			})
 			return result(ctx, value, err)
 		})
@@ -231,6 +232,9 @@ type deploymentListQuery struct {
 	EnvironmentID string `query:"environmentId"`
 	Version       string `query:"version"`
 	Purpose       string `query:"purpose"`
+	Search        string `query:"search"`
+	Sort          string `query:"sort"`
+	Order         string `query:"order"`
 	Limit         string `query:"limit"`
 	Offset        string `query:"offset"`
 }

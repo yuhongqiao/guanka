@@ -7210,6 +7210,9 @@ export interface operations {
                 environmentId?: string;
                 version?: string;
                 purpose?: string;
+                search?: string;
+                sort?: string;
+                order?: string;
                 limit?: string;
                 offset?: string;
             };

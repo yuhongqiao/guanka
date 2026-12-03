@@ -30,6 +30,10 @@ func TestEnvironmentHTTP(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || decodeError(t, rec).Code != "VALIDATION_FAILED" {
 		t.Fatalf("blank name %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/deployments?sort=later", "", cookie))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "query.sort") {
+		t.Fatalf("deployment sort %d %s", rec.Code, rec.Body.String())
+	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/environments", `{"name":"测试环境","purpose":"test","url":"https://test.example.com"}`, guest))
 	if rec.Code != http.StatusForbidden || decodeError(t, rec).Code != "FORBIDDEN" {
 		t.Fatalf("guest environment %d %s", rec.Code, rec.Body.String())

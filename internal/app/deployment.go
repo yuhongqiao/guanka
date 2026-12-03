@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -57,10 +59,15 @@ type DeploymentInput struct {
 }
 
 // DeploymentFilter selects releases. Version is a version code.
+// Search matches the environment name, version, commit, or note.
+// Sort is empty, time, or environment. An empty sort keeps the stored order, newest first.
 type DeploymentFilter struct {
 	EnvironmentID *uuid.UUID
 	Version       string
 	Purpose       string
+	Search        string
+	Sort          string
+	Order         string
 	Limit         int
 	Offset        int
 }
@@ -68,6 +75,10 @@ type DeploymentFilter struct {
 // ListDeployments returns releases, newest first.
 func (s *Service) ListDeployments(ctx context.Context, actor Actor, project string, filter DeploymentFilter) (Page[Deployment], error) {
 	limit, offset, err := page(filter.Limit, filter.Offset)
+	if err != nil {
+		return Page[Deployment]{}, err
+	}
+	sortKey, order, err := cleanDeploymentSort(filter.Sort, filter.Order)
 	if err != nil {
 		return Page[Deployment]{}, err
 	}
@@ -98,23 +109,22 @@ func (s *Service) ListDeployments(ctx context.Context, actor Actor, project stri
 		if err != nil {
 			return err
 		}
-		items := s.deploymentsFrom(rows)
+		rows = filterDeployments(rows, filter.Search)
+		sortDeployments(rows, sortKey, order)
+		out.Total = len(rows)
+		start := int(offset)
+		if start > len(rows) {
+			start = len(rows)
+		}
+		end := start + int(limit)
+		if end > len(rows) {
+			end = len(rows)
+		}
+		items := s.deploymentsFrom(rows[start:end])
 		if err := s.attachDeploymentRequirements(ctx, q, items); err != nil {
 			return err
 		}
-		out.Total = len(items)
-		start := int(offset)
-		if start > len(items) {
-			start = len(items)
-		}
-		end := start + int(limit)
-		if end > len(items) {
-			end = len(items)
-		}
-		out.Items = items[start:end]
-		if out.Items == nil {
-			out.Items = []Deployment{}
-		}
+		out.Items = items
 		return nil
 	})
 	if out.Items == nil {
@@ -385,6 +395,64 @@ func (s *Service) attachDeploymentRequirements(ctx context.Context, q *storedb.Q
 		items[i].Requirements = reqs
 	}
 	return nil
+}
+
+func cleanDeploymentSort(sortKey, order string) (string, string, error) {
+	sortKey = trim(sortKey)
+	order = trim(order)
+	switch sortKey {
+	case "", "time", "environment":
+	default:
+		return "", "", invalid("query.sort", "sort by time or environment")
+	}
+	if sortKey == "" && order != "" {
+		sortKey = "time"
+	}
+	if sortKey != "" && order == "" {
+		order = "desc"
+	}
+	switch order {
+	case "", "asc", "desc":
+	default:
+		return "", "", invalid("query.order", "order is asc or desc")
+	}
+	return sortKey, order, nil
+}
+
+func filterDeployments(rows []storedb.ListDeploymentsRow, search string) []storedb.ListDeploymentsRow {
+	search = strings.ToLower(trim(search))
+	if search == "" {
+		return rows
+	}
+	out := make([]storedb.ListDeploymentsRow, 0, len(rows))
+	for _, row := range rows {
+		hay := strings.ToLower(row.EnvironmentName + " " + row.VersionCode + " " + row.CommitRef + " " + row.Note)
+		if strings.Contains(hay, search) {
+			out = append(out, row)
+		}
+	}
+	return out
+}
+
+func sortDeployments(rows []storedb.ListDeploymentsRow, sortKey, order string) {
+	if sortKey == "" {
+		return
+	}
+	slices.SortStableFunc(rows, func(a, b storedb.ListDeploymentsRow) int {
+		var cmp int
+		if sortKey == "environment" {
+			cmp = strings.Compare(strings.ToLower(a.EnvironmentName), strings.ToLower(b.EnvironmentName))
+		} else {
+			cmp = a.DeployedAt.Compare(b.DeployedAt)
+		}
+		if cmp == 0 {
+			cmp = strings.Compare(a.ID.String(), b.ID.String())
+		}
+		if order == "asc" {
+			return cmp
+		}
+		return -cmp
+	})
 }
 
 func (s *Service) deploymentsFrom(rows []storedb.ListDeploymentsRow) []Deployment {
