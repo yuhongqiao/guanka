@@ -27,7 +27,7 @@ import { succeeded } from '@/lib/toast'
 type Bug = components['schemas']['Bug']
 type Member = components['schemas']['Member']
 
-const pageSize = 50
+const pageSize = 20
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -203,10 +203,20 @@ const hasChips = computed(
     queryText(route.query.severity) !== '' ||
     queryText(route.query.assignee) !== '',
 )
-const filtered = computed(() =>
-  ['q', 'status', 'severity', 'priority', 'kind', 'assignee', 'version', 'requirement'].some(
-    (key) => queryText(route.query[key]) !== '',
-  ),
+const filtered = computed(
+  () =>
+    route.query.open === '1' ||
+    [
+      'q',
+      'status',
+      'severity',
+      'priority',
+      'kind',
+      'assignee',
+      'reporter',
+      'version',
+      'requirement',
+    ].some((key) => queryText(route.query[key]) !== ''),
 )
 
 function clearBugFilters() {
@@ -547,8 +557,16 @@ async function runResolve() {
     }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
-        <p>{{ projectWritable(projectInfo?.status) ? t('bugs.empty') : t('bugs.emptyQuiet') }}</p>
-        <Button v-if="canCreate" @click="openCreate">{{ t('bugs.create') }}</Button>
+        <p>
+          {{
+            filtered
+              ? t('bugs.noMatch')
+              : projectWritable(projectInfo?.status)
+                ? t('bugs.empty')
+                : t('bugs.emptyQuiet')
+          }}
+        </p>
+        <Button v-if="canCreate && !filtered" @click="openCreate">{{ t('bugs.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">
         <table class="w-full text-sm">
@@ -586,7 +604,9 @@ async function runResolve() {
                   item.code
                 }}</RouterLink>
               </td>
-              <td class="p-2">{{ item.title }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+              </td>
               <td class="p-2">
                 <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
                 {{ t(`bugs.severityLevel.${item.severity}`) }}

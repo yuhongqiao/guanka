@@ -115,6 +115,7 @@ describe('bugs page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/bugs')
     await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    expect(wrapper.get('.cell-clip').attributes('title')).toBe('打不开')
     expect(wrapper.text()).toContain('致命')
 
     await wrapper.get('[data-testid="filter-status"]').setValue('active')
@@ -140,9 +141,9 @@ describe('bugs page', () => {
       String(call[0] instanceof Request ? call[0].url : call[0]),
     )
     expect(urls.some((url) => url.includes('status=active'))).toBe(true)
-    expect(urls.some((url) => url.includes('search=') && url.includes('limit=50'))).toBe(true)
-    expect(urls.some((url) => url.includes('assignee=me') && url.includes('limit=50'))).toBe(true)
-    expect(urls.some((url) => url.includes('offset=50'))).toBe(true)
+    expect(urls.some((url) => url.includes('search=') && url.includes('limit=20'))).toBe(true)
+    expect(urls.some((url) => url.includes('assignee=me') && url.includes('limit=20'))).toBe(true)
+    expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
     expect(urls.some((url) => url.includes('bugs-export'))).toBe(true)
 
     const create = wrapper.findAll('button').find((button) => button.text() === '提缺陷')
@@ -180,5 +181,24 @@ describe('bugs page', () => {
     await flushPromises()
     const resolved = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(resolved.some((body) => body.includes('external'))).toBe(true)
+  })
+
+  it('says nothing matches a filter, and stays quiet on a closed project', async () => {
+    stubFetch((url, init) => page(url, init, 'empty'))
+    const filtered = await mountApp('/projects/shop/bugs?q=missing')
+    await vi.waitFor(() => expect(filtered.text()).toContain('没有符合条件的缺陷。'))
+    expect(filtered.text()).not.toContain('缺陷记在这里')
+    const creates = filtered.findAll('button').filter((button) => button.text() === '提缺陷')
+    expect(creates).toHaveLength(1)
+    filtered.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return page(url, init, 'empty')
+    })
+    const closed = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(closed.text()).toContain('还没有缺陷。'))
+    expect(closed.findAll('button').some((button) => button.text() === '提缺陷')).toBe(false)
+    closed.unmount()
   })
 })
