@@ -16,7 +16,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import RadioGroup from '@/components/ui/radio-group.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { showMonthDay, showWhen } from '@/lib/date'
+import { showDateTime, showMonthDay, showWhen } from '@/lib/date'
 import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
 import { notify, succeeded } from '@/lib/toast'
@@ -306,7 +306,13 @@ async function withdraw() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/reviews`"
+    :missing-label="t('review.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage
       v-if="review"
       :crumbs="[
@@ -595,7 +601,7 @@ async function withdraw() {
               <tr v-for="item in review.productionDeployments" :key="item.id" class="border-b">
                 <td class="p-2">{{ item.environment }}</td>
                 <td class="p-2">
-                  {{ showWhen(item.deployedAt, new Date(), t('time.yesterday')) }}
+                  {{ showDateTime(item.deployedAt) }}
                 </td>
                 <td class="p-2">{{ t(`environments.results.${item.result}`) }}</td>
                 <td class="p-2">

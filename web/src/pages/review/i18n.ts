@@ -2,6 +2,7 @@ import type { LocaleMessages } from '@/i18n'
 
 const messages: LocaleMessages = {
   'zh-CN': {
+    missingBack: '回到评审列表',
     title: '阶段验收',
     applicant: '申请人',
     selfCheck: '自查说明',
@@ -73,6 +74,7 @@ const messages: LocaleMessages = {
     gapNotRun: '{code} 有 {count} 条用例还没执行',
   },
   en: {
+    missingBack: 'Back to reviews',
     title: 'Phase review',
     applicant: 'Applicant',
     selfCheck: 'Self check',

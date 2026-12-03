@@ -1,5 +1,6 @@
 import { DOMWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { showDateTime } from '@/lib/date'
 import { clearToasts, toasts } from '@/lib/toast'
 import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
@@ -458,7 +459,8 @@ describe('release deployments', () => {
     const table = page.get('[data-testid="review-release"]')
     const headers = table.findAll('th').map((item) => item.text())
     expect(headers).toEqual(['环境', '时间', '结果', '版本和提交', '谁记的', '说明'])
-    expect(table.text()).toContain('2020-06-01')
+    expect(table.text()).toContain(showDateTime('2020-06-01T12:00:00Z'))
+    expect(table.text()).not.toContain('昨天')
     expect(table.text()).toContain('成功')
     expect(table.text()).toContain('v1.0 abc1234')
     expect(table.text()).toContain('AI（开发助手·林夏）')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { showDate, showWhen } from './date'
+import { showDate, showDateTime, showWhen } from './date'
 
 const now = new Date(2026, 10, 30, 15, 4, 0)
 
@@ -19,5 +19,15 @@ describe('showWhen', () => {
 
   it('uses the caller’s word for yesterday', () => {
     expect(showWhen(at(29, 8, 0), now, 'Yesterday')).toBe('Yesterday')
+  })
+})
+
+describe('showDateTime', () => {
+  it('writes the date and the clock for today, yesterday, and earlier', () => {
+    expect(showDateTime(at(30, 10, 42))).toBe('2026-11-30 10:42')
+    expect(showDateTime(at(29, 8, 0))).toBe('2026-11-29 08:00')
+    expect(showDateTime(at(28, 9, 2))).toBe('2026-11-28 09:02')
+    expect(showDateTime('2026-11-28')).toBe('2026-11-28')
+    expect(showDateTime(undefined)).toBe('')
   })
 })

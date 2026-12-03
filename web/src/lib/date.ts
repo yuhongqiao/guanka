@@ -1,3 +1,12 @@
+/** Date and clock, YYYY-MM-DD HH:mm, in local time. A value without a time stays a date. */
+export function showDateTime(value: string | undefined): string {
+  if (!value) return ''
+  if (!value.includes('T')) return value.slice(0, 10)
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(0, 16).replace('T', ' ')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
 export function showDate(value: string | undefined): string {
   if (!value) return ''
   return value.slice(0, 10)
