@@ -38,6 +38,8 @@ const messages: LocaleMessages = {
     move: '移到版本',
     backToPool: '移回需求池',
     locked: '需求阶段已通过，正文和验收标准已锁定。要改内容，请登记补充或变更。',
+    lockedAsk:
+      '需求阶段已通过，正文和验收标准已锁定。要改内容，在讨论里提出，由项目经理登记补充或变更。',
     lockedFields: '需求关已通过，正文和验收标准已锁定；要改内容，请登记补充或变更',
     addSupplement: '登记补充',
     addChange: '登记变更',
@@ -110,6 +112,8 @@ const messages: LocaleMessages = {
     backToPool: 'Move back to the backlog',
     locked:
       'The requirement phase has passed, so the body and acceptance criteria are locked. Register a supplement or a change.',
+    lockedAsk:
+      'The requirement phase has passed, so the body and acceptance criteria are locked. To change the content, say so in the discussion and ask a project manager to register a supplement or a change.',
     lockedFields:
       'The requirement gate has passed, so the body and acceptance criteria are locked. To change the content, register a supplement or a change.',
     addSupplement: 'Register supplement',

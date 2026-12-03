@@ -22,7 +22,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { canManageProject, errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 import { canWork } from '@/lib/phases'
@@ -237,6 +237,7 @@ const links = computed(() =>
   ),
 )
 const worker = computed(() => canWork(projectInfo.value?.myRole))
+const canManage = computed(() => canManageProject(projectInfo.value))
 const childPassed = computed(() => {
   if (childPlace.value === '' || childPlace.value === 'pool') return false
   return (versions.value?.items ?? []).some(
@@ -710,7 +711,9 @@ async function addComment() {
         </button>
       </div>
       <div v-show="tab === 'summary'" class="space-y-4">
-        <Alert v-if="detail.bodyLocked">{{ t('requirement.locked') }}</Alert>
+        <Alert v-if="detail.bodyLocked">{{
+          worker ? t('requirement.locked') : t('requirement.lockedAsk')
+        }}</Alert>
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
           <!-- The server already stripped scripts from bodyHtml. -->
@@ -1004,6 +1007,26 @@ async function addComment() {
               : t('states.none')
           }}</span>
         </button>
+        <p class="prop" data-testid="req-raised">
+          <span class="text-muted">{{ t('requirement.raisedBy') }}</span>
+          <span>{{ raisedBy || t('states.none') }}</span>
+        </p>
+        <p class="prop" data-testid="req-confirmed-by">
+          <span class="text-muted">{{ t('requirement.confirmedBy') }}</span>
+          <span>{{ confirmedBy || t('states.none') }}</span>
+        </p>
+        <p class="prop" data-testid="req-via">
+          <span class="text-muted">{{ t('requirement.confirmVia') }}</span>
+          <span>{{ confirmVia || t('states.none') }}</span>
+        </p>
+        <p class="prop" data-testid="req-confirmed-at">
+          <span class="text-muted">{{ t('requirement.confirmedAt') }}</span>
+          <span>{{ showDate(detail.confirmedAt) || t('states.none') }}</span>
+        </p>
+        <p v-if="detail.createdAt" class="prop" data-testid="req-registered-at">
+          <span class="text-muted">{{ t('requirement.registeredAt') }}</span>
+          <span>{{ showDate(detail.createdAt) }}</span>
+        </p>
         <p class="prop">
           <span class="text-muted">{{ t('requirement.doc') }}</span>
           <a v-if="docHref" :href="docHref">{{ docPath }}</a>
@@ -1109,6 +1132,7 @@ async function addComment() {
       :version="detail?.version ?? ''"
       :phase="currentPhaseRow?.phase ?? ''"
       :rows="detail ? [{ code: detail.code, name: detail.name }] : []"
+      :can-manage="canManage"
       @close="reviewOpen = false"
       @created="asked"
     />

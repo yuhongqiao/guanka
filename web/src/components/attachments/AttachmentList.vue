@@ -15,6 +15,7 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const queryClient = useQueryClient()
 const error = ref<unknown>(null)
 const busy = ref(false)
+const fileInput = ref<HTMLInputElement | null>(null)
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', props.project]),
@@ -138,10 +139,23 @@ async function remove(id: string) {
       </li>
     </ul>
     <div v-if="canUpload" class="flex flex-wrap items-center gap-3 text-sm">
-      <label class="cursor-pointer rounded-lg border border-neutral-300 bg-white px-3.5 py-2">
+      <Button
+        type="button"
+        variant="ghost"
+        data-testid="attachment-upload"
+        :disabled="busy"
+        @click="fileInput?.click()"
+      >
         {{ t('attachments.upload') }}
-        <input class="hidden" type="file" :disabled="busy" @change="onFile" />
-      </label>
+      </Button>
+      <input
+        ref="fileInput"
+        class="sr-only"
+        type="file"
+        tabindex="-1"
+        :disabled="busy"
+        @change="onFile"
+      />
       <span class="text-neutral-500">{{ t('attachments.paste') }}</span>
     </div>
   </section>

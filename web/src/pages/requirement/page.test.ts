@@ -56,18 +56,37 @@ describe('requirement page', () => {
       '退货成功',
       '库存回滚',
     ])
+    const files = page.findAll('[role="tab"]').find((item) => item.text().includes('附件'))
+    expect(files, 'files tab').toBeTruthy()
+    await files?.trigger('click')
+    const upload = page.get('[data-testid="attachment-upload"]')
+    expect(upload.element.tagName).toBe('BUTTON')
+    expect(upload.attributes('tabindex')).not.toBe('-1')
+    document.body.appendChild(page.element)
+    ;(upload.element as HTMLButtonElement).focus()
+    expect(document.activeElement).toBe(upload.element)
     const edit = page.findAll('button').find((button) => button.text() === '编辑需求')
     await edit?.trigger('click')
     await vi.waitFor(() =>
       expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('# 顾客可以退货'),
     )
+    expect(page.text()).toContain(
+      '需求阶段已通过，正文和验收标准已锁定。要改内容，请登记补充或变更。',
+    )
+    expect(page.find('input[name="child-name"]').exists()).toBe(true)
     expect(page.text()).toContain('需求关已通过，正文和验收标准已锁定；要改内容，请登记补充或变更')
+    expect(page.get('[data-testid="req-raised"]').text()).toContain('王店长')
+    expect(page.get('[data-testid="req-confirmed-by"]').text()).toContain('李四')
+    expect(page.get('[data-testid="req-via"]').text()).toContain('邮件')
+    expect(page.get('[data-testid="req-confirmed-at"]').text()).toContain('2026-11-28')
+    expect(page.get('[data-testid="req-registered-at"]').text()).toContain('2026-11-28')
     expect(page.text()).toContain('REQ-002')
     expect(page.text()).toContain('旧正文')
     expect(page.get('[data-testid="req-deployed"]').text()).toContain('测试环境')
     expect(page.get('[data-testid="req-deployed"]').text()).toContain('11-26')
     const body = page.get('#req-body')
     expect(body.attributes('disabled')).toBeDefined()
+    page.unmount()
   })
 
   it('stamps a phase when it changes to passed', async () => {
@@ -183,6 +202,36 @@ afterEach(() => {
 })
 
 describe('requirement page operations', () => {
+  it('tells a business user the body is locked and hides the supplement form', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole: 'business' })
+      if (url.pathname.endsWith('/requirements/REQ-001')) return json(requirement)
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    expect(page.text()).toContain(
+      '需求阶段已通过，正文和验收标准已锁定。要改内容，在讨论里提出，由项目经理登记补充或变更。',
+    )
+    expect(page.text()).not.toContain('请登记补充或变更。')
+    expect(page.find('input[name="child-name"]').exists()).toBe(false)
+    page.unmount()
+  })
+
+  it('shows a dash when the source and confirmation are empty', async () => {
+    stubFetch((url) => workPage(url))
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.get('.req-body').text()).toContain('顾客可以退货'))
+    expect(page.get('[data-testid="req-raised"]').text()).toContain('—')
+    expect(page.get('[data-testid="req-confirmed-by"]').text()).toContain('—')
+    expect(page.get('[data-testid="req-via"]').text()).toContain('—')
+    expect(page.get('[data-testid="req-confirmed-at"]').text()).toContain('—')
+    expect(page.get('[data-testid="req-registered-at"]').text()).toContain('2026-11-28')
+    page.unmount()
+  })
+
   it('shows loading, an error, and the empty discussion', async () => {
     stubFetch((url) =>
       url.pathname.endsWith('/requirements/REQ-001')
