@@ -19,6 +19,7 @@ const messages: LocaleMessages = {
     requirements: '关联需求',
     updated: '更新时间',
     empty: '还没有外部依赖。把要等对方的资料和联调记在这里。',
+    emptyQuiet: '还没有外部依赖。',
     saved: '已保存',
     prev: '上一页',
     next: '下一页',
@@ -65,6 +66,7 @@ const messages: LocaleMessages = {
     updated: 'Updated',
     empty:
       'No external dependencies yet. Record the materials and joint debugging you are waiting on.',
+    emptyQuiet: 'No external dependencies yet.',
     saved: 'Saved',
     prev: 'Previous',
     next: 'Next',

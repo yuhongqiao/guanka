@@ -350,7 +350,13 @@ async function download() {
       @retry="refetch()"
     >
       <template #empty>
-        <p>{{ t('requirements.empty') }}</p>
+        <p>
+          {{
+            projectWritable(projectInfo?.status)
+              ? t('requirements.empty')
+              : t('requirements.emptyQuiet')
+          }}
+        </p>
         <Button v-if="worker" @click="openRegister">{{ t('board.register') }}</Button>
       </template>
       <div class="overflow-x-auto rounded-lg border bg-white">

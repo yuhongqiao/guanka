@@ -280,7 +280,13 @@ async function recordDeployment() {
     </header>
     <AsyncState :pending="pending" :error="failed" @retry="retry">
       <EmptyState v-if="rows.length === 0">
-        <p>{{ t('environments.empty') }}</p>
+        <p>
+          {{
+            projectWritable(projectInfo?.status)
+              ? t('environments.empty')
+              : t('environments.emptyQuiet')
+          }}
+        </p>
         <Button v-if="manager" data-testid="env-create-empty" @click="openCreate">{{
           t('environments.create')
         }}</Button>

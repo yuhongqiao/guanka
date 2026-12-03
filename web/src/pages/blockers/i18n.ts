@@ -16,8 +16,10 @@ const messages: LocaleMessages = {
     reported: '已登记阻塞',
     added: '已追加决策',
     empty: '还没有阻塞。卡住的时候登记一条，写清在等谁。',
+    emptyQuiet: '还没有阻塞。',
     arrived: '依赖已到，可以解除',
     emptyDecisions: '还没有决策。定下来的事记在这里。',
+    emptyDecisionsQuiet: '还没有决策。',
   },
   en: {
     title: 'Blockers and decisions',
@@ -34,8 +36,10 @@ const messages: LocaleMessages = {
     reported: 'Blocker reported',
     added: 'Decision added',
     empty: 'No blockers. When work is stuck, report one and say who it is waiting on.',
+    emptyQuiet: 'No blockers yet.',
     arrived: 'The dependency has arrived. You can clear this.',
     emptyDecisions: 'No decisions yet. Write down what was decided.',
+    emptyDecisionsQuiet: 'No decisions yet.',
   },
 }
 

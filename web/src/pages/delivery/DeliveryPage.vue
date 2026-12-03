@@ -12,7 +12,7 @@ import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { showDate } from '@/lib/date'
 import { errorText } from '@/lib/errors'
-import { PHASES } from '@/lib/phases'
+import { PHASES, projectWritable } from '@/lib/phases'
 import type { components } from '@/api/schema'
 
 type Delivery = components['schemas']['Delivery']
@@ -22,6 +22,11 @@ const route = useRoute()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value]),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
 const explicit = computed(() => {
   const value = route.params.version
   return typeof value === 'string' && value !== ''
@@ -154,7 +159,11 @@ function retry() {
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="pending" :error="loadError" :empty="false" @retry="retry">
       <p v-if="noVersion" data-testid="delivery-empty" class="text-sm text-muted">
-        {{ t('delivery.needVersion') }}
+        {{
+          projectWritable(projectInfo?.status)
+            ? t('delivery.needVersion')
+            : t('delivery.needVersionQuiet')
+        }}
       </p>
       <div v-else-if="list" class="space-y-4">
         <p v-if="list.scope" class="text-sm">

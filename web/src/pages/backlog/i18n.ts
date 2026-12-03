@@ -4,6 +4,7 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '需求池',
     empty: '需求池是空的，新想法先登记到这里',
+    emptyQuiet: '需求池是空的。',
     plan: '排进版本',
     pickVersion: '请选择版本',
     planned: '已排进版本',
@@ -16,6 +17,7 @@ const messages: LocaleMessages = {
   en: {
     title: 'Backlog',
     empty: 'The backlog is empty. Register a new idea here first.',
+    emptyQuiet: 'The backlog is empty.',
     plan: 'Plan into a version',
     pickVersion: 'Choose a version',
     planned: 'Planned into the version',

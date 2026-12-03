@@ -439,7 +439,11 @@ async function save(item: Version) {
       @retry="refetch()"
     >
       <template #empty>
-        <p>{{ t('versions.empty') }}</p>
+        <p>
+          {{
+            projectWritable(projectInfo?.status) ? t('versions.empty') : t('versions.emptyQuiet')
+          }}
+        </p>
         <Button v-if="manager" @click="openCreate">{{ t('versions.create') }}</Button>
       </template>
       <article

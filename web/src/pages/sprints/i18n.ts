@@ -4,6 +4,7 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '迭代',
     empty: '还没有迭代。不建迭代也可以按阶段闸门走。',
+    emptyQuiet: '还没有迭代。',
     create: '新建迭代',
     name: '名称',
     goal: '目标',
@@ -26,6 +27,7 @@ const messages: LocaleMessages = {
   en: {
     title: 'Sprints',
     empty: 'No sprints yet. A project can still follow the gates without one.',
+    emptyQuiet: 'No sprints yet.',
     create: 'New sprint',
     name: 'Name',
     goal: 'Goal',

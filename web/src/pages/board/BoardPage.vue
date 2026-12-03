@@ -456,15 +456,18 @@ async function asked(id: string) {
         </RouterLink>
       </template>
       <EmptyState v-if="!board?.version">
-        <p class="text-base font-medium">{{ t('board.createVersion') }}</p>
-        <p>{{ t('board.noVersion') }}</p>
-        <RouterLink
-          v-if="canCreateVersion"
-          class="go-person"
-          :to="`/projects/${code}/versions?create=1`"
-          >{{ t('versions.create') }}</RouterLink
-        >
-        <p v-else>{{ t('board.askManager') }}</p>
+        <template v-if="writable">
+          <p class="text-base font-medium">{{ t('board.createVersion') }}</p>
+          <p>{{ t('board.noVersion') }}</p>
+          <RouterLink
+            v-if="canCreateVersion"
+            class="go-person"
+            :to="`/projects/${code}/versions?create=1`"
+            >{{ t('versions.create') }}</RouterLink
+          >
+          <p v-else>{{ t('board.askManager') }}</p>
+        </template>
+        <p v-else>{{ t('board.noVersion') }}</p>
       </EmptyState>
       <template v-else>
         <p v-if="missingApprover" class="mb-3 text-sm text-warning">
@@ -526,7 +529,7 @@ async function asked(id: string) {
           </label>
         </div>
         <EmptyState v-if="board.requirements.length === 0">
-          <p>{{ t('board.firstRequirement') }}</p>
+          <p>{{ writable ? t('board.firstRequirement') : t('board.emptyRequirements') }}</p>
           <Button v-if="writable && canWork(projectInfo?.myRole)" @click="showCreate = true">{{
             t('board.register')
           }}</Button>

@@ -53,9 +53,19 @@ describe('backlog page', () => {
   it('shows the empty backlog and a requirement that can be ranked', async () => {
     stubFetch((url) => page(url, []))
     const empty = await mountApp('/projects/shop/backlog')
-    await vi.waitFor(() => expect(empty.text()).toContain('需求池是空的'))
+    await vi.waitFor(() => expect(empty.text()).toContain('需求池是空的，新想法先登记到这里'))
     expect(empty.text()).toContain('登记需求')
     empty.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return page(url, [])
+    })
+    const closed = await mountApp('/projects/shop/backlog')
+    await vi.waitFor(() => expect(closed.get('.empty-copy').text()).toBe('需求池是空的。'))
+    expect(closed.text()).not.toContain('新想法先登记')
+    expect(closed.findAll('button').some((button) => button.text() === '登记需求')).toBe(false)
+    closed.unmount()
 
     stubFetch((url, init) => {
       if (init?.method === 'POST') return json(requirement)

@@ -4,6 +4,7 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '交付清单',
     needVersion: '先建一个版本',
+    needVersionQuiet: '还没有版本。',
     print: '打印',
     csv: '导出 CSV',
     plan: '计划',
@@ -38,6 +39,7 @@ const messages: LocaleMessages = {
   en: {
     title: 'Delivery list',
     needVersion: 'Create a version first',
+    needVersionQuiet: 'No versions yet.',
     print: 'Print',
     csv: 'Export CSV',
     plan: 'Plan',

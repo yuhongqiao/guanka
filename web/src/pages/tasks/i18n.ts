@@ -4,6 +4,7 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '任务',
     empty: '还没有任务。建一条，或从表格导入。',
+    emptyQuiet: '还没有任务。',
     list: '列表',
     board: '看板',
     import: '批量导入',
@@ -69,6 +70,7 @@ const messages: LocaleMessages = {
   en: {
     title: 'Tasks',
     empty: 'No tasks yet. Create one, or import a table.',
+    emptyQuiet: 'No tasks yet.',
     list: 'List',
     board: 'Board',
     import: 'Import',

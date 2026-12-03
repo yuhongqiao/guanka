@@ -178,7 +178,7 @@ async function addDecision() {
     >
       <div v-show="view === 'blockers'">
         <EmptyState v-if="blockerItems.length === 0">
-          <p>{{ t('blockers.empty') }}</p>
+          <p>{{ writable ? t('blockers.empty') : t('blockers.emptyQuiet') }}</p>
           <Button v-if="writable" @click="reporting = true">{{ t('blockers.report') }}</Button>
         </EmptyState>
         <ul v-else class="space-y-3">
@@ -208,7 +208,7 @@ async function addDecision() {
       </div>
       <div v-show="view === 'decisions'">
         <EmptyState v-if="(decisions.data.value?.items.length ?? 0) === 0">
-          <p>{{ t('blockers.emptyDecisions') }}</p>
+          <p>{{ writable ? t('blockers.emptyDecisions') : t('blockers.emptyDecisionsQuiet') }}</p>
           <Button v-if="writable" @click="deciding = true">{{ t('blockers.add') }}</Button>
         </EmptyState>
         <ul v-else class="space-y-3">

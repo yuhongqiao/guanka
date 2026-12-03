@@ -169,7 +169,7 @@ async function create() {
     </Sheet>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="(sprints?.items.length ?? 0) === 0">
-        <p>{{ t('sprints.empty') }}</p>
+        <p>{{ projectWritable(info?.status) ? t('sprints.empty') : t('sprints.emptyQuiet') }}</p>
         <Button v-if="manager" @click="openCreate">{{ t('sprints.create') }}</Button>
       </EmptyState>
       <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">

@@ -547,7 +547,7 @@ async function runResolve() {
     }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
-        <p>{{ t('bugs.empty') }}</p>
+        <p>{{ projectWritable(projectInfo?.status) ? t('bugs.empty') : t('bugs.emptyQuiet') }}</p>
         <Button v-if="canCreate" @click="openCreate">{{ t('bugs.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">

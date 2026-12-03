@@ -484,7 +484,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     </p>
     <AsyncState :pending="isPending" :error="loadError" :empty="false" @retry="refetch()">
       <EmptyState v-if="view === 'list' && items.length === 0">
-        <p>{{ t('tasks.empty') }}</p>
+        <p>{{ projectWritable(projectInfo?.status) ? t('tasks.empty') : t('tasks.emptyQuiet') }}</p>
         <Button v-if="worker" @click="openCreate">{{ t('tasks.create') }}</Button>
       </EmptyState>
       <div v-else-if="view === 'list'" class="overflow-x-auto rounded-lg border bg-white">

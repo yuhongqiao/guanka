@@ -8,12 +8,18 @@ import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import { showWhen } from '@/lib/date'
+import { projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
 const mine = computed(() => route.query.mine === '1')
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value]),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
 
 const {
   data: reviews,
@@ -55,10 +61,15 @@ function setView(next: string) {
       @retry="refetch()"
     >
       <template #empty>
-        <p>{{ t('reviews.empty') }}</p>
-        <RouterLink class="go-person" :to="`/projects/${project}`">{{
-          t('board.request')
-        }}</RouterLink>
+        <p>
+          {{ projectWritable(projectInfo?.status) ? t('reviews.empty') : t('reviews.emptyQuiet') }}
+        </p>
+        <RouterLink
+          v-if="projectWritable(projectInfo?.status)"
+          class="go-person"
+          :to="`/projects/${project}`"
+          >{{ t('board.request') }}</RouterLink
+        >
       </template>
       <ul class="divide-y rounded-lg border border-line bg-white">
         <li v-for="item in reviews?.items ?? []" :key="item.id">

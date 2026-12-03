@@ -221,7 +221,9 @@ async function savePoints(item: Requirement, raw: string) {
     <Alert v-if="error && !showCreate && !showPlan">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="items.length === 0">
-        <p>{{ t('backlog.empty') }}</p>
+        <p>
+          {{ projectWritable(projectInfo?.status) ? t('backlog.empty') : t('backlog.emptyQuiet') }}
+        </p>
         <Button v-if="worker" @click="showCreate = true">{{ t('board.register') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto rounded-lg border bg-white">

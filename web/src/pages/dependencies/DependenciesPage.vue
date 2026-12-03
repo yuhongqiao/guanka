@@ -253,7 +253,13 @@ async function createDependency() {
     <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
-        <p>{{ t('dependencies.empty') }}</p>
+        <p>
+          {{
+            projectWritable(projectInfo?.status)
+              ? t('dependencies.empty')
+              : t('dependencies.emptyQuiet')
+          }}
+        </p>
         <Button v-if="worker" @click="openCreate">{{ t('dependencies.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="dependency-list">
