@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 import sprintText from './i18n'
 
@@ -649,5 +650,36 @@ describe('sprint page', () => {
     expect(wrapper.get('[data-testid="burndown-point"]').attributes('r')).toBe('4')
     expect(wrapper.get('[data-testid="burndown-last"]').attributes('font-size')).toBe('12')
     wrapper.unmount()
+  })
+
+  it('joins the people on the plan with the locale separator', async () => {
+    const two = { ...plan, people: ['开发', '林夏'] }
+    function stub() {
+      stubFetch((url) => {
+        if (url.pathname === '/api/auth/me') return json(me)
+        if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+        if (url.pathname === '/api/projects/shop') return json(project)
+        if (url.pathname.endsWith('/plan')) return json(two)
+        if (url.pathname.includes('/sprints/')) return json(sprint)
+        return json({ items: [], total: 0 })
+      })
+    }
+    stub()
+    const zh = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(zh.text()).toContain('开发、林夏'))
+    zh.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    try {
+      stub()
+      const en = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+      await vi.waitFor(() => expect(en.text()).toContain('开发, 林夏'))
+      expect(en.text()).not.toContain('开发、林夏')
+      en.unmount()
+    } finally {
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 })

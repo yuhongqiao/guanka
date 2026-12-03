@@ -277,7 +277,7 @@ async function submit() {
             t('review.resolvedBugs', {
               code: item.code,
               count: item.bugs.length,
-              bugs: item.bugs.join('、'),
+              bugs: item.bugs.join(locale === 'en' ? ', ' : '、'),
             })
           }}
         </li>

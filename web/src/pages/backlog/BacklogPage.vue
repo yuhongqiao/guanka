@@ -270,7 +270,9 @@ async function savePoints(item: Requirement, raw: string) {
                   {{ item.code }}
                 </RouterLink>
               </td>
-              <td class="p-2">{{ item.name }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+              </td>
               <td class="p-2">{{ t(`priority.${item.priority}`) }}</td>
               <td class="p-2">
                 <Input

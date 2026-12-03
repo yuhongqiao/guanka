@@ -88,7 +88,11 @@ function checkSummary(rows: { result: string }[]) {
   if (pass) parts.push(translate('review.checksPass', { count: pass }))
   if (fail) parts.push(translate('review.checksFail', { count: fail }))
   if (na) parts.push(translate('review.checksNa', { count: na }))
-  return parts.join(locale.value === 'en' ? ', ' : '、')
+  return parts.join(listSep())
+}
+
+function listSep() {
+  return locale.value === 'en' ? ', ' : '、'
 }
 
 function shownChecks(ballot: { userId: string; checks: { text: string; result: string }[] }) {
@@ -200,7 +204,7 @@ function reviewSubject() {
   const row = review.value
   const codes = (row?.items ?? []).map((item) => item.requirement).filter(Boolean)
   return {
-    code: codes.join('、') || row?.version || '',
+    code: codes.join(listSep()) || row?.version || '',
     phase: translate(`phase.${row?.phase ?? ''}`),
   }
 }
@@ -247,7 +251,10 @@ async function vote() {
       notify(
         codes.length > 3
           ? translate('review.passedMany', { count: codes.length, phase })
-          : translate('review.passedStamp', { code: codes.join('、') || result.version, phase }),
+          : translate('review.passedStamp', {
+              code: codes.join(listSep()) || result.version,
+              phase,
+            }),
         { stamp: true },
       )
       return
@@ -361,9 +368,14 @@ async function withdraw() {
         </p>
       </template>
       <template #actions>
-        <Button type="button" data-testid="review-export" @click="exportReport">{{
-          t('review.export')
-        }}</Button>
+        <Button
+          type="button"
+          data-testid="review-export"
+          :variant="review.allowedActions.includes('vote') ? 'ghost' : undefined"
+          @click="exportReport"
+        >
+          {{ t('review.export') }}
+        </Button>
         <Button v-if="review.allowedActions.includes('withdraw')" variant="ghost" @click="withdraw">
           {{ t('actions.withdraw') }}
         </Button>
@@ -478,7 +490,7 @@ async function withdraw() {
                 t('review.resolvedBugs', {
                   code: item.requirement,
                   count: item.bugs.length,
-                  bugs: item.bugs.join('、'),
+                  bugs: item.bugs.join(listSep()),
                 })
               }}
             </li>

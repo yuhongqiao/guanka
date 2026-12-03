@@ -672,7 +672,9 @@ function whenText(value: string | undefined) {
                 </span>
               </td>
               <td class="p-2">
-                <RouterLink :to="`/projects/${item.code}`">{{ item.name }}</RouterLink>
+                <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
+                  item.name
+                }}</RouterLink>
               </td>
               <td class="p-2">{{ item.ownerName || t('states.none') }}</td>
               <td class="p-2">{{ item.departmentName || t('states.none') }}</td>
@@ -712,7 +714,9 @@ function whenText(value: string | undefined) {
           <tbody>
             <tr v-for="item in projects.data.value?.items ?? []" :key="item.id" class="border-b">
               <td class="p-2">
-                <RouterLink :to="`/projects/${item.code}`">{{ item.name }}</RouterLink>
+                <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
+                  item.name
+                }}</RouterLink>
               </td>
               <td class="p-2 whitespace-nowrap">{{ item.code }}</td>
               <td class="p-2">{{ item.ownerName || t('states.none') }}</td>

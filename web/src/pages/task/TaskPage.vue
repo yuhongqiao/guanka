@@ -300,7 +300,9 @@ async function cancel() {
               </td>
               <td class="p-2">{{ entry.hours }}</td>
               <td class="p-2">{{ entry.remainingHours ?? '—' }}</td>
-              <td class="p-2">{{ entry.note }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="entry.note">{{ entry.note }}</span>
+              </td>
             </tr>
           </tbody>
         </table>

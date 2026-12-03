@@ -189,12 +189,15 @@ async function create() {
               <tr v-for="item in items" :key="item.id" class="border-b">
                 <td class="p-2">
                   <RouterLink
-                    class="font-medium text-primary"
+                    class="cell-clip font-medium text-primary"
+                    :title="sprintCodeAndName(item.code, item.name)"
                     :to="`/projects/${project}/sprints/${item.id}`"
                   >
                     {{ sprintCodeAndName(item.code, item.name) }}
                   </RouterLink>
-                  <p v-if="item.goal" class="text-muted">{{ item.goal }}</p>
+                  <p v-if="item.goal" class="cell-clip text-muted" :title="item.goal">
+                    {{ item.goal }}
+                  </p>
                 </td>
                 <td class="p-2">{{ item.startsOn }} – {{ item.endsOn }}</td>
                 <td class="p-2">

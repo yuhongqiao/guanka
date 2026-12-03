@@ -22,7 +22,7 @@ import { layoutBurndown } from './burndown'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 
 function itemLabel(item: { kind: string; code: string; name: string; requirement?: string }) {
@@ -176,7 +176,10 @@ const asideRows = computed(() => {
   }
   const people = plan.value?.people ?? []
   if (people.length > 0) {
-    rows.push({ label: String(t('sprint.people')), value: people.join('、') })
+    rows.push({
+      label: String(t('sprint.people')),
+      value: people.join(locale.value === 'en' ? ', ' : '、'),
+    })
   }
   return rows
 })
@@ -458,13 +461,9 @@ function nextMoveLabel() {
         <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
           t('sprint.start')
         }}</Button>
-        <Button
-          v-if="sprint.status === 'active'"
-          variant="ghost"
-          type="button"
-          @click="openClose"
-          >{{ t('sprint.close') }}</Button
-        >
+        <Button v-if="sprint.status === 'active'" type="button" @click="openClose">{{
+          t('sprint.close')
+        }}</Button>
       </template>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
