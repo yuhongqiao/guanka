@@ -139,7 +139,7 @@ func (s *Service) ReviewReport(ctx context.Context, actor Actor, project string,
 		if err != nil {
 			return err
 		}
-		view, err := s.reviewView(ctx, q, actor, m, row)
+		view, err := s.reviewView(ctx, q, actor, m, row, false)
 		if err != nil {
 			return err
 		}
@@ -869,12 +869,24 @@ func reviewOutcomeLabel(status string) string {
 	}
 }
 
+// criterionKey drops one list marker after the first ": ", so an old ballot that
+// stored "REQ-001: - xxx" still lines up with the row "REQ-001: xxx". Text with
+// no code prefix is compared as stored.
+func criterionKey(text string) string {
+	head, rest, ok := strings.Cut(text, ": ")
+	if !ok {
+		return text
+	}
+	return head + ": " + domain.StripListMarker(strings.TrimSpace(rest))
+}
+
 func criterionCell(vote Ballot, text string) string {
 	if vote.Conclusion == "" || vote.Conclusion == string(domain.VotePending) {
 		return "—"
 	}
+	want := criterionKey(text)
 	for _, check := range vote.Checks {
-		if check.Text == text {
+		if criterionKey(check.Text) == want {
 			return checkLabel(check.Result)
 		}
 	}

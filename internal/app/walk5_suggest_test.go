@@ -125,6 +125,32 @@ func TestRejectionNeighborsAndMissingAcceptance(t *testing.T) {
 	if reloaded.Next == nil || reloaded.Next.ID != again.ID || reloaded.Next.Status != string(domain.OutcomePending) || reloaded.Previous != nil {
 		t.Fatalf("first neighbors %+v %+v", reloaded.Previous, reloaded.Next)
 	}
+	listed, err := svc.ListReviews(ctx, admin, "shop", ReviewFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawAgain := false
+	for _, item := range listed.Items {
+		if item.Previous != nil || item.Next != nil || item.CurrentDocs == nil || len(item.CurrentDocs) != 0 {
+			t.Fatalf("list computed links id=%s prev=%v next=%v docs=%v", item.ID, item.Previous, item.Next, item.CurrentDocs)
+		}
+		if item.ID == again.ID {
+			sawAgain = true
+			if item.Status != string(domain.OutcomePending) || len(item.Items) == 0 {
+				t.Fatalf("list dropped the rest %+v", item)
+			}
+		}
+	}
+	if !sawAgain {
+		t.Fatal("the open review is missing from the list")
+	}
+	detail, err := svc.GetReview(ctx, admin, "shop", again.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if detail.Previous == nil || detail.Previous.ID != first.ID || len(detail.CurrentDocs) != len(domain.DocKinds()) {
+		t.Fatalf("detail links prev=%+v docs=%+v", detail.Previous, detail.CurrentDocs)
+	}
 	hidden := mustBoard(t, svc, admin)
 	if row := boardRow(t, hidden, withLines.Code); row.Rejection != nil {
 		t.Fatalf("re-requested still shows %+v", row.Rejection)

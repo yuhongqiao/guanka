@@ -166,7 +166,7 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 		}); err != nil {
 			return err
 		}
-		out, err = s.reviewView(ctx, q, actor, m, review)
+		out, err = s.reviewView(ctx, q, actor, m, review, true)
 		return err
 	})
 	return out, err
@@ -189,7 +189,7 @@ func (s *Service) ListReviews(ctx context.Context, actor Actor, project string, 
 		}
 		items := make([]Review, 0)
 		for _, row := range rows {
-			view, err := s.reviewView(ctx, q, actor, m, row)
+			view, err := s.reviewView(ctx, q, actor, m, row, false)
 			if err != nil {
 				return err
 			}
@@ -234,7 +234,7 @@ func (s *Service) GetReview(ctx context.Context, actor Actor, project string, re
 		if err != nil {
 			return err
 		}
-		out, err = s.reviewView(ctx, q, actor, m, row)
+		out, err = s.reviewView(ctx, q, actor, m, row, true)
 		return err
 	})
 	return out, err
@@ -343,7 +343,7 @@ func (s *Service) Vote(ctx context.Context, actor Actor, project string, reviewI
 		if err != nil {
 			return err
 		}
-		out, err = s.reviewView(ctx, q, actor, m, fresh)
+		out, err = s.reviewView(ctx, q, actor, m, fresh, true)
 		return err
 	})
 	return out, err
@@ -392,7 +392,7 @@ func (s *Service) WithdrawReview(ctx context.Context, actor Actor, project strin
 		if err != nil {
 			return err
 		}
-		out, err = s.reviewView(ctx, q, actor, m, fresh)
+		out, err = s.reviewView(ctx, q, actor, m, fresh, true)
 		return err
 	})
 	return out, err
@@ -603,7 +603,7 @@ func (s *Service) countMine(ctx context.Context, q *storedb.Queries, m membershi
 	return n
 }
 
-func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Review) (Review, error) {
+func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Review, links bool) (Review, error) {
 	versionCode := ""
 	versions, err := q.ListVersions(ctx, m.Project.ID)
 	if err != nil {
@@ -725,19 +725,22 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		return Review{}, err
 	}
 	current := []MasterRef{}
-	if row.Status == string(domain.OutcomePending) {
-		current, err = s.currentMasterDocs(ctx, q, m.Project.ID)
+	var previous, next *ReviewNeighbor
+	if links {
+		if row.Status == string(domain.OutcomePending) {
+			current, err = s.currentMasterDocs(ctx, q, m.Project.ID)
+			if err != nil {
+				return Review{}, err
+			}
+		}
+		reqIDs := make([]uuid.UUID, 0, len(items))
+		for _, item := range items {
+			reqIDs = append(reqIDs, item.RequirementID)
+		}
+		previous, next, err = s.reviewNeighbors(ctx, q, m.Project.ID, row, reqIDs)
 		if err != nil {
 			return Review{}, err
 		}
-	}
-	reqIDs := make([]uuid.UUID, 0, len(items))
-	for _, item := range items {
-		reqIDs = append(reqIDs, item.RequirementID)
-	}
-	previous, next, err := s.reviewNeighbors(ctx, q, m.Project.ID, row, reqIDs)
-	if err != nil {
-		return Review{}, err
 	}
 	view := Review{
 		ID: row.ID, Version: versionCode, Phase: row.Phase, Status: row.Status, SelfCheck: row.SelfCheck,
