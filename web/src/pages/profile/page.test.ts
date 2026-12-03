@@ -108,7 +108,8 @@ describe('profile page', () => {
       .element.closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()
-    expect(wrapper.text()).toContain('两次输入的新密码不一致')
+    expect(wrapper.get('#password').text()).toContain('两次输入的新密码不一致')
+    expect(wrapper.get('#profile').text()).not.toContain('两次输入的新密码不一致')
     expect(seen.some((call) => call.url.includes('/api/me/password'))).toBe(false)
 
     await wrapper.get('input[name="confirm-password"]').setValue('correct-horse-2')
@@ -136,6 +137,30 @@ describe('profile page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('首次登录或密码被重置，请先修改密码'))
     expect(wrapper.text()).not.toContain('接收邮件通知')
     expect(wrapper.find('input[name="old-password"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('keeps a profile save error on the profile form', async () => {
+    install((url, method) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (method === 'PATCH' && url.pathname === '/api/me') {
+        return json({ error: { code: 'INTERNAL', message: 'down' } }, 500)
+      }
+      if (url.pathname === '/api/me') return json(profile)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/profile')
+    await vi.waitFor(() =>
+      expect(wrapper.get('input[name="name"]').element).toHaveProperty('value', 'Ada'),
+    )
+    wrapper
+      .get('#profile')
+      .element.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('#profile [role="alert"]').text()).toBe('服务暂时不可用'),
+    )
+    expect(wrapper.get('#password').text()).not.toContain('服务暂时不可用')
     wrapper.unmount()
   })
 })

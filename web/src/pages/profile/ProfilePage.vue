@@ -24,7 +24,8 @@ const emailNotify = ref(true)
 const oldPassword = ref('')
 const nextPassword = ref('')
 const confirmPassword = ref('')
-const formError = ref('')
+const profileError = ref('')
+const passwordError = ref('')
 
 const profile = useQuery({
   queryKey: ['profile'],
@@ -53,7 +54,7 @@ watch(
 )
 
 async function save() {
-  formError.value = ''
+  profileError.value = ''
   try {
     const saved = await call(
       api.PATCH('/api/me', {
@@ -68,18 +69,18 @@ async function save() {
     client.setQueryData(['profile'], saved)
     succeeded(translate('profile.saved'))
   } catch (err) {
-    formError.value = errorText(translate, err)
+    profileError.value = errorText(translate, err)
   }
 }
 
 async function changePassword() {
-  formError.value = ''
+  passwordError.value = ''
   const required =
     profile.data.value?.mustChangePassword === true ||
     (profile.error.value instanceof ApiError &&
       profile.error.value.code === 'PASSWORD_CHANGE_REQUIRED')
   if (nextPassword.value !== confirmPassword.value) {
-    formError.value = translate('profile.mismatch')
+    passwordError.value = translate('profile.mismatch')
     return
   }
   try {
@@ -97,7 +98,7 @@ async function changePassword() {
     if (required) await router.replace('/my')
     else if (route.hash === '#password') await router.replace({ name: 'profile' })
   } catch (err) {
-    formError.value = errorText(translate, err)
+    passwordError.value = errorText(translate, err)
   }
 }
 </script>
@@ -145,6 +146,7 @@ async function changePassword() {
           <input v-model="emailNotify" type="checkbox" />
           {{ t('profile.mail') }}
         </label>
+        <p v-if="profileError" role="alert">{{ profileError }}</p>
         <Button type="submit">{{ t('profile.save') }}</Button>
       </form>
     </AsyncState>
@@ -181,8 +183,8 @@ async function changePassword() {
         autocomplete="new-password"
         required
       />
+      <p v-if="passwordError" role="alert">{{ passwordError }}</p>
       <Button type="submit">{{ t('profile.change') }}</Button>
     </form>
-    <p v-if="formError" role="alert">{{ formError }}</p>
   </SettingsPage>
 </template>
