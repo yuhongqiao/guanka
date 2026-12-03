@@ -112,6 +112,8 @@ describe('projects page', () => {
     await fill(wrapper, 'project-start', '2026-02-01')
     await fill(wrapper, 'project-end', '2026-03-01')
     await fill(wrapper, 'project-summary', '静室结账')
+    expect((wrapper.get('#project-owner').element as HTMLSelectElement).value).toBe(me.id)
+    expect(wrapper.text()).toContain('负责人')
     await submitProject(wrapper)
     const created = calls.find((item) => item.method === 'POST' && item.path === '/api/projects')
     expect(JSON.parse(created?.body ?? '{}')).toEqual({
@@ -123,6 +125,7 @@ describe('projects page', () => {
       summary: '静室结账',
       template: 'zh-CN',
       onboarding: false,
+      ownerId: me.id,
     })
     wrapper.unmount()
   })
@@ -173,6 +176,9 @@ describe('projects page', () => {
     expect(wrapper.html()).toContain('外部依赖快到期')
     await clickText(wrapper, '编辑项目')
     await vi.waitFor(() => wrapper.get('#project-status'))
+    expect(wrapper.get('[data-testid="project-profile-form"]').attributes('data-testid')).toBe(
+      'project-profile-form',
+    )
     await fill(wrapper, 'project-status', 'paused')
     await submitProject(wrapper)
     const dialogs = wrapper.findAll('[role="dialog"]')

@@ -10,10 +10,10 @@ import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import ProjectProfileForm, { type ProjectProfile } from '@/components/ProjectProfileForm.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Checkbox from '@/components/ui/checkbox.vue'
-import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
@@ -92,6 +92,10 @@ const users = useQuery({
     }
   },
 })
+const meQuery = useQuery({
+  queryKey: ['me'],
+  queryFn: () => call(api.GET('/api/auth/me')),
+})
 
 const allowed = computed(() => projects.data.value?.allowedActions ?? [])
 const canCreate = computed(() => allowed.value.includes('create'))
@@ -121,13 +125,76 @@ const templateOptions = computed(() => {
   }))
 })
 const userItems = computed(() => users.data.value?.items ?? [])
+const createOwners = computed(() => {
+  const self = meQuery.data.value
+  const people = (createUsers.data.value?.items ?? []).filter((item) => item.status === 'active')
+  const options = people.map((item) => ({ id: item.id, name: item.name }))
+  if (self && !options.some((item) => item.id === self.id)) {
+    options.unshift({ id: self.id, name: self.name })
+  }
+  return options
+})
+const editProfile = computed<ProjectProfile>(() => ({
+  code: code.value,
+  name: name.value,
+  status: status.value || 'active',
+  departmentId: departmentId.value,
+  ownerId: ownerId.value,
+  ownerName: ownerName.value,
+  startsOn: startsOn.value,
+  endsOn: endsOn.value,
+  summary: summary.value,
+}))
+const editOwners = computed(() => {
+  const options = (editMembers.data.value?.items ?? [])
+    .filter(
+      (item) =>
+        item.kind === 'human' && item.role === 'manager' && item.status === 'active' && item.userId,
+    )
+    .map((item) => ({ id: item.userId ?? '', name: item.name }))
+  if (ownerId.value && !options.some((item) => item.id === ownerId.value)) {
+    options.unshift({ id: ownerId.value, name: ownerName.value || ownerId.value })
+  }
+  return options
+})
 
 const creating = ref(false)
 const editingCode = ref('')
-const originalStatus = ref('active')
+const createUsers = useQuery({
+  queryKey: ['users', 'create-owner'],
+  enabled: computed(() => creating.value),
+  queryFn: async () => {
+    try {
+      return await call(
+        api.GET('/api/users', {
+          params: { query: { limit: '200', offset: '0', status: 'active' } },
+        }),
+      )
+    } catch {
+      return { items: [], total: 0 }
+    }
+  },
+})
+const editMembers = useQuery({
+  queryKey: computed(() => ['projects', editingCode.value, 'members']),
+  enabled: computed(() => editingCode.value !== ''),
+  queryFn: async () => {
+    try {
+      return await call(
+        api.GET('/api/projects/{project}/members', {
+          params: { path: { project: editingCode.value } },
+        }),
+      )
+    } catch {
+      return { items: [], total: 0 }
+    }
+  },
+})
 const code = ref('')
 const name = ref('')
 const departmentId = ref('')
+const ownerId = ref('')
+const ownerName = ref('')
 const startsOn = ref('')
 const endsOn = ref('')
 const summary = ref('')
@@ -136,7 +203,6 @@ const templateId = ref('zh-CN')
 const onboarding = ref(false)
 const error = ref<unknown>(null)
 const saving = ref(false)
-const confirming = ref(false)
 
 watch(canOverview, (ok) => {
   if (projects.data.value && view.value === 'overview' && !ok) {
@@ -244,13 +310,14 @@ function resetForm() {
   code.value = ''
   name.value = ''
   departmentId.value = ''
+  ownerId.value = meQuery.data.value?.id ?? ''
+  ownerName.value = meQuery.data.value?.name ?? ''
   startsOn.value = ''
   endsOn.value = ''
   summary.value = ''
   templateId.value = 'zh-CN'
   onboarding.value = false
   status.value = 'active'
-  originalStatus.value = 'active'
   error.value = null
 }
 
@@ -262,76 +329,83 @@ function openCreate() {
 
 function openEdit(item: Project) {
   creating.value = false
-  editingCode.value = item.code
   code.value = item.code
   name.value = item.name
   departmentId.value = item.departmentId ?? ''
+  ownerId.value = item.ownerId ?? ''
+  ownerName.value = item.ownerName ?? ''
   startsOn.value = (item.startsOn ?? '').slice(0, 10)
   endsOn.value = (item.endsOn ?? '').slice(0, 10)
   summary.value = item.summary ?? ''
   status.value = item.status || 'active'
-  originalStatus.value = status.value
   error.value = null
+  editingCode.value = item.code
 }
 
 function closeSheets() {
   creating.value = false
   editingCode.value = ''
-  confirming.value = false
 }
 
-async function save(confirmed = false) {
-  const next = status.value
-  if (
-    editingCode.value &&
-    !confirmed &&
-    next !== originalStatus.value &&
-    (next === 'paused' || next === 'closed')
-  ) {
-    confirming.value = true
-    return
+function profileBody(draft: ProjectProfile) {
+  return {
+    name: draft.name.trim(),
+    summary: draft.summary,
+    departmentId: draft.departmentId,
+    startsOn: draft.startsOn,
+    endsOn: draft.endsOn,
+    status: draft.status,
+    ...(draft.ownerId ? { ownerId: draft.ownerId } : {}),
   }
+}
+
+async function saveEdit(draft: ProjectProfile) {
+  if (!editingCode.value) return
   error.value = null
   saving.value = true
   try {
-    if (editingCode.value) {
-      await call(
-        api.PATCH('/api/projects/{project}', {
-          params: { path: { project: editingCode.value } },
-          body: {
-            name: name.value.trim(),
-            summary: summary.value,
-            departmentId: departmentId.value,
-            startsOn: startsOn.value,
-            endsOn: endsOn.value,
-            status: next,
-          },
-        }),
-      )
-    } else {
-      await call(
-        api.POST('/api/projects', {
-          body: {
-            code: code.value.trim(),
-            name: name.value.trim(),
-            ...(summary.value.trim() ? { summary: summary.value.trim() } : {}),
-            ...(departmentId.value ? { departmentId: departmentId.value } : {}),
-            ...(startsOn.value ? { startsOn: startsOn.value } : {}),
-            ...(endsOn.value ? { endsOn: endsOn.value } : {}),
-            template: templateId.value || 'zh-CN',
-            onboarding: onboarding.value,
-          },
-        }),
-      )
-    }
-    const wasEdit = editingCode.value !== ''
+    await call(
+      api.PATCH('/api/projects/{project}', {
+        params: { path: { project: editingCode.value } },
+        body: profileBody(draft),
+      }),
+    )
     closeSheets()
-    succeeded(wasEdit ? translate('actions.saved') : translate('projects.created'))
+    succeeded(translate('actions.saved'))
     await client.invalidateQueries({ queryKey: ['projects'] })
     await client.invalidateQueries({ queryKey: ['portfolio'] })
   } catch (err) {
     error.value = err
-    confirming.value = false
+  } finally {
+    saving.value = false
+  }
+}
+
+async function save() {
+  error.value = null
+  saving.value = true
+  try {
+    await call(
+      api.POST('/api/projects', {
+        body: {
+          code: code.value.trim(),
+          name: name.value.trim(),
+          ...(summary.value.trim() ? { summary: summary.value.trim() } : {}),
+          ...(departmentId.value ? { departmentId: departmentId.value } : {}),
+          ...(ownerId.value ? { ownerId: ownerId.value } : {}),
+          ...(startsOn.value ? { startsOn: startsOn.value } : {}),
+          ...(endsOn.value ? { endsOn: endsOn.value } : {}),
+          template: templateId.value || 'zh-CN',
+          onboarding: onboarding.value,
+        },
+      }),
+    )
+    closeSheets()
+    succeeded(translate('projects.created'))
+    await client.invalidateQueries({ queryKey: ['projects'] })
+    await client.invalidateQueries({ queryKey: ['portfolio'] })
+  } catch (err) {
+    error.value = err
   } finally {
     saving.value = false
   }
@@ -362,10 +436,6 @@ function reasonText(list: string[] | undefined) {
 function projectStatus(value: string | undefined) {
   const key = `projects.status_${value}`
   return value && te(key) ? t(key) : value || t('states.none')
-}
-
-function statusAction(value: string) {
-  return value === 'closed' ? t('projects.closeProject') : t('projects.pauseProject')
 }
 
 function phaseText(row: PortfolioRow) {
@@ -697,11 +767,20 @@ function whenText(value: string | undefined) {
       :title="editingCode ? t('projects.edit') : t('projects.create')"
       @close="closeSheets"
     >
-      <form id="project-form" class="grid gap-3" @submit.prevent="save(false)">
+      <ProjectProfileForm
+        v-if="editingCode"
+        :profile="editProfile"
+        :departments="departmentItems"
+        :owners="editOwners"
+        :editable="true"
+        :error="error"
+        :saving="saving"
+        @save="saveEdit"
+      />
+      <form v-else id="project-form" class="grid gap-3" @submit.prevent="save">
         <div>
           <Label for="project-code">{{ t('projects.code') }}</Label>
-          <Input v-if="!editingCode" id="project-code" v-model="code" class="mt-1" required />
-          <p v-else id="project-code" class="mt-1 text-sm">{{ code }}</p>
+          <Input id="project-code" v-model="code" class="mt-1" required />
           <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.code') }}</p>
         </div>
         <div>
@@ -709,7 +788,16 @@ function whenText(value: string | undefined) {
           <Input id="project-name" v-model="name" class="mt-1" required />
           <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
         </div>
-        <div v-if="!editingCode">
+        <div>
+          <Label for="project-owner">{{ t('projects.owner') }}</Label>
+          <Select id="project-owner" v-model="ownerId" class="mt-1">
+            <option v-for="item in createOwners" :key="item.id" :value="item.id">
+              {{ item.name }}
+            </option>
+          </Select>
+          <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.ownerId') }}</p>
+        </div>
+        <div>
           <Label for="project-template">{{ t('projects.template') }}</Label>
           <Select id="project-template" v-model="templateId" class="mt-1">
             <option v-for="item in templateOptions" :key="item.id" :value="item.id">
@@ -717,7 +805,7 @@ function whenText(value: string | undefined) {
             </option>
           </Select>
         </div>
-        <label v-if="!editingCode" class="flex items-center gap-2 text-sm" for="project-onboarding">
+        <label class="flex items-center gap-2 text-sm" for="project-onboarding">
           <Checkbox
             id="project-onboarding"
             :checked="onboarding"
@@ -748,14 +836,6 @@ function whenText(value: string | undefined) {
           <Label for="project-summary">{{ t('projects.summary') }}</Label>
           <Textarea id="project-summary" v-model="summary" class="mt-1" rows="3" />
         </div>
-        <div v-if="editingCode">
-          <Label for="project-status">{{ t('projects.status') }}</Label>
-          <Select id="project-status" v-model="status" class="mt-1">
-            <option value="active">{{ t('projects.status_active') }}</option>
-            <option value="paused">{{ t('projects.status_paused') }}</option>
-            <option value="closed">{{ t('projects.status_closed') }}</option>
-          </Select>
-        </div>
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       </form>
       <template #footer>
@@ -767,18 +847,5 @@ function whenText(value: string | undefined) {
         </Button>
       </template>
     </Sheet>
-    <Dialog
-      :open="confirming"
-      :title="t('projects.confirmStatus', { name, status: projectStatus(status) })"
-      @close="confirming = false"
-    >
-      <p>{{ t('projects.confirmStatusBody') }}</p>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="confirming = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button :disabled="saving" @click="save(true)">{{ statusAction(status) }}</Button>
-      </template>
-    </Dialog>
   </ListPage>
 </template>

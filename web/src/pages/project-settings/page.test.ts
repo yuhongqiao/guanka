@@ -267,6 +267,9 @@ describe('project settings page', () => {
     await vi.waitFor(() =>
       expect(data.get('#project-name').element).toHaveProperty('value', '门店'),
     )
+    expect(data.get('[data-testid="project-profile-form"]').attributes('data-testid')).toBe(
+      'project-profile-form',
+    )
     expect(data.text()).toContain('项目设置')
     expect(data.text()).toContain('下载仓库模板')
     expect(data.text()).toContain('继续接入')
@@ -282,6 +285,9 @@ describe('project settings page', () => {
     const wrapper = await mountApp('/projects/shop/settings')
     await vi.waitFor(() => wrapper.get('#project-name'))
     await wrapper.get('#project-name').setValue('门店改名')
+    await wrapper.get('#project-summary').setValue('晚班结账')
+    await wrapper.get('#project-start').setValue('2026-02-01')
+    await wrapper.get('#project-end').setValue('2026-03-01')
     await wrapper
       .get('#project-name')
       .element.closest('form')
@@ -308,7 +314,20 @@ describe('project settings page', () => {
 
     const hit = (path: string, method: string) =>
       calls.find((call) => call.method === method && call.path.endsWith(path))
-    expect(hit('/api/projects/shop', 'PATCH')?.body).toContain('门店改名')
+    const saved = JSON.parse(hit('/api/projects/shop', 'PATCH')?.body ?? '{}') as {
+      name?: string
+      summary?: string
+      startsOn?: string
+      endsOn?: string
+      status?: string
+    }
+    expect(saved).toMatchObject({
+      name: '门店改名',
+      summary: '晚班结账',
+      startsOn: '2026-02-01',
+      endsOn: '2026-03-01',
+      status: 'active',
+    })
     expect(hit('/members', 'POST')?.body).toContain('lin@example.com')
     expect(hit('/members', 'POST')?.body).toContain('tester')
     const patches = calls.filter(
@@ -337,6 +356,10 @@ describe('project settings page', () => {
     })
     const wrapper = await mountApp('/projects/shop/settings?tab=phases')
     await vi.waitFor(() => wrapper.get('#rule-requirement'))
+    expect(wrapper.get('#rule-requirement').text()).toContain('全部验收人通过')
+    expect(wrapper.get('#rule-requirement').text()).toContain('任一验收人通过')
+    expect(settingsText.en.passAll).toBe('All approvers must pass')
+    expect(settingsText.en.passAny).toBe('Any approver can pass')
     await wrapper.get('#rule-requirement').setValue('any')
     await wrapper.get('#criteria-requirement').setValue('验收标准写清楚')
     const article = wrapper.findAll('article').find((item) => item.get('h2').text() === '需求')

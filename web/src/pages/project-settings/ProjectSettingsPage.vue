@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import ProjectProfileForm, { type ProjectProfile } from '@/components/ProjectProfileForm.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import SettingsPage from '@/components/templates/SettingsPage.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -29,8 +30,8 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project))
 const tab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : 'general'))
 const error = ref<unknown>(null)
+const profileError = ref<unknown>(null)
 const missingAccount = ref(false)
-const name = ref('')
 const email = ref('')
 const role = ref('developer')
 const criteria = ref<Record<string, string>>({})
@@ -45,7 +46,6 @@ const webhookOnce = ref('')
 const copiedWhat = ref('')
 const guide = ref('claude')
 const memberRole = reactive<Record<string, string>>({})
-const nameBase = ref<{ project: string; name: string } | null>(null)
 const phaseBase = ref<{
   project: string
   phases: Record<string, { criteria: string; passRule: string; picked: string }>
@@ -90,18 +90,49 @@ const { data: agents } = useQuery({
 
 const tokenOpen = computed(() => createdToken.value !== '')
 const manager = computed(() => info.value?.myRole === 'manager')
-
-watch(
-  info,
-  (row) => {
-    if (!row) return
-    const base = nameBase.value
-    if (base && base.project === row.code && name.value !== base.name) return
-    name.value = row.name
-    nameBase.value = { project: row.code, name: row.name }
+const canEdit = computed(() => {
+  const actions = info.value?.allowedActions
+  if (actions) return actions.includes('edit')
+  return info.value?.myRole === 'manager'
+})
+const { data: departments } = useQuery({
+  queryKey: ['departments'],
+  queryFn: async () => {
+    try {
+      return await call(api.GET('/api/departments'))
+    } catch {
+      return { items: [] }
+    }
   },
-  { immediate: true },
-)
+})
+const departmentItems = computed(() => departments.value?.items ?? [])
+const settingsProfile = computed<ProjectProfile>(() => {
+  const row = info.value
+  return {
+    code: row?.code ?? project.value,
+    name: row?.name ?? '',
+    status: row?.status || 'active',
+    departmentId: row?.departmentId ?? '',
+    ownerId: row?.ownerId ?? '',
+    ownerName: row?.ownerName ?? '',
+    startsOn: (row?.startsOn ?? '').slice(0, 10),
+    endsOn: (row?.endsOn ?? '').slice(0, 10),
+    summary: row?.summary ?? '',
+  }
+})
+const ownerOptions = computed(() => {
+  const options = (members.value?.items ?? [])
+    .filter(
+      (item) =>
+        item.kind === 'human' && item.role === 'manager' && item.status === 'active' && item.userId,
+    )
+    .map((item) => ({ id: item.userId ?? '', name: item.name }))
+  const current = info.value?.ownerId
+  if (current && !options.some((item) => item.id === current)) {
+    options.unshift({ id: current, name: info.value?.ownerName || current })
+  }
+  return options
+})
 
 watch(
   phaseRows,
@@ -380,19 +411,27 @@ async function downloadTemplate() {
   }
 }
 
-async function saveName() {
-  error.value = null
+async function saveProfile(draft: ProjectProfile) {
+  profileError.value = null
   try {
     await call(
       api.PATCH('/api/projects/{project}', {
         params: { path: { project: project.value } },
-        body: { name: name.value },
+        body: {
+          name: draft.name.trim(),
+          summary: draft.summary,
+          departmentId: draft.departmentId,
+          startsOn: draft.startsOn,
+          endsOn: draft.endsOn,
+          status: draft.status,
+          ...(draft.ownerId ? { ownerId: draft.ownerId } : {}),
+        },
       }),
     )
     succeeded(translate('actions.saved'))
     await invalidateProject(project.value)
   } catch (err) {
-    error.value = err
+    profileError.value = err
   }
 }
 
@@ -602,14 +641,19 @@ async function revoke(agent: { id: string; name: string }) {
     </Alert>
     <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <form
-        v-if="tab === 'general'"
+      <div
+        v-if="tab === 'general' && info"
         class="space-y-3 rounded-lg border border-line bg-white p-4"
-        @submit.prevent="saveName"
       >
-        <Label for="project-name">{{ t('projects.name') }}</Label>
-        <Input id="project-name" v-model="name" :disabled="!manager" />
-        <Button v-if="manager" type="submit">{{ t('actions.save') }}</Button>
+        <ProjectProfileForm
+          :profile="settingsProfile"
+          :departments="departmentItems"
+          :owners="ownerOptions"
+          :editable="canEdit"
+          :error="profileError"
+          show-save
+          @save="saveProfile"
+        />
         <div class="flex flex-wrap items-center gap-3">
           <Button type="button" data-testid="template-download" @click="downloadTemplate">
             {{ t('project-settings.downloadTemplate') }}
@@ -618,7 +662,7 @@ async function revoke(agent: { id: string; name: string }) {
             {{ t('project-settings.continueOnboarding') }}
           </RouterLink>
         </div>
-      </form>
+      </div>
       <div v-else-if="tab === 'members'" class="space-y-4">
         <form v-if="manager" class="flex flex-wrap items-center gap-2" @submit.prevent="addMember">
           <Label v-if="candidates.length" class="sr-only" for="member-pick">{{
@@ -707,8 +751,8 @@ async function revoke(agent: { id: string; name: string }) {
           <h2 class="font-medium">{{ t(`phase.${phase}`) }}</h2>
           <Label :for="`rule-${phase}`">{{ t('project-settings.passRule') }}</Label>
           <Select :id="`rule-${phase}`" v-model="passRule[phase]" :disabled="!manager">
-            <option value="all">all</option>
-            <option value="any">any</option>
+            <option value="all">{{ t('project-settings.passAll') }}</option>
+            <option value="any">{{ t('project-settings.passAny') }}</option>
           </Select>
           <Label :for="`criteria-${phase}`">{{ t('project-settings.criteria') }}</Label>
           <Textarea
