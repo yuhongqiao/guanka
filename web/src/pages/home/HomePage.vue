@@ -15,11 +15,11 @@ const { data, error, isPending } = useQuery({
 <template>
   <section class="mx-auto max-w-3xl p-6">
     <h1 class="text-2xl font-semibold">{{ t('home.title') }}</h1>
-    <p class="mt-1 text-sm text-neutral-500">{{ t('home.subtitle') }}</p>
+    <p class="mt-1 text-sm text-muted">{{ t('home.subtitle') }}</p>
     <div v-if="isPending" class="mt-6">
       <AsyncState :pending="true" :error="null" />
     </div>
-    <p v-else-if="error" class="mt-6 text-red-600">
+    <p v-else-if="error" class="mt-6 text-danger">
       {{ t('home.failed', { message: error.message }) }}
     </p>
     <ol v-else-if="data" class="mt-6 flex flex-wrap items-center gap-2">

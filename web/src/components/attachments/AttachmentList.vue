@@ -119,7 +119,7 @@ async function remove(id: string) {
   <section class="space-y-2">
     <h2 class="font-medium">{{ t('attachments.title') }}</h2>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <p v-if="(data?.items.length ?? 0) === 0" class="text-sm text-neutral-500">
+    <p v-if="(data?.items.length ?? 0) === 0" class="text-sm text-muted">
       {{ t('attachments.empty') }}
     </p>
     <ul class="space-y-2">
@@ -139,8 +139,8 @@ async function remove(id: string) {
         </a>
         <a v-else class="underline" :href="href(item.id)">{{ item.filename }}</a>
         <p>{{ item.filename }}</p>
-        <p class="text-neutral-500">{{ item.uploaderName }}</p>
-        <p class="text-neutral-500">
+        <p class="text-muted">{{ item.uploaderName }}</p>
+        <p class="text-muted">
           {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
         </p>
         <Button v-if="canUpload" variant="ghost" :disabled="busy" @click="remove(item.id)">{{
@@ -166,7 +166,7 @@ async function remove(id: string) {
         :disabled="busy"
         @change="onFile"
       />
-      <span class="text-neutral-500">{{ t('attachments.paste') }}</span>
+      <span class="text-muted">{{ t('attachments.paste') }}</span>
     </div>
   </section>
 </template>
