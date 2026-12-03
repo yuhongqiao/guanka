@@ -20,7 +20,7 @@ import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 
-const pageSize = 50
+const pageSize = 20
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -39,6 +39,8 @@ const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
   version: queryText(route.query.version) || undefined,
   status: queryText(route.query.status) || undefined,
+  sort: queryText(route.query.sort) || 'number',
+  order: queryText(route.query.order) || 'desc',
   limit: String(pageSize),
   offset: String((pageNo.value - 1) * pageSize),
 }))
@@ -87,6 +89,9 @@ const people = computed(() =>
 )
 const rows = computed(() => list.value?.items ?? [])
 const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
+const filtered = computed(() =>
+  ['q', 'version', 'status'].some((key) => queryText(route.query[key]) !== ''),
+)
 
 function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
@@ -177,25 +182,48 @@ async function createRun() {
             {{ item.code }}
           </option>
         </Select>
-        <span class="w-32">
-          <Select
-            :model-value="queryText(route.query.status)"
-            data-testid="filter-status"
-            @update:model-value="setQuery({ status: $event || undefined })"
-          >
-            <option value="">{{ t('test-runs.allStatus') }}</option>
-            <option value="not_started">{{ t('test-runs.statusValue.not_started') }}</option>
-            <option value="in_progress">{{ t('test-runs.statusValue.in_progress') }}</option>
-            <option value="completed">{{ t('test-runs.statusValue.completed') }}</option>
-          </Select>
-        </span>
+        <Select
+          :model-value="queryText(route.query.status)"
+          data-testid="filter-status"
+          @update:model-value="setQuery({ status: $event || undefined })"
+        >
+          <option value="">{{ t('test-runs.allStatus') }}</option>
+          <option value="not_started">{{ t('test-runs.statusValue.not_started') }}</option>
+          <option value="in_progress">{{ t('test-runs.statusValue.in_progress') }}</option>
+          <option value="completed">{{ t('test-runs.statusValue.completed') }}</option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.sort) || 'number'"
+          data-testid="run-sort"
+          :aria-label="t('test-runs.sort')"
+          @update:model-value="setQuery({ sort: $event === 'number' ? undefined : $event })"
+        >
+          <option value="number">{{ t('test-runs.sortValue.number') }}</option>
+          <option value="name">{{ t('test-runs.sortValue.name') }}</option>
+          <option value="updated">{{ t('test-runs.sortValue.updated') }}</option>
+        </Select>
+        <Button
+          variant="ghost"
+          :aria-label="t('test-runs.sort')"
+          @click="setQuery({ order: route.query.order === 'asc' ? 'desc' : 'asc' })"
+        >
+          {{ route.query.order === 'asc' ? '↑' : '↓' }}
+        </Button>
       </FilterBar>
     </template>
     <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
-        <p>{{ t('test-runs.empty') }}</p>
-        <Button v-if="worker" @click="openCreate">{{ t('test-runs.create') }}</Button>
+        <p>
+          {{
+            filtered
+              ? t('test-runs.noMatch')
+              : projectWritable(projectInfo?.status)
+                ? t('test-runs.empty')
+                : t('test-runs.emptyQuiet')
+          }}
+        </p>
+        <Button v-if="worker && !filtered" @click="openCreate">{{ t('test-runs.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="run-list">
         <table class="w-full text-sm">
@@ -220,7 +248,9 @@ async function createRun() {
                   >{{ item.code }}</RouterLink
                 >
               </td>
-              <td class="p-2">{{ item.name }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+              </td>
               <td class="p-2">{{ item.version }}</td>
               <td class="p-2">{{ item.ownerName }}</td>
               <td class="p-2">

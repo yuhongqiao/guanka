@@ -103,6 +103,7 @@ describe('test runs page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/test-runs')
     await vi.waitFor(() => expect(wrapper.text()).toContain('第一轮'))
+    expect(wrapper.get('.cell-clip').attributes('title')).toBe('第一轮')
     expect(wrapper.text()).toContain('50% · 跳过 1 · 未执行 1')
     expect(wrapper.text()).toContain('3/4')
 
@@ -110,6 +111,8 @@ describe('test runs page', () => {
     await flushPromises()
     const next = wrapper.findAll('button').find((button) => button.text() === '下一页')
     await next?.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="run-sort"]').setValue('name')
     await flushPromises()
 
     const create = wrapper.findAll('button').find((button) => button.text() === '建测试单')
@@ -124,7 +127,8 @@ describe('test runs page', () => {
       String(call[0] instanceof Request ? call[0].url : call[0]),
     )
     expect(urls.some((url) => url.includes('status=not_started'))).toBe(true)
-    expect(urls.some((url) => url.includes('offset=50'))).toBe(true)
+    expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=name'))).toBe(true)
     const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(
       bodies.some(
@@ -132,5 +136,24 @@ describe('test runs page', () => {
       ),
     ).toBe(true)
     wrapper.unmount()
+  })
+
+  it('says nothing matches a filter, and stays quiet on a closed project', async () => {
+    stubFetch((url, init) => page(url, init, 'empty'))
+    const filtered = await mountApp('/projects/shop/test-runs?q=missing')
+    await vi.waitFor(() => expect(filtered.text()).toContain('没有符合条件的测试单。'))
+    expect(filtered.text()).not.toContain('还没有测试单')
+    const creates = filtered.findAll('button').filter((button) => button.text() === '建测试单')
+    expect(creates).toHaveLength(1)
+    filtered.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return page(url, init, 'empty')
+    })
+    const closed = await mountApp('/projects/shop/test-runs')
+    await vi.waitFor(() => expect(closed.text()).toContain('还没有测试单。'))
+    expect(closed.findAll('button').some((button) => button.text() === '建测试单')).toBe(false)
+    closed.unmount()
   })
 })
