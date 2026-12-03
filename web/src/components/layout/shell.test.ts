@@ -42,6 +42,7 @@ describe('shell', () => {
         '/projects/shop/bugs/BUG-3',
       ),
     )
+    expect(wrapper.get('[data-testid="shell-path"]').attributes('aria-hidden')).toBe('true')
   })
 
   it('shows organization and admin for a system administrator', async () => {

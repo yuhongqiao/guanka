@@ -551,7 +551,7 @@ async function jump() {
       </nav>
     </aside>
     <main class="app-main">
-      <p class="sr-only" data-testid="shell-path">{{ route.fullPath }}</p>
+      <p class="sr-only" data-testid="shell-path" aria-hidden="true">{{ route.fullPath }}</p>
       <slot />
     </main>
   </div>
