@@ -1,6 +1,7 @@
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { queryClient } from '@/api/query'
+import { i18n } from '@/i18n'
 import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = { id: 'p', code: 'shop', name: '门店', myRole: 'tester' }
@@ -93,6 +94,8 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
 }
 
 afterEach(() => {
+  localStorage.removeItem('guanka.locale')
+  i18n.global.locale.value = 'zh-CN'
   queryClient.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -323,6 +326,9 @@ describe('test run page', () => {
     await wrapper.get('[data-testid="actual"]').setValue('改了一下')
     await flushPromises()
     expect(wrapper.text()).not.toContain('请填写理由')
+    i18n.global.locale.value = 'en'
+    await vi.waitFor(() => expect(wrapper.text()).toContain('(2 Major)'))
+    expect(wrapper.text()).not.toContain('（')
     wrapper.unmount()
   })
 

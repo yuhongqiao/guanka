@@ -334,8 +334,13 @@ function retry() {
             <div v-if="(list.leftovers?.openRequirements?.length ?? 0) > 0">
               <p class="text-muted">{{ t('delivery.openReq') }}</p>
               <p v-for="item in list.leftovers?.openRequirements ?? []" :key="item.code">
-                {{ item.code }} {{ item.name }}（{{ t(`phase.${item.phase}`) }}
-                {{ t(`status.${item.status}`) }}）
+                {{ item.code }} {{ item.name }}
+                {{
+                  t('delivery.phaseStatus', {
+                    phase: t(`phase.${item.phase}`),
+                    status: t(`status.${item.status}`),
+                  })
+                }}
               </p>
             </div>
           </div>

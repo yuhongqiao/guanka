@@ -524,7 +524,12 @@ async function saveRun() {
               />
               {{ t('test-run.fileBug') }}
               <template v-if="fileBug">
-                （{{ bugSeverity }} {{ t(`test-run.severityLevel.${bugSeverity}`) }}）
+                {{
+                  t('test-run.pickedSeverity', {
+                    level: bugSeverity,
+                    name: t(`test-run.severityLevel.${bugSeverity}`),
+                  })
+                }}
                 <button type="button" class="underline" @click.prevent="openBug('result')">
                   {{ t('test-run.changeSeverity') }}
                 </button>

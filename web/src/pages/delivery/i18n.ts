@@ -35,6 +35,7 @@ const messages: LocaleMessages = {
     dependency: '未完成的外部依赖',
     removedReq: '移出的需求',
     openReq: '还没做完的需求',
+    phaseStatus: '（{phase} {status}）',
   },
   en: {
     title: 'Delivery list',
@@ -70,6 +71,7 @@ const messages: LocaleMessages = {
     dependency: 'Unfinished external dependencies',
     removedReq: 'Moved-out requirements',
     openReq: 'Requirements not finished',
+    phaseStatus: '({phase} {status})',
   },
 }
 

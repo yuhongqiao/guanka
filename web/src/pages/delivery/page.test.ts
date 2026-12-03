@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
 
 const project = {
@@ -159,6 +160,8 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
 }
 
 afterEach(() => {
+  localStorage.removeItem('guanka.locale')
+  i18n.global.locale.value = 'zh-CN'
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -309,6 +312,10 @@ describe('delivery page', () => {
     expect(leftovers.text()).toContain('会员价')
     expect(leftovers.text()).toContain('原型')
     expect(leftovers.text()).toContain('阻塞')
+    expect(leftovers.text()).toContain('（原型 阻塞）')
+    i18n.global.locale.value = 'en'
+    await vi.waitFor(() => expect(leftovers.text()).toContain('(Prototype Blocked)'))
+    expect(leftovers.text()).not.toContain('（')
     wrapper.unmount()
   })
 })
