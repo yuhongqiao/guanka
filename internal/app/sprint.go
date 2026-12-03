@@ -973,17 +973,22 @@ func (s *Service) sprintPlan(ctx context.Context, q *storedb.Queries, projectID 
 		plan.People = append(plan.People, name)
 	}
 	slices.Sort(plan.People)
-	marked, err := blockedUnscheduled(ctx, q, projectID, sprint.VersionID, plan.Unscheduled)
+	unscheduled, err := markBlockedLast(ctx, q, projectID, sprint.VersionID, plan.Unscheduled)
 	if err != nil {
 		return SprintPlan{}, err
 	}
-	plan.Unscheduled = marked
+	plan.Unscheduled = unscheduled
+	scheduled, err := markBlockedLast(ctx, q, projectID, sprint.VersionID, plan.Scheduled)
+	if err != nil {
+		return SprintPlan{}, err
+	}
+	plan.Scheduled = scheduled
 	return plan, nil
 }
 
-// blockedUnscheduled marks tasks whose requirement phase is blocked and puts them last.
-// Version-level tasks and bugs are left as they are. The task can still be scheduled.
-func blockedUnscheduled(ctx context.Context, q *storedb.Queries, projectID, versionID uuid.UUID, items []SprintItem) ([]SprintItem, error) {
+// markBlockedLast marks tasks whose requirement phase is blocked and puts them last.
+// Version-level tasks and bugs stay unmarked. The task can still be scheduled.
+func markBlockedLast(ctx context.Context, q *storedb.Queries, projectID, versionID uuid.UUID, items []SprintItem) ([]SprintItem, error) {
 	if len(items) == 0 {
 		return items, nil
 	}

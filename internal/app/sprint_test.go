@@ -402,18 +402,31 @@ func TestSprintPlanMarksBlockedTasksLast(t *testing.T) {
 	if !sawFree || !sawBug || !sawVersion {
 		t.Fatalf("unscheduled = %+v", plan.Unscheduled)
 	}
-	added, err := svc.ChangeSprintItems(ctx, admin, "shop", created.ID.String(), SprintItems{AddTasks: []uuid.UUID{held.ID}, AddBugs: []uuid.UUID{bug.ID}})
+	added, err := svc.ChangeSprintItems(ctx, admin, "shop", created.ID.String(), SprintItems{
+		AddTasks: []uuid.UUID{free.ID, held.ID},
+		AddBugs:  []uuid.UUID{bug.ID},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	found := false
-	for _, item := range added.Scheduled {
-		if item.ID == held.ID {
-			found = true
+	if len(added.Scheduled) != 3 {
+		t.Fatalf("scheduled = %+v", added.Scheduled)
+	}
+	scheduledLast := added.Scheduled[len(added.Scheduled)-1]
+	if scheduledLast.ID != held.ID || !scheduledLast.Blocked || scheduledLast.BlockReason != "等对方接口" {
+		t.Fatalf("scheduled blocked = %+v", scheduledLast)
+	}
+	sawScheduledFree := false
+	for _, item := range added.Scheduled[:len(added.Scheduled)-1] {
+		if item.ID == held.ID || item.Blocked {
+			t.Fatalf("blocked task was not last in the sprint: %+v", added.Scheduled)
+		}
+		if item.ID == free.ID {
+			sawScheduledFree = true
 		}
 	}
-	if !found {
-		t.Fatal("the blocked task could not be added")
+	if !sawScheduledFree {
+		t.Fatalf("scheduled = %+v", added.Scheduled)
 	}
 	got, err := svc.GetTask(ctx, admin, "shop", held.Ref)
 	if err != nil || got.Sprint != "S1" || got.Version != "v1.0" {
