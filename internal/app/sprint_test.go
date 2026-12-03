@@ -602,6 +602,36 @@ func TestCloseSprintNextCreatesOrReuses(t *testing.T) {
 	}
 }
 
+func TestAgentManagerCannotCreateSprint(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, admin, "shop", AgentInput{Name: "经理代理", Kind: "claude", Role: "manager"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if created.Agent.Role != "manager" {
+		t.Fatalf("role = %s", created.Agent.Role)
+	}
+	_, err = svc.CreateSprint(ctx, Agent(created.Agent.ID, admin.UserID, SourceMCP), "shop", SprintInput{Version: "v1.0", Name: "第一周"})
+	if !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("agent manager create: %v", err)
+	}
+	listed, err := svc.ListSprints(ctx, admin, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if listed.Total != 0 {
+		t.Fatalf("sprints = %+v", listed.Items)
+	}
+}
+
 func sprintActivityLabels(t *testing.T, svc *Service, admin Actor) map[string]string {
 	t.Helper()
 	feed, err := svc.ListActivity(t.Context(), admin, "shop", ActivityFilter{Limit: 50})
