@@ -113,12 +113,24 @@ func registerRequirements(api huma.API, deps Deps) {
 			Priority string `query:"priority"`
 			Query    string `query:"q"`
 			OwnerID  string `query:"ownerId"`
+			Sort     string `query:"sort"`
+			Order    string `query:"order"`
+			Limit    string `query:"limit"`
+			Offset   string `query:"offset"`
 		}) (*body[app.Page[app.Requirement]], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID)
+			limit, err := queryInt(in.Limit, "query.limit")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			offset, err := queryInt(in.Offset, "query.offset")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID, in.Sort, in.Order, limit, offset)
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
@@ -139,7 +151,7 @@ func registerRequirements(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID)
+			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID, "", "", 0, 0)
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
@@ -449,13 +461,14 @@ type csvFile struct {
 	Body     string `json:"body"`
 }
 
-func requirementFilter(version string, pool bool, phase, priority, query, ownerID string) (app.RequirementFilter, error) {
+func requirementFilter(version string, pool bool, phase, priority, query, ownerID, sort, order string, limit, offset int) (app.RequirementFilter, error) {
 	owner, err := parseOptionalID(ownerID, "query.ownerId")
 	if err != nil {
 		return app.RequirementFilter{}, err
 	}
 	return app.RequirementFilter{
 		Version: version, Pool: pool, Phase: phase, Priority: priority, Query: query, OwnerID: owner,
+		Sort: sort, Order: order, Limit: limit, Offset: offset,
 	}, nil
 }
 
@@ -509,6 +522,9 @@ func registerTasks(api huma.API, deps Deps) {
 			Priority    string `query:"priority"`
 			Overdue     string `query:"overdue"`
 			Sprint      string `query:"sprint"`
+			Query       string `query:"q"`
+			Sort        string `query:"sort"`
+			Order       string `query:"order"`
 			Limit       string `query:"limit"`
 			Offset      string `query:"offset"`
 		}) (*body[app.Page[app.Task]], error) {
@@ -527,7 +543,7 @@ func registerTasks(api huma.API, deps Deps) {
 			value, err := svc.ListTasks(ctx, who, in.Project, app.TaskFilter{
 				Requirement: in.Requirement, Version: in.Version, Phase: in.Phase,
 				Assignee: in.Assignee, Status: in.Status, Priority: in.Priority, Overdue: truthy(in.Overdue),
-				Sprint: in.Sprint, Limit: limit, Offset: offset,
+				Sprint: in.Sprint, Query: in.Query, Sort: in.Sort, Order: in.Order, Limit: limit, Offset: offset,
 			})
 			return result(ctx, value, err)
 		})
@@ -715,6 +731,10 @@ func registerTasks(api huma.API, deps Deps) {
 			Status      string `query:"status"`
 			Priority    string `query:"priority"`
 			Overdue     string `query:"overdue"`
+			Sprint      string `query:"sprint"`
+			Query       string `query:"q"`
+			Sort        string `query:"sort"`
+			Order       string `query:"order"`
 		}) (*body[csvFile], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -723,6 +743,7 @@ func registerTasks(api huma.API, deps Deps) {
 			file, err := svc.ExportTasks(ctx, who, in.Project, app.TaskFilter{
 				Requirement: in.Requirement, Version: in.Version, Phase: in.Phase,
 				Assignee: in.Assignee, Status: in.Status, Priority: in.Priority, Overdue: truthy(in.Overdue),
+				Sprint: in.Sprint, Query: in.Query, Sort: in.Sort, Order: in.Order,
 			})
 			if err != nil {
 				return nil, fail(ctx, err)
@@ -1008,6 +1029,7 @@ func registerCollab(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "list-decisions", Method: http.MethodGet, Path: "/api/projects/{project}/decisions", Tags: []string{"collab"}},
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
+			Query   string `query:"q"`
 			Limit   string `query:"limit"`
 			Offset  string `query:"offset"`
 		}) (*body[app.Page[app.Decision]], error) {
@@ -1023,7 +1045,7 @@ func registerCollab(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
-			value, err := svc.ListDecisions(ctx, who, in.Project, limit, offset)
+			value, err := svc.ListDecisions(ctx, who, in.Project, in.Query, limit, offset)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "add-decision", Method: http.MethodPost, Path: "/api/projects/{project}/decisions", Tags: []string{"collab"}},

@@ -253,3 +253,43 @@ func TestTaskImportAndBatchCreate(t *testing.T) {
 		t.Fatalf("batch: %+v %v", created, err)
 	}
 }
+
+func TestTaskListQueryAndSort(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货", Version: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", TaskInput{Phase: "requirement", Name: "结账", DoneWhen: "能结账"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", TaskInput{Phase: "requirement", Name: "写说明", DoneWhen: "写完"}); err != nil {
+		t.Fatal(err)
+	}
+	all, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{})
+	if err != nil || all.Total != 2 {
+		t.Fatalf("all %+v %v", all, err)
+	}
+	found, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{Query: "结账"})
+	if err != nil || found.Total != 1 || found.Items[0].Name != "结账" {
+		t.Fatalf("query %+v %v", found, err)
+	}
+	byName, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{Sort: "name", Order: "asc"})
+	if err != nil || len(byName.Items) != 2 || byName.Items[0].Name != "写说明" || byName.Items[1].Name != "结账" {
+		t.Fatalf("sort %+v %v", byName.Items, err)
+	}
+	if _, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{Sort: "nope"}); !errors.As(err, new(*ValidationError)) {
+		t.Fatalf("bad sort %v", err)
+	}
+	file, err := svc.ExportTasks(ctx, admin, "shop", TaskFilter{Query: "结账"})
+	if err != nil || !strings.Contains(file, "结账") || strings.Contains(file, "写说明") {
+		t.Fatalf("export %q %v", file, err)
+	}
+}

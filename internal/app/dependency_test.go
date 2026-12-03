@@ -161,7 +161,7 @@ func TestExternalDependency(t *testing.T) {
 	if err != nil || skipped.Status != "wont" {
 		t.Fatalf("skip %v %+v", err, skipped)
 	}
-	decisions, err := svc.ListDecisions(ctx, admin, "shop", 20, 0)
+	decisions, err := svc.ListDecisions(ctx, admin, "shop", "", 20, 0)
 	if err != nil {
 		t.Fatal(err)
 	}

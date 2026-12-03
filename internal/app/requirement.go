@@ -54,6 +54,10 @@ type RequirementFilter struct {
 	Priority string
 	Query    string
 	OwnerID  *uuid.UUID
+	Sort     string
+	Order    string
+	Limit    int
+	Offset   int
 }
 
 // PhaseChange starts or skips a phase. RowVersion is the optimistic lock.
@@ -261,7 +265,16 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 }
 
 // ListRequirements lists requirements for one version, the backlog, or the whole project.
+// Limit 0 and offset 0 return every match, so pickers, the backlog, and export stay whole.
 func (s *Service) ListRequirements(ctx context.Context, actor Actor, project string, filter RequirementFilter) (Page[Requirement], error) {
+	if _, err := orderRequirements(nil, filter.Sort, filter.Order); err != nil {
+		return Page[Requirement]{}, err
+	}
+	if filter.Limit != 0 || filter.Offset != 0 {
+		if _, _, err := page(filter.Limit, filter.Offset); err != nil {
+			return Page[Requirement]{}, err
+		}
+	}
 	var out Page[Requirement]
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
@@ -298,7 +311,15 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project str
 			}
 			items = append(items, item)
 		}
-		out = Page[Requirement]{Items: items, Total: len(items)}
+		ordered, err := orderRequirements(items, filter.Sort, filter.Order)
+		if err != nil {
+			return err
+		}
+		paged, err := cut(ordered, filter.Limit, filter.Offset)
+		if err != nil {
+			return err
+		}
+		out = Page[Requirement]{Items: paged, Total: len(ordered)}
 		return nil
 	})
 	return out, err
@@ -856,11 +877,25 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		}
 		out.Gates = s.gates(view, phaseRows, configs)
 		out.CurrentPhase = currentGate(out.Gates)
+		members, err := q.ListProjectMembers(ctx, m.Project.ID)
+		if err != nil {
+			return err
+		}
+		ownerNames := map[uuid.UUID]string{}
+		for _, member := range members {
+			if member.Kind == string(KindHuman) && member.UserID != nil {
+				ownerNames[*member.UserID] = member.DisplayName
+			}
+		}
 		out.Requirements = make([]BoardRow, 0, len(reqs))
 		for _, req := range reqs {
 			row := BoardRow{
 				Code: req.Code, Name: req.Name, Phases: make([]string, len(domain.AllPhases())), Blocker: "—",
 				Appended: req.Appended, AppendReason: req.AppendReason,
+			}
+			if req.OwnerID != nil {
+				row.OwnerID = req.OwnerID.String()
+				row.OwnerName = ownerNames[*req.OwnerID]
 			}
 			stuck := false
 			for i, phase := range domain.AllPhases() {

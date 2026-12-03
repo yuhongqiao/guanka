@@ -279,7 +279,7 @@ func TestAutoDecisionsNameThePhaseInChinese(t *testing.T) {
 	if _, err := svc.SkipPhase(ctx, admin, "shop", "REQ-001", "design", PhaseChange{RowVersion: &version, Reason: "沿用现有页面"}); err != nil {
 		t.Fatal(err)
 	}
-	decisions, err := svc.ListDecisions(ctx, admin, "shop", 20, 0)
+	decisions, err := svc.ListDecisions(ctx, admin, "shop", "", 20, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -296,6 +296,66 @@ func TestAutoDecisionsNameThePhaseInChinese(t *testing.T) {
 		if !found {
 			t.Fatalf("missing %s in %+v", summary, decisions.Items)
 		}
+	}
+}
+
+func TestRequirementListSortAndPage(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range []RequirementInput{
+		{Pool: true, Name: "芒果", Priority: "high"},
+		{Pool: true, Name: "苹果", Priority: "low"},
+		{Pool: true, Name: "香蕉", Priority: "medium"},
+	} {
+		if _, err := svc.RegisterRequirement(ctx, admin, "shop", item); err != nil {
+			t.Fatal(err)
+		}
+	}
+	all, err := svc.ListRequirements(ctx, admin, "shop", RequirementFilter{Pool: true})
+	if err != nil || all.Total != 3 || len(all.Items) != 3 {
+		t.Fatalf("all %+v %v", all, err)
+	}
+	page, err := svc.ListRequirements(ctx, admin, "shop", RequirementFilter{Pool: true, Sort: "name", Order: "asc", Limit: 1, Offset: 1})
+	if err != nil || page.Total != 3 || len(page.Items) != 1 || page.Items[0].Name != "苹果" {
+		t.Fatalf("page %+v %v", page, err)
+	}
+	byPriority, err := svc.ListRequirements(ctx, admin, "shop", RequirementFilter{Pool: true, Sort: "priority", Order: "asc"})
+	if err != nil || len(byPriority.Items) != 3 || byPriority.Items[0].Priority != "low" || byPriority.Items[2].Priority != "high" {
+		t.Fatalf("priority %+v %v", byPriority.Items, err)
+	}
+	if _, err := svc.ListRequirements(ctx, admin, "shop", RequirementFilter{Sort: "nope"}); !errors.As(err, new(*ValidationError)) {
+		t.Fatalf("bad sort %v", err)
+	}
+	csv, err := svc.ExportRequirements(ctx, admin, "shop", RequirementFilter{Pool: true})
+	if err != nil || !strings.Contains(csv, "芒果") || !strings.Contains(csv, "苹果") || !strings.Contains(csv, "香蕉") {
+		t.Fatalf("export %q %v", csv, err)
+	}
+}
+
+func TestBoardNamesTheOwner(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	owner := admin.UserID
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货", Version: "v1.0", OwnerID: &owner}); err != nil {
+		t.Fatal(err)
+	}
+	board, err := svc.Board(ctx, admin, "shop", "v1.0", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(board.Requirements) != 1 || board.Requirements[0].OwnerID != owner.String() || board.Requirements[0].OwnerName != "ada" {
+		t.Fatalf("owner %+v", board.Requirements)
 	}
 }
 

@@ -47,6 +47,9 @@ type TaskFilter struct {
 	Priority    string
 	Overdue     bool
 	Sprint      string
+	Query       string
+	Sort        string
+	Order       string
 	Limit       int
 	Offset      int
 }
@@ -95,6 +98,9 @@ func (s *Service) CreateVersionTask(ctx context.Context, actor Actor, project, v
 
 // ListTasks returns tasks in a project.
 func (s *Service) ListTasks(ctx context.Context, actor Actor, project string, filter TaskFilter) (Page[Task], error) {
+	if _, err := orderTasks(nil, filter.Sort, filter.Order); err != nil {
+		return Page[Task]{}, err
+	}
 	limit, offset, err := page(filter.Limit, filter.Offset)
 	if err != nil {
 		return Page[Task]{}, err
@@ -109,6 +115,10 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, project string, fi
 			return err
 		}
 		matched, err := s.matchTasks(ctx, q, actor, m, filter)
+		if err != nil {
+			return err
+		}
+		matched, err = orderTasks(matched, filter.Sort, filter.Order)
 		if err != nil {
 			return err
 		}

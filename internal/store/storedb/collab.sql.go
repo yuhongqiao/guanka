@@ -108,11 +108,24 @@ func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (i
 }
 
 const countDecisions = `-- name: CountDecisions :one
-SELECT count(*)::bigint FROM decision WHERE project_id = $1
+SELECT count(*)::bigint
+FROM decision d
+WHERE d.project_id = $1
+  AND (
+    $2 = ''
+    OR d.summary ILIKE '%' || $2 || '%'
+    OR d.reason ILIKE '%' || $2 || '%'
+    OR d.impact ILIKE '%' || $2 || '%'
+  )
 `
 
-func (q *Queries) CountDecisions(ctx context.Context, projectID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDecisions, projectID)
+type CountDecisionsParams struct {
+	ProjectID uuid.UUID
+	Query     interface{}
+}
+
+func (q *Queries) CountDecisions(ctx context.Context, arg CountDecisionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDecisions, arg.ProjectID, arg.Query)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -760,14 +773,21 @@ SELECT d.id, d.project_id, d.summary, d.reason, d.impact, d.decided_by, d.decide
 FROM decision d
 JOIN "user" u ON u.id = d.decided_by
 WHERE d.project_id = $1
+  AND (
+    $2 = ''
+    OR d.summary ILIKE '%' || $2 || '%'
+    OR d.reason ILIKE '%' || $2 || '%'
+    OR d.impact ILIKE '%' || $2 || '%'
+  )
 ORDER BY d.decided_on DESC, d.created_at DESC
-LIMIT $2 OFFSET $3
+LIMIT $4 OFFSET $3
 `
 
 type ListDecisionsParams struct {
 	ProjectID uuid.UUID
-	Limit     int32
+	Query     interface{}
 	Offset    int32
+	Limit     int32
 }
 
 type ListDecisionsRow struct {
@@ -784,7 +804,12 @@ type ListDecisionsRow struct {
 }
 
 func (q *Queries) ListDecisions(ctx context.Context, arg ListDecisionsParams) ([]ListDecisionsRow, error) {
-	rows, err := q.db.Query(ctx, listDecisions, arg.ProjectID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listDecisions,
+		arg.ProjectID,
+		arg.Query,
+		arg.Offset,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}

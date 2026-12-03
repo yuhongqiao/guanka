@@ -720,6 +720,8 @@ type Gate struct {
 type BoardRow struct {
 	Code         string     `json:"code"`
 	Name         string     `json:"name"`
+	OwnerID      string     `json:"ownerId,omitempty"`
+	OwnerName    string     `json:"ownerName,omitempty"`
 	Phases       []string   `json:"phases"`
 	TaskDone     int        `json:"taskDone"`
 	TaskTotal    int        `json:"taskTotal"`

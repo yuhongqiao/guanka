@@ -508,6 +508,10 @@ components:
           type: string
         noAcceptance:
           type: boolean
+        ownerId:
+          type: string
+        ownerName:
+          type: string
         phases:
           items:
             type: string
@@ -7934,6 +7938,11 @@ paths:
             type: string
         - explode: false
           in: query
+          name: q
+          schema:
+            type: string
+        - explode: false
+          in: query
           name: limit
           schema:
             type: string
@@ -9266,6 +9275,26 @@ paths:
           name: ownerId
           schema:
             type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            type: string
       responses:
         "200":
           content:
@@ -10387,6 +10416,21 @@ paths:
             type: string
         - explode: false
           in: query
+          name: q
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
+          schema:
+            type: string
+        - explode: false
+          in: query
           name: limit
           schema:
             type: string
@@ -10452,6 +10496,26 @@ paths:
         - explode: false
           in: query
           name: overdue
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sprint
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
           schema:
             type: string
       responses:

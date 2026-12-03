@@ -2451,6 +2451,8 @@ export interface components {
             code: string;
             name: string;
             noAcceptance?: boolean;
+            ownerId?: string;
+            ownerName?: string;
             phases: string[];
             rejection?: components["schemas"]["Rejection"];
             /** Format: int64 */
@@ -6988,6 +6990,7 @@ export interface operations {
     "list-decisions": {
         parameters: {
             query?: {
+                q?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -8335,6 +8338,10 @@ export interface operations {
                 priority?: string;
                 q?: string;
                 ownerId?: string;
+                sort?: string;
+                order?: string;
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -9480,6 +9487,9 @@ export interface operations {
                 priority?: string;
                 overdue?: string;
                 sprint?: string;
+                q?: string;
+                sort?: string;
+                order?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -9521,6 +9531,10 @@ export interface operations {
                 status?: string;
                 priority?: string;
                 overdue?: string;
+                sprint?: string;
+                q?: string;
+                sort?: string;
+                order?: string;
             };
             header?: never;
             path: {

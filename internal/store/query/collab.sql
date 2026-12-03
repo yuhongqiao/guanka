@@ -56,12 +56,26 @@ RETURNING *;
 SELECT d.*, u.name AS decided_by_name
 FROM decision d
 JOIN "user" u ON u.id = d.decided_by
-WHERE d.project_id = $1
+WHERE d.project_id = sqlc.arg('project_id')
+  AND (
+    sqlc.arg('query') = ''
+    OR d.summary ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.reason ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.impact ILIKE '%' || sqlc.arg('query') || '%'
+  )
 ORDER BY d.decided_on DESC, d.created_at DESC
-LIMIT $2 OFFSET $3;
+LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountDecisions :one
-SELECT count(*)::bigint FROM decision WHERE project_id = $1;
+SELECT count(*)::bigint
+FROM decision d
+WHERE d.project_id = sqlc.arg('project_id')
+  AND (
+    sqlc.arg('query') = ''
+    OR d.summary ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.reason ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.impact ILIKE '%' || sqlc.arg('query') || '%'
+  );
 
 -- name: InsertComment :one
 INSERT INTO comment (

@@ -158,6 +158,10 @@ func (s *Service) ExportTasks(ctx context.Context, actor Actor, project string, 
 		if err != nil {
 			return err
 		}
+		matched, err = orderTasks(matched, filter.Sort, filter.Order)
+		if err != nil {
+			return err
+		}
 		file = tasksCSV(matched)
 		return nil
 	})
@@ -277,6 +281,9 @@ func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Acto
 		view := taskView(m, row, ref, req, versionCode[row.VersionID], name)
 		view.AssigneeOwner = agentOwner(owners, row.AssigneeAgentID)
 		if filter.Overdue && !view.Overdue {
+			continue
+		}
+		if !taskMatchesQuery(view, filter.Query) {
 			continue
 		}
 		if row.SprintID != nil {

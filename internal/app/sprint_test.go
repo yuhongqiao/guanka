@@ -58,7 +58,7 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	if _, err := svc.UpdateMethodology(ctx, admin, "shop", Methodology{SkippedPhases: []string{"development"}, SprintDays: 7, DigestAt: "09:00"}); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("bad phase: %v", err)
 	}
-	decisions, err := svc.ListDecisions(ctx, admin, "shop", 20, 0)
+	decisions, err := svc.ListDecisions(ctx, admin, "shop", "", 20, 0)
 	if err != nil || decisions.Total != 1 || decisions.Items[0].Summary != "默认不做的阶段改为：原型、方案" {
 		t.Fatalf("decision: %+v %v", decisions, err)
 	}
