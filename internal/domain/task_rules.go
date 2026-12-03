@@ -185,20 +185,33 @@ func CanMarkTaskPassed(from TaskStatus) *Violation {
 	return nil
 }
 
+// ReviewTask is one task checked before a phase review. Code is what the client
+// shows, such as REQ-001/T2 or v1.0/T1.
+type ReviewTask struct {
+	Code   string
+	Status TaskStatus
+}
+
 // TasksReadyForReview is the task check of 规则 6, made before a phase review is
-// requested. statuses are the tasks of the covered requirements in that phase. Every
-// task that is not cancelled must be completed (pending review). No tasks at all, or
-// only cancelled ones, is ready.
-func TasksReadyForReview(statuses []TaskStatus) *Violation {
-	for _, status := range statuses {
-		if status != TaskStatusPendingReview && status != TaskStatusCancelled {
-			return &Violation{
-				Code:    CodeReviewScopeNotReady,
-				Message: "every task in this phase must be completed or cancelled before the review",
-			}
+// requested. tasks are the tasks of the covered requirements in that phase, and the
+// version-level tasks the caller has not already dropped. Every task that is not
+// cancelled must be completed (pending review). No tasks at all, or only cancelled
+// ones, is ready. Every unfinished task is named in Details.
+func TasksReadyForReview(tasks []ReviewTask) *Violation {
+	var details []Detail
+	for _, task := range tasks {
+		if task.Status != TaskStatusPendingReview && task.Status != TaskStatusCancelled {
+			details = append(details, Detail{Location: task.Code, Message: "task_unfinished"})
 		}
 	}
-	return nil
+	if len(details) == 0 {
+		return nil
+	}
+	return &Violation{
+		Code:    CodeReviewScopeNotReady,
+		Message: "every task in this phase must be completed or cancelled before the review",
+		Details: details,
+	}
 }
 
 // CanAssignTask lets a planner give a waiting task to someone, which claims it

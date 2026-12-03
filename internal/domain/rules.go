@@ -12,7 +12,8 @@ const (
 	CodeBlockerRequired        RuleCode = "BLOCKER_REQUIRED"          // rule 3
 	CodeTaskAlreadyClaimed     RuleCode = "TASK_ALREADY_CLAIMED"      // rule 4
 	CodeEvidenceRequired       RuleCode = "EVIDENCE_REQUIRED"         // rule 5
-	CodeReviewScopeNotReady    RuleCode = "REVIEW_SCOPE_NOT_READY"    // rule 6
+	CodeReviewScopeNotReady    RuleCode = "REVIEW_SCOPE_NOT_READY"    // rule 6: mixed version, phase not in progress, or a task still open
+	CodeNoApprover             RuleCode = "NO_APPROVER"               // rule 6: requesting a review when this phase has no approver
 	CodeNotAnApprover          RuleCode = "NOT_AN_APPROVER"           // §8
 	CodeForbidden              RuleCode = "FORBIDDEN"                 // §8
 	CodeConditionalIncomplete  RuleCode = "CONDITIONAL_INCOMPLETE"    // REQ-006: a conditional pass needs issues and a deadline

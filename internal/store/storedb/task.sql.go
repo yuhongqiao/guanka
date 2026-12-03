@@ -563,6 +563,40 @@ func (q *Queries) ListEffortsByTask(ctx context.Context, taskID uuid.UUID) ([]Ef
 	return items, nil
 }
 
+const listRequirementReviewTasks = `-- name: ListRequirementReviewTasks :many
+SELECT code, status FROM task WHERE requirement_id = $1 AND phase = $2 ORDER BY number
+`
+
+type ListRequirementReviewTasksParams struct {
+	RequirementID *uuid.UUID
+	Phase         string
+}
+
+type ListRequirementReviewTasksRow struct {
+	Code   string
+	Status string
+}
+
+func (q *Queries) ListRequirementReviewTasks(ctx context.Context, arg ListRequirementReviewTasksParams) ([]ListRequirementReviewTasksRow, error) {
+	rows, err := q.db.Query(ctx, listRequirementReviewTasks, arg.RequirementID, arg.Phase)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequirementReviewTasksRow
+	for rows.Next() {
+		var i ListRequirementReviewTasksRow
+		if err := rows.Scan(&i.Code, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRequirementTaskStatuses = `-- name: ListRequirementTaskStatuses :many
 SELECT status FROM task WHERE requirement_id = $1 AND phase = $2
 `
@@ -634,6 +668,40 @@ func (q *Queries) ListTasksInProject(ctx context.Context, projectID uuid.UUID) (
 			&i.RemainingHours,
 			&i.SprintID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVersionReviewTasks = `-- name: ListVersionReviewTasks :many
+SELECT code, status FROM task WHERE version_id = $1 AND phase = $2 AND requirement_id IS NULL ORDER BY number
+`
+
+type ListVersionReviewTasksParams struct {
+	VersionID uuid.UUID
+	Phase     string
+}
+
+type ListVersionReviewTasksRow struct {
+	Code   string
+	Status string
+}
+
+func (q *Queries) ListVersionReviewTasks(ctx context.Context, arg ListVersionReviewTasksParams) ([]ListVersionReviewTasksRow, error) {
+	rows, err := q.db.Query(ctx, listVersionReviewTasks, arg.VersionID, arg.Phase)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVersionReviewTasksRow
+	for rows.Next() {
+		var i ListVersionReviewTasksRow
+		if err := rows.Scan(&i.Code, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

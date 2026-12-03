@@ -87,6 +87,7 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 		}
 		ids := make([]uuid.UUID, 0, len(in.Items))
 		phaseRows := make([]storedb.RequirementPhase, 0, len(in.Items))
+		var details []domain.Detail
 		for _, item := range in.Items {
 			req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: trim(item.Requirement)})
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -102,29 +103,33 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 			if err != nil {
 				return err
 			}
-			if v := domain.ReviewItemReady(deref(req.VersionID) == locked.ID, domain.Status(row.Status)); v != nil {
-				if row.Status != string(domain.StatusInProgress) && deref(req.VersionID) == locked.ID {
-					v.Message = req.Code + " is not in progress in this phase"
-				}
-				return v
+			if v := domain.ReviewItemReady(req.Code, deref(req.VersionID) == locked.ID, domain.Status(row.Status)); v != nil {
+				details = append(details, v.Details...)
 			}
 			reqID := req.ID
-			statuses, err := q.ListRequirementTaskStatuses(ctx, storedb.ListRequirementTaskStatusesParams{RequirementID: &reqID, Phase: in.Phase})
+			taskRows, err := q.ListRequirementReviewTasks(ctx, storedb.ListRequirementReviewTasksParams{RequirementID: &reqID, Phase: in.Phase})
 			if err != nil {
 				return err
 			}
-			if v := domain.TasksReadyForReview(taskStatuses(statuses, false)); v != nil {
-				return v
+			if v := domain.TasksReadyForReview(reviewTasks(req.Code, requirementReviewRows(taskRows), false)); v != nil {
+				details = append(details, v.Details...)
 			}
 			ids = append(ids, req.ID)
 			phaseRows = append(phaseRows, row)
 		}
-		versionStatuses, err := q.ListVersionTaskStatuses(ctx, storedb.ListVersionTaskStatusesParams{VersionID: locked.ID, Phase: in.Phase})
+		versionRows, err := q.ListVersionReviewTasks(ctx, storedb.ListVersionReviewTasksParams{VersionID: locked.ID, Phase: in.Phase})
 		if err != nil {
 			return err
 		}
-		if v := domain.TasksReadyForReview(taskStatuses(versionStatuses, true)); v != nil {
-			return v
+		if v := domain.TasksReadyForReview(reviewTasks(locked.Code, versionReviewRows(versionRows), true)); v != nil {
+			details = append(details, v.Details...)
+		}
+		if len(details) > 0 {
+			return &domain.Violation{
+				Code:    domain.CodeReviewScopeNotReady,
+				Message: "these requirements are not ready for review",
+				Details: details,
+			}
 		}
 		if err := s.severeBugs(ctx, q, m.Project.ID, domain.Phase(in.Phase), ids); err != nil {
 			return err
@@ -788,13 +793,34 @@ func actorMayWithdraw(actor Actor, m membership, row storedb.Review, ownerID uui
 	return m.Role == domain.RoleManager && !m.Agent
 }
 
-func taskStatuses(statuses []string, dropPassed bool) []domain.TaskStatus {
-	out := make([]domain.TaskStatus, 0, len(statuses))
-	for _, status := range statuses {
-		if dropPassed && status == string(domain.TaskStatusPassed) {
+type taskCodeStatus struct {
+	code   string
+	status string
+}
+
+func requirementReviewRows(rows []storedb.ListRequirementReviewTasksRow) []taskCodeStatus {
+	out := make([]taskCodeStatus, len(rows))
+	for i, row := range rows {
+		out[i] = taskCodeStatus{code: row.Code, status: row.Status}
+	}
+	return out
+}
+
+func versionReviewRows(rows []storedb.ListVersionReviewTasksRow) []taskCodeStatus {
+	out := make([]taskCodeStatus, len(rows))
+	for i, row := range rows {
+		out[i] = taskCodeStatus{code: row.Code, status: row.Status}
+	}
+	return out
+}
+
+func reviewTasks(prefix string, rows []taskCodeStatus, dropPassed bool) []domain.ReviewTask {
+	out := make([]domain.ReviewTask, 0, len(rows))
+	for _, row := range rows {
+		if dropPassed && row.status == string(domain.TaskStatusPassed) {
 			continue
 		}
-		out = append(out, domain.TaskStatus(status))
+		out = append(out, domain.ReviewTask{Code: prefix + "/" + row.code, Status: domain.TaskStatus(row.status)})
 	}
 	return out
 }

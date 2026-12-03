@@ -83,6 +83,12 @@ SELECT status FROM task WHERE requirement_id = $1 AND phase = $2;
 -- name: ListVersionTaskStatuses :many
 SELECT status FROM task WHERE version_id = $1 AND phase = $2 AND requirement_id IS NULL;
 
+-- name: ListRequirementReviewTasks :many
+SELECT code, status FROM task WHERE requirement_id = $1 AND phase = $2 ORDER BY number;
+
+-- name: ListVersionReviewTasks :many
+SELECT code, status FROM task WHERE version_id = $1 AND phase = $2 AND requirement_id IS NULL ORDER BY number;
+
 -- name: PassReviewTasks :exec
 UPDATE task
 SET status = 'passed', version = version + 1

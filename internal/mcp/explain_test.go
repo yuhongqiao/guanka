@@ -16,6 +16,17 @@ func TestNextStepNamesTheCause(t *testing.T) {
 	if !strings.Contains(nextStep(domain.CodeReviewScopeNotReady), "request_review") {
 		t.Fatal(nextStep(domain.CodeReviewScopeNotReady))
 	}
+	if !strings.Contains(nextStep(domain.CodeNoApprover), "approver") || strings.HasSuffix(nextStep(domain.CodeNoApprover), ".") {
+		t.Fatal(nextStep(domain.CodeNoApprover))
+	}
+	named := explainViolation(&domain.Violation{
+		Code:    domain.CodeReviewScopeNotReady,
+		Message: "these requirements are not ready for review",
+		Details: []domain.Detail{{Location: "REQ-001/T2", Message: "task_unfinished"}},
+	})
+	if !strings.Contains(named, "REVIEW_SCOPE_NOT_READY") || !strings.Contains(named, "REQ-001/T2 task_unfinished") {
+		t.Fatal(named)
+	}
 	severe := nextStep(domain.CodeOpenSevereBugs)
 	if !strings.Contains(severe, "person") || !strings.Contains(severe, "request_review") {
 		t.Fatal(severe)

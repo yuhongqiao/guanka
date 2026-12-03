@@ -259,28 +259,42 @@ func TestTaskPassesOnlyFromPendingReview(t *testing.T) {
 
 func TestTasksReadyForReviewLeavesOutCancelledTasks(t *testing.T) {
 	tests := []struct {
-		name     string
-		statuses []TaskStatus
-		want     RuleCode
+		name  string
+		tasks []ReviewTask
+		want  RuleCode
+		where []string
 	}{
 		{name: "no tasks", want: ""},
-		{name: "all completed", statuses: []TaskStatus{TaskStatusPendingReview, TaskStatusPendingReview}, want: ""},
-		{name: "completed and cancelled", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusPendingReview}, want: ""},
-		{name: "all cancelled", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusCancelled}, want: ""},
-		{name: "one waiting to be claimed", statuses: []TaskStatus{TaskStatusPendingReview, TaskStatusNotStarted}, want: CodeReviewScopeNotReady},
-		{name: "one in progress", statuses: []TaskStatus{TaskStatusInProgress, TaskStatusPendingReview}, want: CodeReviewScopeNotReady},
-		{name: "cancelled tasks do not hide one in progress", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusInProgress}, want: CodeReviewScopeNotReady},
-		{name: "passed is not pending review", statuses: []TaskStatus{TaskStatusPassed}, want: CodeReviewScopeNotReady},
-		{name: "unknown status", statuses: []TaskStatus{"nope"}, want: CodeReviewScopeNotReady},
+		{name: "all completed", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusPendingReview}, {Code: "REQ-001/T2", Status: TaskStatusPendingReview}}, want: ""},
+		{name: "completed and cancelled", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusCancelled}, {Code: "REQ-001/T2", Status: TaskStatusPendingReview}}, want: ""},
+		{name: "all cancelled", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusCancelled}, {Code: "REQ-001/T2", Status: TaskStatusCancelled}}, want: ""},
+		{name: "one waiting to be claimed", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusPendingReview}, {Code: "REQ-001/T2", Status: TaskStatusNotStarted}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T2"}},
+		{name: "one in progress", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusInProgress}, {Code: "REQ-002/T1", Status: TaskStatusPendingReview}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T1"}},
+		{name: "cancelled tasks do not hide one in progress", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusCancelled}, {Code: "REQ-001/T2", Status: TaskStatusInProgress}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T2"}},
+		{name: "two still open", tasks: []ReviewTask{{Code: "REQ-001/T2", Status: TaskStatusNotStarted}, {Code: "REQ-002/T1", Status: TaskStatusInProgress}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T2", "REQ-002/T1"}},
+		{name: "passed is not pending review", tasks: []ReviewTask{{Code: "v1.0/T1", Status: TaskStatusPassed}}, want: CodeReviewScopeNotReady, where: []string{"v1.0/T1"}},
+		{name: "unknown status", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: "nope"}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T1"}},
 	}
 	seen := map[TaskStatus]bool{}
 	for _, tt := range tests {
-		for _, status := range tt.statuses {
-			seen[status] = true
+		for _, task := range tt.tasks {
+			seen[task.Status] = true
 		}
 		t.Run(tt.name, func(t *testing.T) {
-			if got := codeOf(TasksReadyForReview(tt.statuses)); got != tt.want {
-				t.Fatalf("got %s, want %s", got, tt.want)
+			got := TasksReadyForReview(tt.tasks)
+			if codeOf(got) != tt.want {
+				t.Fatalf("got %s, want %s", codeOf(got), tt.want)
+			}
+			if len(tt.where) == 0 {
+				return
+			}
+			if len(got.Details) != len(tt.where) {
+				t.Fatalf("details = %+v", got.Details)
+			}
+			for i, where := range tt.where {
+				if got.Details[i].Location != where || got.Details[i].Message != "task_unfinished" {
+					t.Fatalf("detail %d = %+v", i, got.Details[i])
+				}
 			}
 		})
 	}

@@ -113,7 +113,7 @@ func done(ctx context.Context, who caller, err error) error {
 func explain(err error) error {
 	var violation *domain.Violation
 	if errors.As(err, &violation) {
-		return errors.New(string(violation.Code) + ": " + violation.Message + ". " + nextStep(violation.Code))
+		return errors.New(explainViolation(violation))
 	}
 	var invalid *app.ValidationError
 	if errors.As(err, &invalid) && len(invalid.Fields) > 0 {
@@ -141,6 +141,18 @@ func explain(err error) error {
 	}
 }
 
+func explainViolation(v *domain.Violation) string {
+	text := string(v.Code) + ": " + v.Message
+	if len(v.Details) > 0 {
+		parts := make([]string, len(v.Details))
+		for i, detail := range v.Details {
+			parts[i] = detail.Location + " " + detail.Message
+		}
+		text += " (" + strings.Join(parts, "; ") + ")"
+	}
+	return text + ". " + nextStep(v.Code)
+}
+
 func nextStep(code domain.RuleCode) string {
 	switch code {
 	case domain.CodePreviousPhaseNotPassed:
@@ -152,7 +164,9 @@ func nextStep(code domain.RuleCode) string {
 	case domain.CodeEvidenceRequired:
 		return "Next: call complete_task with the test command and result"
 	case domain.CodeReviewScopeNotReady:
-		return "Next: call get_requirement, finish the tasks that are not done, then request_review"
+		return "Next: call get_requirement, fix the items named in the details, then request_review"
+	case domain.CodeNoApprover:
+		return "Next: ask a project manager to add an approver for this phase, then request_review"
 	case domain.CodeReasonRequired:
 		return "Next: this action needs a person on the web"
 	case domain.CodeForbidden, domain.CodeNotAnApprover:

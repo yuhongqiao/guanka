@@ -3,21 +3,32 @@ package domain
 import "strings"
 
 // HasApprovers refuses a review request when the phase has nobody who can vote.
+// That case is NO_APPROVER, not REVIEW_SCOPE_NOT_READY: a new project usually
+// has no approver yet, and the client has to say so on its own.
 func HasApprovers(count int) *Violation {
 	if count > 0 {
 		return nil
 	}
-	return &Violation{Code: CodeReviewScopeNotReady, Message: "this phase has no approver"}
+	return &Violation{Code: CodeNoApprover, Message: "this phase has no approver"}
 }
 
 // ReviewItemReady is the per-requirement check before a review is stored.
+// code is the requirement code, written into Details so the client can name it.
 // sameVersion is false when the requirement belongs to another version.
-func ReviewItemReady(sameVersion bool, phase Status) *Violation {
+func ReviewItemReady(code string, sameVersion bool, phase Status) *Violation {
 	if !sameVersion {
-		return &Violation{Code: CodeReviewScopeNotReady, Message: "every requirement must belong to the same version"}
+		return &Violation{
+			Code:    CodeReviewScopeNotReady,
+			Message: "every requirement must belong to the same version",
+			Details: []Detail{{Location: code, Message: "mixed_version"}},
+		}
 	}
 	if phase != StatusInProgress {
-		return &Violation{Code: CodeReviewScopeNotReady, Message: "this requirement is not in progress in this phase"}
+		return &Violation{
+			Code:    CodeReviewScopeNotReady,
+			Message: "this requirement is not in progress in this phase",
+			Details: []Detail{{Location: code, Message: "phase_not_in_progress"}},
+		}
 	}
 	return nil
 }
