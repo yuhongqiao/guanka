@@ -276,9 +276,16 @@ describe('review and navigation', () => {
     const vote = wrapper
       .findAll('form')
       .find((form) => form.find('input[name="conclusion"]').exists())
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeDefined()
     await vote?.trigger('submit')
     await flushPromises()
-    expect(document.body.textContent).toContain('提交后不能修改。')
+    expect(document.querySelector('[data-testid="confirm-action"]')).toBeNull()
+    await wrapper.get('#vote-comment').setValue('验收标准写不清')
+    await flushPromises()
+    expect(wrapper.get('button[type="submit"]').attributes('disabled')).toBeUndefined()
+    await vote?.trigger('submit')
+    await flushPromises()
+    expect(document.body.textContent).toContain("结论是'不通过'，提交后不能修改。")
     expect(confirmButton('confirm-cancel').exists()).toBe(true)
     const fetchMock = vi.mocked(fetch)
     const voted = fetchMock.mock.calls.some((call) => {

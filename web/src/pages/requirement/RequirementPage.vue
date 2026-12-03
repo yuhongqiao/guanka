@@ -314,6 +314,18 @@ const acceptanceLines = computed(() =>
     .map((line) => line.trim())
     .filter((line) => line !== ''),
 )
+const requestRows = computed(() => {
+  const row = detail.value
+  if (!row) return []
+  const phase = currentPhaseRow.value?.phase ?? ''
+  const missing =
+    (phase === 'requirement' || phase === 'testing') &&
+    (row.acceptance ?? '')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '').length === 0
+  return [{ code: row.code, name: row.name, ...(missing ? { noAcceptance: true } : {}) }]
+})
 
 async function refresh() {
   await invalidateProject(project.value)
@@ -1131,7 +1143,7 @@ async function addComment() {
       :project="project"
       :version="detail?.version ?? ''"
       :phase="currentPhaseRow?.phase ?? ''"
-      :rows="detail ? [{ code: detail.code, name: detail.name }] : []"
+      :rows="requestRows"
       :can-manage="canManage"
       @close="reviewOpen = false"
       @created="asked"

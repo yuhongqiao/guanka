@@ -9,7 +9,9 @@ const messages: LocaleMessages = {
     code: '编码',
     name: '名称',
     template: '模板',
-    templateZh: '中文',
+    templateZh: '标准六阶段（中文）',
+    codeHint: '小写字母开头，只能用小写字母、数字和连字符，2～32 位。建好后不能改。',
+    templateHint: '带六个阶段的默认通过规则和过闸标准，建好后可以在项目设置的阶段配置里改。',
     onboarding: '接入已有项目',
     department: '部门',
     summary: '简介',
@@ -77,7 +79,11 @@ const messages: LocaleMessages = {
     code: 'Code',
     name: 'Name',
     template: 'Template',
-    templateZh: 'Chinese',
+    templateZh: 'Standard six phases (Chinese)',
+    codeHint:
+      'Starts with a lowercase letter. Use only lowercase letters, digits, and hyphens, 2–32 characters. It cannot be changed later.',
+    templateHint:
+      'Includes the default pass rules and gate criteria for six phases. Change them later in the project phase settings.',
     onboarding: 'Bring in an existing project',
     department: 'Department',
     summary: 'Summary',

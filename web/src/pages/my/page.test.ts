@@ -66,14 +66,45 @@ afterEach(() => {
 
 describe('workbench', () => {
   it('uses the workbench frame and keeps the empty state', async () => {
+    const emptyDesk = {
+      ...desk([]),
+      counts: {
+        tasks: 0,
+        bugs: 0,
+        reviews: 0,
+        cases: 0,
+        blockers: 0,
+        agentTasks: 0,
+        claimable: 0,
+      },
+      projects: [],
+      groups: [],
+      activity: [],
+    }
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') return json(emptyDesk)
       return json({ items: [], total: 0 })
     })
     const wrapper = await mountApp('/my')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('工作台'))
-    expect(wrapper.text()).toContain('手上没有待办')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('手上没有待办'))
+    expect(wrapper.text()).toContain('还没有参与的项目')
+    expect(wrapper.find('a[href="/projects?create=1"]').exists()).toBe(false)
     wrapper.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') return json(emptyDesk)
+      if (url.pathname === '/api/projects')
+        return json({ items: [], total: 0, allowedActions: ['create'] })
+      return json({ items: [], total: 0 })
+    })
+    const create = await mountApp('/my')
+    await vi.waitFor(() => expect(create.text()).toContain('新建项目'))
+    expect(create.text()).toContain('手上没有待办')
+    expect(create.text()).toContain('还没有参与的项目')
+    expect(create.find('a[href="/projects?create=1"]').text()).toContain('新建项目')
+    create.unmount()
   })
 
   it('groups work by project and can limit tasks to the current sprint', async () => {

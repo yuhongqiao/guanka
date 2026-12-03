@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { api, call } from '@/api/client'
+import { ApiError, api, call } from '@/api/client'
 import LineIcon from '@/components/LineIcon.vue'
 
 const props = defineProps<{
@@ -34,6 +34,16 @@ const { data: projects } = useQuery({
   queryKey: ['projects'],
   queryFn: () => call(api.GET('/api/projects')),
   enabled: computed(() => route.meta.public !== true),
+})
+const projectRecord = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  enabled: computed(() => project.value !== '' && route.meta.public !== true),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const projectMissing = computed(() => {
+  const err = projectRecord.error.value
+  return err instanceof ApiError && err.status === 404
 })
 
 const { data: openBugs } = useQuery({
@@ -67,6 +77,7 @@ const { data: pendingReviews } = useQuery({
 })
 
 const currentName = computed(() => {
+  if (projectMissing.value) return t('nav.pickProject')
   const found = (projects.value?.items ?? []).find((item) => item.code === project.value)
   return found?.name || project.value || t('nav.pickProject')
 })
@@ -268,6 +279,13 @@ watch(() => route.fullPath, closeMenus)
 watch(project, (code) => {
   if (code) remember(code)
 })
+watch(projectMissing, (missing) => {
+  const code = project.value
+  if (!missing || !code) return
+  const next = recent.value.filter((item) => item !== code)
+  recent.value = next
+  localStorage.setItem('guanka.recent', next.join(','))
+})
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   document.addEventListener('keydown', onKey)
@@ -411,7 +429,7 @@ async function jump() {
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ t('nav.portfolio') }}</span>
           </RouterLink>
         </div>
-        <template v-if="project">
+        <template v-if="project && !projectMissing">
           <p v-if="!collapsed" class="side-label">{{ currentName }}</p>
           <template v-for="group in projectGroups" :key="group.id">
             <button
@@ -552,7 +570,11 @@ async function jump() {
     </aside>
     <main class="app-main">
       <p class="sr-only" data-testid="shell-path" aria-hidden="true">{{ route.fullPath }}</p>
-      <slot />
+      <div v-if="projectMissing" class="mx-auto max-w-lg p-8" data-testid="project-missing">
+        <p>{{ t('nav.projectMissing') }}</p>
+        <RouterLink class="go-person mt-4" to="/projects">{{ t('nav.backToProjects') }}</RouterLink>
+      </div>
+      <slot v-else />
     </main>
   </div>
 </template>

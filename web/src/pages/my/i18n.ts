@@ -4,6 +4,7 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '工作台',
     empty: '手上没有待办',
+    noProjects: '还没有参与的项目',
     tasks: '我的任务',
     bugs: '我的缺陷',
     reviews: '待我验收',
@@ -43,6 +44,7 @@ const messages: LocaleMessages = {
   en: {
     title: 'Workbench',
     empty: 'Nothing is waiting on you',
+    noProjects: 'You are not on a project yet',
     tasks: 'My tasks',
     bugs: 'My bugs',
     reviews: 'Waiting on my review',

@@ -29,7 +29,7 @@ const tabs = [...docKinds, 'testing'] as const
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const baselineId = computed(() =>
@@ -49,6 +49,8 @@ const linked = ref<string[]>([])
 const baselineName = ref('')
 const formError = ref<unknown>(null)
 const busy = ref(false)
+const fileStart = ref('')
+let uploadTicket = 0
 
 const {
   data: page,
@@ -89,10 +91,22 @@ const currentDoc = computed((): Doc | null => {
 const canSubmit = computed(() => (page.value?.allowedActions ?? []).includes('submit'))
 const canBaseline = computed(() => (page.value?.allowedActions ?? []).includes('baseline'))
 const hasBody = computed(() => markdown.value.trim() !== '')
-const hasFile = computed(() => file.value !== null)
-const uploadReady = computed(
-  () => note.value.trim() !== '' && hasBody.value !== hasFile.value && !busy.value,
-)
+const uploadReady = computed(() => {
+  if (busy.value || note.value.trim() === '') return false
+  if (file.value) return true
+  return hasBody.value
+})
+const baselineDocs = computed(() => {
+  const sep = locale.value === 'en' ? ', ' : '、'
+  const text = docKinds
+    .map((name) => {
+      const current = page.value?.docs.find((item) => item.kind === name)?.current
+      const version = current && current.version >= 1 ? `v${current.version}` : '—'
+      return `${t(`master-docs.kind.${name}`)} ${version}`
+    })
+    .join(sep)
+  return t('master-docs.baselineHint', { docs: text })
+})
 const baselineReady = computed(() => baselineName.value.trim() !== '' && !busy.value)
 
 function codes(nodes: Node[], out: { code: string; name: string }[] = []) {
@@ -145,13 +159,41 @@ function toggleLinked(code: string, checked: boolean) {
   linked.value = checked ? [...linked.value, code] : linked.value.filter((item) => item !== code)
 }
 
-function openUpload() {
+function closeUpload() {
+  uploadTicket += 1
+  uploadOpen.value = false
+}
+
+async function openUpload() {
   formError.value = null
   note.value = ''
   markdown.value = ''
   file.value = null
   linked.value = []
+  fileStart.value = ''
+  const mine = ++uploadTicket
   uploadOpen.value = true
+  const doc = currentDoc.value
+  const kindName = tab.value
+  if (!doc) return
+  if (doc.format !== 'markdown') {
+    fileStart.value = doc.fileName ?? ''
+    return
+  }
+  try {
+    const response = await fetch(
+      `/api/projects/${project.value}/master-docs/${kindName}/versions/${doc.version}/file`,
+      { credentials: 'same-origin' },
+    )
+    if (!response.ok || mine !== uploadTicket || !uploadOpen.value) return
+    const type = response.headers.get('content-type') ?? ''
+    if (!type.includes('text/markdown') && !type.includes('text/plain')) return
+    const text = await response.text()
+    if (mine !== uploadTicket || !uploadOpen.value) return
+    markdown.value = text
+  } catch {
+    return
+  }
 }
 
 function openCompare() {
@@ -204,7 +246,7 @@ async function submitUpload() {
       )
       version = doc.version ? String(doc.version) : ''
     }
-    uploadOpen.value = false
+    closeUpload()
     succeeded(version ? translate('master-docs.uploaded', { version }) : translate('done.uploaded'))
     await refetch()
   } catch (err) {
@@ -484,7 +526,7 @@ function compareQuery(item: Doc) {
       </template>
     </WorkbenchPage>
   </AsyncState>
-  <Sheet :open="uploadOpen" :title="t('master-docs.upload')" @close="uploadOpen = false">
+  <Sheet :open="uploadOpen" :title="t('master-docs.upload')" @close="closeUpload">
     <form
       id="upload-master"
       data-testid="upload-form"
@@ -494,6 +536,9 @@ function compareQuery(item: Doc) {
       <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
       <Label for="master-note">{{ t('master-docs.note') }}</Label>
       <Input id="master-note" v-model="note" />
+      <p v-if="fileStart" class="text-sm text-muted" data-testid="file-start">
+        {{ t('master-docs.fileStart', { name: fileStart }) }}
+      </p>
       <Label for="master-body">{{ t('master-docs.markdown') }}</Label>
       <Textarea id="master-body" v-model="markdown" rows="8" />
       <Label for="master-file">{{ t('master-docs.file') }}</Label>
@@ -522,9 +567,7 @@ function compareQuery(item: Doc) {
       </fieldset>
     </form>
     <template #footer>
-      <Button variant="ghost" type="button" @click="uploadOpen = false">{{
-        t('actions.cancel')
-      }}</Button>
+      <Button variant="ghost" type="button" @click="closeUpload">{{ t('actions.cancel') }}</Button>
       <Button
         type="submit"
         form="upload-master"
@@ -540,6 +583,7 @@ function compareQuery(item: Doc) {
       <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
       <Label for="baseline-name">{{ t('master-docs.baselineName') }}</Label>
       <Input id="baseline-name" v-model="baselineName" data-testid="baseline-name" />
+      <p class="text-sm text-muted" data-testid="baseline-hint">{{ baselineDocs }}</p>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="baselineOpen = false">{{

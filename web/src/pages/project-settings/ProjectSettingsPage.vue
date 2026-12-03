@@ -40,6 +40,7 @@ const picked = ref<Record<string, string[]>>({})
 const agentName = ref('')
 const agentKind = ref('claude')
 const agentRole = ref('developer')
+const agentOwner = ref('')
 const createdToken = ref('')
 const createdMcp = ref('')
 const webhookOnce = ref('')
@@ -64,6 +65,10 @@ const {
   queryKey: computed(() => ['projects', project.value, 'project']),
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const meQuery = useQuery({
+  queryKey: ['me'],
+  queryFn: () => call(api.GET('/api/auth/me')),
 })
 const { data: members } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'members']),
@@ -523,13 +528,37 @@ async function savePhase(phase: string) {
   }
 }
 
+const agentOwners = computed(() =>
+  (members.value?.items ?? [])
+    .filter(
+      (item) =>
+        item.kind === 'human' &&
+        item.status === 'active' &&
+        Boolean(item.userId) &&
+        ['manager', 'developer', 'tester'].includes(item.role),
+    )
+    .map((item) => ({ id: item.userId ?? '', name: item.name })),
+)
+watch([agentOwners, () => meQuery.data.value?.id], () => {
+  const options = agentOwners.value
+  const self = meQuery.data.value?.id ?? ''
+  if (agentOwner.value && options.some((item) => item.id === agentOwner.value)) return
+  agentOwner.value = self && options.some((item) => item.id === self) ? self : ''
+})
+
 async function createAgent() {
+  if (!agentOwner.value) return
   error.value = null
   try {
     const created = await call(
       api.POST('/api/projects/{project}/agents', {
         params: { path: { project: project.value } },
-        body: { name: agentName.value, kind: agentKind.value, role: agentRole.value },
+        body: {
+          name: agentName.value,
+          kind: agentKind.value,
+          role: agentRole.value,
+          ownerId: agentOwner.value,
+        },
       }),
     )
     copiedWhat.value = ''
@@ -805,9 +834,21 @@ async function revoke(agent: { id: string; name: string }) {
               <option value="developer">{{ t('role.developer') }}</option>
               <option value="tester">{{ t('role.tester') }}</option>
               <option value="manager">{{ t('role.manager') }}</option>
+              <option value="guest">{{ t('role.guest') }}</option>
             </Select>
           </div>
-          <Button type="submit">{{ t('project-settings.addAgent') }}</Button>
+          <div class="sm:col-span-2">
+            <Label for="agent-owner">{{ t('project-settings.agentOwner') }}</Label>
+            <Select id="agent-owner" v-model="agentOwner" class="mt-1">
+              <option value="">{{ t('project-settings.pickOwner') }}</option>
+              <option v-for="item in agentOwners" :key="item.id" :value="item.id">
+                {{ item.name }}
+              </option>
+            </Select>
+          </div>
+          <Button type="submit" :disabled="!agentOwner">{{
+            t('project-settings.addAgent')
+          }}</Button>
         </form>
         <section class="rounded-lg border bg-white p-4 text-sm">
           <h2 class="text-base font-semibold">{{ t('project-settings.canTitle') }}</h2>

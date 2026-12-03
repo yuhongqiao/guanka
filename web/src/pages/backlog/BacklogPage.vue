@@ -141,6 +141,7 @@ async function register() {
 
 function openPlan() {
   planReason.value = ''
+  target.value = openVersions.value.length === 1 ? (openVersions.value[0]?.code ?? '') : ''
   showPlan.value = true
 }
 
@@ -362,7 +363,7 @@ async function savePoints(item: Requirement, raw: string) {
       <form id="pool-plan" class="space-y-3" @submit.prevent="plan">
         <Label for="pool-version">{{ t('requirements.version') }}</Label>
         <Select id="pool-version" v-model="target" required>
-          <option value="" disabled>{{ t('states.notSet') }}</option>
+          <option value="" disabled>{{ t('backlog.pickVersion') }}</option>
           <option v-for="item in openVersions" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>

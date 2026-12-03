@@ -107,6 +107,7 @@ describe('backlog page', () => {
     const plan = wrapper.findAll('button').find((button) => button.text() === '排进版本')
     await plan?.trigger('click')
     await vi.waitFor(() => wrapper.get('#pool-version'))
+    expect((wrapper.get('#pool-version').element as HTMLSelectElement).value).toBe('v1.0')
     await wrapper.get('#pool-version').setValue('v1.0')
     await flushPromises()
     expect(wrapper.find('#plan-reason').exists()).toBe(true)
@@ -127,6 +128,31 @@ describe('backlog page', () => {
     }
     expect(sent.reason).toBe('经理决定加入')
     expect(sent.version).toBe('v1.0')
+    wrapper.unmount()
+  })
+
+  it('asks for a version when more than one is open', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [
+            { id: 'v1', code: 'v1.0', scope: '', status: 'open', phases: [] },
+            { id: 'v2', code: 'v1.1', scope: '', status: 'open', phases: [] },
+          ],
+          total: 2,
+        })
+      }
+      return page(url, [requirement])
+    })
+    const wrapper = await mountApp('/projects/shop/backlog')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('退货'))
+    await wrapper.get('input[aria-label="REQ-001"]').setValue(true)
+    const plan = wrapper.findAll('button').find((button) => button.text() === '排进版本')
+    await plan?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#pool-version'))
+    const select = wrapper.get('#pool-version').element as HTMLSelectElement
+    expect(select.value).toBe('')
+    expect(select.textContent).toContain('请选择版本')
     wrapper.unmount()
   })
 })

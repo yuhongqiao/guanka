@@ -100,6 +100,11 @@ const groups = computed(() =>
     .filter((group) => group.items.length > 0),
 )
 const projects = computed(() => desk.data.value?.projects ?? [])
+const projectList = useQuery({
+  queryKey: ['projects', ''],
+  queryFn: () => call(api.GET('/api/projects', { params: { query: {} } })),
+})
+const canCreate = computed(() => (projectList.data.value?.allowedActions ?? []).includes('create'))
 const activity = computed(() => desk.data.value?.activity ?? [])
 
 async function claim(item: WorkRow) {
@@ -229,6 +234,12 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
       <Alert v-if="claimError" class="mb-3">{{ errorText(translate, claimError) }}</Alert>
       <EmptyState v-if="groups.length === 0">
         <p>{{ t('my.empty') }}</p>
+        <RouterLink
+          v-if="projects.length === 0 && canCreate"
+          class="go-person"
+          to="/projects?create=1"
+          >{{ t('projects.create') }}</RouterLink
+        >
       </EmptyState>
       <template v-else>
         <section v-for="group in groups" :key="group.project" class="mb-6">
@@ -281,7 +292,7 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
     <template #aside>
       <section>
         <h2 class="mb-2 text-sm font-medium text-ink">{{ t('my.myProjects') }}</h2>
-        <p v-if="projects.length === 0" class="text-sm text-muted">{{ t('my.empty') }}</p>
+        <p v-if="projects.length === 0" class="text-sm text-muted">{{ t('my.noProjects') }}</p>
         <ul v-else class="space-y-2">
           <li v-for="item in projects" :key="item.id">
             <RouterLink

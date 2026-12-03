@@ -15,7 +15,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import RadioGroup from '@/components/ui/radio-group.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { showWhen } from '@/lib/date'
+import { showMonthDay, showWhen } from '@/lib/date'
 import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
 import { notify, succeeded } from '@/lib/toast'
@@ -54,8 +54,24 @@ const {
 
 const canVote = computed(() => {
   if (!verdicts.includes(conclusion.value)) return false
+  if (conclusion.value === 'reject' && comment.value.trim() === '') return false
   return (review.value?.criteria ?? []).every((text) => checkResults.includes(checks[text] ?? ''))
 })
+const rejectCommentError = computed(() => {
+  const err = error.value
+  return (
+    err instanceof ApiError &&
+    err.code === 'REASON_REQUIRED' &&
+    err.details.some((item) => item.location === 'body.comment')
+  )
+})
+
+function neighborStatus(status: string) {
+  if (status === 'rejected') return translate('conclusion.reject')
+  const key = `reviewStatus.${status}`
+  const text = translate(key)
+  return text === key ? status : text
+}
 
 function markAllPass() {
   for (const text of review.value?.criteria ?? []) checks[text] = 'pass'
@@ -201,7 +217,9 @@ async function vote() {
   if (!canVote.value || !review.value) return
   const ok = await confirm({
     title: voteTitle(),
-    body: translate('review.confirmVoteBody'),
+    body: translate('review.confirmVoteBody', {
+      conclusion: translate(`conclusion.${conclusion.value}`),
+    }),
     action: translate('review.submitVote'),
   })
   if (!ok) return
@@ -309,6 +327,32 @@ async function withdraw() {
           />
           {{ showWhen(review.createdAt, new Date(), t('time.yesterday')) }}
         </p>
+        <p v-if="review.previous" class="mt-1 text-sm">
+          <RouterLink
+            data-testid="review-previous"
+            :to="`/projects/${project}/reviews/${review.previous.id}`"
+          >
+            {{
+              t('review.previous', {
+                status: neighborStatus(review.previous.status),
+                date: showMonthDay(review.previous.createdAt),
+              })
+            }}
+          </RouterLink>
+        </p>
+        <p v-if="review.next" class="mt-1 text-sm">
+          <RouterLink
+            data-testid="review-next"
+            :to="`/projects/${project}/reviews/${review.next.id}`"
+          >
+            {{
+              t('review.next', {
+                status: neighborStatus(review.next.status),
+                date: showMonthDay(review.next.createdAt),
+              })
+            }}
+          </RouterLink>
+        </p>
       </template>
       <template #actions>
         <Button type="button" data-testid="review-export" @click="exportReport">{{
@@ -352,6 +396,9 @@ async function withdraw() {
                   <span v-else>{{ link }}</span>
                 </li>
               </ul>
+              <p v-if="item.noAcceptance" class="text-sm text-warning" data-testid="no-acceptance">
+                {{ t('review.noAcceptance') }}
+              </p>
               <p v-if="gapFor(item.requirement)" class="text-sm text-danger" data-testid="test-gap">
                 {{
                   gapFor(item.requirement)?.kind === 'none'
@@ -407,6 +454,25 @@ async function withdraw() {
                   bugs: item.bugs.join('、'),
                 })
               }}
+            </li>
+          </ul>
+        </section>
+        <section
+          v-if="review.status === 'pending' && (review.currentDocs ?? []).length"
+          data-testid="current-docs"
+        >
+          <h2 class="font-medium">{{ t('review.currentDocs') }}</h2>
+          <ul class="mt-2 space-y-1 text-sm">
+            <li v-for="doc in review.currentDocs" :key="doc.kind">
+              <RouterLink
+                v-if="doc.version > 0"
+                class="underline"
+                :to="`/projects/${project}/master-docs?kind=${doc.kind}&version=${doc.version}`"
+              >
+                {{ t(`master-docs.kind.${doc.kind}`) }}
+                {{ t('master-docs.version', { version: doc.version }) }}
+              </RouterLink>
+              <span v-else>{{ t(`master-docs.kind.${doc.kind}`) }} —</span>
             </li>
           </ul>
         </section>
@@ -578,9 +644,24 @@ async function withdraw() {
             <Label for="deadline">{{ t('review.deadline') }}</Label>
             <Input id="deadline" v-model="deadline" type="date" />
           </template>
-          <Label for="vote-comment">{{ t('review.comment') }}</Label>
+          <Label for="vote-comment">
+            {{ t('review.comment') }}
+            <span v-if="conclusion === 'reject'" class="text-danger">{{
+              t('review.required')
+            }}</span>
+          </Label>
+          <p v-if="conclusion === 'reject'" class="text-sm text-muted">
+            {{ t('review.rejectNeedsComment') }}
+          </p>
           <Textarea id="vote-comment" v-model="comment" rows="3" />
-          <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+          <p
+            v-if="rejectCommentError"
+            class="text-sm text-danger"
+            data-testid="reject-comment-error"
+          >
+            {{ t('review.rejectNeedsComment') }}
+          </p>
+          <Alert v-if="error && !rejectCommentError">{{ errorText(translate, error) }}</Alert>
           <Button type="submit" :disabled="!canVote">{{ t('review.submitVote') }}</Button>
         </form>
         <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>

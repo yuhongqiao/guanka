@@ -284,7 +284,7 @@ describe('master documents page', () => {
     const uploaded = new File(['# 方案'], '方案.md', { type: 'text/markdown' })
     Object.defineProperty(input.element, 'files', { configurable: true, value: [uploaded] })
     await input.trigger('change')
-    expect(page.get('[data-testid="upload-submit"]').attributes('disabled')).toBeDefined()
+    expect(page.get('[data-testid="upload-submit"]').attributes('disabled')).toBeUndefined()
     Object.defineProperty(input.element, 'files', { configurable: true, value: [] })
     await input.trigger('change')
     await page.get('[data-testid="upload-form"]').trigger('submit')
@@ -294,6 +294,9 @@ describe('master documents page', () => {
     )
 
     await page.get('[data-testid="baseline-open"]').trigger('click')
+    expect(page.get('[data-testid="baseline-hint"]').text()).toBe(
+      '会记下四类主文档现在的版本：需求说明 v2、原型 v1、开发方案 —、测试方案 v1。',
+    )
     expect(page.get('[data-testid="baseline-submit"]').attributes('disabled')).toBeDefined()
     await page.get('[data-testid="baseline-name"]').setValue('v1.1')
     await page
@@ -327,6 +330,48 @@ describe('master documents page', () => {
     again.unmount()
   })
 
+  it('starts online editing from the current markdown, and stays blank for a file', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/master-docs/requirements/versions/2/file')) {
+        return new Response('# 需求说明\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/markdown; charset=utf-8' },
+        })
+      }
+      if (url.pathname.endsWith('/master-docs')) return json(live)
+      return shell(url)
+    })
+    const page = await mountApp('/projects/shop/master-docs')
+    await vi.waitFor(() => page.get('[data-testid="upload-open"]'))
+    await page.get('[data-testid="upload-open"]').trigger('click')
+    await vi.waitFor(() =>
+      expect((page.get('#master-body').element as HTMLTextAreaElement).value).toContain(
+        '# 需求说明',
+      ),
+    )
+    expect(page.find('[data-testid="file-start"]').exists()).toBe(false)
+    page.unmount()
+
+    const file = await mountApp('/projects/shop/master-docs?kind=prototype')
+    await vi.waitFor(() => file.get('[data-testid="upload-open"]'))
+    await file.get('[data-testid="upload-open"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(file.get('[data-testid="file-start"]').text()).toContain(
+        '当前版本是文件（proto.zip）',
+      ),
+    )
+    expect((file.get('#master-body').element as HTMLTextAreaElement).value).toBe('')
+    file.unmount()
+
+    const blank = await mountApp('/projects/shop/master-docs?kind=design')
+    await vi.waitFor(() => blank.get('[data-testid="upload-open"]'))
+    await blank.get('[data-testid="upload-open"]').trigger('click')
+    await flushPromises()
+    expect((blank.get('#master-body').element as HTMLTextAreaElement).value).toBe('')
+    expect(blank.find('[data-testid="file-start"]').exists()).toBe(false)
+    blank.unmount()
+  })
+
   it('compares two baselines and asks for a choice first', async () => {
     stubFetch((url) => {
       if (url.pathname.endsWith('/master-docs/compare')) {
@@ -340,6 +385,7 @@ describe('master documents page', () => {
               right: { ...requirements, format: 'markdown' },
               lines: [{ op: 'add', text: '再做退货' }],
             },
+            { kind: 'prototype', left: null, right: null, lines: [] },
           ],
           requirements: [
             {
@@ -357,12 +403,14 @@ describe('master documents page', () => {
     })
     const pick = await mountApp('/projects/shop/master-docs/compare')
     await vi.waitFor(() => expect(pick.text()).toContain('先选择要对比的两边'))
+    expect((pick.get('#compare-kind').element as HTMLSelectElement).value).toBe('requirements')
     expect(pick.text()).toContain('当前版本')
     expect(pick.text()).toContain('v1.0 方案签字')
     pick.unmount()
 
     const page = await mountApp('/projects/shop/master-docs/compare?left=b1&right=current')
     await vi.waitFor(() => expect(page.text()).toContain('再做退货'))
+    expect(page.get('[data-testid="compare-neither"]').text()).toContain('两边都没有')
     expect(page.get('[data-testid="compare-lines"]').html()).toContain('text-success')
     expect(page.text()).toContain('新增 REQ-003 退货')
     expect(page.text()).toContain('当前版本')

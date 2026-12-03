@@ -127,6 +127,9 @@ describe('projects page', () => {
       onboarding: false,
       ownerId: me.id,
     })
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="shell-path"]').text()).toContain('/projects/late'),
+    )
     wrapper.unmount()
   })
 
@@ -137,6 +140,22 @@ describe('projects page', () => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (url.pathname === '/api/templates')
         return json({ items: [{ id: 'zh-CN', name: '中文', directory: 'zh' }], total: 1 })
+      if (url.pathname === '/api/projects/shop/onboarding') {
+        return json({
+          allowedActions: [],
+          backfilledPhases: 0,
+          dependencies: 0,
+          importedRequirements: 0,
+          instructions: '',
+          lastSyncOk: false,
+          onboarding: true,
+          publicUrl: 'http://localhost',
+          repoBound: false,
+          requirements: [],
+          template: 'zh-CN',
+        })
+      }
+      if (url.pathname === '/api/projects/shop') return json(shop)
       if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
       if (url.pathname === '/api/projects') return json(shop)
       return json({ items: [], total: 0 })
@@ -145,7 +164,7 @@ describe('projects page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
     await clickText(wrapper, '新建项目')
     await vi.waitFor(() => wrapper.get('#project-template'))
-    expect(wrapper.get('#project-template').text()).toContain('中文')
+    expect(wrapper.get('#project-template').text()).toContain('标准六阶段（中文）')
     await fill(wrapper, 'project-code', 'shop')
     await fill(wrapper, 'project-name', '门店收银')
     await wrapper.get('#project-onboarding').setValue(true)
@@ -156,6 +175,11 @@ describe('projects page', () => {
       template: 'zh-CN',
       onboarding: true,
     })
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="shell-path"]').text()).toContain(
+        '/projects/shop/onboarding',
+      ),
+    )
     wrapper.unmount()
   })
 
@@ -332,5 +356,49 @@ describe('projects page', () => {
       localStorage.clear()
       i18n.global.locale.value = 'zh-CN'
     }
+  })
+
+  it('explains the project code and opens the drawer from the address', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/templates') {
+        return json({ items: [{ id: 'zh-CN', name: '中文', directory: 'zh' }], total: 1 })
+      }
+      if (url.pathname === '/api/projects' && (init?.method ?? 'GET') === 'GET') return json(list())
+      if (url.pathname === '/api/projects') {
+        return json(
+          {
+            error: {
+              code: 'VALIDATION_FAILED',
+              message: 'bad code',
+              details: [{ location: 'body.code', message: 'invalid' }],
+            },
+          },
+          422,
+        )
+      }
+      return json({ items: [], total: 0 })
+    })
+    const opened = await mountApp('/projects?create=1')
+    await vi.waitFor(() => opened.get('#project-code'))
+    const hint = opened.get('[data-testid="project-code-hint"]')
+    expect(hint.text()).toContain('小写字母开头')
+    expect(hint.text()).toContain('建好后不能改')
+    expect(hint.classes()).not.toContain('text-danger')
+    expect(opened.get('[data-testid="project-submit"]').attributes('disabled')).toBeDefined()
+    expect(opened.text()).toContain('带六个阶段的默认通过规则和过闸标准')
+    await fill(opened, 'project-code', 'Bad')
+    await flushPromises()
+    expect(opened.get('[data-testid="project-code-hint"]').classes()).toContain('text-danger')
+    expect(opened.get('[data-testid="project-submit"]').attributes('disabled')).toBeDefined()
+    await fill(opened, 'project-code', 'shop')
+    await fill(opened, 'project-name', '门店')
+    await flushPromises()
+    expect(opened.get('[data-testid="project-code-hint"]').classes()).not.toContain('text-danger')
+    expect(opened.get('[data-testid="project-submit"]').attributes('disabled')).toBeUndefined()
+    await submitProject(opened)
+    expect(opened.get('[data-testid="project-code-hint"]').classes()).toContain('text-danger')
+    expect(opened.text()).not.toContain('请检查这一项')
+    opened.unmount()
   })
 })

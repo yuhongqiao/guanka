@@ -36,7 +36,28 @@ describe('agent connection guide', () => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
       if (url.pathname === '/api/projects/shop' && init?.method === 'GET') return json(project)
-      if (url.pathname === '/api/projects/shop/members') return json({ items: [] })
+      if (url.pathname === '/api/projects/shop/members') {
+        return json({
+          items: [
+            {
+              id: me.id,
+              kind: 'human',
+              userId: me.id,
+              name: 'Ada',
+              role: 'developer',
+              status: 'active',
+            },
+            {
+              id: '00000000-0000-0000-0000-0000000000b1',
+              kind: 'human',
+              userId: '00000000-0000-0000-0000-0000000000b1',
+              name: '业务员',
+              role: 'business',
+              status: 'active',
+            },
+          ],
+        })
+      }
       if (url.pathname === '/api/projects/shop/phases') return json([])
       if (url.pathname === '/api/projects/shop/agents' && init?.method === 'POST') {
         return json({
@@ -66,6 +87,8 @@ describe('agent connection guide', () => {
 
     const name = wrapper.get('#agent-name')
     await name.setValue('助手')
+    expect((wrapper.get('#agent-owner').element as HTMLSelectElement).value).toBe(me.id)
+    expect(wrapper.get('#agent-owner').text()).not.toContain('业务员')
     await name.element
       .closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
@@ -397,6 +420,10 @@ describe('project settings page', () => {
     const wrapper = await mountApp('/projects/shop/settings?tab=agents')
     await vi.waitFor(() => wrapper.get('#agent-name'))
     await wrapper.get('#agent-name').setValue('助手')
+    expect(wrapper.get('#agent-owner').text()).toContain('林夏')
+    expect(wrapper.get('#agent-owner').text()).not.toContain('周宁')
+    expect(wrapper.get('#agent-role').text()).toContain('访客')
+    await wrapper.get('#agent-owner').setValue(ada.userId)
     await wrapper
       .get('#agent-name')
       .element.closest('form')
@@ -413,7 +440,7 @@ describe('project settings page', () => {
     for (const button of copies) expect(button.classes()).not.toContain('bg-primary')
     const created = calls.find((call) => call.method === 'POST' && call.path.endsWith('/agents'))
     expect(created?.body).toContain('助手')
-    expect(created?.body).not.toContain('ownerId')
+    expect(created?.body).toContain(ada.userId)
 
     const saved = wrapper.findAll('button').find((button) => button.text() === '我已保存，关闭')
     expect(saved?.classes()).toContain('bg-primary')
@@ -445,6 +472,7 @@ describe('project settings page', () => {
     const wrapper = await mountApp('/projects/shop/settings?tab=agents')
     await vi.waitFor(() => wrapper.get('#agent-name'))
     await wrapper.get('#agent-name').setValue('助手')
+    await wrapper.get('#agent-owner').setValue(ada.userId)
     await wrapper
       .get('#agent-name')
       .element.closest('form')

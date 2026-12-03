@@ -139,13 +139,17 @@ describe('board page', () => {
 
     stubFetch((url, init) => page(url, init, 'empty'))
     const empty = await mountApp('/projects/shop')
-    await vi.waitFor(() => expect(empty.text()).toContain('还没有未关闭的版本'))
+    await vi.waitFor(() => expect(empty.text()).toContain('这个项目还没有打开的版本。'))
+    expect(empty.text()).toContain('门店')
+    expect(empty.text()).toContain('先建一个版本')
+    expect(empty.find('a[href="/projects/shop/versions?create=1"]').text()).toContain('建版本')
     expect(empty.text()).not.toContain('规范问题')
     empty.unmount()
 
     stubFetch((url, init) => page(url, init, 'error'))
     const failed = await mountApp('/projects/shop')
     await vi.waitFor(() => expect(failed.text()).toContain('服务暂时不可用'))
+    expect(failed.text()).toContain('重试')
     failed.unmount()
 
     stubFetch((url, init) => page(url, init, 'data'))
@@ -174,6 +178,89 @@ describe('board page', () => {
       data.get('[data-testid="cell-REQ-001-requirement"]').find('[data-stamp="pass"]').exists(),
     ).toBe(false)
     data.unmount()
+  })
+
+  it('shows a rejection on the board and in the request dialog', async () => {
+    const rejected = {
+      ...board,
+      requirements: [
+        {
+          ...board.requirements[0],
+          blocker: '等资料',
+          noAcceptance: true,
+          rejection: {
+            reviewId: '00000000-0000-0000-0000-000000000030',
+            phase: 'requirement',
+            date: '2026-12-03',
+            comments: ['李四：验收标准写不清'],
+          },
+        },
+      ],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json(rejected)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="rejection-link"]').text()).toContain('需求关验收不通过'),
+    )
+    const link = wrapper.get('[data-testid="rejection-link"]')
+    expect(link.attributes('href')).toBe(
+      '/projects/shop/reviews/00000000-0000-0000-0000-000000000030',
+    )
+    expect(link.attributes('title')).toBe('李四：验收标准写不清')
+    expect(link.element.parentElement?.textContent).toContain('等资料')
+    const ask = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await ask?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('上次验收不通过（12-03）'))
+    expect(wrapper.text()).toContain('李四：验收标准写不清')
+    expect(wrapper.text()).toContain('看那次评审')
+    expect(wrapper.get('[data-testid="no-acceptance"]').text()).toContain('没有验收标准')
+    wrapper.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) {
+        return json({
+          ...rejected,
+          currentPhase: 'design',
+          requirements: [
+            {
+              ...rejected.requirements[0],
+              phases: [
+                'passed',
+                'passed',
+                'in_progress',
+                'not_started',
+                'not_started',
+                'not_started',
+              ],
+            },
+          ],
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const design = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(design.text()).toContain('REQ-001'))
+    const askDesign = design.findAll('button').find((button) => button.text() === '申请验收')
+    await askDesign?.trigger('click')
+    await vi.waitFor(() =>
+      expect(design.find('[data-testid="request-review"]').exists()).toBe(true),
+    )
+    expect(design.find('[data-testid="no-acceptance"]').exists()).toBe(false)
+    design.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole: 'developer' })
+      if (url.pathname.endsWith('/board'))
+        return json({ versions: [], gates: [], requirements: [], blockers: [] })
+      return page(url, init, 'empty')
+    })
+    const guest = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(guest.text()).toContain('请项目经理建一个版本。'))
+    expect(guest.find('a[href="/projects/shop/versions?create=1"]').exists()).toBe(false)
+    guest.unmount()
   })
 
   it('shows project health, and hides it when the project has none', async () => {

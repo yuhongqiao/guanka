@@ -8,9 +8,15 @@ import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { showMonthDay } from '@/lib/date'
 import { errorText, noApproverView, reviewFailure } from '@/lib/errors'
 
-export type ReviewRequestRow = { code: string; name: string }
+export type ReviewRequestRow = {
+  code: string
+  name: string
+  noAcceptance?: boolean
+  rejection?: { reviewId: string; phase: string; date: string; comments?: string[] }
+}
 
 const props = defineProps<{
   open: boolean
@@ -37,6 +43,18 @@ let ticket = 0
 let gapTicket = 0
 
 const selected = computed(() => props.rows.filter((row) => picked.value[row.code]))
+const warnAcceptance = computed(() => props.phase === 'requirement' || props.phase === 'testing')
+const pastRejections = computed(() => {
+  const seen = new Set<string>()
+  const out: NonNullable<ReviewRequestRow['rejection']>[] = []
+  for (const row of selected.value) {
+    const rejection = row.rejection
+    if (!rejection || seen.has(rejection.reviewId)) continue
+    seen.add(rejection.reviewId)
+    out.push(rejection)
+  }
+  return out
+})
 const shownReminders = computed(() =>
   reminders.value.filter((item) => picked.value[item.code] && item.bugs.length > 0),
 )
@@ -187,6 +205,17 @@ async function submit() {
       @submit.prevent="submit"
     >
       <slot />
+      <div v-if="pastRejections.length" class="space-y-2 text-sm" data-testid="past-rejections">
+        <div v-for="item in pastRejections" :key="item.reviewId">
+          <p>{{ t('review.lastRejected', { date: showMonthDay(item.date) }) }}</p>
+          <p v-for="(line, index) in item.comments ?? []" :key="index" class="whitespace-pre-wrap">
+            {{ line }}
+          </p>
+          <RouterLink class="text-primary" :to="`/projects/${project}/reviews/${item.reviewId}`">
+            {{ t('review.seeReview') }}
+          </RouterLink>
+        </div>
+      </div>
       <label v-for="row in rows" :key="row.code" class="flex items-center gap-2 text-sm">
         <input
           v-model="picked[row.code]"
@@ -194,6 +223,13 @@ async function submit() {
           :data-testid="`request-req-${row.code}`"
         />
         <span>{{ row.code }} {{ row.name }}</span>
+        <span
+          v-if="warnAcceptance && row.noAcceptance"
+          class="text-warning"
+          data-testid="no-acceptance"
+        >
+          {{ t('review.noAcceptance') }}
+        </span>
       </label>
       <ul v-if="shownGaps.length" class="space-y-1 text-sm text-danger" data-testid="test-gaps">
         <li v-for="item in shownGaps" :key="item.requirement">

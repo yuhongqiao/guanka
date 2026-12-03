@@ -37,7 +37,7 @@ const ready = computed(() => versionReady.value || baselineReady.value)
 
 const pickLeft = ref(left.value || 'current')
 const pickRight = ref(right.value || 'current')
-const pickKind = ref(kind.value || 'design')
+const pickKind = ref(kind.value || 'requirements')
 const pickFrom = ref(leftVersion.value >= 1 ? String(leftVersion.value) : '1')
 const pickTo = ref(rightVersion.value >= 1 ? String(rightVersion.value) : '2')
 const versionsReady = computed(() => Number(pickFrom.value) >= 1 && Number(pickTo.value) >= 1)
@@ -137,8 +137,15 @@ function markdownSide(doc: Doc | null | undefined) {
             class="rounded-lg border border-line bg-white p-4"
           >
             <h2 class="text-base font-semibold">{{ t(`master-docs.kind.${doc.kind}`) }}</h2>
+            <p
+              v-if="!doc.left && !doc.right"
+              class="mt-2 text-sm text-muted"
+              data-testid="compare-neither"
+            >
+              {{ t('master-docs.neither') }}
+            </p>
             <div
-              v-if="markdownSide(doc.left) || markdownSide(doc.right)"
+              v-else-if="markdownSide(doc.left) || markdownSide(doc.right)"
               data-testid="compare-lines"
             >
               <p v-if="(doc.lines ?? []).length === 0" class="mt-2 text-sm text-muted">

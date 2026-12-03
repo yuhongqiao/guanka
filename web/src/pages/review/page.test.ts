@@ -103,6 +103,67 @@ describe('review master documents', () => {
     expect(approved.text()).toContain('测试方案 —')
     updated.unmount()
   })
+
+  it('shows the current documents, the neighbors, and a missing acceptance standard', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({
+            ...review,
+            phase: 'requirement',
+            currentDocs: [
+              { kind: 'requirements', version: 2 },
+              { kind: 'prototype', version: 0 },
+              { kind: 'design', version: 0 },
+              { kind: 'test_plan', version: 0 },
+            ],
+            previous: {
+              id: '00000000-0000-0000-0000-000000000031',
+              status: 'rejected',
+              createdAt: '2026-12-03T12:00:00Z',
+            },
+            next: {
+              id: '00000000-0000-0000-0000-000000000032',
+              status: 'pending',
+              createdAt: '2026-12-05T12:00:00Z',
+            },
+            items: [{ requirement: 'REQ-003', name: '退货', links: [], noAcceptance: true }],
+          })
+        : shell(url),
+    )
+    const page = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(page.get('[data-testid="current-docs"]').text()).toContain('当前主文档'),
+    )
+    const docs = page.get('[data-testid="current-docs"]')
+    expect(docs.get('a').attributes('href')).toContain('kind=requirements')
+    expect(docs.get('a').attributes('href')).toContain('version=2')
+    expect(docs.text()).toContain('原型 —')
+    expect(page.get('[data-testid="review-previous"]').text()).toContain('上一次：不通过（12-03）')
+    expect(page.get('[data-testid="review-previous"]').attributes('href')).toContain(
+      '00000000-0000-0000-0000-000000000031',
+    )
+    expect(page.get('[data-testid="review-next"]').text()).toContain('下一次：待审（12-05）')
+    expect(page.get('[data-testid="no-acceptance"]').text()).toContain('没有验收标准')
+    expect(page.find('[data-testid="approved-docs"]').exists()).toBe(false)
+    page.unmount()
+
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({
+            ...review,
+            phase: 'design',
+            status: 'passed',
+            items: [{ requirement: 'REQ-003', name: '退货', links: [] }],
+            currentDocs: [],
+          })
+        : shell(url),
+    )
+    const later = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(later.text()).toContain('退货'))
+    expect(later.find('[data-testid="current-docs"]').exists()).toBe(false)
+    expect(later.find('[data-testid="no-acceptance"]').exists()).toBe(false)
+    later.unmount()
+  })
 })
 
 describe('review vote stamp', () => {

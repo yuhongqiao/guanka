@@ -3,6 +3,15 @@ export function showDate(value: string | undefined): string {
   return value.slice(0, 10)
 }
 
+/** Month and day, MM-DD. A date with no time is sliced. A timestamp uses the local calendar. */
+export function showMonthDay(value: string | undefined): string {
+  if (!value) return ''
+  if (!value.includes('T')) return value.slice(5, 10)
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(5, 10)
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 function pad(value: number) {
   return String(value).padStart(2, '0')
 }

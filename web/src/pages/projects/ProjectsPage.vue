@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { api, call } from '@/api/client'
+import { ApiError, api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
@@ -203,6 +203,23 @@ const templateId = ref('zh-CN')
 const onboarding = ref(false)
 const error = ref<unknown>(null)
 const saving = ref(false)
+const projectCodePattern = /^[a-z][a-z0-9-]{1,31}$/
+const codeInvalid = computed(() => {
+  const value = code.value.trim()
+  return value !== '' && !projectCodePattern.test(value)
+})
+const codeFormatError = computed(() => {
+  const err = error.value
+  return (
+    err instanceof ApiError &&
+    err.code === 'VALIDATION_FAILED' &&
+    err.details.some((item) => item.location === 'body.code')
+  )
+})
+const codeHintBad = computed(() => codeInvalid.value || codeFormatError.value)
+const canSubmitProject = computed(
+  () => projectCodePattern.test(code.value.trim()) && name.value.trim() !== '',
+)
 
 watch(canOverview, (ok) => {
   if (projects.data.value && view.value === 'overview' && !ok) {
@@ -347,6 +364,18 @@ function closeSheets() {
   editingCode.value = ''
 }
 
+watch(
+  [() => route.query.create, () => projects.isFetched.value],
+  () => {
+    if (route.query.create !== '1' || !projects.isFetched.value) return
+    if (canCreate.value) openCreate()
+    const query = { ...route.query }
+    delete query.create
+    void router.replace({ query })
+  },
+  { immediate: true },
+)
+
 function profileBody(draft: ProjectProfile) {
   return {
     name: draft.name.trim(),
@@ -382,13 +411,16 @@ async function saveEdit(draft: ProjectProfile) {
 }
 
 async function save() {
+  if (!canSubmitProject.value) return
   error.value = null
   saving.value = true
+  const made = code.value.trim()
+  const onboard = onboarding.value
   try {
     await call(
       api.POST('/api/projects', {
         body: {
-          code: code.value.trim(),
+          code: made,
           name: name.value.trim(),
           ...(summary.value.trim() ? { summary: summary.value.trim() } : {}),
           ...(departmentId.value ? { departmentId: departmentId.value } : {}),
@@ -396,7 +428,7 @@ async function save() {
           ...(startsOn.value ? { startsOn: startsOn.value } : {}),
           ...(endsOn.value ? { endsOn: endsOn.value } : {}),
           template: templateId.value || 'zh-CN',
-          onboarding: onboarding.value,
+          onboarding: onboard,
         },
       }),
     )
@@ -404,6 +436,7 @@ async function save() {
     succeeded(translate('projects.created'))
     await client.invalidateQueries({ queryKey: ['projects'] })
     await client.invalidateQueries({ queryKey: ['portfolio'] })
+    await router.push(onboard ? `/projects/${made}/onboarding` : `/projects/${made}`)
   } catch (err) {
     error.value = err
   } finally {
@@ -781,7 +814,16 @@ function whenText(value: string | undefined) {
         <div>
           <Label for="project-code">{{ t('projects.code') }}</Label>
           <Input id="project-code" v-model="code" class="mt-1" required />
-          <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.code') }}</p>
+          <p
+            data-testid="project-code-hint"
+            class="mt-1 text-sm"
+            :class="codeHintBad ? 'text-danger' : 'text-muted'"
+          >
+            {{ t('projects.codeHint') }}
+          </p>
+          <p v-if="!codeFormatError" class="text-sm text-danger">
+            {{ fieldMessage(translate, error, 'body.code') }}
+          </p>
         </div>
         <div>
           <Label for="project-name">{{ t('projects.name') }}</Label>
@@ -804,6 +846,7 @@ function whenText(value: string | undefined) {
               {{ item.name }}
             </option>
           </Select>
+          <p class="mt-1 text-sm text-muted">{{ t('projects.templateHint') }}</p>
         </div>
         <label class="flex items-center gap-2 text-sm" for="project-onboarding">
           <Checkbox
@@ -842,7 +885,12 @@ function whenText(value: string | undefined) {
         <Button variant="ghost" type="button" @click="closeSheets">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" form="project-form" :disabled="saving">
+        <Button
+          type="submit"
+          form="project-form"
+          data-testid="project-submit"
+          :disabled="saving || (!editingCode && !canSubmitProject)"
+        >
           {{ editingCode ? t('actions.save') : t('projects.create') }}
         </Button>
       </template>

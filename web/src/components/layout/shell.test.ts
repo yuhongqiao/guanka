@@ -68,6 +68,43 @@ describe('shell', () => {
     expect(wrapper.text()).toContain('先选择一个项目')
   })
 
+  it('explains a missing project and still retries a server error', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') {
+        return json({ error: { code: 'NOT_FOUND', message: 'missing' } }, 404)
+      }
+      return json({ items: [], total: 0 })
+    })
+    const missing = await mountApp('/projects/shop')
+    await vi.waitFor(() =>
+      expect(missing.get('[data-testid="project-missing"]').text()).toContain(
+        '没有这个项目，或你不是它的成员。',
+      ),
+    )
+    const back = missing.get('[data-testid="project-missing"]').get('a[href="/projects"]')
+    expect(back.text()).toContain('回到项目列表')
+    expect(missing.text()).not.toContain('需求池')
+    expect(missing.text()).not.toContain('重试')
+    expect(missing.text()).toContain('选择项目')
+    missing.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/board')) {
+        return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+      }
+      return json({ items: [], total: 0 })
+    })
+    const failed = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(failed.text()).toContain('重试'))
+    expect(failed.text()).toContain('需求池')
+    failed.unmount()
+  })
+
   it('shows the organization pages to a manager and hides the admin link', async () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') {

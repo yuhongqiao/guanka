@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError, api, call } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach } from '@/lib/phases'
@@ -125,14 +126,21 @@ async function remove(id: string) {
         :key="item.id"
         class="rounded border bg-white p-2 text-sm"
       >
-        <img
+        <a
           v-if="item.contentType.startsWith('image/')"
-          :src="href(item.id)"
-          :alt="item.filename"
-          class="max-h-48 rounded"
-        />
+          data-testid="attachment-image"
+          :href="href(item.id)"
+          target="_blank"
+          rel="noopener"
+        >
+          <img :src="href(item.id)" :alt="item.filename" class="max-h-48 rounded" />
+        </a>
         <a v-else class="underline" :href="href(item.id)">{{ item.filename }}</a>
+        <p>{{ item.filename }}</p>
         <p class="text-neutral-500">{{ item.uploaderName }}</p>
+        <p class="text-neutral-500">
+          {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
+        </p>
         <Button v-if="canUpload" variant="ghost" :disabled="busy" @click="remove(item.id)">{{
           t('attachments.remove')
         }}</Button>

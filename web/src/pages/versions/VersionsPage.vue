@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
@@ -23,6 +23,7 @@ import type { components } from '@/api/schema'
 type Version = components['schemas']['Version']
 
 const route = useRoute()
+const router = useRouter()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const code = computed(() => String(route.params.project))
@@ -35,11 +36,12 @@ const historyCode = ref('')
 const scope = ref('')
 const reason = ref('')
 const dates = reactive<Record<string, string>>({})
+const createDates = reactive<Record<string, string>>({})
 const closing = ref<Version | null>(null)
 const moveTarget = ref('')
 const moveReason = ref('')
 
-const { data: projectInfo } = useQuery({
+const { data: projectInfo, isFetched: projectFetched } = useQuery({
   queryKey: computed(() => ['projects', code.value, 'project']),
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: code.value } } })),
@@ -127,6 +129,25 @@ function scopeFrom(change: { fromVersion?: string; fromKind?: string }) {
   return t('requirements.pool')
 }
 
+function openCreate() {
+  draftCode.value = ''
+  draftScope.value = ''
+  for (const phase of PHASES) createDates[phase] = ''
+  creating.value = true
+}
+
+watch(
+  [() => route.query.create, projectFetched],
+  () => {
+    if (route.query.create !== '1' || !projectFetched.value) return
+    if (manager.value) openCreate()
+    const query = { ...route.query }
+    delete query.create
+    void router.replace({ query })
+  },
+  { immediate: true },
+)
+
 function edit(item: Version) {
   editing.value = item.code
   scope.value = item.scope
@@ -137,6 +158,8 @@ function edit(item: Version) {
 
 async function create() {
   error.value = null
+  const planned: Record<string, string> = {}
+  for (const phase of PHASES) planned[phase] = createDates[phase] ?? ''
   try {
     await call(
       api.POST('/api/projects/{project}/versions', {
@@ -144,6 +167,7 @@ async function create() {
         body: {
           code: draftCode.value,
           ...(draftScope.value ? { scope: draftScope.value } : {}),
+          dates: planned,
         },
       }),
     )
@@ -229,7 +253,7 @@ async function save(item: Version, status = item.status) {
 <template>
   <ListPage :title="t('versions.title')" :total="versions?.total">
     <template #actions>
-      <Button v-if="manager" @click="creating = true">{{ t('versions.create') }}</Button>
+      <Button v-if="manager" @click="openCreate">{{ t('versions.create') }}</Button>
     </template>
     <Sheet :open="creating" :title="t('versions.create')" @close="creating = false">
       <form id="create-version" class="grid gap-3" @submit.prevent="create">
@@ -240,6 +264,13 @@ async function save(item: Version, status = item.status) {
         <div>
           <Label for="version-scope">{{ t('versions.scope') }}</Label>
           <Textarea id="version-scope" v-model="draftScope" class="mt-1" rows="2" />
+        </div>
+        <p class="text-sm font-medium">{{ t('versions.dates') }}</p>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <label v-for="phase in PHASES" :key="phase" class="text-sm">
+            {{ t(`phase.${phase}`) }}
+            <Input v-model="createDates[phase]" type="date" class="mt-1" />
+          </label>
         </div>
       </form>
       <template #footer>
@@ -403,7 +434,7 @@ async function save(item: Version, status = item.status) {
     >
       <template #empty>
         <p>{{ t('versions.empty') }}</p>
-        <Button v-if="manager" @click="creating = true">{{ t('versions.create') }}</Button>
+        <Button v-if="manager" @click="openCreate">{{ t('versions.create') }}</Button>
       </template>
       <article
         v-for="item in versions?.items ?? []"
