@@ -280,6 +280,19 @@ describe('users page', () => {
     wrapper.unmount()
   })
 
+  it('tells someone who cannot manage who adds the first user', async () => {
+    install((url) => {
+      if (url.pathname === '/api/auth/me')
+        return json({ ...me, isAdmin: false, globalRole: 'manager' })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/org/users')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请管理员添加'))
+    expect(wrapper.text()).not.toContain('添加一个人')
+    expect(wrapper.findAll('button').some((item) => item.text() === '添加用户')).toBe(false)
+    wrapper.unmount()
+  })
+
   it('edits one person, refuses the last admin, and changes a project role', async () => {
     const seen = install((url, method) => {
       if (url.pathname === '/api/auth/me') return json(me)

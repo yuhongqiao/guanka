@@ -4,8 +4,10 @@ const messages: LocaleMessages = {
   'zh-CN': {
     title: '部门',
     empty: '部门按上下级列在这里，记下负责人和人数。先建一个部门。',
+    emptyAsk: '还没有部门。请管理员新建。',
     count: '人数',
     emptyMembers: '这个部门还没有人。',
+    emptyMembersAsk: '这个部门还没有人。请管理员添加用户。',
     addPerson: '去添加用户',
     edit: '编辑部门',
     name: '名称',
@@ -27,8 +29,10 @@ const messages: LocaleMessages = {
   en: {
     title: 'Departments',
     empty: 'Departments are listed here, with a leader and a headcount. Create one to start.',
+    emptyAsk: 'No departments yet. Ask an administrator to create one.',
     count: 'Headcount',
     emptyMembers: 'Nobody is in this department yet.',
+    emptyMembersAsk: 'Nobody is in this department yet. Ask an administrator to add a user.',
     addPerson: 'Add a user',
     edit: 'Edit department',
     name: 'Name',

@@ -309,7 +309,7 @@ async function readFile(event: Event) {
       @retry="users.refetch()"
     >
       <template #empty>
-        <p>{{ t('org-users.empty') }}</p>
+        <p>{{ canManage ? t('org-users.empty') : t('org-users.emptyAsk') }}</p>
         <Button v-if="canManage" @click="openAdd">{{ t('org-users.add') }}</Button>
       </template>
       <div class="person-list rounded-lg border">

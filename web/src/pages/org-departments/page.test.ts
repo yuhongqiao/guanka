@@ -67,6 +67,34 @@ describe('departments page', () => {
     empty.unmount()
 
     install((url) => {
+      if (url.pathname === '/api/auth/me')
+        return json({ ...me, isAdmin: false, globalRole: 'manager' })
+      return json({ items: [], total: 0 })
+    })
+    const closed = await mountApp('/org/departments')
+    await vi.waitFor(() => expect(closed.text()).toContain('请管理员新建'))
+    expect(closed.text()).not.toContain('先建一个部门')
+    expect(closed.findAll('button').some((item) => item.text() === '新建部门')).toBe(false)
+    closed.unmount()
+
+    install((url) => {
+      if (url.pathname === '/api/auth/me')
+        return json({ ...me, isAdmin: false, globalRole: 'manager' })
+      if (url.pathname === '/api/departments') return json({ items: [parent] })
+      if (url.pathname.endsWith('/members')) return json({ items: [] })
+      return json({ items: [], total: 0 })
+    })
+    const reader = await mountApp('/org/departments')
+    await vi.waitFor(() => expect(reader.text()).toContain('研发'))
+    expect(reader.text()).not.toContain('新建部门')
+    const only = reader.findAll('button').find((item) => item.text().includes('研发'))
+    await only!.trigger('click')
+    await flushPromises()
+    expect(reader.text()).toContain('请管理员添加用户')
+    expect(reader.text()).not.toContain('去添加用户')
+    reader.unmount()
+
+    install((url) => {
       if (url.pathname === '/api/departments') {
         return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
       }

@@ -160,7 +160,7 @@ async function remove() {
       @retry="departments.refetch()"
     >
       <template #empty>
-        <p>{{ t('org-departments.empty') }}</p>
+        <p>{{ canManage ? t('org-departments.empty') : t('org-departments.emptyAsk') }}</p>
         <Button v-if="canManage" @click="startCreate()">{{ t('org-departments.create') }}</Button>
       </template>
       <div class="overflow-x-auto rounded-lg border border-line bg-white">
@@ -247,7 +247,7 @@ async function remove() {
         <p v-if="formError" role="alert">{{ formError }}</p>
         <h3 class="pt-4 font-medium">{{ t('org-departments.members') }}</h3>
         <p v-if="!creating && (members.data.value?.items.length ?? 0) === 0">
-          {{ t('org-departments.emptyMembers') }}
+          {{ canManage ? t('org-departments.emptyMembers') : t('org-departments.emptyMembersAsk') }}
           <RouterLink v-if="canManage" to="/org/users">{{
             t('org-departments.addPerson')
           }}</RouterLink>
