@@ -6,6 +6,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
@@ -16,6 +18,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { listOffset, pagerState } from '@/lib/list-query'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { suggestPassword } from '@/lib/password'
@@ -48,7 +51,9 @@ const draft = ref({
   status: 'active',
 })
 
-const page = computed(() => Math.max(1, Number(route.query.page ?? 1) || 1))
+const pageSize = 20
+const offset = computed(() => listOffset(route.query.offset))
+const page = computed(() => Math.floor(offset.value / pageSize) + 1)
 const q = computed(() => String(route.query.q ?? ''))
 const role = computed(() => String(route.query.role ?? ''))
 const status = computed(() => String(route.query.status ?? ''))
@@ -73,8 +78,8 @@ const users = useQuery({
       api.GET('/api/users', {
         params: {
           query: {
-            limit: '20',
-            offset: String((page.value - 1) * 20),
+            limit: String(pageSize),
+            offset: String(offset.value),
             q: q.value,
             role: role.value,
             status: status.value,
@@ -85,7 +90,7 @@ const users = useQuery({
     ),
 })
 
-const pages = computed(() => Math.max(1, Math.ceil((users.data.value?.total ?? 0) / 20)))
+const pager = computed(() => pagerState(offset.value, users.data.value?.total, pageSize))
 const filtered = computed(
   () => q.value !== '' || role.value !== '' || status.value !== '' || departmentId.value !== '',
 )
@@ -93,8 +98,22 @@ const canManage = computed(
   () => me.data.value?.isAdmin === true || me.data.value?.globalRole === 'admin',
 )
 
-function write(next: Record<string, string>) {
-  void router.replace({ query: { ...route.query, ...next } })
+function write(next: Record<string, string | undefined>, resetOffset = true) {
+  const query: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') query[key] = value
+  }
+  for (const [key, value] of Object.entries(next)) {
+    if (!value) delete query[key]
+    else query[key] = value
+  }
+  delete query.page
+  if (resetOffset) delete query.offset
+  void router.replace({ query })
+}
+
+function setOffset(next: number) {
+  write({ offset: next > 0 ? String(next) : undefined }, false)
 }
 
 async function refresh() {
@@ -234,19 +253,19 @@ async function readFile(event: Event) {
     <template #filters>
       <FilterBar
         :clearable="filtered"
-        @clear="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
+        @clear="
+          write({ q: undefined, role: undefined, status: undefined, departmentId: undefined })
+        "
       >
-        <Input
+        <SearchField
           :model-value="q"
-          name="q"
-          :placeholder="t('org-users.search')"
-          :aria-label="t('org-users.search')"
-          @update:model-value="write({ q: String($event), page: '1' })"
+          :label="t('org-users.search')"
+          @search="write({ q: $event || undefined })"
         />
         <select
           :aria-label="t('org-users.department')"
           :value="departmentId"
-          @change="write({ departmentId: ($event.target as HTMLSelectElement).value, page: '1' })"
+          @change="write({ departmentId: ($event.target as HTMLSelectElement).value || undefined })"
         >
           <option value="">{{ t('org-users.anyDepartment') }}</option>
           <option
@@ -260,7 +279,7 @@ async function readFile(event: Event) {
         <select
           :aria-label="t('org-users.role')"
           :value="role"
-          @change="write({ role: ($event.target as HTMLSelectElement).value, page: '1' })"
+          @change="write({ role: ($event.target as HTMLSelectElement).value || undefined })"
         >
           <option value="">{{ t('org-users.anyRole') }}</option>
           <option value="admin">{{ t('org-users.admin') }}</option>
@@ -270,7 +289,7 @@ async function readFile(event: Event) {
         <select
           :aria-label="t('org-users.status')"
           :value="status"
-          @change="write({ status: ($event.target as HTMLSelectElement).value, page: '1' })"
+          @change="write({ status: ($event.target as HTMLSelectElement).value || undefined })"
         >
           <option value="">{{ t('org-users.anyStatus') }}</option>
           <option value="active">{{ t('org-users.active') }}</option>
@@ -296,7 +315,9 @@ async function readFile(event: Event) {
           <Button
             type="button"
             variant="ghost"
-            @click="write({ q: '', role: '', status: '', departmentId: '', page: '1' })"
+            @click="
+              write({ q: undefined, role: undefined, status: undefined, departmentId: undefined })
+            "
             >{{ t('org-users.clear') }}</Button
           >
         </EmptyState>
@@ -325,28 +346,16 @@ async function readFile(event: Event) {
             {{ showWhen(item.lastLoginAt, new Date(), t('time.yesterday')) }}</span
           >
         </RouterLink>
-        <div class="pager">
-          <span class="text-sm text-neutral-500">
-            {{ t('org-users.count', { count: users.data.value?.total ?? 0 }) }}
-            · {{ t('org-users.pageOf', { page, pages }) }}
-          </span>
-          <span class="flex gap-2">
-            <Button
-              variant="ghost"
-              :disabled="page <= 1"
-              @click="write({ page: String(page - 1) })"
-              >{{ t('org-users.prev') }}</Button
-            >
-            <Button
-              variant="ghost"
-              :disabled="page >= pages"
-              @click="write({ page: String(page + 1) })"
-              >{{ t('org-users.next') }}</Button
-            >
-          </span>
-        </div>
       </div>
     </AsyncState>
+    <template v-if="pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="users.data.value?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
+    </template>
     <Sheet :open="adding" :title="t('org-users.add')" @close="adding = false">
       <div v-if="handed" class="grid gap-3" role="status">
         <p>{{ t('org-users.handed', { name: handed.name }) }}</p>
