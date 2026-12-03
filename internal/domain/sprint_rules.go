@@ -93,8 +93,8 @@ func CanEditSprint(status SprintStatus, field SprintField) *Violation {
 	return &Violation{Code: CodeStatusNotAllowed, Message: "a closed sprint can only change its review and retrospective"}
 }
 
-// CanGovernSprint is rule 5 for starting, ending, and the way-of-working settings.
-// Only a human project manager may do those.
+// CanGovernSprint is rule 5 for creating, starting, and ending a sprint, and for
+// the way-of-working settings. Only a human project manager may do those.
 func CanGovernSprint(role Role, agent bool) *Violation {
 	if agent {
 		return forbidden("agents cannot start or end a sprint or change the way the project works")
