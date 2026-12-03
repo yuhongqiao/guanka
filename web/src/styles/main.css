@@ -534,6 +534,15 @@ summary::-webkit-details-marker {
   white-space: nowrap;
 }
 
+.commit-ref {
+  display: inline-block;
+  width: 7ch;
+  overflow: hidden;
+  white-space: nowrap;
+  vertical-align: bottom;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Shares of the workbench main pane. At 1280 that pane is about 666px and at
    1440 about 772px, so the 46.5rem floor fits both and only a narrower pane
    scrolls. Name text stops at 16rem. The blocker share is at least 6rem there. */

@@ -8,6 +8,9 @@ import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
+import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -18,6 +21,8 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { shortCommit } from '@/lib/commit'
+import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { errorText } from '@/lib/errors'
 import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
@@ -32,7 +37,6 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
 const error = ref<unknown>(null)
-const releaseSearch = ref(queryText(route.query.q))
 const envOpen = ref(false)
 const editingId = ref('')
 const rowVersion = ref(1)
@@ -68,10 +72,7 @@ const {
       }),
     ),
 })
-const pageNo = computed(() => {
-  const value = Number(route.query.page)
-  return Number.isInteger(value) && value > 0 ? value : 1
-})
+const offset = computed(() => listOffset(route.query.offset))
 const releaseQuery = computed(() => ({
   environmentId: queryText(route.query.environment) || undefined,
   version: queryText(route.query.version) || undefined,
@@ -79,7 +80,7 @@ const releaseQuery = computed(() => ({
   sort: queryText(route.query.sort) || undefined,
   order: queryText(route.query.order) || undefined,
   limit: String(pageSize),
-  offset: String((pageNo.value - 1) * pageSize),
+  offset: String(offset.value),
 }))
 const {
   data: deployments,
@@ -126,7 +127,7 @@ const releases = computed(() => deployments.value?.items ?? [])
 const releaseFiltered = computed(() =>
   ['q', 'environment', 'version'].some((key) => queryText(route.query[key]) !== ''),
 )
-const hasNextRelease = computed(() => pageNo.value * pageSize < (deployments.value?.total ?? 0))
+const releasePager = computed(() => pagerState(offset.value, deployments.value?.total, pageSize))
 const manager = computed(
   () => projectWritable(projectInfo.value?.status) && projectInfo.value?.myRole === 'manager',
 )
@@ -144,7 +145,7 @@ function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
 }
 
-function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
+function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
   const next: Record<string, string> = {}
   for (const [key, value] of Object.entries(route.query)) {
     if (typeof value === 'string' && value !== '') next[key] = value
@@ -153,8 +154,21 @@ function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
     if (!value) delete next[key]
     else next[key] = value
   }
-  if (resetPage) delete next.page
+  delete next.page
+  if (resetOffset) delete next.offset
   void router.replace({ query: next })
+}
+
+function setOffset(nextOffset: number) {
+  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
+}
+
+function toggleSort(key: string) {
+  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+}
+
+function headerSort(key: string) {
+  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
 }
 
 watch(
@@ -391,15 +405,12 @@ async function recordDeployment() {
       <section class="mt-8" data-testid="env-releases">
         <h2 class="font-medium">{{ t('environments.releases') }}</h2>
         <FilterBar class="mt-2">
-          <Input
-            v-model="releaseSearch"
-            data-testid="release-search"
-            :aria-label="t('environments.search')"
-            @keydown.enter="setQuery({ q: releaseSearch || undefined })"
+          <SearchField
+            :model-value="queryText(route.query.q)"
+            :label="t('environments.search')"
+            testid="release-search"
+            @search="setQuery({ q: $event || undefined })"
           />
-          <Button variant="ghost" @click="setQuery({ q: releaseSearch || undefined })">{{
-            t('environments.search')
-          }}</Button>
           <Select
             :model-value="queryText(route.query.environment)"
             data-testid="release-environment"
@@ -418,22 +429,6 @@ async function recordDeployment() {
               {{ item.code }}
             </option>
           </Select>
-          <Select
-            :model-value="queryText(route.query.sort) || 'time'"
-            data-testid="release-sort"
-            :aria-label="t('environments.sort')"
-            @update:model-value="setQuery({ sort: $event === 'time' ? undefined : $event })"
-          >
-            <option value="time">{{ t('environments.sortValue.time') }}</option>
-            <option value="environment">{{ t('environments.sortValue.environment') }}</option>
-          </Select>
-          <Button
-            variant="ghost"
-            :aria-label="t('environments.sort')"
-            @click="setQuery({ order: route.query.order === 'asc' ? undefined : 'asc' })"
-          >
-            {{ route.query.order === 'asc' ? '↑' : '↓' }}
-          </Button>
         </FilterBar>
         <p v-if="releases.length === 0" class="mt-2 text-sm text-muted">
           {{
@@ -443,8 +438,20 @@ async function recordDeployment() {
         <table v-else class="mt-2 w-full text-sm">
           <thead>
             <tr class="border-b text-left text-muted">
-              <th class="p-2 font-medium">{{ t('environments.time') }}</th>
-              <th class="p-2 font-medium">{{ t('environments.environment') }}</th>
+              <SortHeader
+                class="font-medium"
+                :order="headerSort('time')"
+                @sort="toggleSort('time')"
+              >
+                {{ t('environments.time') }}
+              </SortHeader>
+              <SortHeader
+                class="font-medium"
+                :order="headerSort('environment')"
+                @sort="toggleSort('environment')"
+              >
+                {{ t('environments.environment') }}
+              </SortHeader>
               <th class="p-2 font-medium">{{ t('environments.version') }}</th>
               <th class="p-2 font-medium">{{ t('environments.commit') }}</th>
               <th class="p-2 font-medium">{{ t('environments.actor') }}</th>
@@ -458,7 +465,9 @@ async function recordDeployment() {
               <td class="p-2">{{ row.environment }}</td>
               <td class="p-2">{{ row.version || t('states.none') }}</td>
               <td class="p-2">
-                <span class="cell-clip" :title="row.commit">{{ row.commit }}</span>
+                <span class="commit-ref" data-testid="release-commit" :title="row.commit">{{
+                  shortCommit(row.commit)
+                }}</span>
               </td>
               <td class="p-2">
                 <ActorName
@@ -480,20 +489,14 @@ async function recordDeployment() {
             </tr>
           </tbody>
         </table>
-        <div v-if="pageNo > 1 || hasNextRelease" class="mt-3 flex gap-2">
-          <Button
-            variant="ghost"
-            :disabled="pageNo <= 1"
-            @click="setQuery({ page: pageNo > 2 ? String(pageNo - 1) : undefined }, false)"
-            >{{ t('nav.prev') }}</Button
-          >
-          <Button
-            variant="ghost"
-            :disabled="!hasNextRelease"
-            @click="setQuery({ page: String(pageNo + 1) }, false)"
-            >{{ t('nav.next') }}</Button
-          >
-        </div>
+        <ListPager
+          v-if="releasePager.visible"
+          class="mt-3"
+          :offset="offset"
+          :total="deployments?.total"
+          :page-size="pageSize"
+          @update:offset="setOffset"
+        />
       </section>
     </AsyncState>
 

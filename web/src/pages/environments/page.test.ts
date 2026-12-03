@@ -73,7 +73,7 @@ const deployment = {
   environment: '测试环境',
   purpose: 'test',
   version: 'v1.0',
-  commit: 'abc1234',
+  commit: 'abc12340123456789abcdef0123456789abcdef1',
   result: 'success',
   deployedAt: '2026-11-26T08:00:00Z',
   actorKind: 'human',
@@ -165,8 +165,11 @@ describe('environments page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('测试环境'))
     expect(wrapper.text()).toContain('已设置')
     expect(wrapper.text()).toContain('允许 AI 读取')
-    expect(wrapper.text()).toContain('abc1234')
-    expect(wrapper.get('.cell-clip').attributes('title')).toBe('abc1234')
+    const commit = wrapper.get('[data-testid="release-commit"]')
+    expect(commit.text()).toBe('abc1234')
+    expect(commit.attributes('title')).toBe(deployment.commit)
+    expect(commit.classes()).toContain('commit-ref')
+    expect(wrapper.text()).not.toContain(deployment.commit)
     expect(wrapper.text()).toContain('REQ-001')
     expect(wrapper.get('[data-testid="env-url"]').attributes('href')).toBe(
       'https://test.example.com',
@@ -176,18 +179,31 @@ describe('environments page', () => {
     expect(note.classes()).toContain('whitespace-pre-wrap')
     expect(wrapper.text()).not.toContain('north-test-password')
 
-    await wrapper.get('[data-testid="release-search"]').setValue('abc')
-    const search = wrapper.findAll('button').find((button) => button.text() === '搜索')
-    await search?.trigger('click')
+    const search = wrapper.get('[data-testid="release-search"]')
+    expect(search.attributes('placeholder')).toBe('搜索环境、版本、提交号或说明')
+    expect(search.attributes('aria-label')).toBe('搜索环境、版本、提交号或说明')
+    await search.setValue('abc')
+    await search.trigger('keydown.enter')
     await flushPromises()
-    await wrapper.get('[data-testid="release-sort"]').setValue('environment')
+    const header = (label: string) =>
+      wrapper.findAll('th button').find((button) => button.text() === label)
+    await header('环境')?.trigger('click')
     await flushPromises()
+    expect(wrapper.get('th[aria-sort="ascending"]').text()).toContain('环境')
+    await header('环境')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('环境')
     const urls = vi
       .mocked(fetch)
       .mock.calls.map((call) => String(call[0] instanceof Request ? call[0].url : call[0]))
     expect(urls.some((url) => url.includes('/deployments') && url.includes('limit=20'))).toBe(true)
     expect(urls.some((url) => url.includes('search=abc'))).toBe(true)
-    expect(urls.some((url) => url.includes('sort=environment'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=environment') && url.includes('order=asc'))).toBe(
+      true,
+    )
+    expect(urls.some((url) => url.includes('sort=environment') && url.includes('order=desc'))).toBe(
+      true,
+    )
 
     await wrapper.get('[data-testid="env-reveal"]').trigger('click')
     await vi.waitFor(() => expect(document.body.textContent).toContain('会留下查看记录。'))
