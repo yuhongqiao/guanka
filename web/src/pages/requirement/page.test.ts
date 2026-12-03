@@ -257,9 +257,27 @@ describe('requirement page operations', () => {
     stubFetch((url) => workPage(url))
     const data = await mountApp('/projects/shop/requirements/REQ-001')
     await vi.waitFor(() => data.get('#comment'))
+    expect(data.get('[data-testid="discussion-empty"]').text()).toBe('还没有讨论。')
     expect(data.text()).toContain('讨论')
     expect(data.text()).not.toContain('请补充退货时限')
     data.unmount()
+  })
+
+  it('says there is no discussion on a closed project and hides the box', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return workPage(url)
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.get('.md-body').text()).toContain('顾客可以退货'))
+    const tab = page.findAll('[role="tab"]').find((item) => item.text().startsWith('讨论'))
+    await tab?.trigger('click')
+    await vi.waitFor(() =>
+      expect(page.get('[data-testid="discussion-empty"]').text()).toBe('还没有讨论。'),
+    )
+    expect(page.text()).not.toContain('写一条')
+    expect(page.find('#comment').exists()).toBe(false)
+    page.unmount()
   })
 
   it('edits the requirement and runs every phase, task, blocker, and comment action', async () => {

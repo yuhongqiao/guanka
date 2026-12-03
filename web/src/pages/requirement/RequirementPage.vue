@@ -1034,6 +1034,13 @@ async function addComment() {
         />
       </div>
       <div v-show="tab === 'discussion'" class="space-y-2">
+        <p
+          v-if="commentQuery.data.value && comments.items.length === 0"
+          class="text-sm text-muted"
+          data-testid="discussion-empty"
+        >
+          {{ t('requirement.noDiscussion') }}
+        </p>
         <ul class="space-y-2 text-sm">
           <li
             v-for="item in comments?.items ?? []"

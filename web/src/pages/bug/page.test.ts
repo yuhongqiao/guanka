@@ -258,6 +258,7 @@ describe('bug page', () => {
     })
     const wrapper = await mountApp('/projects/shop/bugs/BUG-1')
     await vi.waitFor(() => expect(wrapper.text()).toContain('看过了'))
+    expect(wrapper.find('[data-testid="comments-empty"]').exists()).toBe(false)
     expect(wrapper.text()).toContain('AI（开发助手·林夏）')
     expect(wrapper.text()).toContain('提了缺陷')
     const named = wrapper.findAll('*').filter((item) => item.text() === 'AI（开发助手·林夏）')
@@ -271,7 +272,9 @@ describe('bug page', () => {
       return page(url, init, 'data')
     })
     const closed = await mountApp('/projects/shop/bugs/BUG-1')
-    await vi.waitFor(() => expect(closed.text()).toContain('打不开'))
+    await vi.waitFor(() =>
+      expect(closed.get('[data-testid="comments-empty"]').text()).toBe('还没有评论。'),
+    )
     expect(closed.find('[data-testid="comment-body"]').exists()).toBe(false)
     expect(closed.findAll('button').some((button) => button.text() === '发送')).toBe(false)
     closed.unmount()
@@ -289,6 +292,7 @@ describe('bug page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const open = await mountApp('/projects/shop/bugs/BUG-1')
     await vi.waitFor(() => expect(open.find('[data-testid="comment-body"]').exists()).toBe(true))
+    expect(open.get('[data-testid="comments-empty"]').text()).toBe('还没有评论。')
     expect(open.findAll('button').some((button) => button.text() === '发送')).toBe(true)
     open.unmount()
   })

@@ -66,6 +66,9 @@ describe('dependency page', () => {
       '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
     )
     await vi.waitFor(() => expect(wrapper.text()).toContain('测试商户号和报文样例'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="comments-empty"]').text()).toBe('还没有评论。'),
+    )
     expect(wrapper.text()).toContain('报文样例已到')
     expect(wrapper.text()).toContain('测试商户')
     expect(wrapper.text()).toContain('逾期 4 天')
@@ -106,6 +109,22 @@ describe('dependency page', () => {
       ).toBe(true),
     )
     wrapper.unmount()
+  })
+
+  it('says there are no comments on a closed project and hides the box', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return page(url, init)
+    })
+    const closed = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() =>
+      expect(closed.get('[data-testid="comments-empty"]').text()).toBe('还没有评论。'),
+    )
+    expect(closed.find('[data-testid="dep-comment"]').exists()).toBe(false)
+    expect(closed.findAll('button').some((button) => button.text() === '发送')).toBe(false)
+    closed.unmount()
   })
 
   it('lists linked blockers and asks before clearing them', async () => {

@@ -351,6 +351,13 @@ async function sendComment() {
             <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
           </li>
         </ul>
+        <p
+          v-if="comments && comments.items.length === 0"
+          class="text-sm text-muted"
+          data-testid="comments-empty"
+        >
+          {{ t('bug.noComments') }}
+        </p>
         <template v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'">
           <Label for="bug-comment">
             {{ t('bug.comment') }}

@@ -477,6 +477,13 @@ async function reportBlocker() {
               <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ note.body }}</p>
             </li>
           </ul>
+          <p
+            v-if="comments && comments.items.length === 0"
+            class="mt-2 text-sm text-muted"
+            data-testid="comments-empty"
+          >
+            {{ t('dependency.noComments') }}
+          </p>
           <form v-if="canComment" class="mt-3 grid gap-2" @submit.prevent="sendComment">
             <Label for="dep-comment">{{ t('dependency.comment') }}</Label>
             <textarea
