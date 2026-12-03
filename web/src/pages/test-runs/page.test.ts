@@ -112,8 +112,14 @@ describe('test runs page', () => {
     const next = wrapper.findAll('button').find((button) => button.text() === '下一页')
     await next?.trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="run-sort"]').setValue('name')
+    const header = (label: string) =>
+      wrapper.findAll('th button').find((button) => button.text() === label)
+    await header('名称')?.trigger('click')
     await flushPromises()
+    expect(wrapper.get('th[aria-sort="ascending"]').text()).toContain('名称')
+    await header('名称')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('名称')
 
     const create = wrapper.findAll('button').find((button) => button.text() === '建测试单')
     await create?.trigger('click')
@@ -128,7 +134,8 @@ describe('test runs page', () => {
     )
     expect(urls.some((url) => url.includes('status=not_started'))).toBe(true)
     expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
-    expect(urls.some((url) => url.includes('sort=name'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=name') && url.includes('order=asc'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=name') && url.includes('order=desc'))).toBe(true)
     const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(
       bodies.some(
