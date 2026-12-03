@@ -2,12 +2,13 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -22,13 +23,16 @@ import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 
+const pageSize = 20
 const purposes = ['development', 'test', 'acceptance', 'production'] as const
 const results = ['success', 'failed', 'rolled_back'] as const
 const route = useRoute()
+const router = useRouter()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
 const error = ref<unknown>(null)
+const releaseSearch = ref(queryText(route.query.q))
 const envOpen = ref(false)
 const editingId = ref('')
 const rowVersion = ref(1)
@@ -64,17 +68,30 @@ const {
       }),
     ),
 })
+const pageNo = computed(() => {
+  const value = Number(route.query.page)
+  return Number.isInteger(value) && value > 0 ? value : 1
+})
+const releaseQuery = computed(() => ({
+  environmentId: queryText(route.query.environment) || undefined,
+  version: queryText(route.query.version) || undefined,
+  search: queryText(route.query.q) || undefined,
+  sort: queryText(route.query.sort) || undefined,
+  order: queryText(route.query.order) || undefined,
+  limit: String(pageSize),
+  offset: String((pageNo.value - 1) * pageSize),
+}))
 const {
   data: deployments,
   isPending: deployPending,
   error: deployError,
   refetch: refetchDeploy,
 } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'deployments']),
+  queryKey: computed(() => ['projects', project.value, 'deployments', releaseQuery.value]),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/deployments', {
-        params: { path: { project: project.value }, query: { limit: '200' } },
+        params: { path: { project: project.value }, query: releaseQuery.value },
       }),
     ),
 })
@@ -106,6 +123,10 @@ const pending = computed(() => envPending.value || deployPending.value)
 const failed = computed(() => envError.value ?? deployError.value)
 const rows = computed(() => environments.value?.items ?? [])
 const releases = computed(() => deployments.value?.items ?? [])
+const releaseFiltered = computed(() =>
+  ['q', 'environment', 'version'].some((key) => queryText(route.query[key]) !== ''),
+)
+const hasNextRelease = computed(() => pageNo.value * pageSize < (deployments.value?.total ?? 0))
 const manager = computed(
   () => projectWritable(projectInfo.value?.status) && projectInfo.value?.myRole === 'manager',
 )
@@ -118,6 +139,23 @@ const people = computed(() =>
 const versionRequirements = computed(() =>
   (requirements.value?.items ?? []).filter((item) => item.version === deploy.version),
 )
+
+function queryText(value: unknown) {
+  return typeof value === 'string' ? value : ''
+}
+
+function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  if (resetPage) delete next.page
+  void router.replace({ query: next })
+}
 
 watch(
   () =>
@@ -352,8 +390,55 @@ async function recordDeployment() {
       </div>
       <section class="mt-8" data-testid="env-releases">
         <h2 class="font-medium">{{ t('environments.releases') }}</h2>
+        <FilterBar class="mt-2">
+          <Input
+            v-model="releaseSearch"
+            data-testid="release-search"
+            :aria-label="t('environments.search')"
+            @keydown.enter="setQuery({ q: releaseSearch || undefined })"
+          />
+          <Button variant="ghost" @click="setQuery({ q: releaseSearch || undefined })">{{
+            t('environments.search')
+          }}</Button>
+          <Select
+            :model-value="queryText(route.query.environment)"
+            data-testid="release-environment"
+            @update:model-value="setQuery({ environment: $event || undefined })"
+          >
+            <option value="">{{ t('environments.allEnvironments') }}</option>
+            <option v-for="env in rows" :key="env.id" :value="env.id">{{ env.name }}</option>
+          </Select>
+          <Select
+            :model-value="queryText(route.query.version)"
+            data-testid="release-version"
+            @update:model-value="setQuery({ version: $event || undefined })"
+          >
+            <option value="">{{ t('environments.allVersions') }}</option>
+            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+          <Select
+            :model-value="queryText(route.query.sort) || 'time'"
+            data-testid="release-sort"
+            :aria-label="t('environments.sort')"
+            @update:model-value="setQuery({ sort: $event === 'time' ? undefined : $event })"
+          >
+            <option value="time">{{ t('environments.sortValue.time') }}</option>
+            <option value="environment">{{ t('environments.sortValue.environment') }}</option>
+          </Select>
+          <Button
+            variant="ghost"
+            :aria-label="t('environments.sort')"
+            @click="setQuery({ order: route.query.order === 'asc' ? undefined : 'asc' })"
+          >
+            {{ route.query.order === 'asc' ? '↑' : '↓' }}
+          </Button>
+        </FilterBar>
         <p v-if="releases.length === 0" class="mt-2 text-sm text-muted">
-          {{ t('environments.releasesEmpty') }}
+          {{
+            releaseFiltered ? t('environments.releasesNoMatch') : t('environments.releasesEmpty')
+          }}
         </p>
         <table v-else class="mt-2 w-full text-sm">
           <thead>
@@ -372,7 +457,9 @@ async function recordDeployment() {
               <td class="p-2">{{ showWhen(row.deployedAt, new Date(), t('time.yesterday')) }}</td>
               <td class="p-2">{{ row.environment }}</td>
               <td class="p-2">{{ row.version || t('states.none') }}</td>
-              <td class="p-2">{{ row.commit }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="row.commit">{{ row.commit }}</span>
+              </td>
               <td class="p-2">
                 <ActorName
                   :name="row.actorName ?? ''"
@@ -393,6 +480,20 @@ async function recordDeployment() {
             </tr>
           </tbody>
         </table>
+        <div v-if="pageNo > 1 || hasNextRelease" class="mt-3 flex gap-2">
+          <Button
+            variant="ghost"
+            :disabled="pageNo <= 1"
+            @click="setQuery({ page: pageNo > 2 ? String(pageNo - 1) : undefined }, false)"
+            >{{ t('nav.prev') }}</Button
+          >
+          <Button
+            variant="ghost"
+            :disabled="!hasNextRelease"
+            @click="setQuery({ page: String(pageNo + 1) }, false)"
+            >{{ t('nav.next') }}</Button
+          >
+        </div>
       </section>
     </AsyncState>
 
