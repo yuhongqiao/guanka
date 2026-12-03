@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
@@ -21,6 +21,7 @@ import { succeeded } from '@/lib/toast'
 import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
+const router = useRouter()
 const queryClient = useQueryClient()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
@@ -37,22 +38,65 @@ const regVersion = ref('')
 const joinMode = ref<'' | 'change' | 'new'>('')
 const joinReason = ref('')
 const freshPlace = ref('')
-const filters = reactive({ q: '', version: '', phase: '', priority: '', ownerId: '' })
+const pageSize = 20
+
+function queryText(value: unknown) {
+  return typeof value === 'string' ? value : ''
+}
+
+const filters = computed(() => ({
+  q: queryText(route.query.q),
+  version: queryText(route.query.version),
+  phase: queryText(route.query.phase),
+  priority: queryText(route.query.priority),
+  ownerId: queryText(route.query.ownerId),
+  sort: queryText(route.query.sort),
+  order: queryText(route.query.order) === 'desc' ? 'desc' : 'asc',
+}))
+const offset = computed(() => {
+  const n = Number(queryText(route.query.offset))
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+})
 const filtered = computed(
   () =>
-    filters.q !== '' ||
-    filters.version !== '' ||
-    filters.phase !== '' ||
-    filters.priority !== '' ||
-    filters.ownerId !== '',
+    filters.value.q !== '' ||
+    filters.value.version !== '' ||
+    filters.value.phase !== '' ||
+    filters.value.priority !== '' ||
+    filters.value.ownerId !== '',
 )
 
+function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  if (resetOffset) delete next.offset
+  void router.replace({ query: next })
+}
+
 function clearFilters() {
-  filters.q = ''
-  filters.version = ''
-  filters.phase = ''
-  filters.priority = ''
-  filters.ownerId = ''
+  setQuery({
+    q: undefined,
+    version: undefined,
+    phase: undefined,
+    priority: undefined,
+    ownerId: undefined,
+  })
+}
+
+function toggleSort(key: string) {
+  const order = filters.value.sort === key && filters.value.order === 'asc' ? 'desc' : 'asc'
+  setQuery({ sort: key, order })
+}
+
+function ariaSort(key: string) {
+  if (filters.value.sort !== key) return 'none'
+  return filters.value.order === 'desc' ? 'descending' : 'ascending'
 }
 
 const { data: projectInfo } = useQuery({
@@ -66,18 +110,22 @@ const {
   error: loadError,
   refetch,
 } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'requirements', { ...filters }]),
+  queryKey: computed(() => ['projects', project.value, 'requirements', route.query]),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/requirements', {
         params: {
           path: { project: project.value },
           query: {
-            q: filters.q || undefined,
-            version: filters.version || undefined,
-            phase: filters.phase || undefined,
-            priority: filters.priority || undefined,
-            ownerId: filters.ownerId || undefined,
+            q: filters.value.q || undefined,
+            version: filters.value.version || undefined,
+            phase: filters.value.phase || undefined,
+            priority: filters.value.priority || undefined,
+            ownerId: filters.value.ownerId || undefined,
+            sort: filters.value.sort || undefined,
+            order: filters.value.sort ? filters.value.order : undefined,
+            limit: String(pageSize),
+            offset: offset.value ? String(offset.value) : undefined,
           },
         },
       }),
@@ -261,11 +309,11 @@ async function download() {
         params: {
           path: { project: project.value },
           query: {
-            q: filters.q || undefined,
-            version: filters.version || undefined,
-            phase: filters.phase || undefined,
-            priority: filters.priority || undefined,
-            ownerId: filters.ownerId || undefined,
+            q: filters.value.q || undefined,
+            version: filters.value.version || undefined,
+            phase: filters.value.phase || undefined,
+            priority: filters.value.priority || undefined,
+            ownerId: filters.value.ownerId || undefined,
           },
         },
       }),
@@ -291,32 +339,48 @@ async function download() {
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearFilters">
         <Input
-          v-model="filters.q"
+          :model-value="filters.q"
           name="q"
-          class="w-44"
           :placeholder="t('requirements.search')"
           :aria-label="t('requirements.search')"
+          @update:model-value="setQuery({ q: $event || undefined })"
         />
-        <Select v-model="filters.version" name="version" class="w-36">
+        <Select
+          :model-value="filters.version"
+          name="version"
+          @update:model-value="setQuery({ version: $event || undefined })"
+        >
           <option value="">{{ t('requirements.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
         </Select>
-        <Select v-model="filters.phase" name="phase" class="w-36">
+        <Select
+          :model-value="filters.phase"
+          name="phase"
+          @update:model-value="setQuery({ phase: $event || undefined })"
+        >
           <option value="">{{ t('requirements.allPhase') }}</option>
           <option v-for="phase in PHASES" :key="phase" :value="phase">
             {{ t(`phase.${phase}`) }}
           </option>
         </Select>
         <template #more>
-          <Select v-model="filters.priority" name="priority">
+          <Select
+            :model-value="filters.priority"
+            name="priority"
+            @update:model-value="setQuery({ priority: $event || undefined })"
+          >
             <option value="">{{ t('requirements.allPriority') }}</option>
             <option value="low">{{ t('priority.low') }}</option>
             <option value="medium">{{ t('priority.medium') }}</option>
             <option value="high">{{ t('priority.high') }}</option>
           </Select>
-          <Select v-model="filters.ownerId" name="owner">
+          <Select
+            :model-value="filters.ownerId"
+            name="owner"
+            @update:model-value="setQuery({ ownerId: $event || undefined })"
+          >
             <option value="">{{ t('requirements.allOwner') }}</option>
             <option v-for="member in humans" :key="member.id" :value="member.userId">
               {{ member.name }}
@@ -326,14 +390,40 @@ async function download() {
       </FilterBar>
     </template>
     <template v-if="filtered" #chips>
-      <button v-if="filters.q" type="button" class="chip" @click="filters.q = ''">
+      <button v-if="filters.q" type="button" class="chip" @click="setQuery({ q: undefined })">
         {{ filters.q }} ✕
       </button>
-      <button v-if="filters.version" type="button" class="chip" @click="filters.version = ''">
+      <button
+        v-if="filters.version"
+        type="button"
+        class="chip"
+        @click="setQuery({ version: undefined })"
+      >
         {{ filters.version }} ✕
       </button>
-      <button v-if="filters.phase" type="button" class="chip" @click="filters.phase = ''">
+      <button
+        v-if="filters.phase"
+        type="button"
+        class="chip"
+        @click="setQuery({ phase: undefined })"
+      >
         {{ t(`phase.${filters.phase}`) }} ✕
+      </button>
+      <button
+        v-if="filters.priority"
+        type="button"
+        class="chip"
+        @click="setQuery({ priority: undefined })"
+      >
+        {{ t(`priority.${filters.priority}`) }} ✕
+      </button>
+      <button
+        v-if="filters.ownerId"
+        type="button"
+        class="chip"
+        @click="setQuery({ ownerId: undefined })"
+      >
+        {{ ownerName(filters.ownerId) || filters.ownerId }} ✕
       </button>
     </template>
     <template v-if="worker && selected.length" #batch>
@@ -364,15 +454,29 @@ async function download() {
           <thead>
             <tr class="border-b text-left">
               <th class="p-2"></th>
-              <th class="p-2">{{ t('board.requirement') }}</th>
-              <th class="p-2">{{ t('board.name') }}</th>
+              <th class="p-2" :aria-sort="ariaSort('code')">
+                <button type="button" @click="toggleSort('code')">
+                  {{ t('board.requirement') }}
+                </button>
+              </th>
+              <th class="p-2" :aria-sort="ariaSort('name')">
+                <button type="button" @click="toggleSort('name')">{{ t('board.name') }}</button>
+              </th>
               <th class="p-2">{{ t('requirements.version') }}</th>
               <th class="p-2">{{ t('requirements.phase') }}</th>
               <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
-              <th class="p-2">{{ t('priority.label') }}</th>
+              <th class="p-2" :aria-sort="ariaSort('priority')">
+                <button type="button" @click="toggleSort('priority')">
+                  {{ t('priority.label') }}
+                </button>
+              </th>
               <th class="p-2">{{ t('requirement.owner') }}</th>
               <th class="p-2">{{ t('requirements.tasks') }}</th>
-              <th class="p-2">{{ t('requirements.updated') }}</th>
+              <th class="p-2" :aria-sort="ariaSort('updated')">
+                <button type="button" @click="toggleSort('updated')">
+                  {{ t('requirements.updated') }}
+                </button>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -393,7 +497,9 @@ async function download() {
                   {{ item.code }}
                 </RouterLink>
               </td>
-              <td class="p-2">{{ item.name }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+              </td>
               <td class="p-2">{{ item.version || t('requirements.pool') }}</td>
               <td class="p-2">
                 {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
@@ -412,6 +518,26 @@ async function download() {
         </table>
       </div>
     </AsyncState>
+    <template v-if="offset > 0 || (page?.total ?? 0) > pageSize" #pager>
+      <Button
+        variant="ghost"
+        type="button"
+        :disabled="offset <= 0"
+        @click="
+          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
+        "
+      >
+        {{ t('nav.prev') }}
+      </Button>
+      <Button
+        variant="ghost"
+        type="button"
+        :disabled="offset + pageSize >= (page?.total ?? 0)"
+        @click="setQuery({ offset: String(offset + pageSize) }, false)"
+      >
+        {{ t('nav.next') }}
+      </Button>
+    </template>
     <Dialog :open="showMove" :title="t('requirements.move')" @close="showMove = false">
       <form id="move-requirements" class="space-y-3" @submit.prevent="move">
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>

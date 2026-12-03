@@ -50,6 +50,21 @@ function page(url: URL, mode: 'empty' | 'data') {
 }
 
 describe('requirements page', () => {
+  it('puts the search in the address and the request', async () => {
+    stubFetch((url) => page(url, 'data'))
+    const wrapper = await mountApp('/projects/shop/requirements')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    await wrapper.get('input[name="q"]').setValue('退货')
+    await vi.waitFor(() => {
+      const hit = vi.mocked(fetch).mock.calls.some((call) => {
+        const url = String(call[0] instanceof Request ? call[0].url : call[0])
+        return url.includes('/requirements?') && url.includes('q=')
+      })
+      expect(hit).toBe(true)
+    })
+    wrapper.unmount()
+  })
+
   it('lists requirements and downloads the csv', async () => {
     stubFetch((url) => page(url, 'empty'))
     const empty = await mountApp('/projects/shop/requirements')
