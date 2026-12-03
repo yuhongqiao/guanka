@@ -69,14 +69,17 @@ func TestDeliveryCSVQuotesAndReviewHTMLSigns(t *testing.T) {
 	}
 	page, err := ReviewHTML(ReviewDoc{
 		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Phase: "需求",
-		Items:    []ReviewItemDoc{{Code: "REQ-001", Name: "结账", Links: []string{"javascript:alert(1)", "https://example.com/doc"}}},
-		Criteria: []string{"能结账", "REQ-001: 能打出小票"},
+		Status: "有条件通过", Applicant: "张三", RequestedAt: "2026-12-03 09:00",
+		Items: []ReviewItemDoc{{Code: "REQ-001", Name: "结账", Links: []string{"javascript:alert(1)", "https://example.com/doc"}}},
+		Criteria: []ReviewCriterionRow{
+			{Text: "能结账", Cells: []string{"通过"}},
+			{Text: "REQ-001: 能打出小票", Cells: []string{"不通过"}},
+		},
 		Votes: []ReviewVoteDoc{{
-			Name: "林夏", Conclusion: "有条件通过", Comment: "先上线",
-			Checks: []ReviewCheckDoc{{Text: "能结账", Result: "通过"}},
-			Issues: "小票抬头以后再改", Deadline: "2026-12-31",
+			Name: "林夏", Conclusion: "有条件通过", Comment: "先上线", VotedAt: "2026-12-03 10:42",
+			ShowLeftover: true, Issues: "小票抬头以后再改", Deadline: "2026-12-31",
 		}},
-		Issues: "小票抬头以后再改", Deadline: "2026-12-31",
+		ShowLeftovers: true, Issues: "小票抬头以后再改", Deadline: "2026-12-31",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +91,43 @@ func TestDeliveryCSVQuotesAndReviewHTMLSigns(t *testing.T) {
 		}
 	}
 	if strings.Contains(html, `href="javascript:`) {
+		t.Fatal(html)
+	}
+	if strings.Count(html, "能结账") != 1 || strings.Count(html, "能打出小票") != 1 {
+		t.Fatalf("criteria repeated: %s", html)
+	}
+	if !strings.Contains(html, "background:#fff") || !strings.Contains(html, "color-scheme:light") {
+		t.Fatalf("page is not a light sheet: %s", html)
+	}
+	if !strings.Contains(html, "<th>林夏") || !strings.Contains(html, "2026-12-03 10:42") || !strings.Contains(html, "张三") {
+		t.Fatalf("header %s", html)
+	}
+}
+
+func TestReviewHTMLOmitsEmptyLeftovers(t *testing.T) {
+	page, err := ReviewHTML(ReviewDoc{
+		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Phase: "需求",
+		Status: "不通过", Applicant: "张三", RequestedAt: "2026-12-03 09:00",
+		Criteria: []ReviewCriterionRow{{Text: "能结账", Cells: []string{"不通过", "—"}}},
+		Votes: []ReviewVoteDoc{
+			{Name: "林夏", Conclusion: "不通过", Comment: "改标准", VotedAt: "2026-12-03 10:42"},
+			{Name: "王五", Conclusion: "待投票"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	if strings.Contains(html, "本次遗留") || strings.Contains(html, "遗留 / Issues") {
+		t.Fatalf("empty leftovers were printed: %s", html)
+	}
+	if strings.Count(html, "能结账") != 1 {
+		t.Fatalf("criterion count %s", html)
+	}
+	if !strings.Contains(html, "<th>林夏") || !strings.Contains(html, "<th>王五") || !strings.Contains(html, "不通过") || !strings.Contains(html, "—") {
+		t.Fatalf("columns %s", html)
+	}
+	if !strings.Contains(html, "background:#fff") || !strings.Contains(html, "color-scheme:light") {
 		t.Fatal(html)
 	}
 }

@@ -513,26 +513,46 @@ type TaskImport struct {
 
 // Review is a phase review and its ballots.
 type Review struct {
-	ID                    uuid.UUID     `json:"id"`
-	Version               string        `json:"version"`
-	Phase                 string        `json:"phase"`
-	Status                string        `json:"status"`
-	SelfCheck             string        `json:"selfCheck"`
-	Issues                string        `json:"issues,omitempty"`
-	Deadline              string        `json:"deadline,omitempty"`
-	ApplicantName         string        `json:"applicantName"`
-	ApplicantKind         string        `json:"applicantKind"`
-	OwnerName             string        `json:"ownerName,omitempty"`
-	Items                 []ReviewItem  `json:"items"`
-	ApprovedDocs          []MasterRef   `json:"approvedDocs"`
-	Approvers             []Ballot      `json:"approvers"`
-	Criteria              []string      `json:"criteria"`
-	Testing               []TestingFact `json:"testing"`
-	ApprovedTesting       []TestingFact `json:"approvedTesting"`
-	TestGaps              []TestGap     `json:"testGaps"`
-	ProductionDeployments []Deployment  `json:"productionDeployments,omitempty"`
-	AllowedActions        []string      `json:"allowedActions"`
-	CreatedAt             time.Time     `json:"createdAt"`
+	ID                    uuid.UUID       `json:"id"`
+	Version               string          `json:"version"`
+	Phase                 string          `json:"phase"`
+	Status                string          `json:"status"`
+	SelfCheck             string          `json:"selfCheck"`
+	Issues                string          `json:"issues,omitempty"`
+	Deadline              string          `json:"deadline,omitempty"`
+	ApplicantName         string          `json:"applicantName"`
+	ApplicantKind         string          `json:"applicantKind"`
+	OwnerName             string          `json:"ownerName,omitempty"`
+	Items                 []ReviewItem    `json:"items"`
+	ApprovedDocs          []MasterRef     `json:"approvedDocs"`
+	CurrentDocs           []MasterRef     `json:"currentDocs"`
+	Previous              *ReviewNeighbor `json:"previous,omitempty"`
+	Next                  *ReviewNeighbor `json:"next,omitempty"`
+	Approvers             []Ballot        `json:"approvers"`
+	Criteria              []string        `json:"criteria"`
+	Testing               []TestingFact   `json:"testing"`
+	ApprovedTesting       []TestingFact   `json:"approvedTesting"`
+	TestGaps              []TestGap       `json:"testGaps"`
+	ProductionDeployments []Deployment    `json:"productionDeployments,omitempty"`
+	AllowedActions        []string        `json:"allowedActions"`
+	CreatedAt             time.Time       `json:"createdAt"`
+}
+
+// ReviewNeighbor is the previous or next review of the same version and phase
+// whose requirements overlap. Withdrawn reviews are left out.
+type ReviewNeighbor struct {
+	ID        uuid.UUID `json:"id"`
+	Status    string    `json:"status"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+// Rejection is the latest non-withdrawn review of a requirement's in-progress phase
+// when that review did not pass. Comments are "name：comment" for each reject vote.
+type Rejection struct {
+	ReviewID uuid.UUID `json:"reviewId"`
+	Phase    string    `json:"phase"`
+	Date     string    `json:"date"`
+	Comments []string  `json:"comments"`
 }
 
 // ReviewItem is one requirement covered by a review, with the links typed at request time.
@@ -542,6 +562,7 @@ type ReviewItem struct {
 	Links         []string    `json:"links"`
 	MasterDocHint *MasterHint `json:"masterDocHint,omitempty"`
 	ResolvedBugs  []string    `json:"resolvedBugs,omitempty"`
+	NoAcceptance  bool        `json:"noAcceptance,omitempty"`
 }
 
 // Ballot is one current approver's vote, or a pending seat.
@@ -553,6 +574,7 @@ type Ballot struct {
 	Issues     string    `json:"issues,omitempty"`
 	Deadline   string    `json:"deadline,omitempty"`
 	Checks     []Check   `json:"checks"`
+	VotedAt    time.Time `json:"-"`
 }
 
 // Check is one gate criterion judged on a ballot. Result is pass, fail or na.
@@ -659,14 +681,16 @@ type Gate struct {
 
 // BoardRow is one requirement on the matrix.
 type BoardRow struct {
-	Code         string   `json:"code"`
-	Name         string   `json:"name"`
-	Phases       []string `json:"phases"`
-	TaskDone     int      `json:"taskDone"`
-	TaskTotal    int      `json:"taskTotal"`
-	Blocker      string   `json:"blocker"`
-	Appended     bool     `json:"appended"`
-	AppendReason string   `json:"appendReason,omitempty"`
+	Code         string     `json:"code"`
+	Name         string     `json:"name"`
+	Phases       []string   `json:"phases"`
+	TaskDone     int        `json:"taskDone"`
+	TaskTotal    int        `json:"taskTotal"`
+	Blocker      string     `json:"blocker"`
+	Appended     bool       `json:"appended"`
+	AppendReason string     `json:"appendReason,omitempty"`
+	Rejection    *Rejection `json:"rejection,omitempty"`
+	NoAcceptance bool       `json:"noAcceptance,omitempty"`
 }
 
 // DocSummary is one online document in the tree.

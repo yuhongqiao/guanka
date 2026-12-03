@@ -2434,7 +2434,9 @@ export interface components {
             blocker: string;
             code: string;
             name: string;
+            noAcceptance?: boolean;
             phases: string[];
+            rejection?: components["schemas"]["Rejection"];
             /** Format: int64 */
             taskDone: number;
             /** Format: int64 */
@@ -3747,6 +3749,12 @@ export interface components {
             name: string;
             password: string;
         };
+        Rejection: {
+            comments: string[];
+            date: string;
+            phase: string;
+            reviewId: string;
+        };
         RepoBody: {
             /** @description Branch to fetch. Defaults to main. */
             branch?: string;
@@ -3958,12 +3966,15 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             criteria: string[];
+            currentDocs: components["schemas"]["MasterRef"][];
             deadline?: string;
             id: string;
             issues?: string;
             items: components["schemas"]["ReviewItem"][];
+            next?: components["schemas"]["ReviewNeighbor"];
             ownerName?: string;
             phase: string;
+            previous?: components["schemas"]["ReviewNeighbor"];
             productionDeployments?: components["schemas"]["Deployment"][];
             selfCheck: string;
             status: string;
@@ -3975,8 +3986,15 @@ export interface components {
             links: string[];
             masterDocHint?: components["schemas"]["MasterHint"];
             name: string;
+            noAcceptance?: boolean;
             requirement: string;
             resolvedBugs?: string[];
+        };
+        ReviewNeighbor: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            status: string;
         };
         RunBody: {
             endsOn?: string;

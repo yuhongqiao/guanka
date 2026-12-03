@@ -302,6 +302,96 @@ func (q *Queries) ListPendingReviewsInProject(ctx context.Context, projectID uui
 	return items, nil
 }
 
+const listRejectVotes = `-- name: ListRejectVotes :many
+SELECT rv.review_id, u.name AS voter_name, rv.comment, rv.voted_at
+FROM review_vote rv
+JOIN review r ON r.id = rv.review_id
+JOIN version v ON v.id = r.version_id
+JOIN "user" u ON u.id = rv.user_id
+WHERE v.project_id = $1 AND rv.conclusion = 'reject'
+ORDER BY rv.voted_at, rv.id
+`
+
+type ListRejectVotesRow struct {
+	ReviewID  uuid.UUID
+	VoterName string
+	Comment   string
+	VotedAt   time.Time
+}
+
+func (q *Queries) ListRejectVotes(ctx context.Context, projectID uuid.UUID) ([]ListRejectVotesRow, error) {
+	rows, err := q.db.Query(ctx, listRejectVotes, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRejectVotesRow
+	for rows.Next() {
+		var i ListRejectVotesRow
+		if err := rows.Scan(
+			&i.ReviewID,
+			&i.VoterName,
+			&i.Comment,
+			&i.VotedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReviewCoverage = `-- name: ListReviewCoverage :many
+SELECT r.id AS review_id, r.version_id, r.phase, r.status, r.created_at, r.updated_at,
+       ri.requirement_id
+FROM review r
+JOIN version v ON v.id = r.version_id
+JOIN review_item ri ON ri.review_id = r.id
+WHERE v.project_id = $1
+ORDER BY r.created_at, r.id, ri.requirement_id
+`
+
+type ListReviewCoverageRow struct {
+	ReviewID      uuid.UUID
+	VersionID     uuid.UUID
+	Phase         string
+	Status        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	RequirementID uuid.UUID
+}
+
+func (q *Queries) ListReviewCoverage(ctx context.Context, projectID uuid.UUID) ([]ListReviewCoverageRow, error) {
+	rows, err := q.db.Query(ctx, listReviewCoverage, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReviewCoverageRow
+	for rows.Next() {
+		var i ListReviewCoverageRow
+		if err := rows.Scan(
+			&i.ReviewID,
+			&i.VersionID,
+			&i.Phase,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RequirementID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReviewItems = `-- name: ListReviewItems :many
 SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name, req.acceptance,
        req.created_at, req.affected_docs

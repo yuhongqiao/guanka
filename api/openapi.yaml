@@ -456,10 +456,14 @@ components:
           type: string
         name:
           type: string
+        noAcceptance:
+          type: boolean
         phases:
           items:
             type: string
           type: array
+        rejection:
+          $ref: "#/components/schemas/Rejection"
         taskDone:
           format: int64
           type: integer
@@ -3740,6 +3744,25 @@ components:
         - email
         - password
       type: object
+    Rejection:
+      additionalProperties: false
+      properties:
+        comments:
+          items:
+            type: string
+          type: array
+        date:
+          type: string
+        phase:
+          type: string
+        reviewId:
+          type: string
+      required:
+        - reviewId
+        - phase
+        - date
+        - comments
+      type: object
     RepoBody:
       additionalProperties: false
       properties:
@@ -4303,6 +4326,10 @@ components:
           items:
             type: string
           type: array
+        currentDocs:
+          items:
+            $ref: "#/components/schemas/MasterRef"
+          type: array
         deadline:
           type: string
         id:
@@ -4313,10 +4340,14 @@ components:
           items:
             $ref: "#/components/schemas/ReviewItem"
           type: array
+        next:
+          $ref: "#/components/schemas/ReviewNeighbor"
         ownerName:
           type: string
         phase:
           type: string
+        previous:
+          $ref: "#/components/schemas/ReviewNeighbor"
         productionDeployments:
           items:
             $ref: "#/components/schemas/Deployment"
@@ -4345,6 +4376,7 @@ components:
         - applicantKind
         - items
         - approvedDocs
+        - currentDocs
         - approvers
         - criteria
         - testing
@@ -4364,6 +4396,8 @@ components:
           $ref: "#/components/schemas/MasterHint"
         name:
           type: string
+        noAcceptance:
+          type: boolean
         requirement:
           type: string
         resolvedBugs:
@@ -4374,6 +4408,21 @@ components:
         - requirement
         - name
         - links
+      type: object
+    ReviewNeighbor:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        id:
+          type: string
+        status:
+          type: string
+      required:
+        - id
+        - status
+        - createdAt
       type: object
     RunBody:
       additionalProperties: false

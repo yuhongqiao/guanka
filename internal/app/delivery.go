@@ -628,15 +628,42 @@ func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLef
 		for _, check := range vote.Checks {
 			checks = append(checks, render.ReviewCheckDoc{Text: check.Text, Result: checkLabel(check.Result)})
 		}
+		votedAt := ""
+		if !vote.VotedAt.IsZero() {
+			votedAt = vote.VotedAt.Format("2006-01-02 15:04")
+		}
 		votes = append(votes, render.ReviewVoteDoc{
 			Name: vote.Name, Conclusion: conclusionLabel(vote.Conclusion), Comment: vote.Comment,
-			Issues: vote.Issues, Deadline: vote.Deadline, Checks: checks,
+			VotedAt: votedAt, Issues: vote.Issues, Deadline: vote.Deadline,
+			ShowLeftover: trim(vote.Issues) != "" || trim(vote.Deadline) != "", Checks: checks,
 		})
+	}
+	rows := make([]render.ReviewCriterionRow, 0, len(view.Criteria))
+	for _, text := range view.Criteria {
+		cells := make([]string, len(view.Approvers))
+		for i, vote := range view.Approvers {
+			cells[i] = criterionCell(vote, text)
+		}
+		rows = append(rows, render.ReviewCriterionRow{Text: text, Cells: cells})
+	}
+	applicant := view.ApplicantName
+	if view.ApplicantKind == "agent" {
+		applicant = "AI（" + view.ApplicantName
+		if view.OwnerName != "" {
+			applicant += "·" + view.OwnerName
+		}
+		applicant += "）"
+	}
+	requested := ""
+	if !view.CreatedAt.IsZero() {
+		requested = view.CreatedAt.Format("2006-01-02 15:04")
 	}
 	doc := render.ReviewDoc{
 		Project: project.Code, ProjectName: project.Name, Version: view.Version, Phase: phaseLabel(domain.Phase(view.Phase)),
+		Status: reviewOutcomeLabel(view.Status), Applicant: applicant, RequestedAt: requested,
 		SelfCheck: view.SelfCheck, Issues: view.Issues, Deadline: view.Deadline,
-		Items: items, Criteria: view.Criteria, Votes: votes,
+		ShowLeftovers: trim(view.Issues) != "" || trim(view.Deadline) != "",
+		Items:         items, Criteria: rows, Votes: votes,
 	}
 	if view.Phase == string(domain.PhaseTesting) || view.Phase == string(domain.PhaseRelease) {
 		doc.ShowTesting = true
@@ -823,6 +850,35 @@ func dependencyStatusName(status string) string {
 	default:
 		return status
 	}
+}
+
+func reviewOutcomeLabel(status string) string {
+	switch status {
+	case string(domain.OutcomePending):
+		return "待审"
+	case string(domain.OutcomePassed):
+		return "通过"
+	case string(domain.OutcomeConditional):
+		return "有条件通过"
+	case string(domain.OutcomeRejected):
+		return "不通过"
+	case "withdrawn":
+		return "已撤回"
+	default:
+		return status
+	}
+}
+
+func criterionCell(vote Ballot, text string) string {
+	if vote.Conclusion == "" || vote.Conclusion == string(domain.VotePending) {
+		return "—"
+	}
+	for _, check := range vote.Checks {
+		if check.Text == text {
+			return checkLabel(check.Result)
+		}
+	}
+	return "—"
 }
 
 func conclusionLabel(value string) string {

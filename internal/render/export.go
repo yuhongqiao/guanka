@@ -64,11 +64,15 @@ type ReviewDoc struct {
 	ProjectName         string
 	Version             string
 	Phase               string
+	Status              string
+	Applicant           string
+	RequestedAt         string
 	SelfCheck           string
 	Issues              string
 	Deadline            string
+	ShowLeftovers       bool
 	Items               []ReviewItemDoc
-	Criteria            []string
+	Criteria            []ReviewCriterionRow
 	Votes               []ReviewVoteDoc
 	ShowVersionLeftover bool
 	VersionLeftovers    []string
@@ -77,6 +81,12 @@ type ReviewDoc struct {
 	ApprovedLines       []string
 	CurrentHeading      string
 	CurrentLines        []string
+}
+
+// ReviewCriterionRow is one gate or acceptance line, with one cell per approver.
+type ReviewCriterionRow struct {
+	Text  string
+	Cells []string
 }
 
 // ReviewItemDoc is one requirement covered by the review.
@@ -88,12 +98,14 @@ type ReviewItemDoc struct {
 
 // ReviewVoteDoc is one approver's ballot.
 type ReviewVoteDoc struct {
-	Name       string
-	Conclusion string
-	Comment    string
-	Issues     string
-	Deadline   string
-	Checks     []ReviewCheckDoc
+	Name         string
+	Conclusion   string
+	Comment      string
+	VotedAt      string
+	Issues       string
+	Deadline     string
+	ShowLeftover bool
+	Checks       []ReviewCheckDoc
 }
 
 // ReviewCheckDoc is one criterion judgment.
@@ -198,7 +210,7 @@ func safeURL(raw string) template.URL {
 
 var funcs = template.FuncMap{"safeURL": safeURL}
 
-const pageCSS = `body{font:14px/1.5 sans-serif;color:#1c1917;margin:24px}
+const pageCSS = `html,body{background:#fff;color-scheme:light}body{font:14px/1.5 sans-serif;color:#1c1917;margin:24px}
 h1{font-size:20px;margin:0 0 8px} h2{font-size:16px;margin:24px 0 8px}
 table{border-collapse:collapse;width:100%} th,td{text-align:left;padding:6px 8px;border-bottom:1px solid #e7e5e4;vertical-align:top}
 .muted{color:#57534e} .line{border-bottom:1px solid #1c1917;height:28px;margin:8px 0 16px}
@@ -248,22 +260,29 @@ const reviewSrc = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>{{.ProjectName}} {{.Version}} {{.Phase}} 验收单 / Acceptance</title>
 <style>` + pageCSS + `</style></head><body>
 <h1>{{.ProjectName}}（{{.Project}}）验收单 / Acceptance form</h1>
+<p>结论 / Conclusion：{{.Status}}</p>
+<p>申请人 / Applicant：{{.Applicant}}{{if .RequestedAt}} · {{.RequestedAt}}{{end}}</p>
+{{range .Votes}}<p>{{.Name}} · {{if .VotedAt}}{{.VotedAt}}{{else}}—{{end}}</p>{{end}}
 <p>版本 / Version：{{.Version}} · 阶段 / Phase：{{.Phase}}</p>
 <p>自查 / Self check：{{.SelfCheck}}</p>
 <h2>覆盖需求 / Requirements</h2>
 <ul>{{range .Items}}<li>{{.Code}} {{.Name}}{{range .Links}} {{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a>{{end}}{{end}}</li>{{end}}</ul>
 <h2>过闸标准与验收标准 / Criteria</h2>
-<ul>{{range .Criteria}}<li>{{.}}</li>{{end}}</ul>
+<table><thead><tr>
+<th>标准 / Criterion</th>
+{{range .Votes}}<th>{{.Name}}<br>{{if .VotedAt}}{{.VotedAt}}{{else}}—{{end}}</th>{{end}}
+</tr></thead><tbody>
+{{range .Criteria}}<tr><td>{{.Text}}</td>{{range .Cells}}<td>{{.}}</td>{{end}}</tr>{{end}}
+</tbody></table>
 <h2>验收人 / Approvers</h2>
 {{range .Votes}}<section>
 <p><strong>{{.Name}}</strong> {{.Conclusion}}</p>
 <p>意见 / Comment：{{.Comment}}</p>
-<ul>{{range .Checks}}<li>{{.Text}}：{{.Result}}</li>{{end}}</ul>
-<p>遗留 / Issues：{{.Issues}}　期限 / Deadline：{{.Deadline}}</p>
+{{if .ShowLeftover}}<p>遗留 / Issues：{{.Issues}}　期限 / Deadline：{{.Deadline}}</p>{{end}}
 </section>{{end}}
-<h2>本次遗留 / Leftovers</h2>
+{{if .ShowLeftovers}}<h2>本次遗留 / Leftovers</h2>
 <p>{{.Issues}}</p>
-<p>期限 / Deadline：{{.Deadline}}</p>
+<p>期限 / Deadline：{{.Deadline}}</p>{{end}}
 {{if .ShowVersionLeftover}}<h2>版本遗留 / Version leftovers</h2>
 <ul>{{range .VersionLeftovers}}<li>{{.}}</li>{{end}}</ul>{{end}}
 {{if .ShowTesting}}<h2>测试 / Testing</h2>

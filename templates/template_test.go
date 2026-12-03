@@ -15,7 +15,7 @@ func TestChineseTemplateMatchesTheDefaultGates(t *testing.T) {
 	if err := file.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if file.Name != "中文" || file.Directory != "zh" {
+	if file.Name != "标准六阶段（中文）" || file.Directory != "zh" {
 		t.Fatalf("template %+v", file)
 	}
 	want := map[string][]string{

@@ -87,6 +87,24 @@ ORDER BY c.position;
 -- name: PhasesForReview :many
 SELECT * FROM requirement_phase WHERE pending_review_id = $1 FOR UPDATE;
 
+-- name: ListReviewCoverage :many
+SELECT r.id AS review_id, r.version_id, r.phase, r.status, r.created_at, r.updated_at,
+       ri.requirement_id
+FROM review r
+JOIN version v ON v.id = r.version_id
+JOIN review_item ri ON ri.review_id = r.id
+WHERE v.project_id = $1
+ORDER BY r.created_at, r.id, ri.requirement_id;
+
+-- name: ListRejectVotes :many
+SELECT rv.review_id, u.name AS voter_name, rv.comment, rv.voted_at
+FROM review_vote rv
+JOIN review r ON r.id = rv.review_id
+JOIN version v ON v.id = r.version_id
+JOIN "user" u ON u.id = rv.user_id
+WHERE v.project_id = $1 AND rv.conclusion = 'reject'
+ORDER BY rv.voted_at, rv.id;
+
 -- name: CountOpenReviewForPhase :one
 SELECT count(*)::bigint
 FROM requirement_phase

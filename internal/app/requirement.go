@@ -844,6 +844,10 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		if err != nil {
 			return err
 		}
+		coverage, comments, lastVote, err := s.loadCoverage(ctx, q, m.Project.ID)
+		if err != nil {
+			return err
+		}
 		out.Gates = s.gates(view, phaseRows, configs)
 		out.CurrentPhase = currentGate(out.Gates)
 		out.Requirements = make([]BoardRow, 0, len(reqs))
@@ -873,6 +877,12 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			}
 			if text, ok := summaryByReq[req.ID]; ok {
 				row.Blocker = text
+			}
+			if len(domain.AcceptanceLines(req.Acceptance)) == 0 {
+				row.NoAcceptance = true
+			}
+			if phase := inProgressPhase(row.Phases); phase != "" {
+				row.Rejection = s.rejectionFor(coverage, comments, lastVote, req.ID, phase)
 			}
 			if stuckOnly && !stuck {
 				continue

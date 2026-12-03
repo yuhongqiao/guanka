@@ -939,6 +939,28 @@ func (s *Service) recordApprovedVersions(ctx context.Context, q *storedb.Queries
 	return nil
 }
 
+// currentMasterDocs is the four master documents as they are now.
+// Version 0 means that kind has no version yet.
+func (s *Service) currentMasterDocs(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) ([]MasterRef, error) {
+	out := make([]MasterRef, 0, len(domain.DocKinds()))
+	for _, kind := range domain.DocKinds() {
+		version := 0
+		doc, err := q.GetMasterDocByKind(ctx, storedb.GetMasterDocByKindParams{ProjectID: projectID, Kind: kind})
+		if err == nil {
+			latest, err := q.LatestMasterVersion(ctx, doc.ID)
+			if err == nil {
+				version = int(latest.Number)
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return nil, err
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return nil, err
+		}
+		out = append(out, MasterRef{Kind: kind, Version: version})
+	}
+	return out, nil
+}
+
 func (s *Service) approvedDocs(ctx context.Context, q *storedb.Queries, reviewID uuid.UUID) ([]MasterRef, error) {
 	rows, err := q.ListReviewMaster(ctx, reviewID)
 	if err != nil {

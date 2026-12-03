@@ -308,6 +308,9 @@ func (s *Service) Vote(ctx context.Context, actor Actor, project string, reviewI
 		if in.Conclusion != string(domain.VotePass) && in.Conclusion != string(domain.VoteConditional) && in.Conclusion != string(domain.VoteReject) {
 			return invalid("body.conclusion", "conclusion must be pass, conditional or reject")
 		}
+		if v := domain.RejectNeedsComment(domain.VoteConclusion(in.Conclusion), in.Comment); v != nil {
+			return v
+		}
 		raw, err := json.Marshal(checks)
 		if err != nil {
 			return err
@@ -630,7 +633,11 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		if err != nil {
 			return Review{}, err
 		}
-		viewItems = append(viewItems, ReviewItem{Requirement: item.Code, Name: item.Name, Links: links, MasterDocHint: hint})
+		viewItem := ReviewItem{Requirement: item.Code, Name: item.Name, Links: links, MasterDocHint: hint}
+		if missingAcceptance(row.Phase, item.Acceptance) {
+			viewItem.NoAcceptance = true
+		}
+		viewItems = append(viewItems, viewItem)
 	}
 	if err := s.attachResolvedBugs(ctx, q, m.Project.ID, row.Phase, items, viewItems); err != nil {
 		return Review{}, err
@@ -671,6 +678,7 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 			ballot.Comment = vote.Comment
 			ballot.Issues = vote.Issues
 			ballot.Deadline = formatDate(vote.Deadline)
+			ballot.VotedAt = vote.VotedAt
 			if len(vote.Checks) > 0 {
 				if err := json.Unmarshal(vote.Checks, &ballot.Checks); err != nil {
 					return Review{}, err
@@ -716,12 +724,28 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 	if err != nil {
 		return Review{}, err
 	}
+	current := []MasterRef{}
+	if row.Status == string(domain.OutcomePending) {
+		current, err = s.currentMasterDocs(ctx, q, m.Project.ID)
+		if err != nil {
+			return Review{}, err
+		}
+	}
+	reqIDs := make([]uuid.UUID, 0, len(items))
+	for _, item := range items {
+		reqIDs = append(reqIDs, item.RequirementID)
+	}
+	previous, next, err := s.reviewNeighbors(ctx, q, m.Project.ID, row, reqIDs)
+	if err != nil {
+		return Review{}, err
+	}
 	view := Review{
 		ID: row.ID, Version: versionCode, Phase: row.Phase, Status: row.Status, SelfCheck: row.SelfCheck,
 		Issues: row.Issues, Deadline: formatDate(row.Deadline), ApplicantName: applicant, ApplicantKind: row.ApplicantKind,
 		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts,
 		Testing: []TestingFact{}, ApprovedTesting: []TestingFact{}, TestGaps: []TestGap{},
-		ApprovedDocs: approved, AllowedActions: actions, CreatedAt: row.CreatedAt,
+		ApprovedDocs: approved, CurrentDocs: current, Previous: previous, Next: next,
+		AllowedActions: actions, CreatedAt: row.CreatedAt,
 	}
 	if row.Phase == string(domain.PhaseTesting) || row.Phase == string(domain.PhaseRelease) {
 		g, err := s.loadTestGraph(ctx, q, m.Project.ID)

@@ -33,6 +33,19 @@ func ReviewItemReady(code string, sameVersion bool, phase Status) *Violation {
 	return nil
 }
 
+// RejectNeedsComment refuses a rejection that does not say what to change.
+// The detail location is the comment field, so the page can show it there.
+func RejectNeedsComment(conclusion VoteConclusion, comment string) *Violation {
+	if conclusion != VoteReject || strings.TrimSpace(comment) != "" {
+		return nil
+	}
+	return &Violation{
+		Code:    CodeReasonRequired,
+		Message: "a rejection needs a comment so the applicant knows what to change",
+		Details: []Detail{{Location: "body.comment", Message: "required"}},
+	}
+}
+
 // CanCastVote refuses a ballot from someone who is not a current approver.
 func CanCastVote(approver bool) *Violation {
 	if approver {
