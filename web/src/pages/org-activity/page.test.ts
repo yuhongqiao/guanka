@@ -209,11 +209,10 @@ describe('company activity', () => {
     })
     const page = await mountApp('/org/activity')
     await vi.waitFor(() => expect(page.text()).toContain('新建了研发'))
-    const pending = page
-      .findAll('button')
-      .find((button) => button.text() === '加载更多')!
-      .trigger('click')
-    await vi.waitFor(() => expect(page.text()).toContain('加载中…'))
+    const more = page.findAll('button').find((button) => button.text() === '加载更多')!
+    const pending = more.trigger('click')
+    await vi.waitFor(() => expect(more.attributes('aria-busy')).toBe('true'))
+    expect(more.text()).toBe('加载更多')
     expect(page.text()).toContain('新建了研发')
     release!(json({ error: { code: 'INTERNAL', message: 'boom' } }, 500))
     await pending

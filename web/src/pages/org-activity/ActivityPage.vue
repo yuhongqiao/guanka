@@ -177,10 +177,10 @@ function write(next: Record<string, string>) {
       <Button
         v-else
         variant="ghost"
-        :disabled="feed.isFetchingNextPage.value"
+        :pending="feed.isFetchingNextPage.value"
         @click="feed.fetchNextPage()"
       >
-        {{ feed.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
+        {{ t('actions.more') }}
       </Button>
     </template>
   </ListPage>

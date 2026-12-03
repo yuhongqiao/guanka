@@ -215,10 +215,10 @@ const filtered = computed(() =>
       <Button
         v-else
         variant="ghost"
-        :disabled="activity.isFetchingNextPage.value"
+        :pending="activity.isFetchingNextPage.value"
         @click="activity.fetchNextPage()"
       >
-        {{ activity.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
+        {{ t('actions.more') }}
       </Button>
     </template>
   </ListPage>

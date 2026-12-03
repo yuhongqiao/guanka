@@ -240,11 +240,10 @@ describe('project activity page', () => {
     })
     const wrapper = await mountApp('/projects/shop/activity')
     await vi.waitFor(() => expect(wrapper.text()).toContain('第一页'))
-    const pending = wrapper
-      .findAll('button')
-      .find((button) => button.text() === '加载更多')!
-      .trigger('click')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('加载中…'))
+    const more = wrapper.findAll('button').find((button) => button.text() === '加载更多')!
+    const pending = more.trigger('click')
+    await vi.waitFor(() => expect(more.attributes('aria-busy')).toBe('true'))
+    expect(more.text()).toBe('加载更多')
     expect(wrapper.text()).toContain('第一页')
     release!(json({ error: { code: 'INTERNAL', message: 'boom' } }, 500))
     await pending
