@@ -10888,6 +10888,16 @@ paths:
             type: string
         - explode: false
           in: query
+          name: sort
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: order
+          schema:
+            type: string
+        - explode: false
+          in: query
           name: limit
           schema:
             type: string

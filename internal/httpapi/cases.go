@@ -223,6 +223,8 @@ type runListQuery struct {
 	Search  string `query:"search"`
 	Version string `query:"version"`
 	Status  string `query:"status"`
+	Sort    string `query:"sort"`
+	Order   string `query:"order"`
 	Limit   string `query:"limit"`
 	Offset  string `query:"offset"`
 }
@@ -282,7 +284,10 @@ func runFilter(in *runListQuery) (app.RunFilter, error) {
 	if err != nil {
 		return app.RunFilter{}, err
 	}
-	return app.RunFilter{Search: in.Search, Version: in.Version, Status: in.Status, Limit: limit, Offset: offset}, nil
+	return app.RunFilter{
+		Search: in.Search, Version: in.Version, Status: in.Status,
+		Sort: in.Sort, Order: in.Order, Limit: limit, Offset: offset,
+	}, nil
 }
 
 func runInput(body runBody) app.RunInput {

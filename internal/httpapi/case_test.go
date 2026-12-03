@@ -37,6 +37,10 @@ func TestCaseAndRunHTTP(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "query.sort") {
 		t.Fatalf("sort %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/test-runs?sort=later", "", cookie))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "query.sort") {
+		t.Fatalf("run sort %d %s", rec.Code, rec.Body.String())
+	}
 
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/cases", caseStep, cookie))
 	if rec.Code != http.StatusOK {

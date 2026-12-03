@@ -68,10 +68,14 @@ type RunInput struct {
 }
 
 // RunFilter selects runs. Status and version are empty or a known value.
+// Sort is empty, number, name, or updated. An empty sort keeps the stored order
+// (number, newest first). Order is asc or desc, and defaults to desc when sorting.
 type RunFilter struct {
 	Search  string
 	Version string
 	Status  string
+	Sort    string
+	Order   string
 	Limit   int
 	Offset  int
 }
@@ -291,6 +295,7 @@ func (s *Service) ListRuns(ctx context.Context, actor Actor, project string, fil
 			}
 			matched = append(matched, row)
 		}
+		sortRuns(matched, query.sort, query.order)
 		items := []TestRun{}
 		if query.offset < len(matched) {
 			end := query.offset + query.limit
@@ -1040,14 +1045,17 @@ func runCaseActions(m membership, status domain.RunStatus, result string, filed 
 }
 
 func cleanRunQuery(filter RunFilter) (struct {
-	search, version, status string
-	limit, offset           int
+	search, version, status, sort, order string
+	limit, offset                        int
 }, error) {
 	limit, offset, err := page(filter.Limit, filter.Offset)
 	query := struct {
-		search, version, status string
-		limit, offset           int
-	}{search: strings.ToLower(trim(filter.Search)), version: trim(filter.Version), status: trim(filter.Status), limit: int(limit), offset: int(offset)}
+		search, version, status, sort, order string
+		limit, offset                        int
+	}{
+		search: strings.ToLower(trim(filter.Search)), version: trim(filter.Version), status: trim(filter.Status),
+		sort: trim(filter.Sort), order: trim(filter.Order), limit: int(limit), offset: int(offset),
+	}
 	if err != nil {
 		return query, err
 	}
@@ -1056,7 +1064,48 @@ func cleanRunQuery(filter RunFilter) (struct {
 	default:
 		return query, invalid("query.status", "status is not_started, in_progress or completed")
 	}
+	switch query.sort {
+	case "", "number", "name", "updated":
+	default:
+		return query, invalid("query.sort", "sort by number, name or updated")
+	}
+	if query.sort != "" && query.order == "" {
+		query.order = "desc"
+	}
+	switch query.order {
+	case "", "asc", "desc":
+	default:
+		return query, invalid("query.order", "order is asc or desc")
+	}
 	return query, nil
+}
+
+// sortRuns orders a page of runs. An empty sort key keeps the stored order.
+func sortRuns(items []storedb.TestRun, sortKey, order string) {
+	if sortKey == "" {
+		return
+	}
+	slices.SortStableFunc(items, func(a, b storedb.TestRun) int {
+		var cmp int
+		switch sortKey {
+		case "name":
+			cmp = strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		case "updated":
+			cmp = a.UpdatedAt.Compare(b.UpdatedAt)
+		default:
+			cmp = cmp32(a.Number, b.Number)
+		}
+		if cmp == 0 {
+			cmp = cmp32(a.Number, b.Number)
+		}
+		if cmp == 0 {
+			cmp = strings.Compare(a.ID.String(), b.ID.String())
+		}
+		if order == "desc" {
+			return -cmp
+		}
+		return cmp
+	})
 }
 
 func cleanRunName(value string) (string, error) {

@@ -9914,6 +9914,8 @@ export interface operations {
                 search?: string;
                 version?: string;
                 status?: string;
+                sort?: string;
+                order?: string;
                 limit?: string;
                 offset?: string;
             };
