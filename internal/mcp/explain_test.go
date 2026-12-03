@@ -58,8 +58,24 @@ func TestNextStepNamesTheCause(t *testing.T) {
 		t.Fatal(assignee)
 	}
 	exists := explain(&app.AlreadyExistsError{Location: "body.code"})
-	if !strings.Contains(exists.Error(), "ALREADY_EXISTS") || !strings.Contains(exists.Error(), "Next:") {
+	if !strings.Contains(exists.Error(), "ALREADY_EXISTS: code ") || !strings.Contains(exists.Error(), "Next:") || strings.Contains(exists.Error(), "body.") {
 		t.Fatal(exists)
+	}
+	link := explain(&app.ValidationError{Fields: []app.FieldError{{Location: "body.items[0].links[0]", Message: "原型预览地址会过期，不能当产物链接"}}})
+	if link.Error() != "VALIDATION_FAILED: items[0].links[0] 原型预览地址会过期，不能当产物链接" {
+		t.Fatal(link)
+	}
+	severity := explain(&app.ValidationError{Fields: []app.FieldError{{Location: "body.severity", Message: "required"}}})
+	if !strings.Contains(severity.Error(), "VALIDATION_FAILED: severity ") || strings.Contains(severity.Error(), "body.") {
+		t.Fatal(severity)
+	}
+	query := explain(&app.ValidationError{Fields: []app.FieldError{{Location: "query.run", Message: "unknown run"}}})
+	if !strings.Contains(query.Error(), "VALIDATION_FAILED: run ") || strings.Contains(query.Error(), "query.") {
+		t.Fatal(query)
+	}
+	kept := explain(&app.ValidationError{Fields: []app.FieldError{{Location: "environment", Message: "环境的 id 在 get_board 的 environments 里"}}})
+	if !strings.Contains(kept.Error(), "VALIDATION_FAILED: environment ") {
+		t.Fatal(kept)
 	}
 	for _, err := range []error{app.ErrNotFound, app.ErrConflict, app.ErrRateLimited} {
 		got := explain(err)

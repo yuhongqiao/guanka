@@ -104,7 +104,7 @@ func TestRequestReviewRefusesAPrototypeLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := toolText(refused)
-	if !refused.IsError || !strings.Contains(text, "VALIDATION_FAILED: body.items[0].links[0]") || !strings.Contains(text, "原型预览地址会过期，不能当产物链接。评审页会列出当前的原型版本；要指到某一页，在自查说明里写页面名。") {
+	if !refused.IsError || !strings.Contains(text, "VALIDATION_FAILED: items[0].links[0]") || strings.Contains(text, "body.") || !strings.Contains(text, "原型预览地址会过期，不能当产物链接。评审页会列出当前的原型版本；要指到某一页，在自查说明里写页面名。") {
 		t.Fatalf("preview link: %s", text)
 	}
 }
@@ -458,7 +458,7 @@ func TestAgentListsCasesAndRecordsResults(t *testing.T) {
 			"run": "TR-1", "items": []map[string]any{{"case": "C-1", "result": "fail", "actual": "按钮没反应", "fileBug": true}},
 		},
 	})
-	if err != nil || !missingSeverity.IsError || !strings.Contains(toolText(missingSeverity), "VALIDATION_FAILED") || !strings.Contains(toolText(missingSeverity), "body.severity") {
+	if err != nil || !missingSeverity.IsError || !strings.Contains(toolText(missingSeverity), "VALIDATION_FAILED") || !strings.Contains(toolText(missingSeverity), "severity") || strings.Contains(toolText(missingSeverity), "body.") {
 		t.Fatalf("fileBug without severity: %v %s", err, toolText(missingSeverity))
 	}
 	run := toolValue[app.TestRun](t, ctx, session, "record_test_results", map[string]any{

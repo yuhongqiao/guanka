@@ -117,11 +117,11 @@ func explain(err error) error {
 	}
 	var invalid *app.ValidationError
 	if errors.As(err, &invalid) && len(invalid.Fields) > 0 {
-		return errors.New("VALIDATION_FAILED: " + invalid.Fields[0].Location + " " + invalid.Fields[0].Message)
+		return errors.New("VALIDATION_FAILED: " + toolLocation(invalid.Fields[0].Location) + " " + invalid.Fields[0].Message)
 	}
 	var exists *app.AlreadyExistsError
 	if errors.As(err, &exists) {
-		return errors.New("ALREADY_EXISTS: " + exists.Location + " is already used. Next: choose another value")
+		return errors.New("ALREADY_EXISTS: " + toolLocation(exists.Location) + " is already used. Next: choose another value")
 	}
 	switch {
 	case errors.Is(err, app.ErrNotFound):
@@ -146,7 +146,7 @@ func explainViolation(v *domain.Violation) string {
 	if len(v.Details) > 0 {
 		parts := make([]string, len(v.Details))
 		for i, detail := range v.Details {
-			parts[i] = detail.Location + " " + detail.Message
+			parts[i] = toolLocation(detail.Location) + " " + detail.Message
 		}
 		text += " (" + strings.Join(parts, "; ") + ")"
 	}
@@ -156,6 +156,16 @@ func explainViolation(v *domain.Violation) string {
 		}
 	}
 	return text + ". " + nextStep(v.Code)
+}
+
+// toolLocation is the name the AI passed. HTTP field paths start with body., query., or path.
+func toolLocation(location string) string {
+	for _, prefix := range []string{"body.", "query.", "path."} {
+		if rest, ok := strings.CutPrefix(location, prefix); ok {
+			return rest
+		}
+	}
+	return location
 }
 
 func detailValue(v *domain.Violation, location string) string {
