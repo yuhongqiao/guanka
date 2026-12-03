@@ -7,6 +7,8 @@ import { api, call, postKeepalive } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import Button from '@/components/ui/button.vue'
@@ -15,6 +17,7 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { listOffset, pagerState } from '@/lib/list-query'
 import { projectWritable } from '@/lib/phases'
 import { defer, succeeded } from '@/lib/toast'
 
@@ -26,10 +29,10 @@ const pageSize = 20
 const formError = ref('')
 const view = computed(() => (route.query.view === 'decisions' ? 'decisions' : 'blockers'))
 const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
-const offset = computed(() => {
-  const n = Number(typeof route.query.offset === 'string' ? route.query.offset : '')
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
-})
+const offset = computed(() => listOffset(route.query.offset))
+const searchLabel = computed(() =>
+  view.value === 'decisions' ? t('blockers.searchDecisions') : t('blockers.searchBlockers'),
+)
 
 function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
   const next: Record<string, string> = {}
@@ -42,6 +45,10 @@ function setQuery(patch: Record<string, string | undefined>, resetOffset = true)
   }
   if (resetOffset) delete next.offset
   void router.replace({ query: next })
+}
+
+function setOffset(next: number) {
+  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
 }
 const reporting = ref(false)
 const deciding = ref(false)
@@ -104,6 +111,7 @@ const blockerItems = computed(() => {
   })
 })
 const pending = computed(() => blockers.isPending.value || decisions.isPending.value)
+const pager = computed(() => pagerState(offset.value, decisions.data.value?.total, pageSize))
 const loadError = computed(() => blockers.error.value ?? decisions.error.value)
 
 async function report() {
@@ -196,12 +204,10 @@ async function addDecision() {
   >
     <template #filters>
       <FilterBar :clearable="q !== ''" @clear="setQuery({ q: undefined })">
-        <Input
+        <SearchField
           :model-value="q"
-          name="q"
-          :placeholder="t('blockers.search')"
-          :aria-label="t('blockers.search')"
-          @update:model-value="setQuery({ q: $event || undefined })"
+          :label="searchLabel"
+          @search="setQuery({ q: $event || undefined })"
         />
       </FilterBar>
     </template>
@@ -277,28 +283,13 @@ async function addDecision() {
         </ul>
       </div>
     </AsyncState>
-    <template
-      v-if="view === 'decisions' && (offset > 0 || (decisions.data.value?.total ?? 0) > pageSize)"
-      #pager
-    >
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset <= 0"
-        @click="
-          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
-        "
-      >
-        {{ t('nav.prev') }}
-      </Button>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset + pageSize >= (decisions.data.value?.total ?? 0)"
-        @click="setQuery({ offset: String(offset + pageSize) }, false)"
-      >
-        {{ t('nav.next') }}
-      </Button>
+    <template v-if="view === 'decisions' && pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="decisions.data.value?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
     <Sheet :open="reporting" :title="t('blockers.report')" @close="reporting = false">
       <form id="report-blocker" class="space-y-2" @submit.prevent="report">
