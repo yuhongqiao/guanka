@@ -2,12 +2,13 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, call, postKeepalive } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import FilterBar from '@/components/templates/FilterBar.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
@@ -18,10 +19,30 @@ import { projectWritable } from '@/lib/phases'
 import { defer, succeeded } from '@/lib/toast'
 
 const route = useRoute()
+const router = useRouter()
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
+const pageSize = 20
 const formError = ref('')
-const view = ref('blockers')
+const view = computed(() => (route.query.view === 'decisions' ? 'decisions' : 'blockers'))
+const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
+const offset = computed(() => {
+  const n = Number(typeof route.query.offset === 'string' ? route.query.offset : '')
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+})
+
+function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  if (resetOffset) delete next.offset
+  void router.replace({ query: next })
+}
 const reporting = ref(false)
 const deciding = ref(false)
 const blockerViews = computed(() => [
@@ -55,19 +76,33 @@ const blockers = useQuery({
     ),
 })
 const decisions = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'decisions']),
+  queryKey: computed(() => ['projects', project.value, 'decisions', q.value, offset.value]),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/decisions', {
-        params: { path: { project: project.value }, query: { limit: '50', offset: '0' } },
+        params: {
+          path: { project: project.value },
+          query: {
+            limit: String(pageSize),
+            offset: offset.value ? String(offset.value) : undefined,
+            q: q.value || undefined,
+          },
+        },
       }),
     ),
 })
 
 const hiding = ref<string[]>([])
-const blockerItems = computed(() =>
-  (blockers.data.value?.items ?? []).filter((item) => !hiding.value.includes(item.id)),
-)
+const blockerItems = computed(() => {
+  const needle = q.value.trim().toLowerCase()
+  return (blockers.data.value?.items ?? []).filter((item) => {
+    if (hiding.value.includes(item.id)) return false
+    if (!needle) return true
+    return (
+      item.summary.toLowerCase().includes(needle) || item.waitingOn.toLowerCase().includes(needle)
+    )
+  })
+})
 const pending = computed(() => blockers.isPending.value || decisions.isPending.value)
 const loadError = computed(() => blockers.error.value ?? decisions.error.value)
 
@@ -157,8 +192,19 @@ async function addDecision() {
     :total="view === 'blockers' ? blockers.data.value?.total : decisions.data.value?.total"
     :views="blockerViews"
     :view="view"
-    @update:view="view = $event"
+    @update:view="setQuery({ view: $event === 'decisions' ? 'decisions' : undefined })"
   >
+    <template #filters>
+      <FilterBar :clearable="q !== ''" @clear="setQuery({ q: undefined })">
+        <Input
+          :model-value="q"
+          name="q"
+          :placeholder="t('blockers.search')"
+          :aria-label="t('blockers.search')"
+          @update:model-value="setQuery({ q: $event || undefined })"
+        />
+      </FilterBar>
+    </template>
     <template #actions>
       <Button v-if="writable && view === 'blockers'" @click="reporting = true">{{
         t('blockers.report')
@@ -178,7 +224,11 @@ async function addDecision() {
     >
       <div v-show="view === 'blockers'">
         <EmptyState v-if="blockerItems.length === 0">
-          <p>{{ writable ? t('blockers.empty') : t('blockers.emptyQuiet') }}</p>
+          <p>
+            {{
+              q ? t('blockers.noMatch') : writable ? t('blockers.empty') : t('blockers.emptyQuiet')
+            }}
+          </p>
           <Button v-if="writable" @click="reporting = true">{{ t('blockers.report') }}</Button>
         </EmptyState>
         <ul v-else class="space-y-3">
@@ -208,7 +258,15 @@ async function addDecision() {
       </div>
       <div v-show="view === 'decisions'">
         <EmptyState v-if="(decisions.data.value?.items.length ?? 0) === 0">
-          <p>{{ writable ? t('blockers.emptyDecisions') : t('blockers.emptyDecisionsQuiet') }}</p>
+          <p>
+            {{
+              q
+                ? t('blockers.noMatch')
+                : writable
+                  ? t('blockers.emptyDecisions')
+                  : t('blockers.emptyDecisionsQuiet')
+            }}
+          </p>
           <Button v-if="writable" @click="deciding = true">{{ t('blockers.add') }}</Button>
         </EmptyState>
         <ul v-else class="space-y-3">
@@ -219,6 +277,29 @@ async function addDecision() {
         </ul>
       </div>
     </AsyncState>
+    <template
+      v-if="view === 'decisions' && (offset > 0 || (decisions.data.value?.total ?? 0) > pageSize)"
+      #pager
+    >
+      <Button
+        variant="ghost"
+        type="button"
+        :disabled="offset <= 0"
+        @click="
+          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
+        "
+      >
+        {{ t('nav.prev') }}
+      </Button>
+      <Button
+        variant="ghost"
+        type="button"
+        :disabled="offset + pageSize >= (decisions.data.value?.total ?? 0)"
+        @click="setQuery({ offset: String(offset + pageSize) }, false)"
+      >
+        {{ t('nav.next') }}
+      </Button>
+    </template>
     <Sheet :open="reporting" :title="t('blockers.report')" @close="reporting = false">
       <form id="report-blocker" class="space-y-2" @submit.prevent="report">
         <p v-if="formError" role="alert">{{ formError }}</p>

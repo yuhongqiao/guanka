@@ -20,6 +20,8 @@ const messages: LocaleMessages = {
     arrived: '依赖已到，可以解除',
     emptyDecisions: '还没有决策。定下来的事记在这里。',
     emptyDecisionsQuiet: '还没有决策。',
+    search: '搜索摘要',
+    noMatch: '没有符合条件的记录。',
   },
   en: {
     title: 'Blockers and decisions',
@@ -40,6 +42,8 @@ const messages: LocaleMessages = {
     arrived: 'The dependency has arrived. You can clear this.',
     emptyDecisions: 'No decisions yet. Write down what was decided.',
     emptyDecisionsQuiet: 'No decisions yet.',
+    search: 'Search the summary',
+    noMatch: 'Nothing matches.',
   },
 }
 
