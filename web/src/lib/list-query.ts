@@ -20,6 +20,17 @@ export function ariaSort(currentSort: string, currentOrder: string, key: string)
   return currentOrder === 'desc' ? ('descending' as const) : ('ascending' as const)
 }
 
+/** The address sort, or the column the list already uses when the address names none. */
+export function activeSort(
+  currentSort: string,
+  currentOrder: string,
+  fallbackSort = '',
+  fallbackOrder = '',
+) {
+  if (currentSort !== '') return { sort: currentSort, order: currentOrder }
+  return { sort: fallbackSort, order: fallbackOrder }
+}
+
 /** Hide the bar when the list is one page. `pages` is null when the total is unknown. */
 export function pagerState(
   offset: number,

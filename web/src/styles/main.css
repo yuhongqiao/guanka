@@ -517,6 +517,48 @@ summary::-webkit-details-marker {
   font-weight: 600;
 }
 
+.sort-col,
+.sort-button {
+  cursor: pointer;
+}
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: inherit;
+  white-space: nowrap;
+}
+
+.sort-button:hover {
+  color: var(--color-ink);
+}
+
+.sort-mark {
+  display: inline-flex;
+  width: 12px;
+  height: 12px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+}
+
+.sort-hint {
+  color: var(--color-faint);
+  opacity: 0;
+}
+
+.sort-button:hover .sort-hint,
+.sort-button:focus-visible .sort-hint {
+  opacity: 1;
+}
+
 .app-main tbody td {
   height: 44px;
 }

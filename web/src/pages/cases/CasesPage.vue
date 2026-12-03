@@ -19,11 +19,11 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 
 type Step = { action: string; expected: string }
 
@@ -157,12 +157,18 @@ function setOffset(nextOffset: number) {
   setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
+function currentSort() {
+  return activeSort(queryText(route.query.sort), queryText(route.query.order), 'number', 'desc')
+}
+
 function toggleSort(key: string) {
-  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+  const current = currentSort()
+  setQuery(nextSort(current.sort, current.order, key))
 }
 
 function headerSort(key: string) {
-  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
+  const current = currentSort()
+  return ariaSort(current.sort, current.order, key)
 }
 
 const filtered = computed(() =>
@@ -302,7 +308,7 @@ function retry() {
         </Select>
       </FilterBar>
     </template>
-    <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ plainError(translate, error) }}</Alert>
     <AsyncState :pending="pending" :error="failed" @retry="retry()">
       <template v-if="view === 'list'">
         <EmptyState v-if="rows.length === 0">
@@ -411,7 +417,7 @@ function retry() {
 
   <Sheet :open="showCreate" :title="t('cases.create')" @close="showCreate = false">
     <form id="create-case" class="grid gap-4" @submit.prevent="createCase">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="case-title">{{ t('cases.name') }}</Label>
       <Input id="case-title" v-model="form.title" required data-testid="case-title" />
       <Label for="case-requirement">{{ t('cases.requirement') }}</Label>

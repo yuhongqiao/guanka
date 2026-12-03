@@ -22,8 +22,8 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { shortCommit } from '@/lib/commit'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
-import { errorText } from '@/lib/errors'
+import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { plainError } from '@/lib/errors'
 import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
@@ -163,12 +163,18 @@ function setOffset(nextOffset: number) {
   setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
+function currentSort() {
+  return activeSort(queryText(route.query.sort), queryText(route.query.order), 'time', 'desc')
+}
+
 function toggleSort(key: string) {
-  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+  const current = currentSort()
+  setQuery(nextSort(current.sort, current.order, key))
 }
 
 function headerSort(key: string) {
-  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
+  const current = currentSort()
+  return ariaSort(current.sort, current.order, key)
 }
 
 watch(
@@ -511,7 +517,7 @@ async function recordDeployment() {
         data-testid="env-form"
         @submit.prevent="saveEnvironment"
       >
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="env-name">{{ t('environments.name') }}</Label>
         <Input id="env-name" v-model="envForm.name" required data-testid="env-name" />
         <Label for="env-purpose">{{ t('environments.purpose') }}</Label>
@@ -551,7 +557,7 @@ async function recordDeployment() {
         data-testid="deploy-form"
         @submit.prevent="recordDeployment"
       >
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="deploy-env">{{ t('environments.environment') }}</Label>
         <Select id="deploy-env" v-model="deploy.environmentId" data-testid="deploy-env">
           <option v-for="env in rows" :key="env.id" :value="env.id">{{ env.name }}</option>

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { i18n } from '@/i18n'
@@ -100,13 +103,42 @@ describe('search field', () => {
 })
 
 describe('sort header', () => {
-  it('is a button on a header that carries aria-sort', async () => {
-    const header = mount(SortHeader, {
-      props: { order: 'ascending' },
-      slots: { default: '编号' },
-    })
-    expect(header.get('th').attributes('aria-sort')).toBe('ascending')
-    await header.get('button').trigger('click')
-    expect(header.emitted('sort')).toHaveLength(1)
+  function header(order: 'none' | 'ascending' | 'descending') {
+    return mount(SortHeader, { props: { order }, slots: { default: '编号' } })
+  }
+
+  it('shows an up arrow when ascending and a down arrow when descending', async () => {
+    const up = header('ascending')
+    expect(up.get('th').attributes('aria-sort')).toBe('ascending')
+    expect(up.get('.sort-mark').attributes('aria-hidden')).toBe('true')
+    expect(up.get('.sort-up').element.closest('[aria-hidden="true"]')).toBeTruthy()
+    expect(up.find('.sort-down').exists()).toBe(false)
+    expect(up.find('.sort-hint').exists()).toBe(false)
+    expect(up.get('button').classes()).toContain('sort-button')
+    await up.get('button').trigger('click')
+    expect(up.emitted('sort')).toHaveLength(1)
+
+    const down = header('descending')
+    expect(down.get('th').attributes('aria-sort')).toBe('descending')
+    expect(down.find('.sort-down').exists()).toBe(true)
+    expect(down.find('.sort-up').exists()).toBe(false)
+    expect(down.get('.sort-mark').attributes('aria-hidden')).toBe('true')
+  })
+
+  it('reserves the arrow and only hints that an unsorted column can sort', () => {
+    const idle = header('none')
+    expect(idle.get('th').attributes('aria-sort')).toBe('none')
+    expect(idle.find('.sort-up').exists()).toBe(false)
+    expect(idle.find('.sort-down').exists()).toBe(false)
+    expect(idle.get('.sort-hint').classes()).toContain('sort-hint')
+    expect(idle.get('.sort-mark').attributes('aria-hidden')).toBe('true')
+
+    const css = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../styles/main.css'),
+      'utf8',
+    )
+    expect(css).toMatch(/\.sort-button\s*\{[^}]*cursor:\s*pointer/)
+    expect(css).toMatch(/\.sort-button:hover\s*\{[^}]*color:\s*var\(--color-ink\)/)
+    expect(css).toMatch(/\.sort-mark\s*\{[^}]*width:\s*12px/)
   })
 })

@@ -20,8 +20,8 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { plainError } from '@/lib/errors'
+import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 
@@ -116,12 +116,18 @@ function setOffset(nextOffset: number) {
   setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
+function currentSort() {
+  return activeSort(queryText(route.query.sort), queryText(route.query.order), 'number', 'desc')
+}
+
 function toggleSort(key: string) {
-  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+  const current = currentSort()
+  setQuery(nextSort(current.sort, current.order, key))
 }
 
 function headerSort(key: string) {
-  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
+  const current = currentSort()
+  return ariaSort(current.sort, current.order, key)
 }
 
 function rateText(row: {
@@ -205,7 +211,7 @@ async function createRun() {
         </Select>
       </FilterBar>
     </template>
-    <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ plainError(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>
@@ -286,7 +292,7 @@ async function createRun() {
 
   <Sheet :open="showCreate" :title="t('test-runs.create')" @close="showCreate = false">
     <form id="create-run" class="grid gap-4" @submit.prevent="createRun">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="run-name">{{ t('test-runs.name') }}</Label>
       <Input id="run-name" v-model="form.name" required data-testid="run-name" />
       <Label for="run-version">{{ t('test-runs.version') }}</Label>

@@ -23,8 +23,8 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
-import { errorText } from '@/lib/errors'
+import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { plainError } from '@/lib/errors'
 import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 
@@ -157,12 +157,18 @@ function setOffset(nextOffset: number) {
   setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
+function currentSort() {
+  return activeSort(queryText(route.query.sort), queryText(route.query.order), 'number', 'desc')
+}
+
 function toggleSort(key: string) {
-  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+  const current = currentSort()
+  setQuery(nextSort(current.sort, current.order, key))
 }
 
 function headerSort(key: string) {
-  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
+  const current = currentSort()
+  return ariaSort(current.sort, current.order, key)
 }
 
 function shortcut(name: string) {
@@ -541,7 +547,7 @@ async function runResolve() {
       <Button variant="ghost" @click="showResolve = true">{{ t('bugs.batchResolve') }}</Button>
     </template>
     <Alert v-if="error && !showCreate && !showAssign && !showResolve">{{
-      errorText(translate, error)
+      plainError(translate, error)
     }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
@@ -658,7 +664,7 @@ async function runResolve() {
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('bugs.create')" @close="showCreate = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <p v-if="created" class="mt-3 text-sm" role="status">{{ t('bugs.saved') }}</p>
     <RouterLink
       v-if="created"
@@ -760,7 +766,7 @@ async function runResolve() {
   </Sheet>
 
   <Dialog :open="showAssign" :title="t('bugs.batchAssign')" @close="showAssign = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <Label class="sr-only" for="assign-person">{{ t('bugs.assignee') }}</Label>
     <Select id="assign-person" v-model="assignTo" class="mt-3" data-testid="assign-person">
       <option value="">{{ t('states.notSet') }}</option>
@@ -781,7 +787,7 @@ async function runResolve() {
   </Dialog>
 
   <Dialog :open="showResolve" :title="t('bugs.batchResolve')" @close="showResolve = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <Label class="sr-only" for="resolve-kind">{{ t('bugs.batchResolve') }}</Label>
     <Select id="resolve-kind" v-model="resolution" class="mt-3" data-testid="resolve-kind">
       <option

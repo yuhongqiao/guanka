@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ariaSort, listOffset, nextSort, pagerState } from './list-query'
+import { activeSort, ariaSort, listOffset, nextSort, pagerState } from './list-query'
 import { shortCommit } from './commit'
 
 describe('list address', () => {
@@ -24,6 +24,15 @@ describe('list address', () => {
     expect(ariaSort('number', 'asc', 'number')).toBe('ascending')
     expect(ariaSort('number', 'desc', 'number')).toBe('descending')
     expect(ariaSort('number', 'asc', 'name')).toBe('none')
+  })
+
+  it('uses the column the list already sorts by when the address has no sort', () => {
+    expect(activeSort('', '', 'number', 'desc')).toEqual({ sort: 'number', order: 'desc' })
+    expect(activeSort('severity', 'asc', 'number', 'desc')).toEqual({
+      sort: 'severity',
+      order: 'asc',
+    })
+    expect(activeSort('', '')).toEqual({ sort: '', order: '' })
   })
 
   it('hides the bar on one page and keeps going when the total is unknown', () => {

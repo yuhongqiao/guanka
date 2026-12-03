@@ -10,6 +10,7 @@ import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
+import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import ProjectProfileForm, { type ProjectProfile } from '@/components/ProjectProfileForm.vue'
@@ -22,7 +23,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { ariaSort, nextSort, pagerState } from '@/lib/list-query'
+import { activeSort, ariaSort, nextSort, pagerState } from '@/lib/list-query'
 import { errorText, fieldMessage } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
@@ -286,12 +287,18 @@ function clearFilters() {
   void router.replace({ query })
 }
 
+function currentSort() {
+  return activeSort(stringQuery('sort'), stringQuery('order'), 'name', 'asc')
+}
+
 function headerSort(key: string) {
-  return ariaSort(stringQuery('sort'), stringQuery('order'), key)
+  const current = currentSort()
+  return ariaSort(current.sort, current.order, key)
 }
 
 function sortBy(key: string) {
-  const next = nextSort(stringQuery('sort'), stringQuery('order'), key)
+  const current = currentSort()
+  const next = nextSort(current.sort, current.order, key)
   const query = { ...route.query }
   query.sort = next.sort
   query.order = next.order
@@ -610,59 +617,45 @@ function whenText(value: string | undefined) {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2" :aria-sort="headerSort('health')">
-                <button type="button" @click="sortBy('health')">{{ t('projects.health') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('name')">
-                <button type="button" @click="sortBy('name')">{{ t('projects.name') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('owner')">
-                <button type="button" @click="sortBy('owner')">{{ t('projects.owner') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('department')">
-                <button type="button" @click="sortBy('department')">
-                  {{ t('projects.department') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('status')">
-                <button type="button" @click="sortBy('status')">{{ t('projects.status') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('version')">
-                <button type="button" @click="sortBy('version')">
-                  {{ t('projects.version') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('phase')">
-                <button type="button" @click="sortBy('phase')">{{ t('projects.phase') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('progress')">
-                <button type="button" @click="sortBy('progress')">
-                  {{ t('projects.progress') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('blockers')">
-                <button type="button" @click="sortBy('blockers')">
-                  {{ t('projects.blockers') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('pending')">
-                <button type="button" @click="sortBy('pending')">
-                  {{ t('projects.pending') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('severe')">
-                <button type="button" @click="sortBy('severe')">{{ t('projects.severe') }}</button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('overdue')">
-                <button type="button" @click="sortBy('overdue')">
-                  {{ t('projects.overdue') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="headerSort('activity')">
-                <button type="button" @click="sortBy('activity')">
-                  {{ t('projects.activity') }}
-                </button>
-              </th>
+              <SortHeader :order="headerSort('health')" @sort="sortBy('health')">
+                {{ t('projects.health') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('name')" @sort="sortBy('name')">
+                {{ t('projects.name') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('owner')" @sort="sortBy('owner')">
+                {{ t('projects.owner') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('department')" @sort="sortBy('department')">
+                {{ t('projects.department') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('status')" @sort="sortBy('status')">
+                {{ t('projects.status') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('version')" @sort="sortBy('version')">
+                {{ t('projects.version') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('phase')" @sort="sortBy('phase')">
+                {{ t('projects.phase') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('progress')" @sort="sortBy('progress')">
+                {{ t('projects.progress') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('blockers')" @sort="sortBy('blockers')">
+                {{ t('projects.blockers') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('pending')" @sort="sortBy('pending')">
+                {{ t('projects.pending') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('severe')" @sort="sortBy('severe')">
+                {{ t('projects.severe') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('overdue')" @sort="sortBy('overdue')">
+                {{ t('projects.overdue') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('activity')" @sort="sortBy('activity')">
+                {{ t('projects.activity') }}
+              </SortHeader>
             </tr>
           </thead>
           <tbody>

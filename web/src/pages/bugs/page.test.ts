@@ -147,6 +147,7 @@ describe('bugs page', () => {
     expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
     const header = (label: string) =>
       wrapper.findAll('th button').find((button) => button.text() === label)
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('编号')
     await header('编号')?.trigger('click')
     await flushPromises()
     expect(wrapper.get('th[aria-sort="ascending"]').text()).toContain('编号')
