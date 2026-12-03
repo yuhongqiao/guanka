@@ -346,7 +346,8 @@ async function jump() {
         <span>{{ t('app.name') }}</span>
       </RouterLink>
       <details ref="switcher" class="menu" @toggle="onMenuToggle">
-        <summary class="menu-trigger" data-testid="project-switch">
+        <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
+        <summary class="menu-trigger" role="button" data-testid="project-switch">
           <span class="truncate">{{ currentName }}</span>
           <LineIcon name="chevron" />
         </summary>
@@ -391,13 +392,12 @@ async function jump() {
         {{ t('app.switchLanguage') }}
       </button>
       <details ref="help" class="menu" @toggle="onMenuToggle">
-        <summary class="icon-button" :aria-label="t('nav.help')">
+        <summary class="icon-button" role="button" :aria-label="t('nav.help')">
           <LineIcon name="help" :size="18" />
         </summary>
         <div class="menu-panel right-0 w-64 p-3 text-sm text-ink">{{ t('nav.helpBody') }}</div>
       </details>
       <details v-if="props.me" ref="account" class="menu" @toggle="onMenuToggle">
-        <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
         <summary class="account-trigger" role="button">
           <span class="avatar" aria-hidden="true">{{ initial }}</span>
           <span class="max-sm:hidden">{{ props.me.name }}</span>
