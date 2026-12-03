@@ -24,7 +24,7 @@ import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
-import { canManageProject, errorText } from '@/lib/errors'
+import { canManageProject, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
@@ -793,7 +793,7 @@ async function asked(id: string) {
           </option>
         </Select>
       </template>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="showCreate = false">{{

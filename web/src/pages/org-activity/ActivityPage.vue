@@ -10,7 +10,7 @@ import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 
@@ -171,7 +171,7 @@ function write(next: Record<string, string>) {
     </AsyncState>
     <template v-if="feed.hasNextPage.value || feed.isFetchNextPageError.value" #pager>
       <p v-if="feed.isFetchNextPageError.value" role="alert">
-        {{ errorText(translate, feed.error.value) }}
+        {{ plainError(translate, feed.error.value) }}
         <Button variant="ghost" @click="feed.fetchNextPage()">{{ t('actions.retry') }}</Button>
       </p>
       <Button

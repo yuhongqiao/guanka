@@ -13,7 +13,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { confirm } from '@/lib/confirm'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 const kinds = ['password', 'certificate', 'key'] as const
@@ -292,7 +292,7 @@ function downloadRevealed() {
         data-testid="cred-form"
         @submit.prevent="createCredential"
       >
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="cred-name">{{ t('environments.name') }}</Label>
         <Input id="cred-name" v-model="cred.name" required data-testid="cred-name" />
         <Label for="cred-kind">{{ t('environments.kind') }}</Label>
@@ -344,7 +344,7 @@ function downloadRevealed() {
         data-testid="grant-form"
         @submit.prevent="saveGrants"
       >
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <label v-for="person in people" :key="person.id" class="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
@@ -365,7 +365,7 @@ function downloadRevealed() {
     </Sheet>
 
     <Dialog :open="revealOpen" :title="t('environments.revealed')" @close="closeReveal">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <p class="text-sm">{{ revealedName }}</p>
       <pre
         v-if="revealedSecret"

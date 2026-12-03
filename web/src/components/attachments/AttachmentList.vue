@@ -6,7 +6,7 @@ import { ApiError, api, call } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach, projectWritable } from '@/lib/phases'
 
@@ -118,7 +118,7 @@ async function remove(id: string) {
 <template>
   <section class="space-y-2">
     <h2 class="font-medium">{{ t('attachments.title') }}</h2>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <p v-if="(data?.items.length ?? 0) === 0" class="text-sm text-muted">
       {{ t('attachments.empty') }}
     </p>

@@ -16,7 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { downloadRepoTemplate } from '@/lib/template-download'
 
@@ -266,7 +266,7 @@ async function download() {
           {{ t('onboarding.backfill') }}
         </Button>
         <Alert v-if="formError">{{ formError }}</Alert>
-        <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-else-if="error">{{ plainError(translate, error) }}</Alert>
       </section>
 
       <template #aside>
@@ -311,7 +311,7 @@ async function download() {
         />
       </div>
       <Alert v-if="formError">{{ formError }}</Alert>
-      <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-else-if="error">{{ plainError(translate, error) }}</Alert>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="sheetOpen = false">{{

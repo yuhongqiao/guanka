@@ -7,7 +7,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Skeleton from '@/components/ui/skeleton.vue'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { SKELETON_DELAY } from '@/lib/motion'
 
 const props = defineProps<{
@@ -46,7 +46,7 @@ watch(
 onUnmounted(() => window.clearTimeout(timer))
 
 function message() {
-  return props.error ? errorText((key, values) => t(key, values ?? {}), props.error) : ''
+  return props.error ? plainError((key, values) => t(key, values ?? {}), props.error) : ''
 }
 </script>
 

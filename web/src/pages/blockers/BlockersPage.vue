@@ -16,7 +16,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { listOffset, pagerState } from '@/lib/list-query'
 import { projectWritable } from '@/lib/phases'
 import { defer, succeeded } from '@/lib/toast'
@@ -137,7 +137,7 @@ async function report() {
     succeeded(String(t('blockers.reported')))
     await invalidateProject(project.value)
   } catch (err) {
-    formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
+    formError.value = plainError((key, values) => String(t(key, values ?? {})), err)
   }
 }
 
@@ -163,7 +163,7 @@ async function clear(id: string) {
         await invalidateProject(project.value)
       } catch (err) {
         hiding.value = hiding.value.filter((item) => item !== id)
-        formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
+        formError.value = plainError((key, values) => String(t(key, values ?? {})), err)
       }
     },
   })
@@ -189,7 +189,7 @@ async function addDecision() {
     succeeded(String(t('blockers.added')))
     await invalidateProject(project.value)
   } catch (err) {
-    formError.value = errorText((key, values) => String(t(key, values ?? {})), err)
+    formError.value = plainError((key, values) => String(t(key, values ?? {})), err)
   }
 }
 </script>

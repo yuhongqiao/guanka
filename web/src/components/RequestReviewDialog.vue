@@ -9,7 +9,7 @@ import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showMonthDay } from '@/lib/date'
-import { errorText, noApproverView, reviewFailure } from '@/lib/errors'
+import { plainError, noApproverView, reviewFailure } from '@/lib/errors'
 
 export type ReviewRequestRow = {
   code: string
@@ -311,7 +311,7 @@ async function submit() {
         {{ failure.text }}
         <RouterLink v-if="failure.linkTo" :to="failure.linkTo">{{ failure.linkLabel }}</RouterLink>
       </Alert>
-      <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-else-if="error">{{ plainError(translate, error) }}</Alert>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="emit('close')">{{

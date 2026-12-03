@@ -22,7 +22,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 
@@ -265,7 +265,7 @@ async function createDependency() {
         </Select>
       </FilterBar>
     </template>
-    <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ plainError(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>
@@ -369,7 +369,7 @@ async function createDependency() {
       data-testid="dep-form"
       @submit.prevent="createDependency"
     >
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="dep-name">{{ t('dependencies.name') }}</Label>
       <Input id="dep-name" v-model="form.name" required data-testid="dep-name" />
       <Label for="dep-party">{{ t('dependencies.party') }}</Label>

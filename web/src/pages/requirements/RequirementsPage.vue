@@ -19,7 +19,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork, projectWritable } from '@/lib/phases'
@@ -433,7 +433,7 @@ async function download() {
       <Button variant="ghost" @click="startNext">{{ t('scope.startNext') }}</Button>
       <Button variant="ghost" @click="openMove">{{ t('requirements.move') }}</Button>
     </template>
-    <Alert v-if="error && !showMove && !showRegister">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showMove && !showRegister">{{ plainError(translate, error) }}</Alert>
     <Alert v-if="startNote" data-testid="start-next-failed">{{ startNote }}</Alert>
     <AsyncState
       :pending="isPending"
@@ -524,7 +524,7 @@ async function download() {
     </template>
     <Dialog :open="showMove" :title="t('requirements.move')" @close="showMove = false">
       <form id="move-requirements" class="space-y-3" @submit.prevent="move">
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="move-version">{{ t('requirements.version') }}</Label>
         <Select id="move-version" v-model="target">
           <option value="">{{ t('requirements.pool') }}</option>
@@ -585,7 +585,7 @@ async function download() {
             </option>
           </Select>
         </template>
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="showRegister = false">{{

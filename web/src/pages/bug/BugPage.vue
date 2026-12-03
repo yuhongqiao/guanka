@@ -18,7 +18,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
 import { projectWritable } from '@/lib/phases'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 type Member = components['schemas']['Member']
@@ -323,7 +323,7 @@ async function sendComment() {
           {{ t('bug.reactivate') }}
         </Button>
       </template>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <div class="space-y-4">
         <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
         <!-- The server already stripped scripts from stepsHtml. -->
@@ -505,7 +505,7 @@ async function sendComment() {
   </AsyncState>
 
   <Dialog :open="showEdit" :title="t('bug.edit')" @close="showEdit = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <div class="mt-3 space-y-3">
       <Label for="bug-title"
         >{{ t('bugs.name') }}<Input id="bug-title" v-model="edit.title" data-testid="bug-title"
@@ -564,7 +564,7 @@ async function sendComment() {
   </Dialog>
 
   <Dialog :open="showAssign" :title="t('bug.assign')" @close="showAssign = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <Label class="sr-only" for="assign-person">{{ t('bug.assign') }}</Label>
     <Select id="assign-person" v-model="assignTo" class="mt-3" data-testid="assign-person">
       <option value="">{{ t('states.notSet') }}</option>
@@ -585,7 +585,7 @@ async function sendComment() {
   </Dialog>
 
   <Dialog :open="showResolve" :title="t('bug.resolve')" @close="showResolve = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <Label class="sr-only" for="resolve-kind">{{ t('bug.resolve') }}</Label>
     <Select id="resolve-kind" v-model="resolution" class="mt-3" data-testid="resolve-kind">
       <option
@@ -618,7 +618,7 @@ async function sendComment() {
 
   <Dialog :open="showClose" :title="t('bug.close')" @close="showClose = false">
     <p class="text-sm">{{ t('bug.closeHint') }}</p>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <template #footer>
       <Button variant="danger" @click="saveClose">{{ t('bug.close') }}</Button>
       <Button variant="ghost" type="button" @click="showClose = false">{{
@@ -628,7 +628,7 @@ async function sendComment() {
   </Dialog>
 
   <Dialog :open="showReactivate" :title="t('bug.reactivate')" @close="showReactivate = false">
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <Label class="mt-3" for="reactivate-reason">
       {{ t('bug.reason') }}
       <Input id="reactivate-reason" v-model="reason" data-testid="reactivate-reason" />

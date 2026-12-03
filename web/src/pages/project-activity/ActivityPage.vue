@@ -13,7 +13,7 @@ import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 
 const route = useRoute()
 const router = useRouter()
@@ -209,7 +209,7 @@ const filtered = computed(() =>
     </AsyncState>
     <template v-if="activity.hasNextPage.value || activity.isFetchNextPageError.value" #pager>
       <p v-if="activity.isFetchNextPageError.value" role="alert">
-        {{ errorText(translate, activity.error.value) }}
+        {{ plainError(translate, activity.error.value) }}
         <Button variant="ghost" @click="activity.fetchNextPage()">{{ t('actions.retry') }}</Button>
       </p>
       <Button

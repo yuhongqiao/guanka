@@ -17,7 +17,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate, showWhen } from '@/lib/date'
 import { projectWritable } from '@/lib/phases'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { notify, succeeded } from '@/lib/toast'
 import ReqTree from './ReqTree.vue'
 
@@ -579,7 +579,7 @@ function compareQuery(item: Doc) {
       class="grid gap-3"
       @submit.prevent="submitUpload"
     >
-      <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
+      <Alert v-if="formError">{{ plainError(translate, formError) }}</Alert>
       <Label for="master-note">{{ t('master-docs.note') }}</Label>
       <Input id="master-note" v-model="note" />
       <p v-if="fileStart" class="text-sm text-muted" data-testid="file-start">
@@ -626,7 +626,7 @@ function compareQuery(item: Doc) {
   </Sheet>
   <Dialog :open="baselineOpen" :title="t('master-docs.baseline')" @close="baselineOpen = false">
     <form id="create-baseline" class="grid gap-3" @submit.prevent="createBaseline">
-      <Alert v-if="formError">{{ errorText(translate, formError) }}</Alert>
+      <Alert v-if="formError">{{ plainError(translate, formError) }}</Alert>
       <Label for="baseline-name">{{ t('master-docs.baselineName') }}</Label>
       <Input id="baseline-name" v-model="baselineName" data-testid="baseline-name" />
       <p class="text-sm text-muted" data-testid="baseline-hint">{{ baselineDocs }}</p>

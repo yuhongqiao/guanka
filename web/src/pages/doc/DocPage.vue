@@ -13,7 +13,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canEditDoc, projectWritable } from '@/lib/phases'
 
@@ -159,7 +159,7 @@ async function compare() {
       <template #aside>
         <p class="py-3 text-sm text-muted">{{ doc.path }}</p>
       </template>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <!-- eslint-disable-next-line vue/no-v-html -->
       <div class="md-body rounded-lg border border-line bg-white p-4" v-html="doc.html" />
       <section v-if="doc.requirements.length" class="space-y-1">

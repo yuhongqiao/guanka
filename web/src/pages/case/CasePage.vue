@@ -16,7 +16,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 type Step = { action: string; expected: string }
@@ -265,7 +265,7 @@ async function save() {
 
   <Sheet :open="showEdit" :title="t('case.edit')" @close="showEdit = false">
     <form id="edit-case" class="grid gap-4" @submit.prevent="save">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="case-title">{{ t('nav.cases') }}</Label>
       <Input id="case-title" v-model="form.title" required data-testid="case-title" />
       <Label for="case-requirement">{{ t('case.requirement') }}</Label>

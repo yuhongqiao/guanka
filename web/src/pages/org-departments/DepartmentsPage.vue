@@ -11,7 +11,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { confirm } from '@/lib/confirm'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 type Dept = {
@@ -118,7 +118,7 @@ async function save() {
     }
     await refresh()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -143,7 +143,7 @@ async function remove() {
     succeeded(translate('org-departments.removed'))
     await refresh()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 </script>

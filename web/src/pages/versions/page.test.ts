@@ -74,7 +74,10 @@ describe('versions page', () => {
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()
     const drawer = overlayPanel(page.element, '建版本')
-    await vi.waitFor(() => expect(drawer.textContent).toContain('请检查标出的内容'))
+    await vi.waitFor(() =>
+      expect(drawer.textContent).toContain('提交的内容没通过检查，请核对后再提交'),
+    )
+    expect(drawer.textContent).not.toContain('标出的')
     const outside = [...page.element.querySelectorAll('[role="alert"]')].filter(
       (node) => !drawer.contains(node),
     )

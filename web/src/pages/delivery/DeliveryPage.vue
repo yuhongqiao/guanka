@@ -11,7 +11,7 @@ import ArtifactLink from '@/components/ArtifactLink.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { showDate } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { PHASES, projectWritable } from '@/lib/phases'
 import type { components } from '@/api/schema'
 
@@ -156,7 +156,7 @@ function retry() {
         t('delivery.csv')
       }}</Button>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <AsyncState :pending="pending" :error="loadError" :empty="false" @retry="retry">
       <p v-if="noVersion" data-testid="delivery-empty" class="text-sm text-muted">
         {{

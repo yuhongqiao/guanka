@@ -17,7 +17,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 
@@ -218,7 +218,7 @@ async function savePoints(item: Requirement, raw: string) {
       <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
       <Button variant="ghost" @click="openPlan">{{ t('backlog.plan') }}</Button>
     </template>
-    <Alert v-if="error && !showCreate && !showPlan">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate && !showPlan">{{ plainError(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="items.length === 0">
         <p>
@@ -316,7 +316,7 @@ async function savePoints(item: Requirement, raw: string) {
     </AsyncState>
     <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
       <form id="pool-register" class="space-y-3" @submit.prevent="register">
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="pool-name">{{ t('board.name') }}</Label>
         <Input id="pool-name" v-model="name" required />
         <Label for="pool-priority">{{ t('priority.label') }}</Label>
@@ -368,7 +368,7 @@ async function savePoints(item: Requirement, raw: string) {
     </Dialog>
     <Dialog :open="showPlan" :title="t('backlog.plan')" @close="showPlan = false">
       <form id="pool-plan" class="space-y-3" @submit.prevent="plan">
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="pool-version">{{ t('requirements.version') }}</Label>
         <Select id="pool-version" v-model="target" required>
           <option value="" disabled>{{ t('backlog.pickVersion') }}</option>

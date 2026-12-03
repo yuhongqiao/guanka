@@ -24,7 +24,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate } from '@/lib/date'
-import { canManageProject, errorText } from '@/lib/errors'
+import { canManageProject, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 import { canWork, projectWritable } from '@/lib/phases'
@@ -465,7 +465,7 @@ async function confirmReason() {
     )
     await refresh()
   } catch (err) {
-    reasonError.value = errorText(translate, err)
+    reasonError.value = plainError(translate, err)
   }
 }
 
@@ -1054,7 +1054,7 @@ async function addComment() {
           </li>
         </ul>
         <p v-if="commentQuery.isFetchNextPageError.value" role="alert">
-          {{ errorText(translate, commentQuery.error.value) }}
+          {{ plainError(translate, commentQuery.error.value) }}
           <Button variant="ghost" @click="commentQuery.fetchNextPage()">{{
             t('actions.retry')
           }}</Button>
@@ -1090,7 +1090,7 @@ async function addComment() {
           {{ t('requirement.emptyHistory') }}
         </p>
       </div>
-      <Alert v-if="error" class="mt-3">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error" class="mt-3">{{ plainError(translate, error) }}</Alert>
       <template #aside>
         <button type="button" class="prop" @click="openMove">
           <span class="text-muted">{{ t('requirements.version') }}</span>
@@ -1213,7 +1213,7 @@ async function addComment() {
         <Input id="req-via" v-model="confirmVia" />
         <Label for="req-confirmed-at">{{ t('requirement.confirmedAt') }}</Label>
         <Input id="req-confirmed-at" v-model="confirmedAt" type="date" />
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="editing = false">{{
@@ -1228,7 +1228,7 @@ async function addComment() {
         <Input id="block-summary" v-model="summary" />
         <Label for="block-wait">{{ t('requirement.waiting') }}</Label>
         <Input id="block-wait" v-model="waiting" />
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="blockerOpen = false">{{

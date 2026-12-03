@@ -2,6 +2,21 @@ import { ApiError } from '@/api/client'
 
 type Translate = (key: string, values?: Record<string, unknown>) => string
 
+const detailKeys: Record<string, string> = {
+  'the current password is wrong': 'errors.passwordWrong',
+  'enter the current password': 'errors.passwordMissing',
+  'use at least 12 characters': 'errors.passwordShort',
+  'enter a name': 'errors.nameMissing',
+}
+
+function detailText(t: Translate, message: string | undefined) {
+  if (!message) return ''
+  const key = detailKeys[message]
+  if (!key) return ''
+  const text = t(key)
+  return text === key ? '' : text
+}
+
 export function errorText(t: Translate, err: unknown): string {
   if (err instanceof ApiError) {
     const values: Record<string, unknown> = {
@@ -35,6 +50,34 @@ function detailValue(err: ApiError, location: string) {
 export function fieldMessage(t: Translate, err: unknown, location: string): string {
   if (!(err instanceof ApiError)) return ''
   return err.details.some((item) => item.location === location) ? t('states.invalid') : ''
+}
+
+/** The sentence under one field. A known server reason is translated; anything else stays generic. */
+export function fieldReason(t: Translate, err: unknown, location: string): string {
+  if (!(err instanceof ApiError)) return ''
+  const item = err.details.find((detail) => detail.location === location)
+  if (!item) return ''
+  return detailText(t, item.message) || t('states.invalid')
+}
+
+/**
+ * Validation copy for a form that does not mark fields.
+ * Other error codes stay on errorText, which still says to check the highlighted fields.
+ */
+export function plainError(t: Translate, err: unknown): string {
+  if (err instanceof ApiError && err.code === 'VALIDATION_FAILED') {
+    const lines: string[] = []
+    for (const item of err.details) {
+      const text = detailText(t, item.message)
+      if (text && !lines.includes(text)) lines.push(text)
+    }
+    if (lines.length > 0) {
+      const sep = t('errors.detailSep')
+      return lines.join(sep === 'errors.detailSep' ? ' ' : sep)
+    }
+    return t('errors.VALIDATION_PLAIN')
+  }
+  return errorText(t, err)
 }
 
 const scopeReasons = ['task_unfinished', 'phase_not_in_progress', 'mixed_version'] as const
@@ -75,7 +118,7 @@ export function noApproverView(
   return { text: `${text}${gap}${ask}`, linkLabel: '', linkTo: '' }
 }
 
-/** Review-request failures. Other errors stay on errorText. null means this is not an API error. */
+/** Review-request failures. Other errors use plainError. null means this is not an API error. */
 export function reviewFailure(
   t: Translate,
   err: unknown,
@@ -84,7 +127,7 @@ export function reviewFailure(
   if (!(err instanceof ApiError)) return null
   if (err.code === 'NO_APPROVER') return noApproverView(t, opts)
   if (err.code !== 'REVIEW_SCOPE_NOT_READY') {
-    return { text: errorText(t, err), linkLabel: '', linkTo: '' }
+    return { text: plainError(t, err), linkLabel: '', linkTo: '' }
   }
   const sep = opts.locale === 'en' ? ', ' : '、'
   const phase = phaseName(t, opts.phase)

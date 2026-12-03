@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/client'
 import { i18n } from '@/i18n'
-import { errorText, noApproverView, reviewFailure } from './errors'
+import { errorText, fieldReason, noApproverView, plainError, reviewFailure } from './errors'
 
 function t(key: string, values?: Record<string, unknown>) {
   return String(i18n.global.t(key, values ?? {}))
@@ -44,6 +44,39 @@ describe('errorText', () => {
     expect(
       errorText(t, new ApiError(409, 'VERSION_HAS_UNFINISHED', 'REQ-001 prototype blocked')),
     ).toBe('还有没做完的需求：REQ-001 prototype blocked')
+  })
+})
+
+describe('plain validation', () => {
+  const wrong = new ApiError(422, 'VALIDATION_FAILED', 'check the fields', [
+    { location: 'body.oldPassword', message: 'the current password is wrong' },
+  ])
+
+  it('keeps the highlighted sentence for a form that marks fields', () => {
+    expect(errorText(t, wrong)).toBe('请检查标出的内容')
+    expect(fieldReason(t, wrong, 'body.oldPassword')).toBe('当前密码不对')
+    expect(fieldReason(t, wrong, 'body.password')).toBe('')
+  })
+
+  it('does not mention highlighted fields when nothing is marked', () => {
+    expect(plainError(t, wrong)).toBe('当前密码不对')
+    expect(plainError(t, wrong)).not.toContain('标出的')
+    expect(plainError(t, new ApiError(422, 'VALIDATION_FAILED', 'bad code'))).toBe(
+      '提交的内容没通过检查，请核对后再提交',
+    )
+    expect(plainError(t, new ApiError(422, 'VALIDATION_FAILED', 'bad code'))).not.toContain(
+      '标出的',
+    )
+    expect(plainError(t, new ApiError(409, 'JOIN_REQUIRED', 'choose'))).toBe(
+      '请选择需求变更或新需求',
+    )
+
+    i18n.global.locale.value = 'en'
+    expect(plainError(t, wrong)).toBe('The current password is wrong')
+    expect(plainError(t, new ApiError(422, 'VALIDATION_FAILED', 'bad code'))).toBe(
+      'This did not pass the check. Look it over and submit again',
+    )
+    expect(fieldReason(t, wrong, 'body.oldPassword')).toBe('The current password is wrong')
   })
 })
 

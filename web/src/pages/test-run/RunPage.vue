@@ -21,7 +21,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { confirm } from '@/lib/confirm'
 import { projectWritable } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 const results = ['pass', 'fail', 'blocked', 'skipped'] as const
@@ -389,7 +389,7 @@ async function saveRun() {
         <Button v-if="can('complete')" @click="complete">{{ t('test-run.complete') }}</Button>
       </template>
       <Alert v-if="error && !actualRequiredError && !showAdd && !showEdit">{{
-        errorText(translate, error)
+        plainError(translate, error)
       }}</Alert>
       <EmptyState v-if="run.cases.length === 0">
         <p>
@@ -593,7 +593,7 @@ async function saveRun() {
 
   <Sheet :open="showAdd" :title="t('test-run.add')" @close="showAdd = false">
     <form id="add-cases" class="grid gap-4" @submit.prevent="addCases">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="add-requirement">{{ t('test-run.requirement') }}</Label>
       <Select id="add-requirement" v-model="addForm.requirement" data-testid="add-requirement">
         <option value="">{{ t('states.notSet') }}</option>
@@ -619,7 +619,7 @@ async function saveRun() {
 
   <Sheet :open="showEdit" :title="t('test-run.edit')" @close="showEdit = false">
     <form id="edit-run" class="grid gap-4" @submit.prevent="saveRun">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="run-name">{{ t('test-run.name') }}</Label>
       <Input id="run-name" v-model="editForm.name" required data-testid="run-name" />
       <Label for="run-owner">{{ t('test-run.owner') }}</Label>

@@ -15,7 +15,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES, projectWritable } from '@/lib/phases'
 import type { components } from '@/api/schema'
@@ -274,7 +274,7 @@ async function save(item: Version) {
     </template>
     <Sheet :open="creating" :title="t('versions.create')" @close="creating = false">
       <form id="create-version" class="grid gap-3" @submit.prevent="create">
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <div>
           <Label for="version-code">{{ t('versions.code') }}</Label>
           <Input id="version-code" v-model="draftCode" class="mt-1" required />
@@ -299,7 +299,7 @@ async function save(item: Version) {
       </template>
     </Sheet>
     <Alert v-if="error && !creating && !editingItem && !closing">{{
-      errorText(translate, error)
+      plainError(translate, error)
     }}</Alert>
     <Sheet :open="editingItem != null" :title="t('versions.edit')" @close="editing = ''">
       <div v-if="editingItem" class="grid gap-3">
@@ -314,7 +314,7 @@ async function save(item: Version) {
         </div>
         <Label for="version-reason">{{ t('versions.reason') }}</Label>
         <Textarea id="version-reason" v-model="reason" rows="2" />
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </div>
       <template v-if="editingItem" #footer>
         <Button variant="ghost" type="button" @click="editing = ''">{{
@@ -377,7 +377,7 @@ async function save(item: Version) {
           </template>
           <p v-else data-testid="version-move-none">{{ t('versions.moveNone') }}</p>
         </div>
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </div>
       <template v-if="closing" #footer>
         <Button variant="ghost" type="button" @click="closing = null">{{

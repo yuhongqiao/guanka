@@ -14,7 +14,7 @@ import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 const kinds = ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks', 'claimable'] as const
@@ -236,7 +236,7 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
       {{ t('my.sprintOnly') }}
     </label>
     <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
-      <Alert v-if="claimError" class="mb-3">{{ errorText(translate, claimError) }}</Alert>
+      <Alert v-if="claimError" class="mb-3">{{ plainError(translate, claimError) }}</Alert>
       <EmptyState v-if="groups.length === 0">
         <p>{{ t('my.empty') }}</p>
         <RouterLink

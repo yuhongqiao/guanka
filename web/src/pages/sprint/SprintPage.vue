@@ -14,7 +14,7 @@ import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Tabs from '@/components/ui/tabs.vue'
-import { canManageProject, errorText } from '@/lib/errors'
+import { canManageProject, plainError } from '@/lib/errors'
 import { projectWritable } from '@/lib/phases'
 import { sprintWithVersion, sameSprintName } from '@/lib/sprintLabel'
 import { notify, succeeded } from '@/lib/toast'
@@ -465,7 +465,7 @@ function nextMoveLabel() {
           t('sprint.close')
         }}</Button>
       </template>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Tabs :model-value="tab" :tabs="tabs" @update:model-value="setTab" />
 
       <div v-if="tab === 'plan'" class="space-y-3">

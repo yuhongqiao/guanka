@@ -19,7 +19,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { listOffset, pagerState } from '@/lib/list-query'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { suggestPassword } from '@/lib/password'
 
@@ -178,7 +178,7 @@ async function createUser() {
     succeeded(translate('org-users.added'))
     await refresh()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -219,7 +219,7 @@ async function submitBatch() {
     succeeded(translate('org-users.batched'))
     await refresh()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 

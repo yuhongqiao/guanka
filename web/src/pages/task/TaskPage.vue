@@ -16,7 +16,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { defer, succeeded } from '@/lib/toast'
 
 const route = useRoute()
@@ -347,7 +347,7 @@ async function cancel() {
             {{ task.spentHours ?? '—' }} · {{ t('tasks.remaining') }}
             {{ task.remainingHours ?? '—' }}
           </p>
-          <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+          <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
           <form v-if="allows('complete')" class="grid gap-2" @submit.prevent="act('complete')">
             <Label for="task-evidence">{{ t('task.evidence') }}</Label>
             <Textarea id="task-evidence" v-model="evidence" />

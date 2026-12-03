@@ -140,6 +140,43 @@ describe('profile page', () => {
     wrapper.unmount()
   })
 
+  it('marks the current password when the server says it is wrong', async () => {
+    install((url, method) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (method === 'POST') {
+        return json(
+          {
+            error: {
+              code: 'VALIDATION_FAILED',
+              message: 'check the fields',
+              details: [{ location: 'body.oldPassword', message: 'the current password is wrong' }],
+            },
+          },
+          422,
+        )
+      }
+      if (url.pathname === '/api/me') return json(profile)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/profile')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('修改密码'))
+    await wrapper.get('input[name="old-password"]').setValue('wrong-password-1')
+    await wrapper.get('input[name="new-password"]').setValue('correct-horse-2')
+    await wrapper.get('input[name="confirm-password"]').setValue('correct-horse-2')
+    wrapper
+      .get('input[name="old-password"]')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    const input = wrapper.get('#old-password')
+    expect(input.attributes('aria-invalid')).toBe('true')
+    const described = input.attributes('aria-describedby')
+    expect(described).toBeTruthy()
+    expect(wrapper.get(`#${described}`).text()).toBe('当前密码不对')
+    expect(wrapper.get('#new-password').attributes('aria-invalid')).toBeUndefined()
+    wrapper.unmount()
+  })
+
   it('keeps a profile save error on the profile form', async () => {
     install((url, method) => {
       if (url.pathname === '/api/auth/me') return json(me)

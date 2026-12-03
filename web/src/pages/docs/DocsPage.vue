@@ -16,7 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canEditDoc, projectWritable } from '@/lib/phases'
 
@@ -194,7 +194,7 @@ async function create() {
         />
       </FilterBar>
     </template>
-    <Alert v-if="error && !creating">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !creating">{{ plainError(translate, error) }}</Alert>
     <div class="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <div class="space-y-4">
         <section class="rounded-lg border border-line bg-white p-2">
@@ -329,7 +329,7 @@ async function create() {
     </div>
     <Sheet :open="creating" :title="t('docs.create')" @close="creating = false">
       <form id="create-doc" class="grid gap-3" @submit.prevent="create">
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
         <Label for="doc-path">{{ t('docs.path') }}</Label>
         <Input id="doc-path" v-model="form.path" required />
         <Label for="doc-title">{{ t('docs.name') }}</Label>

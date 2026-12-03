@@ -19,7 +19,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach, projectWritable } from '@/lib/phases'
 
@@ -448,7 +448,7 @@ async function reportBlocker() {
           {{ t('dependency.skip') }}
         </Button>
       </template>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <div class="space-y-4">
         <section>
           <h2 class="text-base font-semibold">{{ t('dependency.needed') }}</h2>
@@ -605,7 +605,7 @@ async function reportBlocker() {
       data-testid="dep-edit-form"
       @submit.prevent="save"
     >
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="dep-name">{{ t('dependencies.name') }}</Label>
       <Input id="dep-name" v-model="form.name" required data-testid="dep-name" />
       <Label for="dep-party">{{ t('dependency.party') }}</Label>
@@ -660,7 +660,7 @@ async function reportBlocker() {
 
   <Dialog :open="showDone" :title="t('dependency.done')" @close="showDone = false">
     <form id="dep-done" class="grid gap-3" @submit.prevent="markDone">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="dep-verify">{{ t('dependency.verify') }}</Label>
       <Textarea id="dep-verify" v-model="verifyNote" required data-testid="dep-verify" />
     </form>
@@ -674,7 +674,7 @@ async function reportBlocker() {
 
   <Dialog :open="showSkip" :title="t('dependency.skip')" @close="showSkip = false">
     <form id="dep-skip" class="grid gap-3" @submit.prevent="markSkipped">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="dep-reason">{{ t('dependency.reason') }}</Label>
       <Textarea id="dep-reason" v-model="skipReason" required data-testid="dep-reason" />
     </form>
@@ -688,7 +688,7 @@ async function reportBlocker() {
 
   <Dialog :open="pendingClear.length > 0" :title="clearTitleText" @close="leaveBlockers">
     <p data-testid="dep-clear-prompt">{{ clearBodyText }}</p>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     <template #footer>
       <Button variant="ghost" type="button" data-testid="dep-clear-later" @click="leaveBlockers">{{
         t('dependency.clearLater')
@@ -701,7 +701,7 @@ async function reportBlocker() {
 
   <Dialog :open="showBlocker" :title="t('dependency.blocker')" @close="showBlocker = false">
     <form id="dep-blocker" class="grid gap-3" @submit.prevent="reportBlocker">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <p v-if="(item?.requirements.length ?? 0) === 0" class="text-sm text-muted">
         {{ t('dependency.noRequirements') }}
       </p>

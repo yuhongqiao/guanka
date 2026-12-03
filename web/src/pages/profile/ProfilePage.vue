@@ -9,7 +9,7 @@ import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
-import { errorText } from '@/lib/errors'
+import { errorText, fieldReason, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 const { t } = useI18n()
@@ -24,8 +24,8 @@ const emailNotify = ref(true)
 const oldPassword = ref('')
 const nextPassword = ref('')
 const confirmPassword = ref('')
-const profileError = ref('')
-const passwordError = ref('')
+const profileError = ref<unknown>(null)
+const passwordError = ref<unknown>(null)
 
 const profile = useQuery({
   queryKey: ['profile'],
@@ -53,8 +53,24 @@ watch(
   { immediate: true },
 )
 
+function formAlert(err: unknown, locations: string[]) {
+  if (typeof err === 'string') return err
+  const marked = locations.some((location) => fieldReason(translate, err, location) !== '')
+  return marked ? errorText(translate, err) : plainError(translate, err)
+}
+
+const nameReason = computed(() => fieldReason(translate, profileError.value, 'body.name'))
+const oldReason = computed(() => fieldReason(translate, passwordError.value, 'body.oldPassword'))
+const nextReason = computed(() => fieldReason(translate, passwordError.value, 'body.password'))
+const profileAlert = computed(() =>
+  profileError.value ? formAlert(profileError.value, ['body.name']) : '',
+)
+const passwordAlert = computed(() =>
+  passwordError.value ? formAlert(passwordError.value, ['body.oldPassword', 'body.password']) : '',
+)
+
 async function save() {
-  profileError.value = ''
+  profileError.value = null
   try {
     const saved = await call(
       api.PATCH('/api/me', {
@@ -69,12 +85,12 @@ async function save() {
     client.setQueryData(['profile'], saved)
     succeeded(translate('profile.saved'))
   } catch (err) {
-    profileError.value = errorText(translate, err)
+    profileError.value = err
   }
 }
 
 async function changePassword() {
-  passwordError.value = ''
+  passwordError.value = null
   const required =
     profile.data.value?.mustChangePassword === true ||
     (profile.error.value instanceof ApiError &&
@@ -98,7 +114,7 @@ async function changePassword() {
     if (required) await router.replace('/my')
     else if (route.hash === '#password') await router.replace({ name: 'profile' })
   } catch (err) {
-    passwordError.value = errorText(translate, err)
+    passwordError.value = err
   }
 }
 </script>
@@ -123,7 +139,17 @@ async function changePassword() {
         @submit.prevent="save"
       >
         <Label for="profile-name">{{ t('profile.name') }}</Label>
-        <Input id="profile-name" v-model="name" name="name" required />
+        <Input
+          id="profile-name"
+          v-model="name"
+          name="name"
+          required
+          :aria-invalid="nameReason ? 'true' : undefined"
+          :aria-describedby="nameReason ? 'profile-name-error' : undefined"
+        />
+        <p v-if="nameReason" id="profile-name-error" class="mt-1 text-sm text-danger">
+          {{ nameReason }}
+        </p>
         <Label for="profile-email">{{ t('profile.email') }}</Label>
         <Input
           id="profile-email"
@@ -146,7 +172,7 @@ async function changePassword() {
           <input v-model="emailNotify" type="checkbox" />
           {{ t('profile.mail') }}
         </label>
-        <p v-if="profileError" role="alert">{{ profileError }}</p>
+        <p v-if="profileAlert" role="alert">{{ profileAlert }}</p>
         <Button type="submit">{{ t('profile.save') }}</Button>
       </form>
     </AsyncState>
@@ -164,7 +190,12 @@ async function changePassword() {
         type="password"
         autocomplete="current-password"
         required
+        :aria-invalid="oldReason ? 'true' : undefined"
+        :aria-describedby="oldReason ? 'old-password-error' : undefined"
       />
+      <p v-if="oldReason" id="old-password-error" class="mt-1 text-sm text-danger">
+        {{ oldReason }}
+      </p>
       <Label for="new-password">{{ t('profile.next') }}</Label>
       <Input
         id="new-password"
@@ -173,7 +204,12 @@ async function changePassword() {
         type="password"
         autocomplete="new-password"
         required
+        :aria-invalid="nextReason ? 'true' : undefined"
+        :aria-describedby="nextReason ? 'new-password-error' : undefined"
       />
+      <p v-if="nextReason" id="new-password-error" class="mt-1 text-sm text-danger">
+        {{ nextReason }}
+      </p>
       <Label for="confirm-password">{{ t('profile.confirm') }}</Label>
       <Input
         id="confirm-password"
@@ -183,7 +219,7 @@ async function changePassword() {
         autocomplete="new-password"
         required
       />
-      <p v-if="passwordError" role="alert">{{ passwordError }}</p>
+      <p v-if="passwordAlert" role="alert">{{ passwordAlert }}</p>
       <Button type="submit">{{ t('profile.change') }}</Button>
     </form>
   </SettingsPage>

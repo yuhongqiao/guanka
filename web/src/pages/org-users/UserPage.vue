@@ -12,7 +12,7 @@ import Input from '@/components/ui/input.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { suggestPassword } from '@/lib/password'
 
@@ -116,7 +116,7 @@ async function saveProfile() {
     editing.value = false
     await refreshPerson()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -133,7 +133,7 @@ async function setStatus(next: string) {
     succeeded(translate(next === 'active' ? 'org-users.restored' : 'org-users.disabledDone'))
     await refreshPerson()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -149,7 +149,7 @@ async function unlock() {
     succeeded(translate('org-users.unlocked'))
     await refreshPerson()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -168,7 +168,7 @@ async function addProject() {
     succeeded(translate('org-users.joined'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -184,7 +184,7 @@ async function saveMember(item: { id: string; code: string; role: string; status
     succeeded(translate('org-users.saved'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -203,7 +203,7 @@ async function confirmLeave() {
     succeeded(translate('org-users.removed'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -219,7 +219,7 @@ async function returnMember(item: { id: string; code: string; role: string }) {
     succeeded(translate('org-users.restored'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 
@@ -240,7 +240,7 @@ async function reset() {
     succeeded(translate('org-users.resetHint'))
     await refreshPerson()
   } catch (err) {
-    formError.value = errorText(translate, err)
+    formError.value = plainError(translate, err)
   }
 }
 </script>

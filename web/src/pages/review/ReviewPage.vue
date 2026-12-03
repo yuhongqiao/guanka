@@ -19,7 +19,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { shortCommit } from '@/lib/commit'
 import { showDateTime, showMonthDay, showWhen } from '@/lib/date'
 import { confirm } from '@/lib/confirm'
-import { errorText } from '@/lib/errors'
+import { plainError } from '@/lib/errors'
 import { notify, succeeded } from '@/lib/toast'
 
 const verdicts = ['pass', 'conditional', 'reject']
@@ -726,10 +726,10 @@ async function withdraw() {
           >
             {{ t('review.rejectNeedsComment') }}
           </p>
-          <Alert v-if="error && !rejectCommentError">{{ errorText(translate, error) }}</Alert>
+          <Alert v-if="error && !rejectCommentError">{{ plainError(translate, error) }}</Alert>
           <Button type="submit" :disabled="!canVote">{{ t('review.submitVote') }}</Button>
         </form>
-        <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
+        <Alert v-else-if="error">{{ plainError(translate, error) }}</Alert>
         <AttachmentList :project="project" object-type="review" :object-id="review.id" />
       </div>
     </DetailPage>
