@@ -1,6 +1,7 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
+import sprintText from './i18n'
 
 const project = {
   id: '00000000-0000-0000-0000-000000000010',
@@ -112,7 +113,7 @@ describe('sprint page', () => {
     expect(wrapper.get('[data-testid="burndown-zero"]').text()).toBe('0')
     expect(wrapper.get('[data-testid="burndown-last"]').text()).toBe('2')
     expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe(
-      '剩余任务是还没通过验收的任务，在等验收的也算。',
+      '剩余任务是还没验收的任务，已完成、在等验收的也算。',
     )
     expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).toContain('bg-primary-soft')
     expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).not.toContain('bg-primary')
@@ -274,7 +275,9 @@ describe('sprint page', () => {
       (wrapper.get('input[name="move"][value="next"]').element as HTMLInputElement).checked,
     ).toBe(true)
     expect(wrapper.text()).toContain('移回未排期')
-    expect(wrapper.text()).toContain('另有 1 条在等验收，留在本迭代。')
+    expect(wrapper.get('[data-testid="sprint-close-lead"]').text()).toBe('没做完的工作要一起移走。')
+    expect(wrapper.text()).not.toContain('没有要移走的工作。')
+    expect(wrapper.text()).toContain('另有 1 条已完成、在等验收，留在本迭代。')
     expect(wrapper.text()).toContain('还在做')
     wrapper.unmount()
   })
@@ -345,9 +348,12 @@ describe('sprint page', () => {
     await open?.trigger('click')
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="sprint-waiting"]').text()).toBe(
-        '另有 1 条在等验收，留在本迭代。',
+        '另有 1 条已完成、在等验收，留在本迭代。',
       ),
     )
+    expect(wrapper.get('[data-testid="sprint-close-lead"]').text()).toBe('没有要移走的工作。')
+    expect(wrapper.text()).not.toContain('没做完的工作要一起移走。')
+    expect(wrapper.get('[role="dialog"]').find('ul').exists()).toBe(false)
     expect(wrapper.find('input[name="move"]').exists()).toBe(false)
     wrapper.unmount()
   })
@@ -500,9 +506,148 @@ describe('sprint page', () => {
     expect(wrapper.get('[data-testid="burndown-point"]').get('title').text()).toBe(
       '11-20 剩余 9 小时',
     )
-    expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe(
-      '剩余工时按还没通过验收的任务算。',
+    expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe('剩余工时按还没验收的任务算。')
+    wrapper.unmount()
+  })
+
+  it('names done tasks the same way as the task status', () => {
+    expect(sprintText['zh-CN'].waiting).toBe('另有 {count} 条已完成、在等验收，留在本迭代。')
+    expect(sprintText['zh-CN'].noteTasks).toBe('剩余任务是还没验收的任务，已完成、在等验收的也算。')
+    expect(sprintText['zh-CN'].noteHours).toBe('剩余工时按还没验收的任务算。')
+    expect(sprintText.en.waiting).toContain('Done')
+    expect(sprintText.en.noteTasks).toContain('Done')
+    expect(sprintText.en.noteHours).toBe('Hours left count tasks that have not been accepted.')
+    expect(sprintText.en.closeNothing).toBe('There is no work to move.')
+  })
+
+  it('says nothing has to move when the sprint has no unfinished work', async () => {
+    const clear = { ...plan, unscheduled: [], scheduled: [] }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(clear)
+      if (url.pathname === '/api/projects/shop/sprints') return json({ items: [sprint], total: 1 })
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('结束迭代'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '结束迭代')
+    await open?.trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="sprint-close-lead"]').text()).toBe('没有要移走的工作。'),
     )
+    const dialog = wrapper.get('[role="dialog"]')
+    expect(dialog.text()).not.toContain('没做完的工作要一起移走。')
+    expect(dialog.text()).not.toContain('在等验收')
+    expect(dialog.find('ul').exists()).toBe(false)
+    expect(dialog.find('input[name="move"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('skips the hours chart when no task has an estimate and marks one zero when no tasks remain', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(plan)
+      if (url.pathname.endsWith('/burndown')) {
+        return json([
+          { day: '2026-12-01', remainingTasks: 0, remainingHours: 0 },
+          { day: '2026-12-03', remainingTasks: 0, remainingHours: 0 },
+        ])
+      }
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1?tab=burndown',
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.find('[data-testid="burndown-frame"]').exists()).toBe(true),
+    )
+    expect(wrapper.find('[data-testid="burndown-max"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="burndown-zero"]').text()).toBe('0')
+    expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe(
+      '剩余任务是还没验收的任务，已完成、在等验收的也算。',
+    )
+    await wrapper.get('[data-testid="burndown-hours"]').trigger('click')
+    expect(wrapper.find('[data-testid="burndown-frame"]').exists()).toBe(false)
+    expect(wrapper.get('[data-testid="burndown-no-hours"]').text()).toBe(
+      '这个迭代的任务没有填预计工时，没有工时燃尽。',
+    )
+    expect(wrapper.get('[data-testid="burndown-tasks"]').attributes('aria-pressed')).toBe('false')
+    expect(wrapper.get('[data-testid="burndown-hours"]').attributes('aria-pressed')).toBe('true')
+    wrapper.unmount()
+  })
+
+  it('draws the burndown across the width of its card', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private cb: ResizeObserverCallback) {}
+        observe(target: Element) {
+          this.cb(
+            [
+              {
+                target,
+                contentRect: {
+                  x: 0,
+                  y: 0,
+                  top: 0,
+                  left: 0,
+                  bottom: 160,
+                  right: 800,
+                  width: 800,
+                  height: 160,
+                  toJSON() {
+                    return {}
+                  },
+                },
+              } as ResizeObserverEntry,
+            ],
+            this as unknown as ResizeObserver,
+          )
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    )
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(plan)
+      if (url.pathname.endsWith('/burndown')) {
+        return json([
+          { day: '2026-11-29', remainingTasks: 4, remainingHours: 6 },
+          { day: '2026-12-05', remainingTasks: 1, remainingHours: 2 },
+        ])
+      }
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1?tab=burndown',
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="burndown-frame"] svg').attributes('viewBox')).toBe(
+        '0 0 800 160',
+      ),
+    )
+    expect(wrapper.get('[data-testid="burndown-frame"] svg').attributes('height')).toBe('160')
+    const start = Number(wrapper.get('[data-testid="burndown-start"]').attributes('x'))
+    const end = Number(wrapper.get('[data-testid="burndown-end"]').attributes('x'))
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(start).toBeLessThan(end)
+    expect(end).toBeGreaterThan(320)
+    expect(end).toBeLessThan(800)
+    const last = Number(wrapper.get('[data-testid="burndown-last"]').attributes('x'))
+    expect(last).toBeGreaterThanOrEqual(0)
+    expect(last).toBeLessThan(800)
+    expect(wrapper.get('[data-testid="burndown-point"]').attributes('r')).toBe('4')
+    expect(wrapper.get('[data-testid="burndown-last"]').attributes('font-size')).toBe('12')
     wrapper.unmount()
   })
 })

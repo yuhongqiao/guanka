@@ -18,18 +18,19 @@ export type BurndownChart = {
   endLabel: string
   maxLabel: string
   zeroLabel: string
+  showMax: boolean
   ideal: string
   actual: string
   points: BurndownPoint[]
   last: { x: number; y: number; text: string; anchor: 'start' | 'end' }
 }
 
-const WIDTH = 360
-const HEIGHT = 140
-const LEFT = 44
-const RIGHT = 320
-const TOP = 16
-const BOTTOM = 108
+const FALLBACK_WIDTH = 360
+const HEIGHT = 160
+const PAD_LEFT = 44
+const PAD_RIGHT = 40
+const PAD_TOP = 16
+const PAD_BOTTOM = 32
 
 function dayNumber(day: string) {
   const [year, month, date] = day.split('-').map(Number)
@@ -57,12 +58,21 @@ export function layoutBurndown(input: {
   startsOn: string
   endsOn: string
   points: BurndownInputPoint[]
+  width?: number
+  height?: number
 }): BurndownChart | null {
   const points = input.points
     .filter((point) => point.day)
     .slice()
     .sort((a, b) => a.day.localeCompare(b.day))
   if (points.length === 0) return null
+
+  const width = input.width && input.width > 0 ? input.width : FALLBACK_WIDTH
+  const height = input.height && input.height > 0 ? input.height : HEIGHT
+  const left = PAD_LEFT
+  const right = width - PAD_RIGHT
+  const top = PAD_TOP
+  const bottom = height - PAD_BOTTOM
 
   let start = input.startsOn || points[0]?.day || ''
   let end = input.endsOn || points[points.length - 1]?.day || ''
@@ -79,12 +89,12 @@ export function layoutBurndown(input: {
   const span = dayNumber(end) - dayNumber(start)
   const max = Math.max(0, ...points.map((point) => point.value))
   const xOf = (day: string) => {
-    if (span <= 0) return (LEFT + RIGHT) / 2
-    return LEFT + ((dayNumber(day) - dayNumber(start)) / span) * (RIGHT - LEFT)
+    if (span <= 0) return (left + right) / 2
+    return left + ((dayNumber(day) - dayNumber(start)) / span) * (right - left)
   }
   const yOf = (value: number) => {
-    if (max <= 0) return BOTTOM
-    return TOP + (1 - value / max) * (BOTTOM - TOP)
+    if (max <= 0) return bottom
+    return top + (1 - value / max) * (bottom - top)
   }
 
   const placed = points.map((point) => ({
@@ -95,23 +105,24 @@ export function layoutBurndown(input: {
   }))
   const lastPoint = placed[placed.length - 1]
   if (!lastPoint) return null
-  const flip = lastPoint.x > RIGHT - 28
+  const flip = lastPoint.x > right - 28
   const first = points[0]
-  const idealStart = first ? yOf(first.value) : BOTTOM
+  const idealStart = first ? yOf(first.value) : bottom
 
   return {
-    viewBox: `0 0 ${WIDTH} ${HEIGHT}`,
-    plotLeft: LEFT,
-    plotRight: RIGHT,
-    plotTop: TOP,
-    plotBottom: BOTTOM,
-    axisTop: TOP + 4,
-    axisBase: BOTTOM,
-    labelY: BOTTOM + 18,
+    viewBox: `0 0 ${width} ${height}`,
+    plotLeft: left,
+    plotRight: right,
+    plotTop: top,
+    plotBottom: bottom,
+    axisTop: top + 4,
+    axisBase: bottom,
+    labelY: bottom + 18,
     startLabel: shortDay(start),
     endLabel: shortDay(end),
     maxLabel: formatCount(max),
     zeroLabel: '0',
+    showMax: max > 0,
     ideal: `${round(xOf(start))},${round(idealStart)} ${round(xOf(end))},${round(yOf(0))}`,
     actual: placed.map((point) => `${point.x},${point.y}`).join(' '),
     points: placed,

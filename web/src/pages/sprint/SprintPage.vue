@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery } from '@tanstack/vue-query'
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -38,6 +38,32 @@ const picked = ref<string[]>([])
 const showClose = ref(false)
 const move = ref('next')
 const metric = ref<'tasks' | 'hours'>('tasks')
+const chartHost = ref<HTMLElement | null>(null)
+const chartWidth = ref(360)
+const chartHeight = 160
+let chartObserver: ResizeObserver | undefined
+
+function applyChartWidth(width: number) {
+  chartWidth.value = width > 0 ? Math.round(width) : 360
+}
+
+function observeChart(el: HTMLElement | null) {
+  chartObserver?.disconnect()
+  chartObserver = undefined
+  if (!el || typeof ResizeObserver === 'undefined') {
+    applyChartWidth(0)
+    return
+  }
+  applyChartWidth(el.clientWidth)
+  const observer = new ResizeObserver((entries) => {
+    applyChartWidth(entries[0]?.contentRect.width ?? 0)
+  })
+  observer.observe(el)
+  chartObserver = observer
+}
+
+watch(chartHost, (el) => observeChart(el))
+onUnmounted(() => chartObserver?.disconnect())
 const askOpen = ref(false)
 const askPhase = ref('')
 const reviewNotes = ref('')
@@ -369,13 +395,21 @@ function statusText(kind: string, status: string) {
   return t(`taskStatus.${status}`)
 }
 
+const hoursFlat = computed(() => {
+  const points = burndown.value ?? []
+  return points.length > 0 && points.every((point) => point.remainingHours === 0)
+})
+
 const chart = computed(() => {
   const row = sprint.value
   const points = burndown.value ?? []
   if (!row || points.length === 0) return null
+  if (metric.value === 'hours' && hoursFlat.value) return null
   return layoutBurndown({
     startsOn: row.startsOn ?? '',
     endsOn: row.endsOn ?? '',
+    width: chartWidth.value,
+    height: chartHeight,
     points: points.map((point) => ({
       day: point.day,
       value: metric.value === 'tasks' ? point.remainingTasks : point.remainingHours,
@@ -552,82 +586,96 @@ function nextMoveLabel() {
             {{ t('sprint.effort') }}
           </button>
         </div>
-        <p v-if="!chart" class="text-sm text-muted">{{ t('sprint.emptyChart') }}</p>
+        <p
+          v-if="metric === 'hours' && hoursFlat"
+          data-testid="burndown-no-hours"
+          class="text-sm text-muted"
+        >
+          {{ t('sprint.noHours') }}
+        </p>
+        <p v-else-if="!chart" class="text-sm text-muted">{{ t('sprint.emptyChart') }}</p>
         <template v-else>
-          <svg :viewBox="chart.viewBox" class="h-40 w-full rounded-lg border bg-white">
-            <text
-              data-testid="burndown-max"
-              x="4"
-              :y="chart.axisTop"
-              fill="var(--color-muted)"
-              font-size="12"
-            >
-              {{ chart.maxLabel }}
-            </text>
-            <text
-              data-testid="burndown-zero"
-              x="4"
-              :y="chart.axisBase"
-              fill="var(--color-muted)"
-              font-size="12"
-            >
-              {{ chart.zeroLabel }}
-            </text>
-            <text
-              data-testid="burndown-start"
-              :x="chart.plotLeft"
-              :y="chart.labelY"
-              fill="var(--color-muted)"
-              font-size="12"
-              text-anchor="middle"
-            >
-              {{ chart.startLabel }}
-            </text>
-            <text
-              data-testid="burndown-end"
-              :x="chart.plotRight"
-              :y="chart.labelY"
-              fill="var(--color-muted)"
-              font-size="12"
-              text-anchor="middle"
-            >
-              {{ chart.endLabel }}
-            </text>
-            <polyline
-              :points="chart.ideal"
-              fill="none"
-              stroke="var(--color-muted)"
-              stroke-width="2"
-            />
-            <polyline
-              :points="chart.actual"
-              fill="none"
-              stroke="var(--color-primary)"
-              stroke-width="2"
-            />
-            <circle
-              v-for="(point, index) in chart.points"
-              :key="`${point.day}-${index}`"
-              data-testid="burndown-point"
-              :cx="point.x"
-              :cy="point.y"
-              r="4"
-              fill="var(--color-primary)"
-            >
-              <title>{{ pointTitle(point.day, point.label) }}</title>
-            </circle>
-            <text
-              data-testid="burndown-last"
-              :x="chart.last.x"
-              :y="chart.last.y"
-              :text-anchor="chart.last.anchor"
-              fill="var(--color-ink)"
-              font-size="12"
-              dominant-baseline="middle"
-            >
-              {{ chart.last.text }}
-            </text>
-          </svg>
+          <div
+            ref="chartHost"
+            class="w-full overflow-hidden rounded-lg border bg-white"
+            data-testid="burndown-frame"
+          >
+            <svg :viewBox="chart.viewBox" :width="chartWidth" :height="chartHeight">
+              <text
+                v-if="chart.showMax"
+                data-testid="burndown-max"
+                x="4"
+                :y="chart.axisTop"
+                fill="var(--color-muted)"
+                font-size="12"
+              >
+                {{ chart.maxLabel }}
+              </text>
+              <text
+                data-testid="burndown-zero"
+                x="4"
+                :y="chart.axisBase"
+                fill="var(--color-muted)"
+                font-size="12"
+              >
+                {{ chart.zeroLabel }}
+              </text>
+              <text
+                data-testid="burndown-start"
+                :x="chart.plotLeft"
+                :y="chart.labelY"
+                fill="var(--color-muted)"
+                font-size="12"
+                text-anchor="middle"
+              >
+                {{ chart.startLabel }}
+              </text>
+              <text
+                data-testid="burndown-end"
+                :x="chart.plotRight"
+                :y="chart.labelY"
+                fill="var(--color-muted)"
+                font-size="12"
+                text-anchor="middle"
+              >
+                {{ chart.endLabel }}
+              </text>
+              <polyline
+                :points="chart.ideal"
+                fill="none"
+                stroke="var(--color-muted)"
+                stroke-width="2"
+              />
+              <polyline
+                :points="chart.actual"
+                fill="none"
+                stroke="var(--color-primary)"
+                stroke-width="2"
+              />
+              <circle
+                v-for="(point, index) in chart.points"
+                :key="`${point.day}-${index}`"
+                data-testid="burndown-point"
+                :cx="point.x"
+                :cy="point.y"
+                r="4"
+                fill="var(--color-primary)"
+              >
+                <title>{{ pointTitle(point.day, point.label) }}</title>
+              </circle>
+              <text
+                data-testid="burndown-last"
+                :x="chart.last.x"
+                :y="chart.last.y"
+                :text-anchor="chart.last.anchor"
+                fill="var(--color-ink)"
+                font-size="12"
+                dominant-baseline="middle"
+              >
+                {{ chart.last.text }}
+              </text>
+            </svg>
+          </div>
           <p data-testid="burndown-note" class="text-xs text-muted">
             {{ metric === 'tasks' ? t('sprint.noteTasks') : t('sprint.noteHours') }}
           </p>
@@ -723,8 +771,10 @@ function nextMoveLabel() {
     </DetailPage>
   </AsyncState>
   <Dialog :open="showClose" :title="t('sprint.closeTitle')" @close="showClose = false">
-    <p class="text-sm text-muted">{{ t('sprint.closeHint') }}</p>
-    <ul class="my-3 space-y-1 text-sm">
+    <p class="text-sm text-muted" data-testid="sprint-close-lead">
+      {{ openWork.length ? t('sprint.closeHint') : t('sprint.closeNothing') }}
+    </p>
+    <ul v-if="openWork.length" class="my-3 space-y-1 text-sm">
       <li v-for="item in openWork" :key="item.id">
         <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
       </li>
