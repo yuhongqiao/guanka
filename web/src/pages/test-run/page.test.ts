@@ -154,7 +154,10 @@ describe('test run page', () => {
 
     await wrapper.get('[data-testid="file-saved"]').trigger('click')
     await flushPromises()
-    expect(wrapper.text()).toContain('1、2 级会挡测试关')
+    const gate = wrapper.get('[data-testid="blocks-gate"]')
+    expect(gate.text()).toBe('会挡测试关')
+    expect(gate.classes()).toEqual(expect.arrayContaining(['ml-2', 'text-xs', 'text-muted']))
+    expect(wrapper.text()).not.toContain('1 致命会挡测试关')
     expect(wrapper.get('[data-testid="confirm-bug"]').attributes('disabled')).toBeDefined()
     await submit(wrapper, 'confirm-bug')
     const early = vi.mocked(fetch)

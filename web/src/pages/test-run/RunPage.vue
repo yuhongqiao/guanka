@@ -569,7 +569,12 @@ async function saveRun() {
           <label v-for="level in severities" :key="level" class="text-sm">
             <input v-model="bugSeverity" type="radio" name="severity" :value="level" />
             {{ level }} {{ t(`test-run.severityLevel.${level}`) }}
-            <span v-if="level === '1' || level === '2'">{{ t('test-run.blocksGate') }}</span>
+            <span
+              v-if="level === '1' || level === '2'"
+              class="ml-2 text-xs text-muted"
+              data-testid="blocks-gate"
+              >{{ t('test-run.blocksGate') }}</span
+            >
           </label>
         </div>
       </fieldset>
