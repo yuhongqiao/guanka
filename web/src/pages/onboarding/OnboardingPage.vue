@@ -274,6 +274,7 @@ async function download() {
           <Button
             v-if="allows('download')"
             type="button"
+            variant="ghost"
             data-testid="template-download"
             @click="download"
           >

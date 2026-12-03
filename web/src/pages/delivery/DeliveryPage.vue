@@ -235,8 +235,10 @@ function retry() {
                   <RouterLink
                     class="text-primary"
                     :to="`/projects/${project}/requirements/${item.code}`"
-                    >{{ item.code }} {{ item.name }}</RouterLink
                   >
+                    {{ item.code }}
+                    <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+                  </RouterLink>
                   <p v-if="item.appended" class="text-xs" :title="item.appendReason">
                     {{ t('scope.appended')
                     }}<template v-if="item.appendReason"> · {{ item.appendReason }}</template>

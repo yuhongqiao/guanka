@@ -187,6 +187,7 @@ describe('master documents page', () => {
       expect(wrapper.get('[data-testid="delivered"]').text()).toContain('已交付'),
     )
     expect(wrapper.text()).toContain('REQ-001 收银 · v1.0')
+    expect(wrapper.get('.cell-clip').attributes('title')).toBe('收银')
     expect(wrapper.text()).not.toContain('需求全集还是空的')
     wrapper.unmount()
   })

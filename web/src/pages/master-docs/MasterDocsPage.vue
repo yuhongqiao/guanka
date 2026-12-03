@@ -96,6 +96,13 @@ const currentDoc = computed((): Doc | null => {
 })
 const canSubmit = computed(() => (page.value?.allowedActions ?? []).includes('submit'))
 const canBaseline = computed(() => (page.value?.allowedActions ?? []).includes('baseline'))
+const baselineTitle = computed(() => {
+  const id = page.value?.baseline?.id ?? ''
+  if (!id) return String(t('master-docs.current'))
+  const item = page.value?.baselines.find((row) => row.id === id)
+  if (!item) return String(t('master-docs.current'))
+  return `${item.name} · ${showDate(item.at)}`
+})
 const hasBody = computed(() => markdown.value.trim() !== '')
 const uploadReady = computed(() => {
   if (busy.value || note.value.trim() === '') return false
@@ -310,7 +317,8 @@ function compareQuery(item: Doc) {
           id="baseline-select"
           data-testid="baseline-select"
           :aria-label="t('master-docs.view')"
-          style="width: 14rem"
+          class="!w-auto min-w-32 max-w-96"
+          :title="baselineTitle"
           :model-value="page.baseline?.id ?? ''"
           @update:model-value="setBaseline"
         >
@@ -509,7 +517,9 @@ function compareQuery(item: Doc) {
             </h2>
             <ul class="mt-2 space-y-1 text-sm">
               <li v-for="item in page.requirements.delivered" :key="`${item.version}-${item.code}`">
-                {{ item.code }} {{ item.name }} · {{ item.version }}
+                {{ item.code }}
+                <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+                · {{ item.version }}
               </li>
             </ul>
           </template>

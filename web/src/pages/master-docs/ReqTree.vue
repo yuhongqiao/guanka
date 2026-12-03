@@ -14,7 +14,8 @@ const { t } = useI18n()
       <details v-if="(node.children ?? []).length > 0">
         <summary class="cursor-pointer">
           <span v-if="node.relation">{{ t(`requirement.${node.relation}`) }} </span>
-          {{ node.code }} {{ node.name }}
+          {{ node.code }}
+          <span class="cell-clip" :title="node.name">{{ node.name }}</span>
           <span class="text-muted">
             · {{ t(`phase.${node.phase}`) }} · {{ t(`status.${node.status}`) }}
           </span>
@@ -23,7 +24,8 @@ const { t } = useI18n()
       </details>
       <p v-else>
         <span v-if="node.relation">{{ t(`requirement.${node.relation}`) }} </span>
-        {{ node.code }} {{ node.name }}
+        {{ node.code }}
+        <span class="cell-clip" :title="node.name">{{ node.name }}</span>
         <span class="text-muted">
           · {{ t(`phase.${node.phase}`) }} · {{ t(`status.${node.status}`) }}
         </span>
