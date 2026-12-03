@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -25,13 +25,13 @@ import { PHASES, canWork, projectWritable } from '@/lib/phases'
 const columns = ['not_started', 'in_progress', 'pending_review', 'passed'] as const
 
 const route = useRoute()
+const router = useRouter()
 const queryClient = useQueryClient()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
 const hint = ref('')
-const view = ref<'list' | 'board'>(route.query.view === 'board' ? 'board' : 'list')
 const showCreate = ref(false)
 const freshId = ref('')
 const showImport = ref(false)
@@ -40,31 +40,83 @@ const preview = ref<ImportLine[]>([])
 const dragging = ref('')
 const completeID = ref('')
 const evidence = ref('')
-const filters = reactive({
-  version: '',
-  phase: '',
-  requirement: '',
-  assignee: '',
-  status: '',
-  priority: '',
-  overdue: '',
-  sprint: typeof route.query.sprint === 'string' ? route.query.sprint : '',
+const pageSize = 20
+
+function queryText(value: unknown) {
+  return typeof value === 'string' ? value : ''
+}
+
+const view = computed<'list' | 'board'>(() => (route.query.view === 'board' ? 'board' : 'list'))
+const filters = computed(() => ({
+  q: queryText(route.query.q),
+  version: queryText(route.query.version),
+  phase: queryText(route.query.phase),
+  requirement: queryText(route.query.requirement),
+  assignee: queryText(route.query.assignee),
+  status: queryText(route.query.status),
+  priority: queryText(route.query.priority),
+  overdue: queryText(route.query.overdue),
+  sprint: queryText(route.query.sprint),
+  sort: queryText(route.query.sort),
+  order: queryText(route.query.order) === 'desc' ? 'desc' : 'asc',
+}))
+const offset = computed(() => {
+  const n = Number(queryText(route.query.offset))
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
 })
 const taskViews = computed(() => [
   { id: 'list', label: t('tasks.list') },
   { id: 'board', label: t('tasks.board') },
 ])
-const filtered = computed(() => Object.values(filters).some((value) => value !== ''))
+const filtered = computed(() =>
+  [
+    'q',
+    'version',
+    'phase',
+    'requirement',
+    'assignee',
+    'status',
+    'priority',
+    'overdue',
+    'sprint',
+  ].some((key) => filters.value[key as keyof typeof filters.value] !== ''),
+)
+
+function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
+  const next: Record<string, string> = {}
+  for (const [key, value] of Object.entries(route.query)) {
+    if (typeof value === 'string' && value !== '') next[key] = value
+  }
+  for (const [key, value] of Object.entries(patch)) {
+    if (!value) delete next[key]
+    else next[key] = value
+  }
+  if (resetOffset) delete next.offset
+  void router.replace({ query: next })
+}
 
 function clearFilters() {
-  filters.version = ''
-  filters.phase = ''
-  filters.requirement = ''
-  filters.assignee = ''
-  filters.status = ''
-  filters.priority = ''
-  filters.overdue = ''
-  filters.sprint = ''
+  setQuery({
+    q: undefined,
+    version: undefined,
+    phase: undefined,
+    requirement: undefined,
+    assignee: undefined,
+    status: undefined,
+    priority: undefined,
+    overdue: undefined,
+    sprint: undefined,
+  })
+}
+
+function toggleSort(key: string) {
+  const order = filters.value.sort === key && filters.value.order === 'asc' ? 'desc' : 'asc'
+  setQuery({ sort: key, order })
+}
+
+function ariaSort(key: string) {
+  if (filters.value.sort !== key) return 'none'
+  return filters.value.order === 'desc' ? 'descending' : 'ascending'
 }
 const draft = reactive({
   version: '',
@@ -98,22 +150,26 @@ const {
   error: loadError,
   refetch,
 } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'tasks', { ...filters }]),
+  queryKey: computed(() => ['projects', project.value, 'tasks', route.query]),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/tasks', {
         params: {
           path: { project: project.value },
           query: {
-            version: filters.version || undefined,
-            phase: filters.phase || undefined,
-            requirement: filters.requirement || undefined,
-            assignee: filters.assignee || undefined,
-            status: filters.status || undefined,
-            priority: filters.priority || undefined,
-            overdue: filters.overdue || undefined,
-            sprint: filters.sprint || undefined,
-            limit: '200',
+            q: filters.value.q || undefined,
+            version: filters.value.version || undefined,
+            phase: filters.value.phase || undefined,
+            requirement: filters.value.requirement || undefined,
+            assignee: filters.value.assignee || undefined,
+            status: filters.value.status || undefined,
+            priority: filters.value.priority || undefined,
+            overdue: filters.value.overdue || undefined,
+            sprint: filters.value.sprint || undefined,
+            sort: filters.value.sort || undefined,
+            order: filters.value.sort ? filters.value.order : undefined,
+            limit: String(view.value === 'board' ? 200 : pageSize),
+            offset: offset.value ? String(offset.value) : undefined,
           },
         },
       }),
@@ -159,7 +215,7 @@ const people = computed(() =>
 )
 const requirementOptions = computed(() =>
   (requirements.value?.items ?? []).filter(
-    (item) => !filters.version || item.version === filters.version,
+    (item) => !filters.value.version || item.version === filters.value.version,
   ),
 )
 const canCommit = computed(() => preview.value.length > 0 && preview.value.every((line) => line.ok))
@@ -167,9 +223,9 @@ const canCommit = computed(() => preview.value.length > 0 && preview.value.every
 watch(
   versions,
   (value) => {
-    if (filters.version || !value?.items?.length) return
+    if (queryText(route.query.version) || !value?.items?.length) return
     const open = value.items.find((item) => item.status !== 'closed')
-    if (open) filters.version = open.code
+    if (open) setQuery({ version: open.code }, false)
   },
   { immediate: true },
 )
@@ -195,7 +251,7 @@ async function refresh() {
 }
 
 function openCreate() {
-  draft.version = filters.version
+  draft.version = filters.value.version
   draft.requirement = ''
   draft.name = ''
   draft.doneWhen = ''
@@ -263,13 +319,17 @@ async function download() {
         params: {
           path: { project: project.value },
           query: {
-            version: filters.version || undefined,
-            phase: filters.phase || undefined,
-            requirement: filters.requirement || undefined,
-            assignee: filters.assignee || undefined,
-            status: filters.status || undefined,
-            priority: filters.priority || undefined,
-            overdue: filters.overdue || undefined,
+            q: filters.value.q || undefined,
+            version: filters.value.version || undefined,
+            phase: filters.value.phase || undefined,
+            requirement: filters.value.requirement || undefined,
+            assignee: filters.value.assignee || undefined,
+            status: filters.value.status || undefined,
+            priority: filters.value.priority || undefined,
+            overdue: filters.value.overdue || undefined,
+            sprint: filters.value.sprint || undefined,
+            sort: filters.value.sort || undefined,
+            order: filters.value.sort ? filters.value.order : undefined,
           },
         },
       }),
@@ -301,7 +361,7 @@ async function runImport(commit: boolean) {
           : '/api/projects/{project}/task-imports',
         {
           params: { path: { project: project.value } },
-          body: { version: filters.version, text: importText.value },
+          body: { version: filters.value.version, text: importText.value },
         },
       ),
     )
@@ -398,7 +458,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     :total="page?.total"
     :views="taskViews"
     :view="view"
-    @update:view="view = $event === 'board' ? 'board' : 'list'"
+    @update:view="setQuery({ view: $event === 'board' ? 'board' : undefined })"
   >
     <template #actions>
       <Button variant="ghost" @click="download">{{ t('tasks.export') }}</Button>
@@ -409,7 +469,18 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     </template>
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearFilters">
-        <Select v-model="filters.sprint" name="sprint" class="w-40">
+        <Input
+          :model-value="filters.q"
+          name="q"
+          :placeholder="t('tasks.search')"
+          :aria-label="t('tasks.search')"
+          @update:model-value="setQuery({ q: $event || undefined })"
+        />
+        <Select
+          :model-value="filters.sprint"
+          name="sprint"
+          @update:model-value="setQuery({ sprint: $event || undefined })"
+        >
           <option value="">{{ t('tasks.allSprint') }}</option>
           <option value="current">{{ t('tasks.currentSprint') }}</option>
           <option value="none">{{ t('tasks.unscheduled') }}</option>
@@ -417,27 +488,43 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
             {{ sprintWithVersion(item.version, item.code, item.name) }}
           </option>
         </Select>
-        <Select v-model="filters.version" name="version" class="w-32">
+        <Select
+          :model-value="filters.version"
+          name="version"
+          @update:model-value="setQuery({ version: $event || undefined })"
+        >
           <option value="">{{ t('tasks.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
         </Select>
-        <Select v-model="filters.phase" name="phase" class="w-32">
+        <Select
+          :model-value="filters.phase"
+          name="phase"
+          @update:model-value="setQuery({ phase: $event || undefined })"
+        >
           <option value="">{{ t('tasks.allPhase') }}</option>
           <option v-for="phase in PHASES" :key="phase" :value="phase">
             {{ t(`phase.${phase}`) }}
           </option>
         </Select>
         <template #more>
-          <Select v-model="filters.requirement" name="requirement">
+          <Select
+            :model-value="filters.requirement"
+            name="requirement"
+            @update:model-value="setQuery({ requirement: $event || undefined })"
+          >
             <option value="">{{ t('tasks.allRequirement') }}</option>
             <option value="none">{{ t('tasks.versionTasks') }}</option>
             <option v-for="item in requirementOptions" :key="item.id" :value="item.code">
               {{ item.code }} {{ item.name }}
             </option>
           </Select>
-          <Select v-model="filters.assignee" name="assignee">
+          <Select
+            :model-value="filters.assignee"
+            name="assignee"
+            @update:model-value="setQuery({ assignee: $event || undefined })"
+          >
             <option value="">{{ t('tasks.allAssignee') }}</option>
             <option value="me">{{ t('tasks.mine') }}</option>
             <option
@@ -448,7 +535,11 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               {{ member.name }}
             </option>
           </Select>
-          <Select v-model="filters.status" name="status">
+          <Select
+            :model-value="filters.status"
+            name="status"
+            @update:model-value="setQuery({ status: $event || undefined })"
+          >
             <option value="">{{ t('tasks.allStatus') }}</option>
             <option
               v-for="status in [
@@ -464,11 +555,19 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               {{ t(`taskStatus.${status}`) }}
             </option>
           </Select>
-          <Select v-model="filters.priority" name="priority">
+          <Select
+            :model-value="filters.priority"
+            name="priority"
+            @update:model-value="setQuery({ priority: $event || undefined })"
+          >
             <option value="">{{ t('tasks.allPriority') }}</option>
             <option v-for="n in [1, 2, 3, 4]" :key="n" :value="String(n)">{{ n }}</option>
           </Select>
-          <Select v-model="filters.overdue" name="overdue">
+          <Select
+            :model-value="filters.overdue"
+            name="overdue"
+            @update:model-value="setQuery({ overdue: $event || undefined })"
+          >
             <option value="">{{ t('tasks.allOverdue') }}</option>
             <option value="true">{{ t('tasks.onlyOverdue') }}</option>
           </Select>
@@ -491,13 +590,23 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2">{{ t('tasks.name') }}</th>
+              <th class="p-2" :aria-sort="ariaSort('ref')">
+                <button type="button" @click="toggleSort('ref')">{{ t('tasks.name') }}</button>
+              </th>
               <th class="p-2">{{ t('tasks.requirement') }}</th>
               <th class="p-2">{{ t('tasks.phase') }}</th>
               <th class="p-2">{{ t('tasks.assignee') }}</th>
-              <th class="p-2">{{ t('tasks.status') }}</th>
-              <th class="p-2">{{ t('tasks.priority') }}</th>
-              <th class="p-2">{{ t('tasks.due') }}</th>
+              <th class="p-2" :aria-sort="ariaSort('status')">
+                <button type="button" @click="toggleSort('status')">{{ t('tasks.status') }}</button>
+              </th>
+              <th class="p-2" :aria-sort="ariaSort('priority')">
+                <button type="button" @click="toggleSort('priority')">
+                  {{ t('tasks.priority') }}
+                </button>
+              </th>
+              <th class="p-2" :aria-sort="ariaSort('due')">
+                <button type="button" @click="toggleSort('due')">{{ t('tasks.due') }}</button>
+              </th>
               <th class="p-2">{{ t('tasks.estimate') }}</th>
               <th class="p-2">{{ t('tasks.spent') }}</th>
               <th class="p-2">{{ t('tasks.remaining') }}</th>
@@ -510,8 +619,12 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               class="border-b"
               :class="{ 'row-fresh': task.id === freshId }"
             >
-              <td class="p-2 whitespace-nowrap">
-                <RouterLink class="underline" :to="`/projects/${project}/tasks/${task.id}`">
+              <td class="p-2">
+                <RouterLink
+                  class="cell-clip underline"
+                  :title="`${task.code} ${task.name}`"
+                  :to="`/projects/${project}/tasks/${task.id}`"
+                >
                   {{ task.code }} {{ task.name }}
                 </RouterLink>
                 <span v-if="task.overdue" class="ml-2 text-danger">{{ t('tasks.overdue') }}</span>
@@ -577,6 +690,26 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         </section>
       </div>
     </AsyncState>
+    <template v-if="view === 'list' && (offset > 0 || (page?.total ?? 0) > pageSize)" #pager>
+      <Button
+        variant="ghost"
+        type="button"
+        :disabled="offset <= 0"
+        @click="
+          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
+        "
+      >
+        {{ t('nav.prev') }}
+      </Button>
+      <Button
+        variant="ghost"
+        type="button"
+        :disabled="offset + pageSize >= (page?.total ?? 0)"
+        @click="setQuery({ offset: String(offset + pageSize) }, false)"
+      >
+        {{ t('nav.next') }}
+      </Button>
+    </template>
   </ListPage>
 
   <Dialog :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">

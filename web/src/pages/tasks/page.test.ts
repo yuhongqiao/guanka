@@ -60,6 +60,21 @@ function page(url: URL, mode: 'empty' | 'data') {
 }
 
 describe('tasks page', () => {
+  it('puts the search in the address and the request', async () => {
+    stubFetch((url) => page(url, 'data'))
+    const wrapper = await mountApp('/projects/shop/tasks')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('结账'))
+    await wrapper.get('input[name="q"]').setValue('结账')
+    await vi.waitFor(() => {
+      const hit = vi.mocked(fetch).mock.calls.some((call) => {
+        const url = String(call[0] instanceof Request ? call[0].url : call[0])
+        return url.includes('/tasks?') && url.includes('q=')
+      })
+      expect(hit).toBe(true)
+    })
+    wrapper.unmount()
+  })
+
   it('lists tasks, opens the board, and previews an import', async () => {
     stubFetch((url) => page(url, 'empty'))
     const empty = await mountApp('/projects/shop/tasks')
@@ -85,7 +100,7 @@ describe('tasks page', () => {
 
     const board = data.findAll('button').find((button) => button.text() === '看板')
     await board?.trigger('click')
-    expect(data.text()).toContain('待认领')
+    await vi.waitFor(() => expect(data.text()).toContain('待认领'))
     expect(data.text()).toContain('已验收')
 
     const importButton = data.findAll('button').find((button) => button.text() === '批量导入')

@@ -3,6 +3,7 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     title: '任务',
+    search: '搜索编号或名称',
     empty: '还没有任务。建一条，或从表格导入。',
     emptyQuiet: '还没有任务。',
     list: '列表',
@@ -69,6 +70,7 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Tasks',
+    search: 'Search code or name',
     empty: 'No tasks yet. Create one, or import a table.',
     emptyQuiet: 'No tasks yet.',
     list: 'List',
