@@ -16,6 +16,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showDate, showWhen } from '@/lib/date'
+import { projectWritable } from '@/lib/phases'
 import { errorText } from '@/lib/errors'
 import { notify, succeeded } from '@/lib/toast'
 import ReqTree from './ReqTree.vue'
@@ -32,6 +33,11 @@ const router = useRouter()
 const { t, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value]),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
 const baselineId = computed(() =>
   typeof route.query.baseline === 'string' ? route.query.baseline : '',
 )
@@ -406,7 +412,7 @@ function compareQuery(item: Doc) {
           <p class="mt-1 text-sm">{{ shown.note }}</p>
           <!-- Server-sanitized Markdown. Prototype HTML is never placed here. -->
           <!-- eslint-disable-next-line vue/no-v-html -->
-          <div v-if="shown.html" class="doc-html mt-4 text-sm" v-html="shown.html" />
+          <div v-if="shown.html" class="md-body mt-4 text-sm" v-html="shown.html" />
           <img
             v-else-if="shown.format === 'image' && shown.downloadUrl"
             class="mt-4 max-w-full"
@@ -468,7 +474,11 @@ function compareQuery(item: Doc) {
           </p>
         </article>
         <p v-else class="rounded-lg border border-line bg-white p-5 text-sm text-muted">
-          {{ t('master-docs.empty', { kind: t(`master-docs.kind.${tab}`) }) }}
+          {{
+            projectWritable(projectInfo?.status)
+              ? t('master-docs.empty', { kind: t(`master-docs.kind.${tab}`) })
+              : t('master-docs.emptyQuiet', { kind: t(`master-docs.kind.${tab}`) })
+          }}
         </p>
         <section
           v-if="tab === 'requirements'"

@@ -3,6 +3,7 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     back: '返回文档',
+    missingBack: '回到文档列表',
     edit: '编辑文档',
     preview: '预览',
     history: '历史',
@@ -15,6 +16,7 @@ const messages: LocaleMessages = {
   },
   en: {
     back: 'Back to documents',
+    missingBack: 'Back to documents',
     edit: 'Edit document',
     preview: 'Preview',
     history: 'History',

@@ -139,7 +139,13 @@ async function compare() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/docs`"
+    :missing-label="t('doc.missingBack')"
+    @retry="refetch"
+  >
     <DetailPage v-if="doc" :crumbs="[{ label: t('doc.back'), to: `/projects/${project}/docs` }]">
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ doc.title }}</h1>
@@ -155,7 +161,7 @@ async function compare() {
       </template>
       <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <!-- eslint-disable-next-line vue/no-v-html -->
-      <div class="doc-html rounded-lg border border-line bg-white p-4" v-html="doc.html" />
+      <div class="md-body rounded-lg border border-line bg-white p-4" v-html="doc.html" />
       <section v-if="doc.requirements.length" class="space-y-1">
         <h2 class="font-medium">{{ t('doc.requirements') }}</h2>
         <ul>
@@ -182,8 +188,8 @@ async function compare() {
         </div>
         <div v-if="compared" class="grid gap-3 md:grid-cols-2">
           <!-- eslint-disable vue/no-v-html -->
-          <div class="doc-html rounded border bg-white p-3" v-html="compared.left.html" />
-          <div class="doc-html rounded border bg-white p-3" v-html="compared.right.html" />
+          <div class="md-body rounded border bg-white p-3" v-html="compared.left.html" />
+          <div class="md-body rounded border bg-white p-3" v-html="compared.right.html" />
           <!-- eslint-enable vue/no-v-html -->
         </div>
       </section>
@@ -202,7 +208,7 @@ async function compare() {
       <!-- eslint-disable vue/no-v-html -->
       <div
         v-if="previewHtml"
-        class="doc-html rounded-lg border border-line bg-white p-4"
+        class="md-body rounded-lg border border-line bg-white p-4"
         v-html="previewHtml"
       />
       <!-- eslint-enable vue/no-v-html -->
@@ -215,22 +221,3 @@ async function compare() {
     </template>
   </Sheet>
 </template>
-
-<style scoped>
-.doc-html :deep(h1),
-.doc-html :deep(h2) {
-  font-weight: 600;
-  margin: 0.5rem 0;
-}
-.doc-html :deep(p) {
-  margin: 0.4rem 0;
-}
-.doc-html :deep(a) {
-  text-decoration: underline;
-}
-.doc-html :deep(pre) {
-  overflow: auto;
-  background: var(--color-canvas);
-  padding: 0.5rem;
-}
-</style>

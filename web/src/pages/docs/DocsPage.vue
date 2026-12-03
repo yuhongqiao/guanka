@@ -243,7 +243,7 @@ async function create() {
             </p>
             <!-- Server-sanitized Markdown. Prototype source is never put here. -->
             <!-- eslint-disable-next-line vue/no-v-html -->
-            <div v-if="file.html" class="doc-html mt-4" v-html="file.html" />
+            <div v-if="file.html" class="md-body mt-4" v-html="file.html" />
             <img
               v-else-if="file.kind === 'image'"
               class="mt-4 max-w-full"
