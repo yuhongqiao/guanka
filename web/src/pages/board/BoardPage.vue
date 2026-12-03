@@ -17,6 +17,7 @@ import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Checkbox from '@/components/ui/checkbox.vue'
 import Dialog from '@/components/ui/dialog.vue'
+import SearchField from '@/components/SearchField.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
@@ -534,12 +535,12 @@ async function asked(id: string) {
         </ol>
         <div class="filter-bar mb-3 flex flex-wrap items-center gap-3">
           <h2 class="text-base font-semibold">{{ t('board.matrix') }}</h2>
-          <Input
+          <SearchField
             class="max-w-56"
             :model-value="q"
-            :aria-label="t('board.search')"
-            :placeholder="t('board.search')"
-            @update:model-value="setSearch"
+            :label="t('board.search')"
+            name="board-q"
+            @search="setSearch"
           />
           <Select
             :model-value="owner"
