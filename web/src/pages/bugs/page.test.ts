@@ -1,6 +1,7 @@
-import { DOMWrapper, flushPromises } from '@vue/test-utils'
+import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { clearToasts, toasts } from '@/lib/toast'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -121,10 +122,10 @@ describe('bugs page', () => {
     await wrapper.get('[data-testid="filter-status"]').setValue('active')
     await flushPromises()
     const search = wrapper.get('[data-testid="bug-search"]')
+    expect(search.attributes('placeholder')).toBe('搜索编号或标题')
+    expect(search.attributes('aria-label')).toBe('搜索编号或标题')
     await search.setValue('收银台')
-    const searchForm = search.element.closest('form')
-    expect(searchForm).toBeInstanceOf(HTMLFormElement)
-    await new DOMWrapper(searchForm as HTMLFormElement).trigger('submit')
+    await search.trigger('keydown.enter')
     await flushPromises()
     const mine = wrapper.findAll('button').find((button) => button.text() === '指派给我')
     await mine?.trigger('click')
@@ -144,6 +145,23 @@ describe('bugs page', () => {
     expect(urls.some((url) => url.includes('search=') && url.includes('limit=20'))).toBe(true)
     expect(urls.some((url) => url.includes('assignee=me') && url.includes('limit=20'))).toBe(true)
     expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
+    const header = (label: string) =>
+      wrapper.findAll('th button').find((button) => button.text() === label)
+    await header('编号')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('th[aria-sort="ascending"]').text()).toContain('编号')
+    await header('编号')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('编号')
+    const sorted = vi
+      .mocked(fetch)
+      .mock.calls.map((call) => String(call[0] instanceof Request ? call[0].url : call[0]))
+    expect(sorted.some((url) => url.includes('sort=number') && url.includes('order=asc'))).toBe(
+      true,
+    )
+    expect(sorted.some((url) => url.includes('sort=number') && url.includes('order=desc'))).toBe(
+      true,
+    )
     expect(urls.some((url) => url.includes('bugs-export'))).toBe(true)
 
     const create = wrapper.findAll('button').find((button) => button.text() === '提缺陷')
@@ -181,6 +199,46 @@ describe('bugs page', () => {
     await flushPromises()
     const resolved = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(resolved.some((body) => body.includes('external'))).toBe(true)
+  })
+
+  it('walks the shared pager and returns to the first page when the word changes', async () => {
+    stubFetch((url, init) => page(url, init, 'data'))
+    const wrapper = await mountApp('/projects/shop/bugs?offset=20')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    expect(wrapper.get('[data-testid="list-pager"]').text()).toContain('第 2 / 3 页')
+    const search = wrapper.get('[data-testid="bug-search"]')
+    await search.setValue('收银台')
+    await search.trigger('keydown.enter')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="list-pager"]').text()).toContain('第 1 / 3 页'),
+    )
+    expect(
+      (wrapper.get('[data-testid="list-pager"]').findAll('button')[0]?.element as HTMLButtonElement)
+        .disabled,
+    ).toBe(true)
+    await wrapper.get('[data-testid="list-pager"]').findAll('button')[1]?.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="list-pager"]').findAll('button')[1]?.trigger('click')
+    await flushPromises()
+    const last = wrapper.get('[data-testid="list-pager"]')
+    expect(last.text()).toContain('第 3 / 3 页')
+    expect((last.findAll('button')[1]?.element as HTMLButtonElement).disabled).toBe(true)
+    await search.setValue('')
+    await flushPromises()
+    const urls = vi
+      .mocked(fetch)
+      .mock.calls.map((call) => String(call[0] instanceof Request ? call[0].url : call[0]))
+    expect(urls.some((url) => url.includes('search=') && !url.includes('offset=20'))).toBe(true)
+    wrapper.unmount()
+
+    i18n.global.locale.value = 'en'
+    const english = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() =>
+      expect(english.get('[data-testid="list-pager"]').text()).toContain('Page 1 of 3'),
+    )
+    english.unmount()
+    i18n.global.locale.value = 'zh-CN'
   })
 
   it('says nothing matches a filter, and stays quiet on a closed project', async () => {
