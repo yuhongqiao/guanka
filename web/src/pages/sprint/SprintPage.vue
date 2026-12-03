@@ -435,7 +435,13 @@ function nextMoveLabel() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/sprints`"
+    :missing-label="t('sprint.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage
       v-if="sprint"
       :crumbs="[

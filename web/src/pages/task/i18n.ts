@@ -3,6 +3,7 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     back: '返回任务列表',
+    missingBack: '回到任务列表',
     efforts: '工时记录',
     noEffort: '还没有工时。不记工时也可以完成任务。',
     log: '记工时',
@@ -22,6 +23,7 @@ const messages: LocaleMessages = {
   },
   en: {
     back: 'Back to tasks',
+    missingBack: 'Back to tasks',
     efforts: 'Effort',
     noEffort: 'No effort yet. A task can be finished without it.',
     log: 'Log effort',

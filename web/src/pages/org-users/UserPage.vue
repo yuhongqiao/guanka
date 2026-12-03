@@ -251,6 +251,8 @@ async function reset() {
   <AsyncState
     :pending="person.isPending.value"
     :error="person.error.value"
+    missing-to="/org/users"
+    :missing-label="t('org-users.missingBack')"
     @retry="person.refetch()"
   >
     <DetailPage

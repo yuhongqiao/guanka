@@ -2,6 +2,7 @@ import type { LocaleMessages } from '@/i18n'
 
 const messages: LocaleMessages = {
   'zh-CN': {
+    missingBack: '回到用例列表',
     precondition: '前置条件',
     steps: '步骤',
     index: '序号',
@@ -39,6 +40,7 @@ const messages: LocaleMessages = {
     },
   },
   en: {
+    missingBack: 'Back to cases',
     precondition: 'Precondition',
     steps: 'Steps',
     index: 'No.',

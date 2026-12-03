@@ -397,7 +397,13 @@ async function reportBlocker() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/dependencies`"
+    :missing-label="t('dependency.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage
       v-if="item"
       :crumbs="[

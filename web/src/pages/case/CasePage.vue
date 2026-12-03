@@ -134,7 +134,13 @@ async function save() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/cases`"
+    :missing-label="t('case.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage
       v-if="item"
       :crumbs="[{ label: t('nav.cases'), to: `/projects/${project}/cases` }, { label: item.code }]"

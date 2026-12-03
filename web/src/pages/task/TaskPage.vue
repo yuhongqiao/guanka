@@ -237,7 +237,13 @@ async function cancel() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/tasks`"
+    :missing-label="t('task.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage v-if="task" :crumbs="[{ label: t('task.back'), to: `/projects/${project}/tasks` }]">
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ task.code }} {{ task.name }}</h1>

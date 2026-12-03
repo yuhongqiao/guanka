@@ -2,6 +2,7 @@ import type { LocaleMessages } from '@/i18n'
 
 const messages: LocaleMessages = {
   'zh-CN': {
+    missingBack: '回到迭代列表',
     plan: '计划',
     board: '看板',
     burndown: '燃尽',
@@ -58,6 +59,7 @@ const messages: LocaleMessages = {
     },
   },
   en: {
+    missingBack: 'Back to sprints',
     plan: 'Plan',
     board: 'Board',
     burndown: 'Burndown',
