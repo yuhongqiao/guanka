@@ -23,7 +23,7 @@ import { showWhen } from '@/lib/date'
 
 type Step = { action: string; expected: string }
 
-const pageSize = 50
+const pageSize = 20
 const kinds = ['functional', 'api', 'performance', 'security', 'other'] as const
 const route = useRoute()
 const router = useRouter()
@@ -53,6 +53,8 @@ const listQuery = computed(() => ({
   kind: queryText(route.query.kind) || undefined,
   priority: queryText(route.query.priority) || undefined,
   status: queryText(route.query.status) || undefined,
+  sort: queryText(route.query.sort) || undefined,
+  order: queryText(route.query.order) || undefined,
   limit: String(pageSize),
   offset: String((pageNo.value - 1) * pageSize),
 }))
@@ -149,6 +151,12 @@ function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
   if (resetPage) delete next.page
   void router.replace({ query: next })
 }
+
+const filtered = computed(() =>
+  ['q', 'requirement', 'kind', 'priority', 'status'].some(
+    (key) => queryText(route.query[key]) !== '',
+  ),
+)
 
 function resultLabel(value: string) {
   if (!value || value === 'pending') return t('cases.result.pending')
@@ -271,6 +279,22 @@ function retry() {
           <option value="active">{{ t('cases.statusValue.active') }}</option>
           <option value="obsolete">{{ t('cases.statusValue.obsolete') }}</option>
         </Select>
+        <Select
+          :model-value="queryText(route.query.sort) || 'number'"
+          data-testid="case-sort"
+          :aria-label="t('cases.sort')"
+          @update:model-value="setQuery({ sort: $event === 'number' ? undefined : $event })"
+        >
+          <option value="number">{{ t('cases.sortValue.number') }}</option>
+          <option value="updated">{{ t('cases.sortValue.updated') }}</option>
+        </Select>
+        <Button
+          variant="ghost"
+          :aria-label="t('cases.sort')"
+          @click="setQuery({ order: route.query.order === 'asc' ? undefined : 'asc' })"
+        >
+          {{ route.query.order === 'asc' ? '↑' : '↓' }}
+        </Button>
       </FilterBar>
       <FilterBar v-else>
         <Select
@@ -289,8 +313,16 @@ function retry() {
     <AsyncState :pending="pending" :error="failed" @retry="retry()">
       <template v-if="view === 'list'">
         <EmptyState v-if="rows.length === 0">
-          <p>{{ t('cases.empty') }}</p>
-          <Button v-if="worker" @click="openCreate">{{ t('cases.create') }}</Button>
+          <p>
+            {{
+              filtered
+                ? t('cases.noMatch')
+                : projectWritable(projectInfo?.status)
+                  ? t('cases.empty')
+                  : t('cases.emptyQuiet')
+            }}
+          </p>
+          <Button v-if="worker && !filtered" @click="openCreate">{{ t('cases.create') }}</Button>
         </EmptyState>
         <div v-else class="overflow-x-auto" data-testid="case-list">
           <table class="w-full text-sm">
@@ -314,7 +346,9 @@ function retry() {
                     >{{ item.code }}</RouterLink
                   >
                 </td>
-                <td class="p-2">{{ item.title }}</td>
+                <td class="p-2">
+                  <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+                </td>
                 <td class="p-2">{{ item.requirement }}</td>
                 <td class="p-2">{{ t(`cases.kindValue.${item.kind}`) }}</td>
                 <td class="p-2">{{ item.priority }}</td>
@@ -350,7 +384,9 @@ function retry() {
             <tbody>
               <tr v-for="item in coverageRows" :key="item.requirement" class="border-b">
                 <td class="p-2">{{ item.requirement }}</td>
-                <td class="p-2">{{ item.name }}</td>
+                <td class="p-2">
+                  <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+                </td>
                 <td class="p-2">
                   <span v-if="item.caseCount === 0" class="pill">{{ t('cases.noCases') }}</span>
                   <span v-else>{{ item.caseCount }}</span>

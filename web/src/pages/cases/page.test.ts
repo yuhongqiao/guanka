@@ -120,6 +120,7 @@ describe('cases page', () => {
     const wrapper = await mountApp('/projects/shop/cases')
     await vi.waitFor(() => expect(wrapper.text()).toContain('能退货'))
     expect(wrapper.text()).toContain('失败')
+    expect(wrapper.get('.cell-clip').attributes('title')).toBe('能退货')
 
     await wrapper.get('[data-testid="filter-kind"]').setValue('api')
     await flushPromises()
@@ -129,6 +130,8 @@ describe('cases page', () => {
     await flushPromises()
     const next = wrapper.findAll('button').find((button) => button.text() === '下一页')
     await next?.trigger('click')
+    await flushPromises()
+    await wrapper.get('[data-testid="case-sort"]').setValue('updated')
     await flushPromises()
 
     const create = wrapper.findAll('button').find((button) => button.text() === '建用例')
@@ -144,8 +147,9 @@ describe('cases page', () => {
       String(call[0] instanceof Request ? call[0].url : call[0]),
     )
     expect(urls.some((url) => url.includes('kind=api'))).toBe(true)
-    expect(urls.some((url) => url.includes('search=') && url.includes('limit=50'))).toBe(true)
-    expect(urls.some((url) => url.includes('offset=50'))).toBe(true)
+    expect(urls.some((url) => url.includes('search=') && url.includes('limit=20'))).toBe(true)
+    expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=updated'))).toBe(true)
     const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(bodies.some((body) => body.includes('能退货') && body.includes('REQ-001'))).toBe(true)
 
@@ -153,7 +157,27 @@ describe('cases page', () => {
     await coverage?.trigger('click')
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.text()).toContain('没有用例'))
+    expect(wrapper.get('.cell-clip').attributes('title')).toBe('退货')
     wrapper.unmount()
+  })
+
+  it('says nothing matches a filter, and stays quiet on a closed project', async () => {
+    stubFetch((url, init) => page(url, init, 'empty'))
+    const filtered = await mountApp('/projects/shop/cases?q=missing')
+    await vi.waitFor(() => expect(filtered.text()).toContain('没有符合条件的用例。'))
+    expect(filtered.text()).not.toContain('还没有用例')
+    const creates = filtered.findAll('button').filter((button) => button.text() === '建用例')
+    expect(creates).toHaveLength(1)
+    filtered.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'closed' })
+      return page(url, init, 'empty')
+    })
+    const closed = await mountApp('/projects/shop/cases')
+    await vi.waitFor(() => expect(closed.text()).toContain('还没有用例。'))
+    expect(closed.findAll('button').some((button) => button.text() === '建用例')).toBe(false)
+    closed.unmount()
   })
 
   it('hides create for a guest', async () => {
