@@ -6,6 +6,9 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
+import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -20,6 +23,7 @@ import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
+import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 
 type Step = { action: string; expected: string }
 
@@ -32,7 +36,6 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project ?? ''))
 const error = ref<unknown>(null)
 const showCreate = ref(false)
-const searchText = ref(queryText(route.query.q))
 const form = reactive({
   title: '',
   requirement: '',
@@ -43,10 +46,7 @@ const form = reactive({
 const steps = ref<Step[]>([{ action: '', expected: '' }])
 
 const view = computed(() => (route.query.view === 'coverage' ? 'coverage' : 'list'))
-const pageNo = computed(() => {
-  const value = Number(route.query.page)
-  return Number.isInteger(value) && value > 0 ? value : 1
-})
+const offset = computed(() => listOffset(route.query.offset))
 const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
   requirement: queryText(route.query.requirement) || undefined,
@@ -56,7 +56,7 @@ const listQuery = computed(() => ({
   sort: queryText(route.query.sort) || undefined,
   order: queryText(route.query.order) || undefined,
   limit: String(pageSize),
-  offset: String((pageNo.value - 1) * pageSize),
+  offset: String(offset.value),
 }))
 
 const { data: projectInfo } = useQuery({
@@ -125,7 +125,7 @@ const worker = computed(
 )
 const rows = computed(() => list.value?.items ?? [])
 const coverageRows = computed(() => coverage.value?.items ?? [])
-const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
+const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const views = computed(() => [
   { id: 'list', label: t('cases.list') },
   { id: 'coverage', label: t('cases.coverage') },
@@ -139,7 +139,7 @@ function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
 }
 
-function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
+function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
   const next: Record<string, string> = {}
   for (const [key, value] of Object.entries(route.query)) {
     if (typeof value === 'string' && value !== '') next[key] = value
@@ -148,8 +148,21 @@ function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
     if (!value) delete next[key]
     else next[key] = value
   }
-  if (resetPage) delete next.page
+  delete next.page
+  if (resetOffset) delete next.offset
   void router.replace({ query: next })
+}
+
+function setOffset(nextOffset: number) {
+  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
+}
+
+function toggleSort(key: string) {
+  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+}
+
+function headerSort(key: string) {
+  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
 }
 
 const filtered = computed(() =>
@@ -174,7 +187,6 @@ function clearList() {
     priority: undefined,
     status: undefined,
   })
-  searchText.value = ''
 }
 
 function openCreate() {
@@ -231,15 +243,12 @@ function retry() {
     </template>
     <template #filters>
       <FilterBar v-if="view === 'list'" @clear="clearList">
-        <Input
-          v-model="searchText"
-          data-testid="case-search"
-          :aria-label="t('cases.search')"
-          @keydown.enter="setQuery({ q: searchText || undefined })"
+        <SearchField
+          :model-value="queryText(route.query.q)"
+          :label="t('cases.search')"
+          testid="case-search"
+          @search="setQuery({ q: $event || undefined })"
         />
-        <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
-          t('cases.search')
-        }}</Button>
         <Select
           :model-value="queryText(route.query.requirement)"
           data-testid="filter-requirement"
@@ -279,22 +288,6 @@ function retry() {
           <option value="active">{{ t('cases.statusValue.active') }}</option>
           <option value="obsolete">{{ t('cases.statusValue.obsolete') }}</option>
         </Select>
-        <Select
-          :model-value="queryText(route.query.sort) || 'number'"
-          data-testid="case-sort"
-          :aria-label="t('cases.sort')"
-          @update:model-value="setQuery({ sort: $event === 'number' ? undefined : $event })"
-        >
-          <option value="number">{{ t('cases.sortValue.number') }}</option>
-          <option value="updated">{{ t('cases.sortValue.updated') }}</option>
-        </Select>
-        <Button
-          variant="ghost"
-          :aria-label="t('cases.sort')"
-          @click="setQuery({ order: route.query.order === 'asc' ? undefined : 'asc' })"
-        >
-          {{ route.query.order === 'asc' ? '↑' : '↓' }}
-        </Button>
       </FilterBar>
       <FilterBar v-else>
         <Select
@@ -328,13 +321,17 @@ function retry() {
           <table class="w-full text-sm">
             <thead>
               <tr class="border-b text-left">
-                <th class="p-2">{{ t('cases.code') }}</th>
+                <SortHeader :order="headerSort('number')" @sort="toggleSort('number')">
+                  {{ t('cases.code') }}
+                </SortHeader>
                 <th class="p-2">{{ t('cases.name') }}</th>
                 <th class="p-2">{{ t('cases.requirement') }}</th>
                 <th class="p-2">{{ t('cases.kind') }}</th>
                 <th class="p-2">{{ t('cases.priority') }}</th>
                 <th class="p-2">{{ t('cases.latest') }}</th>
-                <th class="p-2">{{ t('cases.updated') }}</th>
+                <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+                  {{ t('cases.updated') }}
+                </SortHeader>
               </tr>
             </thead>
             <tbody>
@@ -402,19 +399,13 @@ function retry() {
         </div>
       </template>
     </AsyncState>
-    <template v-if="view === 'list' && (pageNo > 1 || hasNext)" #pager>
-      <Button
-        variant="ghost"
-        :disabled="pageNo <= 1"
-        @click="setQuery({ page: pageNo > 2 ? String(pageNo - 1) : undefined }, false)"
-        >{{ t('cases.prev') }}</Button
-      >
-      <Button
-        variant="ghost"
-        :disabled="!hasNext"
-        @click="setQuery({ page: String(pageNo + 1) }, false)"
-        >{{ t('cases.next') }}</Button
-      >
+    <template v-if="view === 'list' && pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="list?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
   </ListPage>
 

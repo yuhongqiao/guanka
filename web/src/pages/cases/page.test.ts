@@ -124,15 +124,22 @@ describe('cases page', () => {
 
     await wrapper.get('[data-testid="filter-kind"]').setValue('api')
     await flushPromises()
-    await wrapper.get('[data-testid="case-search"]').setValue('退货')
-    const search = wrapper.findAll('button').find((button) => button.text() === '搜索')
-    await search?.trigger('click')
+    const search = wrapper.get('[data-testid="case-search"]')
+    expect(search.attributes('placeholder')).toBe('搜索编号或标题')
+    await search.setValue('退货')
+    await search.trigger('keydown.enter')
     await flushPromises()
     const next = wrapper.findAll('button').find((button) => button.text() === '下一页')
     await next?.trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="case-sort"]').setValue('updated')
+    const header = (label: string) =>
+      wrapper.findAll('th button').find((button) => button.text() === label)
+    await header('更新时间')?.trigger('click')
     await flushPromises()
+    expect(wrapper.get('th[aria-sort="ascending"]').text()).toContain('更新时间')
+    await header('更新时间')?.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('更新时间')
 
     const create = wrapper.findAll('button').find((button) => button.text() === '建用例')
     await create?.trigger('click')
@@ -149,7 +156,10 @@ describe('cases page', () => {
     expect(urls.some((url) => url.includes('kind=api'))).toBe(true)
     expect(urls.some((url) => url.includes('search=') && url.includes('limit=20'))).toBe(true)
     expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
-    expect(urls.some((url) => url.includes('sort=updated'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=updated') && url.includes('order=asc'))).toBe(true)
+    expect(urls.some((url) => url.includes('sort=updated') && url.includes('order=desc'))).toBe(
+      true,
+    )
     const bodies = await Promise.all(fetchMock.mock.calls.map((call) => requestText(call)))
     expect(bodies.some((body) => body.includes('能退货') && body.includes('REQ-001'))).toBe(true)
 
