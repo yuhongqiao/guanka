@@ -59,4 +59,39 @@ describe('activityPhrase', () => {
       'REQ-017 passed the Testing gate',
     )
   })
+
+  it('shows phase, document kind, status, and role instead of the stored key', () => {
+    expect(activityPhrase('phase_config.updated', 'requirement', t, te)).toBe(
+      '改了需求关的阶段配置',
+    )
+    expect(activityPhrase('master_doc.submitted', 'requirements v1', t, te)).toBe(
+      '提交了主文档 需求说明 v1',
+    )
+    expect(activityPhrase('master_doc.submitted', 'test_plan v2', t, te)).toBe(
+      '提交了主文档 测试方案 v2',
+    )
+    expect(activityPhrase('project.status_changed', 'paused', t, te)).toBe('把项目改成 已暂停')
+    expect(activityPhrase('setting.updated', 'gates', t, te)).toBe('更新了设置 默认过闸标准')
+    expect(activityPhrase('member.updated', 'developer', t, te)).toBe('改了成员 开发')
+    expect(activityPhrase('member.added', '林夏', t, te)).toBe('加入了成员 林夏')
+    expect(activityPhrase('member.added', 'qa@example.com', t, te)).toBe(
+      '加入了成员 qa@example.com',
+    )
+
+    i18n.global.locale.value = 'en'
+    expect(activityPhrase('phase_config.updated', 'requirement', t, te)).toBe(
+      'updated the Requirements gate setup',
+    )
+    expect(activityPhrase('master_doc.submitted', 'prototype v3', t, te)).toBe(
+      'submitted master document Prototype v3',
+    )
+    expect(activityPhrase('master_doc.submitted', 'design v1', t, te)).toBe(
+      'submitted master document Design v1',
+    )
+    expect(activityPhrase('project.status_changed', 'closed', t, te)).toBe(
+      'set the project to Closed',
+    )
+    expect(activityPhrase('setting.updated', 'mail', t, te)).toBe('updated settings Mail')
+    expect(activityPhrase('member.updated', 'tester', t, te)).toBe('updated member Tester')
+  })
 })
