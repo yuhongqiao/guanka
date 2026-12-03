@@ -16,6 +16,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import RadioGroup from '@/components/ui/radio-group.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { shortCommit } from '@/lib/commit'
 import { showDateTime, showMonthDay, showWhen } from '@/lib/date'
 import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
@@ -617,7 +618,18 @@ async function withdraw() {
                 </td>
                 <td class="p-2">{{ t(`environments.results.${item.result}`) }}</td>
                 <td class="p-2">
-                  {{ [item.version, item.commit].filter(Boolean).join(' ') || '—' }}
+                  <template v-if="item.version || item.commit">
+                    <span v-if="item.version">{{ item.version }}</span>{{
+                      item.version && item.commit ? ' ' : ''
+                    }}<span
+                      v-if="item.commit"
+                      class="commit-ref"
+                      data-testid="release-commit"
+                      :title="item.commit"
+                      >{{ shortCommit(item.commit) }}</span
+                    >
+                  </template>
+                  <template v-else>—</template>
                 </td>
                 <td class="p-2">
                   <ActorName
