@@ -8,6 +8,8 @@ import type { components } from '@/api/schema'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import ProjectProfileForm, { type ProjectProfile } from '@/components/ProjectProfileForm.vue'
@@ -20,6 +22,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { ariaSort, nextSort, pagerState } from '@/lib/list-query'
 import { errorText, fieldMessage } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
@@ -114,7 +117,7 @@ const loadError = computed(() =>
 const total = computed(() =>
   view.value === 'overview' ? portfolio.data.value?.total : projects.data.value?.total,
 )
-const hasNext = computed(() => offset.value + pageSize < (portfolio.data.value?.total ?? 0))
+const pager = computed(() => pagerState(offset.value, portfolio.data.value?.total, pageSize))
 const departmentItems = computed(() => departments.data.value?.items ?? [])
 const templateOptions = computed(() => {
   const items = templates.data.value?.items ?? []
@@ -283,11 +286,15 @@ function clearFilters() {
   void router.replace({ query })
 }
 
+function headerSort(key: string) {
+  return ariaSort(stringQuery('sort'), stringQuery('order'), key)
+}
+
 function sortBy(key: string) {
+  const next = nextSort(stringQuery('sort'), stringQuery('order'), key)
   const query = { ...route.query }
-  const desc = query.sort === key && query.order !== 'desc'
-  query.sort = key
-  query.order = desc ? 'desc' : 'asc'
+  query.sort = next.sort
+  query.order = next.order
   delete query.offset
   void router.replace({ query })
 }
@@ -547,12 +554,11 @@ function whenText(value: string | undefined) {
             <option value="green">{{ t('projects.health_green') }}</option>
             <option value="none">{{ t('projects.health_none') }}</option>
           </Select>
-          <Input
+          <SearchField
             id="portfolio-q"
             :model-value="stringQuery('q')"
-            :placeholder="t('projects.filterQuery')"
-            :aria-label="t('projects.filterQuery')"
-            @change="setFilter('q', ($event.target as HTMLInputElement).value)"
+            :label="t('projects.filterQuery')"
+            @search="setFilter('q', $event)"
           />
         </template>
       </FilterBar>
@@ -604,55 +610,55 @@ function whenText(value: string | undefined) {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('health')">
                 <button type="button" @click="sortBy('health')">{{ t('projects.health') }}</button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('name')">
                 <button type="button" @click="sortBy('name')">{{ t('projects.name') }}</button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('owner')">
                 <button type="button" @click="sortBy('owner')">{{ t('projects.owner') }}</button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('department')">
                 <button type="button" @click="sortBy('department')">
                   {{ t('projects.department') }}
                 </button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('status')">
                 <button type="button" @click="sortBy('status')">{{ t('projects.status') }}</button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('version')">
                 <button type="button" @click="sortBy('version')">
                   {{ t('projects.version') }}
                 </button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('phase')">
                 <button type="button" @click="sortBy('phase')">{{ t('projects.phase') }}</button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('progress')">
                 <button type="button" @click="sortBy('progress')">
                   {{ t('projects.progress') }}
                 </button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('blockers')">
                 <button type="button" @click="sortBy('blockers')">
                   {{ t('projects.blockers') }}
                 </button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('pending')">
                 <button type="button" @click="sortBy('pending')">
                   {{ t('projects.pending') }}
                 </button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('severe')">
                 <button type="button" @click="sortBy('severe')">{{ t('projects.severe') }}</button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('overdue')">
                 <button type="button" @click="sortBy('overdue')">
                   {{ t('projects.overdue') }}
                 </button>
               </th>
-              <th class="p-2">
+              <th class="p-2" :aria-sort="headerSort('activity')">
                 <button type="button" @click="sortBy('activity')">
                   {{ t('projects.activity') }}
                 </button>
@@ -799,13 +805,13 @@ function whenText(value: string | undefined) {
         </li>
       </ul>
     </AsyncState>
-    <template v-if="view === 'overview' && (offset > 0 || hasNext)" #pager>
-      <Button variant="ghost" :disabled="offset <= 0" @click="setOffset(offset - pageSize)">
-        {{ t('projects.prev') }}
-      </Button>
-      <Button variant="ghost" :disabled="!hasNext" @click="setOffset(offset + pageSize)">
-        {{ t('projects.next') }}
-      </Button>
+    <template v-if="view === 'overview' && pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="portfolio.data.value?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
     <Sheet
       :open="creating || editingCode !== ''"
