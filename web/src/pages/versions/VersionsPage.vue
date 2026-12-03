@@ -17,7 +17,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { PHASES } from '@/lib/phases'
+import { PHASES, projectWritable } from '@/lib/phases'
 import type { components } from '@/api/schema'
 
 type Version = components['schemas']['Version']
@@ -58,7 +58,9 @@ const {
       api.GET('/api/projects/{project}/versions', { params: { path: { project: code.value } } }),
     ),
 })
-const manager = computed(() => projectInfo.value?.myRole === 'manager')
+const manager = computed(
+  () => projectWritable(projectInfo.value?.status) && projectInfo.value?.myRole === 'manager',
+)
 const {
   data: closeReqs,
   isPending: closePending,
@@ -257,6 +259,7 @@ async function save(item: Version, status = item.status) {
     </template>
     <Sheet :open="creating" :title="t('versions.create')" @close="creating = false">
       <form id="create-version" class="grid gap-3" @submit.prevent="create">
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <div>
           <Label for="version-code">{{ t('versions.code') }}</Label>
           <Input id="version-code" v-model="draftCode" class="mt-1" required />
@@ -280,7 +283,9 @@ async function save(item: Version, status = item.status) {
         <Button type="submit" form="create-version">{{ t('versions.create') }}</Button>
       </template>
     </Sheet>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !creating && !editingItem && !closing">{{
+      errorText(translate, error)
+    }}</Alert>
     <Sheet :open="editingItem != null" :title="t('versions.edit')" @close="editing = ''">
       <div v-if="editingItem" class="grid gap-3">
         <Label :for="`scope-${editingItem.code}`">{{ t('versions.scope') }}</Label>

@@ -21,7 +21,7 @@ import { downloadRepoTemplate } from '@/lib/template-download'
 import { confirm } from '@/lib/confirm'
 import { errorText, fieldMessage } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { PHASES } from '@/lib/phases'
+import { PHASES, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -100,6 +100,12 @@ const canEdit = computed(() => {
   if (actions) return actions.includes('edit')
   return info.value?.myRole === 'manager'
 })
+const canChangeStatus = computed(() => {
+  const actions = info.value?.allowedActions
+  if (actions) return actions.includes('edit') || actions.includes('status')
+  return info.value?.myRole === 'manager'
+})
+const writable = computed(() => projectWritable(info.value?.status) && manager.value)
 const { data: departments } = useQuery({
   queryKey: ['departments'],
   queryFn: async () => {
@@ -683,6 +689,7 @@ async function revoke(agent: { id: string; name: string }) {
           :departments="departmentItems"
           :owners="ownerOptions"
           :editable="canEdit"
+          :status-editable="canChangeStatus"
           :error="profileError"
           show-save
           @save="saveProfile"
@@ -697,7 +704,7 @@ async function revoke(agent: { id: string; name: string }) {
         </div>
       </div>
       <div v-else-if="tab === 'members'" class="space-y-4">
-        <form v-if="manager" class="flex flex-wrap items-center gap-2" @submit.prevent="addMember">
+        <form v-if="writable" class="flex flex-wrap items-center gap-2" @submit.prevent="addMember">
           <Label v-if="candidates.length" class="sr-only" for="member-pick">{{
             t('project-settings.pick')
           }}</Label>
@@ -742,7 +749,7 @@ async function revoke(agent: { id: string; name: string }) {
               <template v-else>{{ member.name }}</template>
               · {{ t(`role.${memberRole[member.id] ?? member.role}`) }}
             </span>
-            <div v-if="manager && member.kind === 'human'" class="flex gap-2">
+            <div v-if="writable && member.kind === 'human'" class="flex gap-2">
               <Label class="sr-only" :for="`member-role-${member.id}`">{{
                 t('project-settings.role')
               }}</Label>
@@ -783,7 +790,7 @@ async function revoke(agent: { id: string; name: string }) {
         >
           <h2 class="font-medium">{{ t(`phase.${phase}`) }}</h2>
           <Label :for="`rule-${phase}`">{{ t('project-settings.passRule') }}</Label>
-          <Select :id="`rule-${phase}`" v-model="passRule[phase]" :disabled="!manager">
+          <Select :id="`rule-${phase}`" v-model="passRule[phase]" :disabled="!writable">
             <option value="all">{{ t('project-settings.passAll') }}</option>
             <option value="any">{{ t('project-settings.passAny') }}</option>
           </Select>
@@ -792,7 +799,7 @@ async function revoke(agent: { id: string; name: string }) {
             :id="`criteria-${phase}`"
             v-model="criteria[phase]"
             rows="3"
-            :disabled="!manager"
+            :disabled="!writable"
           />
           <fieldset>
             <legend class="text-sm">{{ t('project-settings.approvers') }}</legend>
@@ -800,7 +807,7 @@ async function revoke(agent: { id: string; name: string }) {
               <input
                 type="checkbox"
                 :checked="(picked[phase] ?? []).includes(member.userId ?? '')"
-                :disabled="!manager"
+                :disabled="!writable"
                 @change="
                   toggleApprover(
                     phase,
@@ -812,11 +819,12 @@ async function revoke(agent: { id: string; name: string }) {
               {{ member.name }}
             </label>
           </fieldset>
-          <Button v-if="manager" @click="savePhase(phase)">{{ t('actions.save') }}</Button>
+          <Button v-if="writable" @click="savePhase(phase)">{{ t('actions.save') }}</Button>
         </article>
       </div>
       <div v-else-if="tab === 'agents' && manager" class="space-y-4">
         <form
+          v-if="writable"
           class="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-2"
           @submit.prevent="createAgent"
         >
@@ -887,7 +895,7 @@ async function revoke(agent: { id: string; name: string }) {
                 <template v-else>{{ t('project-settings.waiting') }}</template>
               </span>
             </span>
-            <Button v-if="agent.enabled" variant="ghost" @click="revoke(agent)">{{
+            <Button v-if="writable && agent.enabled" variant="ghost" @click="revoke(agent)">{{
               t('actions.revoke')
             }}</Button>
           </li>
@@ -987,7 +995,7 @@ async function revoke(agent: { id: string; name: string }) {
             type="checkbox"
             name="skip-prototype"
             :checked="skipped.includes('prototype')"
-            :disabled="!manager"
+            :disabled="!writable"
             @change="toggleSkip('prototype', ($event.target as HTMLInputElement).checked)"
           />
           {{ t('phase.prototype') }}
@@ -997,22 +1005,22 @@ async function revoke(agent: { id: string; name: string }) {
             type="checkbox"
             name="skip-design"
             :checked="skipped.includes('design')"
-            :disabled="!manager"
+            :disabled="!writable"
             @change="toggleSkip('design', ($event.target as HTMLInputElement).checked)"
           />
           {{ t('phase.design') }}
         </label>
         <Label for="sprint-days">{{ t('project-settings.sprintDays') }}</Label>
-        <Input id="sprint-days" v-model="sprintDays" type="number" min="1" :disabled="!manager" />
+        <Input id="sprint-days" v-model="sprintDays" type="number" min="1" :disabled="!writable" />
         <label class="flex items-center gap-2 text-sm">
-          <input v-model="digestEnabled" type="checkbox" name="digest" :disabled="!manager" />
+          <input v-model="digestEnabled" type="checkbox" name="digest" :disabled="!writable" />
           {{ t('project-settings.digest') }}
         </label>
         <Label for="digest-at">{{ t('project-settings.digestAt') }}</Label>
-        <Input id="digest-at" v-model="digestAt" type="time" :disabled="!manager" />
+        <Input id="digest-at" v-model="digestAt" type="time" :disabled="!writable" />
         <Label for="remind-days">{{ t('project-settings.remindDays') }}</Label>
-        <Input id="remind-days" v-model="remindDays" type="number" min="0" :disabled="!manager" />
-        <Button v-if="manager" type="button" @click="saveMethodology">{{
+        <Input id="remind-days" v-model="remindDays" type="number" min="0" :disabled="!writable" />
+        <Button v-if="writable" type="button" @click="saveMethodology">{{
           t('actions.save')
         }}</Button>
       </form>

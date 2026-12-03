@@ -44,6 +44,10 @@ const messages: LocaleMessages = {
     requestTitlePlain: '申请{phase}关验收',
     requestSubmit: '申请验收（{count} 条）',
     sharedLinks: '产物链接，一行一个。对勾选的需求都生效',
+    previewLink:
+      '原型预览地址会过期，不能当产物链接。评审页会列出当前的原型版本；要指到某一页，在自查说明里写页面名。',
+    doneWhen: '完成标准：{text}',
+    evidence: '完成依据：{text}',
     perRequirement: '按需求分别填写',
     markAllPass: '全部标为通过',
     submitVote: '提交验收意见',
@@ -105,6 +109,10 @@ const messages: LocaleMessages = {
     requestTitlePlain: 'Request {phase} review',
     requestSubmit: 'Request review ({count})',
     sharedLinks: 'Artifact links, one per line. They apply to every selected requirement',
+    previewLink:
+      'A prototype preview link expires, so it cannot be an artifact link. The review page lists the current prototype version. To point at one page, name it in the self check.',
+    doneWhen: 'Done when: {text}',
+    evidence: 'Evidence: {text}',
     perRequirement: 'Fill in per requirement',
     markAllPass: 'Mark all as passed',
     submitVote: 'Submit review',

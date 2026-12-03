@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -699,5 +700,152 @@ describe('board page', () => {
     expect(card.text()).not.toContain('6/8')
     expect(card.text()).not.toContain('6/2')
     wrapper.unmount()
+  })
+
+  it('shows a closed version, hides writes, and skips the approver warning when no phase is current', async () => {
+    const closedVersion = { ...version, code: 'v0.9', status: 'closed' }
+    const closed = {
+      ...board,
+      version: closedVersion,
+      versions: [closedVersion],
+      currentPhase: '',
+      gates: gates.map((item) => ({ ...item, approvers: [] as string[], status: 'passed' })),
+    }
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop' || url.pathname === '/api/projects') {
+        const row = { ...project, status: 'closed', allowedActions: ['status'] }
+        return url.pathname === '/api/projects' ? json({ items: [row], total: 1 }) : json(row)
+      }
+      if (url.pathname.endsWith('/board')) return json(closed)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v0.9'))
+    expect(wrapper.get('[data-testid="project-readonly"]').text()).toContain(
+      '项目已关闭，只读。要改内容，项目经理先在项目设置里把状态改回进行中。',
+    )
+    expect(wrapper.get('[data-testid="project-status"]').text()).toBe('已关闭')
+    expect(wrapper.text()).not.toContain('这个阶段还没有验收人')
+    expect(wrapper.findAll('button').some((button) => button.text() === '申请验收')).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === '登记需求')).toBe(false)
+    expect(wrapper.find('a[href="/projects/shop/versions?create=1"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json({ ...board, currentPhase: '', gates })
+      return page(url, init, 'data')
+    })
+    const open = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(open.text()).toContain('REQ-001'))
+    expect(open.text()).not.toContain('这个阶段还没有验收人')
+    expect(open.find('[data-testid="project-status"]').exists()).toBe(false)
+    expect(open.find('[data-testid="project-readonly"]').exists()).toBe(false)
+    open.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/projects/shop' || url.pathname === '/api/projects') {
+        const row = { ...project, status: 'paused', allowedActions: ['status'] }
+        return url.pathname === '/api/projects' ? json({ items: [row], total: 1 }) : json(row)
+      }
+      if (url.pathname.endsWith('/board')) {
+        return json({ versions: [], gates: [], requirements: [], blockers: [] })
+      }
+      return page(url, init, 'empty')
+    })
+    const none = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(none.text()).toContain('先建一个版本'))
+    expect(none.get('[data-testid="project-readonly"]').text()).toContain('项目已暂停，只读')
+    expect(none.get('[data-testid="project-status"]').text()).toBe('已暂停')
+    expect(none.find('a[href="/projects/shop/versions?create=1"]').exists()).toBe(false)
+    none.unmount()
+  })
+
+  it('writes the prototype-link refusal under the link that was rejected', async () => {
+    const sentence =
+      '原型预览地址会过期，不能当产物链接。评审页会列出当前的原型版本；要指到某一页，在自查说明里写页面名。'
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
+        return json(
+          {
+            error: {
+              code: 'VALIDATION_FAILED',
+              message: 'check the fields',
+              details: [
+                {
+                  location: 'body.items[0].links[0]',
+                  message: '原型预览地址会过期，不能当产物链接',
+                },
+              ],
+            },
+          },
+          422,
+        )
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const request = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await request?.trigger('click')
+    await vi.waitFor(() => wrapper.get('#shared-links'))
+    await wrapper.get('#shared-links').setValue('https://prototype.example/preview/shop')
+    await wrapper
+      .get('#shared-links')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="preview-link-error"]').text()).toBe(sentence),
+    )
+    const shared = wrapper.get('#shared-links').element.parentElement
+    expect(shared?.textContent).toContain(sentence)
+    await wrapper.get('#shared-links').setValue('https://example.com/notes')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="preview-link-error"]').exists()).toBe(false)
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/reviews') && init?.method === 'POST') {
+        return json(
+          {
+            error: {
+              code: 'VALIDATION_FAILED',
+              message: 'check the fields',
+              details: [
+                {
+                  location: 'body.items[0].links[0]',
+                  message: '原型预览地址会过期，不能当产物链接',
+                },
+              ],
+            },
+          },
+          422,
+        )
+      }
+      return page(url, init, 'data')
+    })
+    const english = await mountApp('/projects/shop')
+    try {
+      await vi.waitFor(() => expect(english.text()).toContain('REQ-001'))
+      const again = english.findAll('button').find((button) => button.text() === 'Request review')
+      await again?.trigger('click')
+      await vi.waitFor(() => english.get('#shared-links'))
+      await english.get('#shared-links').setValue('https://prototype.example/preview/shop')
+      await english
+        .get('#shared-links')
+        .element.closest('form')
+        ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+      await flushPromises()
+      await vi.waitFor(() =>
+        expect(english.get('[data-testid="preview-link-error"]').text()).toContain(
+          'A prototype preview link expires',
+        ),
+      )
+    } finally {
+      english.unmount()
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 })

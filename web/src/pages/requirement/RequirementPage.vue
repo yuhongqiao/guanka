@@ -25,7 +25,7 @@ import { showDate } from '@/lib/date'
 import { canManageProject, errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
-import { canWork } from '@/lib/phases'
+import { canWork, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const phasePlay = ref(new Set<string>())
@@ -253,7 +253,9 @@ const links = computed(() =>
       .flatMap((item) => item.links.map((link) => ({ review: review.id, link }))),
   ),
 )
-const worker = computed(() => canWork(projectInfo.value?.myRole))
+const worker = computed(
+  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
 const canManage = computed(() => canManageProject(projectInfo.value))
 const childPassed = computed(() => {
   if (childPlace.value === '' || childPlace.value === 'pool') return false
@@ -996,7 +998,11 @@ async function addComment() {
         >
           {{ commentQuery.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
         </Button>
-        <form v-if="projectInfo?.myRole !== 'guest'" class="space-y-2" @submit.prevent="addComment">
+        <form
+          v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
+          class="space-y-2"
+          @submit.prevent="addComment"
+        >
           <Label for="comment">{{ t('requirement.comment') }}</Label>
           <Textarea id="comment" v-model="comment" rows="3" />
           <Button type="submit">{{ t('actions.add') }}</Button>

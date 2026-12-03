@@ -15,7 +15,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canEditDoc } from '@/lib/phases'
+import { canEditDoc, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const queryClient = useQueryClient()
@@ -39,7 +39,9 @@ const { data: projectInfo } = useQuery({
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
 })
-const editor = computed(() => canEditDoc(projectInfo.value?.myRole))
+const editor = computed(
+  () => projectWritable(projectInfo.value?.status) && canEditDoc(projectInfo.value?.myRole),
+)
 
 const {
   data: doc,

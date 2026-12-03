@@ -9,6 +9,11 @@ export const PHASES = [
 
 export type PhaseKey = (typeof PHASES)[number]
 
+/** A paused or closed project is read-only. A missing status still counts as open, so buttons stay until the project loads. */
+export function projectWritable(status: string | undefined): boolean {
+  return status !== 'paused' && status !== 'closed'
+}
+
 export function canWork(role: string | undefined): boolean {
   return role === 'manager' || role === 'developer' || role === 'tester'
 }

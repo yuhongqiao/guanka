@@ -18,7 +18,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canWork } from '@/lib/phases'
+import { canWork, projectWritable } from '@/lib/phases'
 
 const pageSize = 50
 const route = useRoute()
@@ -77,7 +77,9 @@ const { data: members } = useQuery({
     ),
 })
 
-const worker = computed(() => canWork(projectInfo.value?.myRole))
+const worker = computed(
+  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
 const people = computed(() =>
   (members.value?.items ?? []).filter(
     (item) => item.kind === 'human' && item.status === 'active' && item.userId,
@@ -189,7 +191,7 @@ async function createRun() {
         </span>
       </FilterBar>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>{{ t('test-runs.empty') }}</p>

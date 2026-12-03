@@ -363,4 +363,62 @@ describe('review ballot', () => {
     expect(legends).toContain('结论')
     wrapper.unmount()
   })
+
+  it('lists this phase’s tasks, an AI assignee, and a dash when evidence is empty', async () => {
+    const withTasks = {
+      ...review,
+      items: [
+        {
+          requirement: 'REQ-003',
+          name: '退货',
+          links: [],
+          tasks: [
+            {
+              ref: 'REQ-003/T2',
+              name: '写接口',
+              assigneeKind: 'agent',
+              assigneeName: '助手',
+              assigneeOwner: 'Ada',
+              status: 'cancelled',
+              doneWhen: '接口返回退货单',
+              evidence: '',
+            },
+            {
+              ref: 'REQ-003/T1',
+              name: '画页面',
+              assigneeKind: 'human',
+              assigneeName: '林夏',
+              status: 'pending_review',
+              doneWhen: '',
+              evidence: '页面已提交',
+            },
+          ],
+        },
+        { requirement: 'REQ-004', name: '对账', links: [], tasks: [] },
+      ],
+    }
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json(withTasks)
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="review-tasks"]').text()).toContain('写接口'),
+    )
+    const tasks = wrapper.get('[data-testid="review-tasks"]')
+    expect(tasks.text()).toContain('AI（助手·Ada）')
+    expect(tasks.text()).toContain('已取消')
+    expect(tasks.text()).toContain('完成标准：接口返回退货单')
+    expect(tasks.text()).toContain('完成依据：—')
+    expect(tasks.text()).toContain('林夏')
+    expect(tasks.text()).toContain('完成标准：—')
+    expect(tasks.text()).toContain('完成依据：页面已提交')
+    const link = tasks.get('a[href="/projects/shop/tasks/REQ-003%2FT2"]')
+    expect(link.text()).toBe('REQ-003/T2')
+    expect(wrapper.text()).toContain('对账')
+    const lists = wrapper.findAll('[data-testid="review-tasks"]')
+    expect(lists).toHaveLength(1)
+    wrapper.unmount()
+  })
 })

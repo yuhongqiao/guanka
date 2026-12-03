@@ -18,7 +18,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { PHASES, canWork } from '@/lib/phases'
+import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const queryClient = useQueryClient()
@@ -98,7 +98,9 @@ const { data: members } = useQuery({
     ),
 })
 
-const worker = computed(() => canWork(projectInfo.value?.myRole))
+const worker = computed(
+  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
 const openVersions = computed(() =>
   (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
 )
@@ -339,7 +341,7 @@ async function download() {
       <Button variant="ghost" @click="startNext">{{ t('scope.startNext') }}</Button>
       <Button variant="ghost" @click="openMove">{{ t('requirements.move') }}</Button>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showMove && !showRegister">{{ errorText(translate, error) }}</Alert>
     <Alert v-if="startNote" data-testid="start-next-failed">{{ startNote }}</Alert>
     <AsyncState
       :pending="isPending"
@@ -406,6 +408,7 @@ async function download() {
     </AsyncState>
     <Dialog :open="showMove" :title="t('requirements.move')" @close="showMove = false">
       <form id="move-requirements" class="space-y-3" @submit.prevent="move">
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Label for="move-version">{{ t('requirements.version') }}</Label>
         <Select id="move-version" v-model="target">
           <option value="">{{ t('requirements.pool') }}</option>

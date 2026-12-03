@@ -15,6 +15,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
+import { projectWritable } from '@/lib/phases'
 import { sprintCodeAndName } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
 
@@ -54,7 +55,9 @@ const { data: versions } = useQuery({
       api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
     ),
 })
-const manager = computed(() => info.value?.myRole === 'manager')
+const manager = computed(
+  () => projectWritable(info.value?.status) && info.value?.myRole === 'manager',
+)
 const openVersions = computed(() =>
   (versions.value?.items ?? []).filter((item) => item.status === 'open'),
 )
@@ -109,9 +112,10 @@ async function create() {
     <template #actions>
       <Button v-if="manager" @click="openCreate">{{ t('sprints.create') }}</Button>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !creating">{{ errorText(translate, error) }}</Alert>
     <Sheet :open="creating" :title="t('sprints.create')" @close="creating = false">
       <form id="create-sprint" class="grid gap-3" @submit.prevent="create">
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <div>
           <Label for="sprint-version">{{ t('sprints.version') }}</Label>
           <Select id="sprint-version" v-model="version" name="version" class="mt-1" required>

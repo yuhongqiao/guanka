@@ -742,7 +742,15 @@ function whenText(value: string | undefined) {
         <li v-for="item in projects.data.value?.items ?? []" :key="item.id">
           <RouterLink class="metric h-full" :to="`/projects/${item.code}`">
             <span class="flex items-start justify-between gap-2">
-              <span class="block font-medium text-ink">{{ item.name }}</span>
+              <span class="flex items-center gap-2">
+                <span class="block font-medium text-ink">{{ item.name }}</span>
+                <span
+                  v-if="item.status === 'paused' || item.status === 'closed'"
+                  class="text-sm font-normal text-muted"
+                  data-testid="project-status"
+                  >{{ t(`projects.status_${item.status}`) }}</span
+                >
+              </span>
               <Button
                 v-if="item.allowedActions?.includes('edit')"
                 variant="ghost"

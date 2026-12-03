@@ -15,6 +15,7 @@ import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import { canManageProject, errorText } from '@/lib/errors'
+import { projectWritable } from '@/lib/phases'
 import { sprintWithVersion, sameSprintName } from '@/lib/sprintLabel'
 import { notify, succeeded } from '@/lib/toast'
 import { layoutBurndown } from './burndown'
@@ -127,7 +128,9 @@ const { data: review } = useQuery({
   enabled: computed(() => tab.value === 'review' || tab.value === 'retro'),
 })
 
-const manager = computed(() => info.value?.myRole === 'manager')
+const manager = computed(
+  () => projectWritable(info.value?.status) && info.value?.myRole === 'manager',
+)
 const canManage = computed(() => canManageProject(info.value))
 const closed = computed(() => sprint.value?.status === 'closed')
 const tabs = computed(() => [

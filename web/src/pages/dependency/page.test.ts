@@ -309,4 +309,91 @@ describe('dependency page', () => {
     )
     wrapper.unmount()
   })
+
+  it('lets a manager create, list, reveal, and grant a dependency secret', async () => {
+    const person = {
+      id: '00000000-0000-0000-0000-0000000000d1',
+      kind: 'human',
+      userId: '00000000-0000-0000-0000-0000000000d1',
+      name: '林夏',
+      role: 'developer',
+      status: 'active',
+    }
+    const secret = {
+      id: '00000000-0000-0000-0000-000000000081',
+      name: '测试商户',
+      kind: 'password',
+      purpose: 'test',
+      allowedActions: ['reveal', 'grant'],
+      grants: [],
+    }
+    const bodies: string[] = []
+    stubFetch((url, init) => {
+      if (typeof init?.body === 'string') bodies.push(init.body)
+      if (url.pathname.endsWith('/members')) return json({ items: [person], total: 1 })
+      if (url.pathname.endsWith('/reveal')) {
+        return json({
+          name: '测试商户',
+          kind: 'password',
+          storage: 'text',
+          secret: 'north-test-password',
+        })
+      }
+      if (url.pathname.endsWith('/credentials') && init?.method === 'POST') {
+        return json({ ...secret, name: '银行证书' })
+      }
+      if (url.pathname.includes('/dependencies/')) {
+        return json({
+          ...item,
+          allowedActions: ['edit', 'credential'],
+          credentials: [secret],
+        })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="dep-credential"]').text()).toBe('新建机密信息'),
+    )
+    expect(wrapper.text()).toContain('测试商户')
+    await wrapper.get('[data-testid="dep-reveal"]').trigger('click')
+    await confirmButton('confirm-action').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="dep-secret"]').text()).toContain('north-test-password'),
+    )
+    await wrapper.get('[data-testid="dep-grant"]').trigger('click')
+    await wrapper.get(`[data-testid="grant-${person.userId}"]`).setValue(true)
+    await wrapper.get('[data-testid="grant-form"]').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.some((body) => body.includes(person.userId))).toBe(true))
+    await wrapper.get('[data-testid="dep-credential"]').trigger('click')
+    await wrapper.get('[data-testid="cred-name"]').setValue('银行证书')
+    await wrapper.get('[data-testid="cred-secret"]').setValue('bank-test-password')
+    await wrapper.get('[data-testid="cred-form"]').trigger('submit')
+    await flushPromises()
+    const created = JSON.parse(bodies.find((body) => body.includes('银行证书')) ?? '{}') as {
+      dependencyId?: string
+      secret?: string
+    }
+    expect(created.dependencyId).toBe(item.id)
+    expect(created.secret).toBe('bank-test-password')
+    wrapper.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname.includes('/dependencies/')) {
+        return json({ ...item, allowedActions: ['edit'], credentials: [secret] })
+      }
+      return page(url, init)
+    })
+    const reader = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => expect(reader.text()).toContain('测试商户'))
+    expect(reader.find('[data-testid="dep-credential"]').exists()).toBe(false)
+    expect(reader.find('[data-testid="dep-reveal"]').exists()).toBe(true)
+    reader.unmount()
+  })
 })

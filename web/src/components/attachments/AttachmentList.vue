@@ -8,7 +8,7 @@ import Button from '@/components/ui/button.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canAttach } from '@/lib/phases'
+import { canAttach, projectWritable } from '@/lib/phases'
 
 const props = defineProps<{ project: string; objectType: string; objectId: string }>()
 const { t } = useI18n()
@@ -23,7 +23,9 @@ const { data: projectInfo } = useQuery({
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: props.project } } })),
 })
-const canUpload = computed(() => canAttach(projectInfo.value?.myRole))
+const canUpload = computed(
+  () => projectWritable(projectInfo.value?.status) && canAttach(projectInfo.value?.myRole),
+)
 
 const { data } = useQuery({
   queryKey: computed(() => ['attachments', props.project, props.objectType, props.objectId]),

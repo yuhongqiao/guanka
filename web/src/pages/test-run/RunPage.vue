@@ -3,8 +3,9 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { api, call } from '@/api/client'
+import { ApiError, api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -18,6 +19,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { confirm } from '@/lib/confirm'
+import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
@@ -88,7 +90,31 @@ const visible = computed(() =>
 )
 const current = computed(() => {
   const picked = typeof route.query.case === 'string' ? route.query.case : ''
-  return visible.value.find((item) => item.case === picked) ?? visible.value[0]
+  const shown = visible.value.find((item) => item.case === picked)
+  if (shown) return shown
+  if (picked) {
+    const any = (run.value?.cases ?? []).find((item) => item.case === picked)
+    if (any) return any
+  }
+  return visible.value[0]
+})
+const allDone = computed(() => {
+  const cases = run.value?.cases ?? []
+  return cases.length > 0 && cases.every((item) => item.result !== 'pending')
+})
+const hasLater = computed(() => {
+  const index = visible.value.findIndex((item) => item.case === current.value?.case)
+  return index >= 0 && index < visible.value.length - 1
+})
+const saveDisabled = computed(() => {
+  if (!draft.value) return true
+  if (draft.value === 'fail' && actual.value.trim() === '') return true
+  if (draft.value === 'fail' && fileBug.value && bugSeverity.value === '') return true
+  return false
+})
+const actualRequiredError = computed(() => {
+  const err = error.value
+  return err instanceof ApiError && err.code === 'REASON_REQUIRED'
 })
 const can = (action: string) => run.value?.allowedActions.includes(action) ?? false
 
@@ -102,6 +128,10 @@ watch(
     showBug.value = false
   },
 )
+
+watch([draft, actual, fileBug], () => {
+  error.value = null
+})
 
 function resultLabel(value: string) {
   if (
@@ -161,7 +191,7 @@ function setResult(value: string) {
 }
 
 async function saveResult() {
-  if (!current.value || !draft.value) return
+  if (!current.value || saveDisabled.value) return
   const filing = draft.value === 'fail' && fileBug.value
   if (filing && bugSeverity.value === '') return
   error.value = null
@@ -330,7 +360,9 @@ async function saveRun() {
         }}</Button>
         <Button v-if="can('complete')" @click="complete">{{ t('test-run.complete') }}</Button>
       </template>
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="error && !actualRequiredError && !showAdd && !showEdit">{{
+        errorText(translate, error)
+      }}</Alert>
       <EmptyState v-if="run.cases.length === 0">
         <p>{{ t('test-run.empty') }}</p>
         <Button v-if="can('add')" @click="showAdd = true">{{ t('test-run.add') }}</Button>
@@ -366,7 +398,9 @@ async function saveRun() {
                     >{{ item.actual }}</span
                   ></span
                 >
-                <span class="pill" :data-tone="item.result">{{ resultLabel(item.result) }}</span>
+                <span class="pill whitespace-nowrap" :data-tone="item.result">{{
+                  resultLabel(item.result)
+                }}</span>
               </button>
             </li>
           </ul>
@@ -399,16 +433,37 @@ async function saveRun() {
               </tr>
             </tbody>
           </table>
-          <p v-if="current.bug">
+          <p v-if="current.bug && !current.executedAt">
             <RouterLink class="underline" :to="`/projects/${project}/bugs/${current.bug}`">{{
               current.bug
             }}</RouterLink>
           </p>
+          <div v-if="current.executedAt" class="space-y-1 text-sm" data-testid="last-result">
+            <p>{{ t('test-run.result') }}：{{ resultLabel(current.result) }}</p>
+            <p class="whitespace-pre-wrap">
+              {{ t('test-run.actual') }}：{{ current.actual || '—' }}
+            </p>
+            <p>
+              <ActorName
+                v-if="current.executorName"
+                :name="current.executorName"
+                :kind="current.executorKind"
+                :owner="current.executorOwner"
+              />
+              {{ showWhen(current.executedAt, new Date(), t('time.yesterday')) }}
+            </p>
+            <p v-if="current.bug">
+              <RouterLink class="underline" :to="`/projects/${project}/bugs/${current.bug}`">{{
+                current.bug
+              }}</RouterLink>
+            </p>
+          </div>
           <form
             v-if="current.allowedActions.includes('record')"
             class="grid gap-3"
             @submit.prevent="saveResult"
           >
+            <h3 v-if="current.executedAt" class="text-sm font-medium">{{ t('test-run.again') }}</h3>
             <fieldset>
               <legend class="text-sm font-medium">{{ t('test-run.result') }}</legend>
               <div class="mt-2 flex flex-wrap gap-4">
@@ -418,8 +473,14 @@ async function saveRun() {
                 </label>
               </div>
             </fieldset>
-            <Label for="actual">{{ t('test-run.actual') }}</Label>
+            <Label for="actual">
+              {{ t('test-run.actual') }}
+              <span v-if="draft === 'fail'">{{ t('test-run.required') }}</span>
+            </Label>
             <Textarea id="actual" v-model="actual" data-testid="actual" />
+            <p v-if="draft === 'fail'" class="text-sm" data-testid="fail-actual">
+              {{ t('test-run.failNeedsActual') }}
+            </p>
             <label v-if="draft === 'fail'" class="text-sm">
               <input
                 type="checkbox"
@@ -428,9 +489,28 @@ async function saveRun() {
                 @change="toggleFileBug"
               />
               {{ t('test-run.fileBug') }}
+              <template v-if="fileBug">
+                （{{ bugSeverity }} {{ t(`test-run.severityLevel.${bugSeverity}`) }}）
+                <button type="button" class="underline" @click.prevent="openBug('result')">
+                  {{ t('test-run.changeSeverity') }}
+                </button>
+              </template>
             </label>
-            <div>
-              <Button type="submit" data-testid="save-result" :disabled="!draft">{{
+            <div v-if="allDone && !hasLater" class="flex flex-wrap items-center gap-3">
+              <span data-testid="run-done">{{ t('test-run.allDone') }}</span>
+              <Button v-if="can('complete')" type="button" @click="complete">{{
+                t('test-run.complete')
+              }}</Button>
+              <Button
+                v-if="draft"
+                type="submit"
+                data-testid="save-result"
+                :disabled="saveDisabled"
+                >{{ t('actions.save') }}</Button
+              >
+            </div>
+            <div v-else>
+              <Button type="submit" data-testid="save-result" :disabled="saveDisabled">{{
                 t('test-run.saveNext')
               }}</Button>
             </div>

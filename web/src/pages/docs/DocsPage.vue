@@ -16,7 +16,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canEditDoc } from '@/lib/phases'
+import { canEditDoc, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -40,7 +40,9 @@ const { data: projectInfo } = useQuery({
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
 })
-const editor = computed(() => canEditDoc(projectInfo.value?.myRole))
+const editor = computed(
+  () => projectWritable(projectInfo.value?.status) && canEditDoc(projectInfo.value?.myRole),
+)
 
 const {
   data: docs,
@@ -151,7 +153,7 @@ async function create() {
     <template v-if="editor" #actions>
       <Button @click="creating = true">{{ t('docs.create') }}</Button>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !creating">{{ errorText(translate, error) }}</Alert>
     <div class="grid gap-6 lg:grid-cols-[16rem_minmax(0,1fr)]">
       <div class="space-y-4">
         <section class="rounded-lg border border-line bg-white p-2">
@@ -274,6 +276,7 @@ async function create() {
     </div>
     <Sheet :open="creating" :title="t('docs.create')" @close="creating = false">
       <form id="create-doc" class="grid gap-3" @submit.prevent="create">
+        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
         <Label for="doc-path">{{ t('docs.path') }}</Label>
         <Input id="doc-path" v-model="form.path" required />
         <Label for="doc-title">{{ t('docs.name') }}</Label>

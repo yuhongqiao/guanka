@@ -19,7 +19,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 import { sprintWithVersion } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
-import { PHASES, canWork } from '@/lib/phases'
+import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
 const columns = ['not_started', 'in_progress', 'pending_review', 'passed'] as const
 
@@ -149,7 +149,9 @@ const { data: members } = useQuery({
     ),
 })
 
-const worker = computed(() => canWork(projectInfo.value?.myRole))
+const worker = computed(
+  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
 const items = computed(() => page.value?.items ?? [])
 const people = computed(() =>
   (members.value?.items ?? []).filter((item) => item.status === 'active'),
@@ -473,7 +475,9 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       </FilterBar>
     </template>
     <Alert v-if="hint">{{ hint }}</Alert>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate && !showImport && completeID === ''">{{
+      errorText(translate, error)
+    }}</Alert>
     <p v-if="view === 'board' && !filters.version" class="text-sm text-muted">
       {{ t('tasks.pickVersion') }}
     </p>
@@ -562,6 +566,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
 
   <Dialog :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">
     <form id="create-task" class="grid gap-3" @submit.prevent="createTask">
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label for="task-version">{{ t('tasks.version') }}</Label>
       <Select id="task-version" v-model="draft.version">
         <option value="">{{ t('states.notSet') }}</option>
@@ -618,6 +623,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
 
   <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
     <form class="grid gap-3" @submit.prevent="runImport(false)">
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Label for="task-import">{{ t('tasks.columns') }}</Label>
       <Textarea id="task-import" v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
       <Label for="task-import-file">{{ t('tasks.paste') }}</Label>
@@ -649,6 +655,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
 
   <Dialog :open="completeID !== ''" :title="t('tasks.evidenceTitle')" @close="completeID = ''">
     <form id="task-evidence" class="grid gap-3" @submit.prevent="act(completeID, 'complete')">
+      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       <Textarea v-model="evidence" />
     </form>
     <template #footer>

@@ -19,7 +19,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canWork } from '@/lib/phases'
+import { canWork, projectWritable } from '@/lib/phases'
 
 const pageSize = 20
 const kinds = ['payment', 'invoice', 'hardware', 'system', 'data', 'other'] as const
@@ -97,7 +97,9 @@ const { data: members } = useQuery({
     ),
 })
 
-const worker = computed(() => canWork(projectInfo.value?.myRole))
+const worker = computed(
+  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
 const rows = computed(() => list.value?.items ?? [])
 const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
 const people = computed(() =>
@@ -248,7 +250,7 @@ async function createDependency() {
         </Select>
       </FilterBar>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>{{ t('dependencies.empty') }}</p>

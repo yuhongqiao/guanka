@@ -6,27 +6,24 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
+import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
-import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
+import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 
 const purposes = ['development', 'test', 'acceptance', 'production'] as const
 const results = ['success', 'failed', 'rolled_back'] as const
-const kinds = ['password', 'certificate', 'key'] as const
-const secretPurposes = ['test', 'production'] as const
-
 const route = useRoute()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
@@ -35,28 +32,9 @@ const error = ref<unknown>(null)
 const envOpen = ref(false)
 const editingId = ref('')
 const rowVersion = ref(1)
-const credOpen = ref(false)
-const credEnv = ref('')
-const grantOpen = ref(false)
-const grantId = ref('')
-const grantIds = ref<string[]>([])
 const deployOpen = ref(false)
-const revealOpen = ref(false)
-const revealedName = ref('')
-const revealedSecret = ref('')
-const revealedFile = ref('')
-const revealedFileName = ref('')
 
 const envForm = reactive({ name: '', purpose: 'test', url: '', note: '', ownerId: '' })
-const cred = reactive({
-  name: '',
-  kind: 'password',
-  purpose: 'test',
-  allowAi: false,
-  secret: '',
-  file: '',
-  fileName: '',
-})
 const deploy = reactive({
   environmentId: '',
   version: '',
@@ -128,7 +106,9 @@ const pending = computed(() => envPending.value || deployPending.value)
 const failed = computed(() => envError.value ?? deployError.value)
 const rows = computed(() => environments.value?.items ?? [])
 const releases = computed(() => deployments.value?.items ?? [])
-const manager = computed(() => projectInfo.value?.myRole === 'manager')
+const manager = computed(
+  () => projectWritable(projectInfo.value?.status) && projectInfo.value?.myRole === 'manager',
+)
 const canDeploy = computed(() => rows.value.some((item) => item.allowedActions.includes('deploy')))
 const people = computed(() =>
   (members.value?.items ?? []).filter(
@@ -139,12 +119,6 @@ const versionRequirements = computed(() =>
   (requirements.value?.items ?? []).filter((item) => item.version === deploy.version),
 )
 
-watch(
-  () => cred.purpose,
-  (purpose) => {
-    if (purpose === 'production') cred.allowAi = false
-  },
-)
 watch(
   () =>
     [
@@ -174,9 +148,9 @@ function passedCodes(version: string) {
     .map((item) => item.code)
 }
 
-function named(group: 'purposes' | 'results' | 'kinds' | 'secretPurposes', value?: string) {
+function named(group: 'purposes' | 'results', value?: string) {
   if (!value) return ''
-  const known = { purposes, results, kinds, secretPurposes }[group]
+  const known = { purposes, results }[group]
   return (known as readonly string[]).includes(value) ? t(`environments.${group}.${value}`) : value
 }
 
@@ -245,149 +219,6 @@ async function saveEnvironment() {
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
-  }
-}
-
-function openCredential(environmentId: string) {
-  error.value = null
-  credEnv.value = environmentId
-  cred.name = ''
-  cred.kind = 'password'
-  cred.purpose = 'test'
-  cred.allowAi = false
-  cred.secret = ''
-  cred.file = ''
-  cred.fileName = ''
-  credOpen.value = true
-}
-
-function closeCredential() {
-  cred.secret = ''
-  cred.file = ''
-  cred.fileName = ''
-  credOpen.value = false
-}
-
-function onFile(event: Event) {
-  const input = event.target
-  if (!(input instanceof HTMLInputElement) || !input.files?.[0]) {
-    cred.file = ''
-    cred.fileName = ''
-    return
-  }
-  const file = input.files[0]
-  const reader = new FileReader()
-  reader.onload = () => {
-    const text = typeof reader.result === 'string' ? reader.result : ''
-    const comma = text.indexOf(',')
-    cred.file = comma >= 0 ? text.slice(comma + 1) : ''
-    cred.fileName = file.name
-    cred.secret = ''
-  }
-  reader.readAsDataURL(file)
-}
-
-async function createCredential() {
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/credentials', {
-        params: { path: { project: project.value } },
-        body: {
-          name: cred.name,
-          kind: cred.kind,
-          purpose: cred.purpose,
-          environmentId: credEnv.value,
-          allowAi: cred.purpose === 'test' && cred.allowAi,
-          ...(cred.file ? { file: cred.file, fileName: cred.fileName } : { secret: cred.secret }),
-        },
-      }),
-    )
-    closeCredential()
-    succeeded(translate('environments.credentialCreated'))
-    await invalidateProject(project.value)
-  } catch (err) {
-    error.value = err
-  }
-}
-
-function openGrant(item: (typeof rows.value)[number]['credentials'][number]) {
-  error.value = null
-  grantId.value = item.id
-  grantIds.value = item.grants.map((grant) => grant.userId)
-  grantOpen.value = true
-}
-
-function toggleGrant(id: string | undefined) {
-  if (!id) return
-  grantIds.value = grantIds.value.includes(id)
-    ? grantIds.value.filter((item) => item !== id)
-    : [...grantIds.value, id]
-}
-
-async function saveGrants() {
-  error.value = null
-  try {
-    await call(
-      api.PUT('/api/projects/{project}/credentials/{credentialId}/grants', {
-        params: { path: { project: project.value, credentialId: grantId.value } },
-        body: { userIds: grantIds.value },
-      }),
-    )
-    grantOpen.value = false
-    succeeded(translate('environments.granted'))
-    await invalidateProject(project.value)
-  } catch (err) {
-    error.value = err
-  }
-}
-
-function closeReveal() {
-  revealedName.value = ''
-  revealedSecret.value = ''
-  revealedFile.value = ''
-  revealedFileName.value = ''
-  revealOpen.value = false
-}
-
-async function reveal(id: string, envName: string, secretName: string) {
-  const ok = await confirm({
-    title: String(t('environments.confirmTitle', { env: envName, name: secretName })),
-    body: String(t('environments.confirmBody')),
-    action: String(t('environments.reveal')),
-  })
-  if (!ok) return
-  error.value = null
-  try {
-    const shown = await call(
-      api.POST('/api/projects/{project}/credentials/{credentialId}/reveal', {
-        params: { path: { project: project.value, credentialId: id } },
-      }),
-    )
-    revealedName.value = shown.name
-    revealedSecret.value = shown.secret ?? ''
-    revealedFile.value = shown.file ?? ''
-    revealedFileName.value = shown.fileName ?? ''
-    revealOpen.value = true
-    succeeded(String(t('done.shown')))
-  } catch (err) {
-    error.value = err
-  }
-}
-
-function downloadRevealed() {
-  try {
-    const binary = atob(revealedFile.value)
-    const bytes = new Uint8Array(binary.length)
-    for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index)
-    const url = URL.createObjectURL(new Blob([bytes]))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = revealedFileName.value || 'credential'
-    link.click()
-    URL.revokeObjectURL(url)
-  } catch {
-    error.value = new Error('download')
   }
 }
 
@@ -497,48 +328,16 @@ async function recordDeployment() {
             {{ t('environments.owner') }} {{ env.ownerName || t('states.none') }}
           </p>
           <section class="mt-4 border-t border-line pt-3">
-            <div class="flex items-center justify-between gap-2">
-              <h3 class="text-sm font-medium">{{ t('environments.credentials') }}</h3>
-              <Button
-                v-if="env.allowedActions.includes('credential')"
-                variant="ghost"
-                data-testid="env-credential"
-                @click="openCredential(env.id)"
-                >{{ t('environments.createCredential') }}</Button
-              >
-            </div>
-            <p v-if="env.credentials.length === 0" class="mt-2 text-sm text-muted">
-              {{ t('environments.credentialsEmpty') }}
-            </p>
-            <ul v-else class="mt-2 space-y-2 text-sm">
-              <li v-for="secret in env.credentials" :key="secret.id">
-                <p>
-                  {{ secret.name }} · {{ named('kinds', secret.kind) }} ·
-                  {{ named('secretPurposes', secret.purpose) }} ·
-                  {{ secret.allowAi ? t('environments.allowAi') : t('environments.noAi') }}
-                </p>
-                <p class="text-muted">
-                  {{ t('environments.set') }}
-                  <span v-if="secret.fileName">{{ secret.fileName }}</span>
-                </p>
-                <div class="mt-1 flex gap-2">
-                  <Button
-                    v-if="secret.allowedActions.includes('reveal')"
-                    variant="ghost"
-                    data-testid="env-reveal"
-                    @click="reveal(secret.id, env.name, secret.name)"
-                    >{{ t('environments.reveal') }}</Button
-                  >
-                  <Button
-                    v-if="secret.allowedActions.includes('grant')"
-                    variant="ghost"
-                    data-testid="env-grant"
-                    @click="openGrant(secret)"
-                    >{{ t('environments.grant') }}</Button
-                  >
-                </div>
-              </li>
-            </ul>
+            <CredentialList
+              :project="project"
+              :parent-name="env.name"
+              parent="environment"
+              :heading="t('environments.credentials')"
+              :credentials="env.credentials"
+              :can-create="env.allowedActions.includes('credential')"
+              :empty-text="t('environments.credentialsEmpty')"
+              :environment-id="env.id"
+            />
           </section>
         </article>
       </div>
@@ -628,85 +427,6 @@ async function recordDeployment() {
       </template>
     </Sheet>
 
-    <Sheet :open="credOpen" :title="t('environments.createCredential')" @close="closeCredential">
-      <form
-        id="cred-form"
-        class="grid gap-3"
-        data-testid="cred-form"
-        @submit.prevent="createCredential"
-      >
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <Label for="cred-name">{{ t('environments.name') }}</Label>
-        <Input id="cred-name" v-model="cred.name" required data-testid="cred-name" />
-        <Label for="cred-kind">{{ t('environments.kind') }}</Label>
-        <Select id="cred-kind" v-model="cred.kind">
-          <option v-for="item in kinds" :key="item" :value="item">
-            {{ named('kinds', item) }}
-          </option>
-        </Select>
-        <Label for="cred-purpose">{{ t('environments.secretPurpose') }}</Label>
-        <Select id="cred-purpose" v-model="cred.purpose" data-testid="cred-purpose">
-          <option v-for="item in secretPurposes" :key="item" :value="item">
-            {{ named('secretPurposes', item) }}
-          </option>
-        </Select>
-        <label class="flex items-center gap-2 text-sm">
-          <input
-            v-model="cred.allowAi"
-            type="checkbox"
-            data-testid="cred-ai"
-            :disabled="cred.purpose === 'production'"
-          />
-          {{ t('environments.allowAi') }}
-        </label>
-        <Label for="cred-secret">{{ t('environments.secret') }}</Label>
-        <Textarea
-          id="cred-secret"
-          v-model="cred.secret"
-          rows="3"
-          autocomplete="off"
-          data-testid="cred-secret"
-          @input="cred.file = ''"
-        />
-        <p class="text-xs text-muted">{{ t('environments.secretHint') }}</p>
-        <Label for="cred-file">{{ t('environments.file') }}</Label>
-        <input id="cred-file" type="file" data-testid="cred-file" @change="onFile" />
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="closeCredential">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="submit" form="cred-form">{{ t('environments.createCredential') }}</Button>
-      </template>
-    </Sheet>
-
-    <Sheet :open="grantOpen" :title="t('environments.grant')" @close="grantOpen = false">
-      <form
-        id="grant-form"
-        class="grid gap-3"
-        data-testid="grant-form"
-        @submit.prevent="saveGrants"
-      >
-        <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-        <label v-for="person in people" :key="person.id" class="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            :data-testid="`grant-${person.userId}`"
-            :checked="person.userId ? grantIds.includes(person.userId) : false"
-            @change="toggleGrant(person.userId)"
-          />
-          {{ person.name }}
-        </label>
-        <p v-if="people.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="grantOpen = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="submit" form="grant-form">{{ t('environments.grant') }}</Button>
-      </template>
-    </Sheet>
-
     <Sheet :open="deployOpen" :title="t('environments.record')" @close="deployOpen = false">
       <form
         id="deploy-form"
@@ -765,24 +485,5 @@ async function recordDeployment() {
         <Button type="submit" form="deploy-form">{{ t('environments.record') }}</Button>
       </template>
     </Sheet>
-
-    <Dialog :open="revealOpen" :title="t('environments.revealed')" @close="closeReveal">
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-      <p class="text-sm">{{ revealedName }}</p>
-      <pre
-        v-if="revealedSecret"
-        class="mt-3 whitespace-pre-wrap font-mono text-sm"
-        data-testid="env-secret"
-        >{{ revealedSecret }}</pre>
-      <p v-else-if="revealedFileName" class="mt-3 text-sm">{{ revealedFileName }}</p>
-      <template #footer>
-        <Button type="button" variant="ghost" data-testid="env-reveal-close" @click="closeReveal">{{
-          t('actions.close')
-        }}</Button>
-        <Button v-if="revealedFile" type="button" @click="downloadRevealed">{{
-          t('environments.download')
-        }}</Button>
-      </template>
-    </Dialog>
   </div>
 </template>

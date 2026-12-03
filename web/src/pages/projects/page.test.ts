@@ -405,4 +405,34 @@ describe('projects page', () => {
     expect(opened.text()).not.toContain('请检查这一项')
     opened.unmount()
   })
+
+  it('marks a paused or closed project on its card and leaves an active one unmarked', async () => {
+    const paused = {
+      ...shop,
+      id: '00000000-0000-0000-0000-000000000011',
+      code: 'old',
+      name: '旧门店',
+      status: 'paused',
+    }
+    const closed = {
+      ...shop,
+      id: '00000000-0000-0000-0000-000000000012',
+      code: 'gone',
+      name: '关门店',
+      status: 'closed',
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') {
+        return json({ items: [shop, paused, closed], total: 3, allowedActions: ['create'] })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('关门店'))
+    const marks = wrapper.findAll('[data-testid="project-status"]').map((item) => item.text())
+    expect(marks).toEqual(['已暂停', '已关闭'])
+    expect(wrapper.text()).toContain('门店收银')
+    wrapper.unmount()
+  })
 })

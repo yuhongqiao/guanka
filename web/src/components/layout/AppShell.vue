@@ -46,6 +46,13 @@ const projectMissing = computed(() => {
   const err = projectRecord.error.value
   return err instanceof ApiError && err.status === 404
 })
+const readonlyText = computed(() => {
+  if (projectMissing.value) return ''
+  const status = projectRecord.data.value?.status
+  if (status === 'closed') return t('nav.readonlyClosed')
+  if (status === 'paused') return t('nav.readonlyPaused')
+  return ''
+})
 
 const { data: openBugs } = useQuery({
   queryKey: computed(() => [
@@ -575,7 +582,16 @@ async function jump() {
         <p class="text-base font-medium">{{ t('nav.projectMissing') }}</p>
         <RouterLink class="go-person" to="/projects">{{ t('nav.backToProjects') }}</RouterLink>
       </EmptyState>
-      <slot v-else />
+      <template v-else>
+        <p
+          v-if="readonlyText"
+          class="mb-4 rounded-md border border-line bg-canvas px-3 py-2 text-sm"
+          data-testid="project-readonly"
+        >
+          {{ readonlyText }}
+        </p>
+        <slot />
+      </template>
     </main>
   </div>
 </template>

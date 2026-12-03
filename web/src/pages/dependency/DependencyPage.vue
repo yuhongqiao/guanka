@@ -6,6 +6,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
+import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -17,10 +18,9 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canAttach } from '@/lib/phases'
+import { canAttach, projectWritable } from '@/lib/phases'
 
 const kinds = ['payment', 'invoice', 'hardware', 'system', 'data', 'other'] as const
 const openStatuses = ['waiting', 'received', 'developing', 'integrating'] as const
@@ -38,8 +38,6 @@ const showBlocker = ref(false)
 const verifyNote = ref('')
 const skipReason = ref('')
 const comment = ref('')
-const revealOpen = ref(false)
-const revealed = ref('')
 const blockerSummary = ref('')
 const blockerWaiting = ref('')
 const pendingClear = ref<
@@ -141,7 +139,8 @@ const clearBodyText = computed(() => {
 const statusEditable = computed(() =>
   openStatuses.includes(form.status as (typeof openStatuses)[number]),
 )
-const canComment = computed(() => canAttach(projectInfo.value?.myRole))
+const writable = computed(() => projectWritable(projectInfo.value?.status))
+const canComment = computed(() => writable.value && canAttach(projectInfo.value?.myRole))
 const people = computed(() =>
   (members.value?.items ?? []).filter(
     (item) => item.kind === 'human' && item.status === 'active' && item.userId,
@@ -195,36 +194,6 @@ function openEdit() {
 async function refresh() {
   await invalidateProject(project.value)
   await refetch()
-}
-
-function closeReveal() {
-  revealed.value = ''
-  revealOpen.value = false
-}
-
-async function revealSecret(id: string) {
-  const secret = item.value?.credentials.find((entry) => entry.id === id)
-  const ok = await confirm({
-    title: String(
-      t('dependency.confirmTitle', { dep: item.value?.name ?? '', name: secret?.name ?? '' }),
-    ),
-    body: String(t('dependency.confirmBody')),
-    action: String(t('dependency.reveal')),
-  })
-  if (!ok) return
-  error.value = null
-  try {
-    const shown = await call(
-      api.POST('/api/projects/{project}/credentials/{credentialId}/reveal', {
-        params: { path: { project: project.value, credentialId: id } },
-      }),
-    )
-    revealed.value = shown.secret ?? shown.fileName ?? ''
-    revealOpen.value = true
-    succeeded(String(t('done.shown')))
-  } catch (err) {
-    error.value = err
-  }
 }
 
 function arrived(status: string) {
@@ -567,7 +536,7 @@ async function reportBlocker() {
                   >
                 </template>
                 <Button
-                  v-if="blocker.status === 'open'"
+                  v-if="blocker.status === 'open' && writable"
                   variant="ghost"
                   type="button"
                   @click="clearOne(blocker.id)"
@@ -591,24 +560,17 @@ async function reportBlocker() {
           <div>
             <dt class="text-muted">{{ t('dependency.credentials') }}</dt>
             <dd>
-              <p v-if="item.credentials.length === 0" class="text-muted">
-                {{ t('dependency.credentialsEmpty') }}
-              </p>
-              <p
-                v-for="secret in item.credentials"
-                :key="secret.id"
-                class="flex items-center gap-2"
-              >
-                <span>{{ secret.name }}</span>
-                <Button
-                  v-if="secret.allowedActions?.includes('reveal')"
-                  variant="ghost"
-                  type="button"
-                  data-testid="dep-reveal"
-                  @click="revealSecret(secret.id)"
-                  >{{ t('dependency.reveal') }}</Button
-                >
-              </p>
+              <CredentialList
+                :project="project"
+                :parent-name="item.name"
+                parent="dependency"
+                test-prefix="dep"
+                secret-test-id="dep-secret"
+                :credentials="item.credentials"
+                :can-create="item.allowedActions.includes('credential')"
+                :empty-text="t('dependency.credentialsEmpty')"
+                :dependency-id="item.id"
+              />
             </dd>
           </div>
         </dl>
@@ -742,13 +704,6 @@ async function reportBlocker() {
       <Button type="submit" form="dep-blocker" :disabled="(item?.requirements.length ?? 0) === 0">{{
         t('dependency.blocker')
       }}</Button>
-    </template>
-  </Dialog>
-
-  <Dialog :open="revealOpen" :title="t('dependency.reveal')" @close="closeReveal">
-    <p class="font-mono text-sm" data-testid="dep-secret">{{ revealed }}</p>
-    <template #footer>
-      <Button type="button" variant="ghost" @click="closeReveal">{{ t('actions.close') }}</Button>
     </template>
   </Dialog>
 </template>

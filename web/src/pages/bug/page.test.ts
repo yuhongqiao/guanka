@@ -179,4 +179,44 @@ describe('bug page', () => {
     expect(wrapper.text()).toContain('已重新激活')
     expect(wrapper.text()).toContain('已评论')
   })
+
+  it('names an AI that resolved the bug the same way as a person', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.includes('/bugs/BUG-1')) {
+        return json({
+          ...bug,
+          status: 'resolved',
+          resolverKind: 'agent',
+          resolverName: '助手',
+          resolverOwner: 'Ada',
+          resolvedAt: '2026-12-03T08:00:00Z',
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const agent = await mountApp('/projects/shop/bugs/BUG-1')
+    await vi.waitFor(() =>
+      expect(agent.get('[data-testid="bug-resolver"]').text()).toContain('AI（助手·Ada）'),
+    )
+    agent.unmount()
+
+    stubFetch((url, init) => {
+      if (url.pathname.includes('/bugs/BUG-1')) {
+        return json({
+          ...bug,
+          status: 'resolved',
+          resolverKind: 'human',
+          resolverName: '开发',
+          resolvedAt: '2026-12-03T08:00:00Z',
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const person = await mountApp('/projects/shop/bugs/BUG-1')
+    await vi.waitFor(() =>
+      expect(person.get('[data-testid="bug-resolver"]').text()).toContain('开发'),
+    )
+    expect(person.get('[data-testid="bug-resolver"]').text()).not.toContain('AI（')
+    person.unmount()
+  })
 })

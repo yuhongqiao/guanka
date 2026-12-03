@@ -6,7 +6,10 @@ defineProps<{ title: string }>()
   <section>
     <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
-        <h1 class="text-xl font-semibold text-ink">{{ title }}</h1>
+        <h1 class="flex flex-wrap items-center gap-2 text-xl font-semibold text-ink">
+          {{ title }}
+          <slot name="title-extra" />
+        </h1>
         <slot name="subtitle" />
       </div>
       <div class="flex flex-wrap items-center gap-2">

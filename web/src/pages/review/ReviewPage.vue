@@ -396,6 +396,28 @@ async function withdraw() {
                   <span v-else>{{ link }}</span>
                 </li>
               </ul>
+              <ul v-if="item.tasks?.length" class="mt-2 space-y-2" data-testid="review-tasks">
+                <li v-for="task in item.tasks" :key="task.ref">
+                  <RouterLink
+                    class="underline"
+                    :to="`/projects/${project}/tasks/${encodeURIComponent(task.ref)}`"
+                    >{{ task.ref }}</RouterLink
+                  >
+                  {{ task.name }}
+                  <ActorName
+                    v-if="task.assigneeName"
+                    :name="task.assigneeName"
+                    :kind="task.assigneeKind"
+                    :owner="task.assigneeOwner"
+                  />
+                  <span v-else>—</span>
+                  {{ t(`taskStatus.${task.status}`) }}
+                  <p>{{ t('review.doneWhen', { text: task.doneWhen || '—' }) }}</p>
+                  <p class="whitespace-pre-wrap">
+                    {{ t('review.evidence', { text: task.evidence || '—' }) }}
+                  </p>
+                </li>
+              </ul>
               <p v-if="item.noAcceptance" class="text-sm text-warning" data-testid="no-acceptance">
                 {{ t('review.noAcceptance') }}
               </p>

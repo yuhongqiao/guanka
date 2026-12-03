@@ -25,7 +25,7 @@ import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
 import { canManageProject, errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { PHASES, canWork } from '@/lib/phases'
+import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -203,7 +203,10 @@ const currentGate = computed(() =>
   board.value?.gates.find((item) => item.phase === board.value?.currentPhase),
 )
 const missingApprover = computed(
-  () => Boolean(board.value?.version) && (currentGate.value?.approvers.length ?? 0) === 0,
+  () =>
+    Boolean(board.value?.version) &&
+    Boolean(board.value?.currentPhase) &&
+    (currentGate.value?.approvers.length ?? 0) === 0,
 )
 const canManage = computed(() => canManageProject(projectInfo.value))
 const visibleRows = computed(() => {
@@ -275,7 +278,14 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
   return activityPhrase(action, label, translate, te, note)
 }
 
-const canCreateVersion = computed(() => projectInfo.value?.myRole === 'manager')
+const projectStatusLabel = computed(() => {
+  const status = projectInfo.value?.status
+  if (status !== 'paused' && status !== 'closed') return ''
+  const key = `projects.status_${status}`
+  return te(key) ? String(t(key)) : status
+})
+const writable = computed(() => projectWritable(projectInfo.value?.status))
+const canCreateVersion = computed(() => writable.value && projectInfo.value?.myRole === 'manager')
 const reviewItems = computed(() => {
   const phase = board.value?.currentPhase
   if (!phase) return []
@@ -366,6 +376,11 @@ async function asked(id: string) {
 <template>
   <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
     <WorkbenchPage :title="projectInfo?.name || code">
+      <template v-if="projectStatusLabel" #title-extra>
+        <span class="text-sm font-normal text-muted" data-testid="project-status">{{
+          projectStatusLabel
+        }}</span>
+      </template>
       <template v-if="board?.version && projectInfo?.health" #subtitle>
         <p class="mt-1 flex flex-wrap items-center gap-2 text-sm" data-testid="board-health">
           <span
@@ -390,10 +405,14 @@ async function asked(id: string) {
             </option>
           </Select>
         </label>
-        <Button v-if="canWork(projectInfo?.myRole)" variant="ghost" @click="showReview = true">
+        <Button
+          v-if="writable && canWork(projectInfo?.myRole)"
+          variant="ghost"
+          @click="showReview = true"
+        >
           {{ t('board.request') }}
         </Button>
-        <Button v-if="canWork(projectInfo?.myRole)" @click="showCreate = true">{{
+        <Button v-if="writable && canWork(projectInfo?.myRole)" @click="showCreate = true">{{
           t('board.register')
         }}</Button>
       </template>
@@ -508,7 +527,7 @@ async function asked(id: string) {
         </div>
         <EmptyState v-if="board.requirements.length === 0">
           <p>{{ t('board.firstRequirement') }}</p>
-          <Button v-if="canWork(projectInfo?.myRole)" @click="showCreate = true">{{
+          <Button v-if="writable && canWork(projectInfo?.myRole)" @click="showCreate = true">{{
             t('board.register')
           }}</Button>
         </EmptyState>

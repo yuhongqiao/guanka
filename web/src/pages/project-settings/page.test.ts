@@ -767,4 +767,48 @@ describe('repository settings', () => {
     expect(saved?.classList.contains('bg-danger')).toBe(false)
     wrapper.unmount()
   })
+
+  it('keeps status editable and the agent list readable when the project is paused', async () => {
+    const paused = { ...project, status: 'paused', allowedActions: ['status'] }
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [paused], total: 1 })
+      if (url.pathname === '/api/projects/shop' && (!init?.method || init.method === 'GET')) {
+        return json(paused)
+      }
+      if (url.pathname === '/api/projects/shop/members') {
+        return json({
+          items: [
+            {
+              id: '00000000-0000-0000-0000-0000000000b1',
+              kind: 'human',
+              userId: me.id,
+              name: '林夏',
+              role: 'manager',
+              status: 'active',
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname === '/api/projects/shop/agents') {
+        return json({ items: [waiting], total: 1 })
+      }
+      if (url.pathname === '/api/projects/shop/phases') return json([])
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/settings')
+    await vi.waitFor(() => wrapper.get('#project-status'))
+    expect(wrapper.get('[data-testid="project-readonly"]').text()).toContain('项目已暂停，只读')
+    expect((wrapper.get('#project-name').element as HTMLInputElement).disabled).toBe(true)
+    expect((wrapper.get('#project-status').element as HTMLSelectElement).disabled).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === '保存')).toBe(true)
+    wrapper.unmount()
+
+    const agents = await mountApp('/projects/shop/settings?tab=agents')
+    await vi.waitFor(() => expect(agents.text()).toContain('Claude'))
+    expect(agents.findAll('button').some((button) => button.text() === '添加代理')).toBe(false)
+    expect(agents.findAll('button').some((button) => button.text() === '吊销')).toBe(false)
+    agents.unmount()
+  })
 })

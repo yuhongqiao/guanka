@@ -323,4 +323,43 @@ describe('workbench', () => {
       i18n.global.locale.value = 'zh-CN'
     }
   })
+
+  it('opens a pending case on that case', async () => {
+    const row = {
+      kind: 'case',
+      id: '00000000-0000-0000-0000-000000000301',
+      code: 'C-2',
+      title: '能退货',
+      project: 'shop',
+      projectName: '门店',
+      status: 'pending',
+      ref: 'TR-1',
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') {
+        return json({
+          counts: {
+            tasks: 0,
+            bugs: 0,
+            reviews: 0,
+            cases: 1,
+            blockers: 0,
+            agentTasks: 0,
+            claimable: 0,
+          },
+          groups: [{ project: 'shop', projectName: '门店', items: [row] }],
+          projects: [],
+          activity: [],
+        })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my?kind=cases')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('能退货'))
+    expect(wrapper.get('a[href="/projects/shop/test-runs/TR-1?case=C-2"]').attributes('href')).toBe(
+      '/projects/shop/test-runs/TR-1?case=C-2',
+    )
+    wrapper.unmount()
+  })
 })

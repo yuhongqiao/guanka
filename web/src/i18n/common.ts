@@ -36,6 +36,8 @@ export const common = {
       adminSystem: '系统信息',
       pickProject: '选择项目',
       projectMissing: '没有这个项目，或你不是它的成员。',
+      readonlyClosed: '项目已关闭，只读。要改内容，项目经理先在项目设置里把状态改回进行中。',
+      readonlyPaused: '项目已暂停，只读。要改内容，项目经理先在项目设置里把状态改回进行中。',
       backToProjects: '回到项目列表',
       findProject: '搜索项目',
       lookup: '按编号跳转',
@@ -403,6 +405,10 @@ export const common = {
       adminSystem: 'System info',
       pickProject: 'Choose a project',
       projectMissing: 'This project does not exist, or you are not a member.',
+      readonlyClosed:
+        'This project is closed and read-only. To change it, a project manager sets the status back to active in project settings.',
+      readonlyPaused:
+        'This project is paused and read-only. To change it, a project manager sets the status back to active in project settings.',
       backToProjects: 'Back to projects',
       findProject: 'Find a project',
       lookup: 'Go to code',

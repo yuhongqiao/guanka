@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { api, call } from '@/api/client'
+import { ApiError, api, call } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -77,6 +77,33 @@ const failure = computed(() =>
   }),
 )
 const blocked = computed(() => ahead.value !== null)
+const prototypeMark = '原型预览地址会过期'
+
+const prototypeOn = computed(() => {
+  const sharedHit = { shared: false, extra: {} as Record<string, boolean> }
+  const err = error.value
+  if (!(err instanceof ApiError)) return sharedHit
+  for (const detail of err.details) {
+    if (!detail.message?.includes(prototypeMark) || !detail.location) continue
+    const match = /^body\.items\[(\d+)\]\.links\[(\d+)\]$/.exec(detail.location)
+    if (!match) continue
+    const row = selected.value[Number(match[1])]
+    if (!row) continue
+    const link = linksFor(row.code)[Number(match[2])]
+    if (!link) continue
+    if (linesOf(shared.value).includes(link)) sharedHit.shared = true
+    else sharedHit.extra[row.code] = true
+  }
+  return sharedHit
+})
+
+watch(
+  [shared, extra],
+  () => {
+    error.value = null
+  },
+  { deep: true },
+)
 
 const title = computed(() => {
   const phase = props.phase ? translate(`phase.${props.phase}`) : ''
@@ -257,11 +284,21 @@ async function submit() {
       </ul>
       <Label for="shared-links">{{ t('review.sharedLinks') }}</Label>
       <Textarea id="shared-links" v-model="shared" rows="3" />
+      <p v-if="prototypeOn.shared" class="text-sm text-danger" data-testid="preview-link-error">
+        {{ t('review.previewLink') }}
+      </p>
       <details data-testid="per-links">
         <summary>{{ t('review.perRequirement') }}</summary>
         <div v-for="row in selected" :key="row.code" class="mt-2">
           <Label :for="`links-${row.code}`">{{ row.code }}</Label>
           <Textarea :id="`links-${row.code}`" v-model="extra[row.code]" rows="2" />
+          <p
+            v-if="prototypeOn.extra[row.code]"
+            class="text-sm text-danger"
+            data-testid="preview-link-error"
+          >
+            {{ t('review.previewLink') }}
+          </p>
         </div>
       </details>
       <Label for="self-check">{{ t('board.selfCheck') }}</Label>

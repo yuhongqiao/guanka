@@ -27,6 +27,8 @@ const props = defineProps<{
   departments: { id: string; name: string }[]
   owners: { id: string; name: string }[]
   editable: boolean
+  /** When set, the status field and save stay available even if the other fields are locked. */
+  statusEditable?: boolean
   error: unknown
   showSave?: boolean
   saving?: boolean
@@ -114,8 +116,11 @@ function statusAction(value: string) {
   return value === 'closed' ? t('projects.closeProject') : t('projects.pauseProject')
 }
 
+// An omitted Boolean prop is false, so status stays on whenever the form is editable.
+const statusOn = computed(() => props.editable || props.statusEditable === true)
+
 function askSave() {
-  if (!props.editable) return
+  if (!statusOn.value) return
   const next = draft.status
   if (next !== openedStatus.value && (next === 'paused' || next === 'closed')) {
     confirming.value = true
@@ -143,7 +148,7 @@ function askSave() {
     </div>
     <div>
       <Label for="project-status">{{ t('projects.status') }}</Label>
-      <Select id="project-status" v-model="draft.status" class="mt-1" :disabled="!editable">
+      <Select id="project-status" v-model="draft.status" class="mt-1" :disabled="!statusOn">
         <option value="active">{{ t('projects.status_active') }}</option>
         <option value="paused">{{ t('projects.status_paused') }}</option>
         <option value="closed">{{ t('projects.status_closed') }}</option>
@@ -204,7 +209,7 @@ function askSave() {
       />
     </div>
     <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
-    <div v-if="showSave && editable" class="flex justify-end">
+    <div v-if="showSave && statusOn" class="flex justify-end">
       <Button type="submit">{{ t('actions.save') }}</Button>
     </div>
   </form>

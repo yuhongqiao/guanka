@@ -20,6 +20,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 
 type Bug = components['schemas']['Bug']
@@ -109,6 +110,12 @@ const { data: requirements } = useQuery({
       }),
     ),
 })
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'project']),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const canCreate = computed(() => projectWritable(projectInfo.value?.status))
 const { data: members } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'members']),
   queryFn: () =>
@@ -394,7 +401,7 @@ async function runResolve() {
   >
     <template #actions>
       <Button variant="ghost" @click="download">{{ t('bugs.export') }}</Button>
-      <Button @click="openCreate">{{ t('bugs.create') }}</Button>
+      <Button v-if="canCreate" @click="openCreate">{{ t('bugs.create') }}</Button>
     </template>
     <template #filters>
       <form @submit.prevent="setQuery({ q: searchText })">
@@ -529,16 +536,18 @@ async function runResolve() {
         {{ t('bugs.assignee') }}={{ queryText(route.query.assignee) }} ✕
       </button>
     </template>
-    <template v-if="pickedItems.length" #batch>
+    <template v-if="canCreate && pickedItems.length" #batch>
       <span class="text-sm">{{ t('bugs.selected', { count: pickedItems.length }) }}</span>
       <Button variant="ghost" @click="showAssign = true">{{ t('bugs.batchAssign') }}</Button>
       <Button variant="ghost" @click="showResolve = true">{{ t('bugs.batchResolve') }}</Button>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate && !showAssign && !showResolve">{{
+      errorText(translate, error)
+    }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>{{ t('bugs.empty') }}</p>
-        <Button @click="openCreate">{{ t('bugs.create') }}</Button>
+        <Button v-if="canCreate" @click="openCreate">{{ t('bugs.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">
         <table class="w-full text-sm">

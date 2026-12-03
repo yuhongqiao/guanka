@@ -219,4 +219,106 @@ describe('test run page', () => {
     expect(urls.some((url) => url.includes('/test-runs/TR-1/complete'))).toBe(true)
     wrapper.unmount()
   })
+
+  it('keeps case order, shows the last result, and stops on the last case', async () => {
+    const doneCase = {
+      case: 'C-2',
+      title: '能看金额',
+      result: 'fail',
+      actual: '金额不对',
+      executedAt: '2026-12-03T08:00:00Z',
+      executorKind: 'agent',
+      executorName: '助手',
+      executorOwner: 'Ada',
+      bug: 'BUG-9',
+      steps: [{ action: '看金额', expected: '对得上' }],
+      allowedActions: ['record'],
+    }
+    const laterCase = {
+      case: 'C-10',
+      title: '能打印',
+      result: 'pass',
+      actual: '出纸了',
+      executedAt: '2026-12-03T09:00:00Z',
+      executorKind: 'human',
+      executorName: '测试',
+      steps: [{ action: '点打印', expected: '出纸' }],
+      allowedActions: ['record'],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/test-runs/TR-1') && (!init?.method || init.method === 'GET')) {
+        return json({
+          ...run,
+          pending: 0,
+          allowedActions: ['edit', 'add', 'record', 'complete'],
+          cases: [doneCase, laterCase],
+        })
+      }
+      if (url.pathname.endsWith('/results')) return json(run)
+      return page(url, init, 'data')
+    })
+    const ordered = await mountApp('/projects/shop/test-runs/TR-1?case=C-10')
+    await vi.waitFor(() =>
+      expect(ordered.get('[data-testid="run-current"]').text()).toContain('C-10'),
+    )
+    const list = ordered.get('[data-testid="run-cases"]').text()
+    expect(list.indexOf('C-2')).toBeLessThan(list.indexOf('C-10'))
+    expect(ordered.get('[data-testid="run-cases"] .pill').classes()).toContain('whitespace-nowrap')
+    expect(ordered.get('[data-testid="run-current"]').text()).toContain('重新执行')
+    expect(ordered.find('input[name="result"]:checked').exists()).toBe(false)
+    ordered.unmount()
+
+    const current = await mountApp('/projects/shop/test-runs/TR-1?case=C-2')
+    await vi.waitFor(() =>
+      expect(current.get('[data-testid="last-result"]').text()).toContain('金额不对'),
+    )
+    const last = current.get('[data-testid="last-result"]')
+    expect(last.text()).toContain('失败')
+    expect(last.text()).toContain('AI（助手·Ada）')
+    expect(last.get('a').attributes('href')).toBe('/projects/shop/bugs/BUG-9')
+    expect(current.get('[data-testid="run-current"]').text()).toContain('重新执行')
+    expect(current.get('[data-testid="run-cases"]').text()).not.toContain('金额不对')
+    current.unmount()
+
+    const finished = await mountApp('/projects/shop/test-runs/TR-1?case=C-10')
+    await vi.waitFor(() =>
+      expect(finished.get('[data-testid="run-done"]').text()).toBe('都执行完了'),
+    )
+    expect(finished.text()).toContain('标为已完成')
+    expect(finished.find('[data-testid="save-result"]').exists()).toBe(false)
+    finished.unmount()
+  })
+
+  it('requires an actual result for a failure and shows the picked severity', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/results')) {
+        return json({ error: { code: 'REASON_REQUIRED', message: 'reason' } }, 422)
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/test-runs/TR-1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('出现表单'))
+    await wrapper.get('input[name="result"][value="fail"]').setValue(true)
+    expect(wrapper.get('[data-testid="fail-actual"]').text()).toContain(
+      '失败要写实际结果，开发才知道哪里不对。',
+    )
+    expect(wrapper.text()).toContain('必填')
+    expect(wrapper.get('[data-testid="save-result"]').attributes('disabled')).toBeDefined()
+    await wrapper.get('[data-testid="actual"]').setValue('按钮没反应')
+    await wrapper.get('[data-testid="file-bug"]').setValue(true)
+    await wrapper.get('input[name="severity"][value="2"]').setValue(true)
+    await submit(wrapper, 'confirm-bug')
+    expect(wrapper.text()).toContain('（2 严重）')
+    expect(wrapper.text()).toContain('改')
+    await submit(wrapper, 'save-result')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('请填写理由')
+    expect(wrapper.get('[data-testid="fail-actual"]').text()).toContain(
+      '失败要写实际结果，开发才知道哪里不对。',
+    )
+    await wrapper.get('[data-testid="actual"]').setValue('改了一下')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('请填写理由')
+    wrapper.unmount()
+  })
 })

@@ -18,7 +18,7 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canWork } from '@/lib/phases'
+import { canWork, projectWritable } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
 
 type Step = { action: string; expected: string }
@@ -118,7 +118,9 @@ const { data: versions } = useQuery({
     ),
 })
 
-const worker = computed(() => canWork(projectInfo.value?.myRole))
+const worker = computed(
+  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
 const rows = computed(() => list.value?.items ?? [])
 const coverageRows = computed(() => coverage.value?.items ?? [])
 const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
@@ -283,7 +285,7 @@ function retry() {
         </Select>
       </FilterBar>
     </template>
-    <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
     <AsyncState :pending="pending" :error="failed" @retry="retry()">
       <template v-if="view === 'list'">
         <EmptyState v-if="rows.length === 0">

@@ -148,7 +148,11 @@ function href(item: WorkRow) {
   const base = `/projects/${item.project}`
   if (item.kind === 'bug') return `${base}/bugs/${item.code}`
   if (item.kind === 'review') return `${base}/reviews/${item.id}`
-  if (item.kind === 'case') return `${base}/test-runs/${item.ref ?? ''}`
+  if (item.kind === 'case') {
+    const run = item.ref ?? ''
+    const query = item.code ? `?case=${encodeURIComponent(item.code)}` : ''
+    return `${base}/test-runs/${run}${query}`
+  }
   if (item.kind === 'blocker') return `${base}/blockers`
   return `${base}/tasks/${item.id}`
 }

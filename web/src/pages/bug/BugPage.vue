@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
+import ActorName from '@/components/ActorName.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -387,7 +388,14 @@ async function sendComment() {
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.reporter') }}</dt>
-            <dd>{{ bug.reporterName || '—' }}</dd>
+            <dd>
+              <ActorName
+                v-if="bug.reporterName"
+                :name="bug.reporterName"
+                :kind="bug.reporterKind"
+              />
+              <span v-else>—</span>
+            </dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.version') }}</dt>
@@ -439,8 +447,14 @@ async function sendComment() {
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.resolver') }}</dt>
-            <dd>
-              {{ bug.resolverName || '—' }}
+            <dd data-testid="bug-resolver">
+              <ActorName
+                v-if="bug.resolverName"
+                :name="bug.resolverName"
+                :kind="bug.resolverKind"
+                :owner="bug.resolverOwner"
+              />
+              <span v-else>—</span>
               {{ showWhen(bug.resolvedAt, new Date(), t('time.yesterday')) }}
             </dd>
           </div>
