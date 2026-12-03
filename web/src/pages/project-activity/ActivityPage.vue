@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -10,6 +10,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import Button from '@/components/ui/button.vue'
+import Input from '@/components/ui/input.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
@@ -40,17 +41,19 @@ const agents = computed(() =>
   (members.data.value?.items ?? []).filter((item) => item.kind === 'agent'),
 )
 
+const client = useQueryClient()
+const activityKey = computed(() => [
+  'projects',
+  project.value,
+  'activity',
+  queryText('userId'),
+  queryText('agentId'),
+  queryText('object'),
+  queryText('from'),
+  queryText('to'),
+])
 const activity = useInfiniteQuery({
-  queryKey: computed(() => [
-    'projects',
-    project.value,
-    'activity',
-    queryText('userId'),
-    queryText('agentId'),
-    queryText('object'),
-    queryText('from'),
-    queryText('to'),
-  ]),
+  queryKey: activityKey,
   initialPageParam: 0,
   queryFn: ({ pageParam }) =>
     call(
@@ -74,6 +77,10 @@ const activity = useInfiniteQuery({
     const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
     return loaded >= last.total ? undefined : Number(lastPageParam) + pageSize
   },
+})
+// A filter keeps every page it loaded. Drop those pages on the way out, so coming back starts at the first one.
+watch(activityKey, (_next, prev) => {
+  client.removeQueries({ queryKey: prev, exact: true })
 })
 const items = computed(() => activity.data.value?.pages.flatMap((page) => page.items) ?? [])
 const total = computed(() => activity.data.value?.pages.at(-1)?.total)
@@ -154,22 +161,22 @@ const filtered = computed(() =>
         </label>
         <label for="activity-from">
           {{ t('project-activity.from') }}
-          <input
+          <Input
             id="activity-from"
             type="date"
-            :value="queryText('from')"
+            :model-value="queryText('from')"
             :max="queryText('to') || undefined"
-            @change="setFilter('from', ($event.target as HTMLInputElement).value)"
+            @update:model-value="setFilter('from', String($event ?? ''))"
           />
         </label>
         <label for="activity-to">
           {{ t('project-activity.to') }}
-          <input
+          <Input
             id="activity-to"
             type="date"
-            :value="queryText('to')"
+            :model-value="queryText('to')"
             :min="queryText('from') || undefined"
-            @change="setFilter('to', ($event.target as HTMLInputElement).value)"
+            @update:model-value="setFilter('to', String($event ?? ''))"
           />
         </label>
       </FilterBar>

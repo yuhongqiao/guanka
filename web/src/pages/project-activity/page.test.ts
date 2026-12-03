@@ -146,6 +146,64 @@ describe('project activity page', () => {
     )
     expect(wrapper.get('#activity-to').attributes('min')).toBe('2026-12-01')
     expect(wrapper.get('#activity-from').attributes('max')).toBe('2026-12-02')
+    for (const id of ['activity-from', 'activity-to']) {
+      const field = wrapper.get(`#${id}`)
+      expect(field.classes()).toContain('border-line')
+      expect(field.classes()).toContain('h-8')
+      expect(field.attributes('type')).toBe('date')
+      expect(wrapper.get(`label[for="${id}"]`).attributes('for')).toBe(id)
+    }
+    wrapper.unmount()
+  })
+
+  it('loads only the first page when a used filter comes back', async () => {
+    const seen: string[] = []
+    const rows = (prefix: string) =>
+      Array.from({ length: 20 }, (_, index) => ({
+        id: `${prefix}-${index + 1}`,
+        action: 'task.claimed',
+        label: `${prefix}-${String(index + 1).padStart(2, '0')}`,
+        actorKind: 'human',
+        actorName: '李四',
+        objectType: 'task',
+        createdAt: '2026-11-28T00:00:00Z',
+      }))
+    stubFetch((url) => {
+      seen.push(url.pathname + url.search)
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname.endsWith('/members')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/activity')) {
+        if (url.searchParams.get('from') || url.searchParams.get('to')) {
+          return json({ items: rows('dated').slice(0, 1), total: 1 })
+        }
+        if (url.searchParams.get('offset') === '20') return json({ items: rows('p2'), total: 40 })
+        return json({ items: rows('p1'), total: 40 })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/activity')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('p1-01'))
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '加载更多')!
+      .trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('p2-01'))
+    await wrapper.get('#activity-from').setValue('2026-12-01')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('dated-01'))
+    const mark = seen.length
+    await wrapper.get('#activity-from').setValue('')
+    await vi.waitFor(() => {
+      const back = seen.slice(mark).filter((url) => url.includes('/activity'))
+      expect(back).toHaveLength(1)
+      expect(back[0]).toContain('offset=0')
+      expect(back[0]).not.toContain('from=')
+    })
+    await flushPromises()
+    const back = seen.slice(mark).filter((url) => url.includes('/activity'))
+    expect(back).toHaveLength(1)
+    expect(wrapper.findAll('ul.space-y-2 > li')).toHaveLength(20)
+    expect(wrapper.text()).toContain('p1-20')
+    expect(wrapper.text()).not.toContain('p2-')
     wrapper.unmount()
   })
 

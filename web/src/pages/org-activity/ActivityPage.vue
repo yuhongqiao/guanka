@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
-import { computed } from 'vue'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -12,6 +12,7 @@ import { activityPhrase } from '@/lib/activity'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import Button from '@/components/ui/button.vue'
+import Input from '@/components/ui/input.vue'
 
 const { t, te } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
@@ -31,8 +32,16 @@ const users = useQuery({
   queryKey: ['users', 'activity'],
   queryFn: () => call(api.GET('/api/users', { params: { query: { limit: '200', offset: '0' } } })),
 })
+const client = useQueryClient()
+const feedKey = computed(() => [
+  'company-activity',
+  project.value,
+  userId.value,
+  from.value,
+  to.value,
+])
 const feed = useInfiniteQuery({
-  queryKey: computed(() => ['company-activity', project.value, userId.value, from.value, to.value]),
+  queryKey: feedKey,
   initialPageParam: 0,
   queryFn: ({ pageParam }) =>
     call(
@@ -54,6 +63,10 @@ const feed = useInfiniteQuery({
     const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
     return loaded >= last.total ? undefined : Number(lastPageParam) + pageSize
   },
+})
+// A filter keeps every page it loaded. Drop those pages on the way out, so coming back starts at the first one.
+watch(feedKey, (_next, prev) => {
+  client.removeQueries({ queryKey: prev, exact: true })
 })
 const items = computed(() => feed.data.value?.pages.flatMap((page) => page.items) ?? [])
 const total = computed(() => feed.data.value?.pages.at(-1)?.total)
@@ -108,22 +121,22 @@ function write(next: Record<string, string>) {
         </label>
         <label for="org-activity-from">
           {{ t('org-activity.from') }}
-          <input
+          <Input
             id="org-activity-from"
             type="date"
-            :value="from"
+            :model-value="from"
             :max="to || undefined"
-            @change="write({ from: ($event.target as HTMLInputElement).value })"
+            @update:model-value="write({ from: String($event ?? '') })"
           />
         </label>
         <label for="org-activity-to">
           {{ t('org-activity.to') }}
-          <input
+          <Input
             id="org-activity-to"
             type="date"
-            :value="to"
+            :model-value="to"
             :min="from || undefined"
-            @change="write({ to: ($event.target as HTMLInputElement).value })"
+            @update:model-value="write({ to: String($event ?? '') })"
           />
         </label>
       </FilterBar>

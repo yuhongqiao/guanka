@@ -1323,9 +1323,16 @@ select:disabled {
   max-width: 14rem;
 }
 
-.filter-bar input:not([type='checkbox']):not([type='radio']):not([type='file']) {
+.filter-bar input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='date']) {
   width: 15rem;
   max-width: 100%;
+}
+
+.filter-bar input[type='date'] {
+  width: 10rem;
+  max-width: 100%;
+  height: 32px;
+  border-radius: var(--radius-control);
 }
 
 .filter-bar .filter-more select,

@@ -126,7 +126,60 @@ describe('company activity', () => {
     )
     expect(data.get('#org-activity-to').attributes('min')).toBe('2026-12-01')
     expect(data.get('#org-activity-from').attributes('max')).toBe('2026-12-03')
+    for (const id of ['org-activity-from', 'org-activity-to']) {
+      const field = data.get(`#${id}`)
+      expect(field.classes()).toContain('border-line')
+      expect(field.classes()).toContain('h-8')
+      expect(field.attributes('type')).toBe('date')
+      expect(data.get(`label[for="${id}"]`).attributes('for')).toBe(id)
+    }
     data.unmount()
+  })
+
+  it('loads only the first page when a used filter comes back', async () => {
+    const rows = (prefix: string) =>
+      Array.from({ length: 20 }, (_, index) => ({
+        ...item,
+        id: `${prefix}-${index + 1}`,
+        label: `${prefix}-${String(index + 1).padStart(2, '0')}`,
+      }))
+    const seen = install((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [], total: 0 })
+      if (url.pathname === '/api/users') return json({ items: [], total: 0 })
+      if (url.pathname === '/api/activity') {
+        if (url.searchParams.get('from') || url.searchParams.get('to')) {
+          return json({ items: rows('dated').slice(0, 1), total: 1 })
+        }
+        if (url.searchParams.get('offset') === '20') return json({ items: rows('p2'), total: 40 })
+        return json({ items: rows('p1'), total: 40 })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/org/activity')
+    await vi.waitFor(() => expect(page.text()).toContain('p1-01'))
+    await page
+      .findAll('button')
+      .find((button) => button.text() === '加载更多')!
+      .trigger('click')
+    await vi.waitFor(() => expect(page.text()).toContain('p2-01'))
+    await page.get('#org-activity-from').setValue('2026-12-01')
+    await vi.waitFor(() => expect(page.text()).toContain('dated-01'))
+    const mark = seen.length
+    await page.get('#org-activity-from').setValue('')
+    await vi.waitFor(() => {
+      const back = seen.slice(mark).filter((url) => url.includes('/api/activity'))
+      expect(back).toHaveLength(1)
+      expect(back[0]).toContain('offset=0')
+      expect(back[0]).not.toContain('from=')
+    })
+    await flushPromises()
+    const back = seen.slice(mark).filter((url) => url.includes('/api/activity'))
+    expect(back).toHaveLength(1)
+    expect(page.findAll('ul.space-y-2 > li')).toHaveLength(20)
+    expect(page.text()).toContain('p1-20')
+    expect(page.text()).not.toContain('p2-')
+    page.unmount()
   })
 
   it('keeps loaded rows when the next page fails, then retries', async () => {
