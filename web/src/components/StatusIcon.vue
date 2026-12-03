@@ -25,6 +25,12 @@ const icons: Record<string, Component> = {
   closed: CircleMinus,
   completed: CircleCheck,
   obsolete: CircleMinus,
+  waiting: Clock,
+  received: Circle,
+  developing: CircleDot,
+  integrating: CircleDot,
+  done: CircleCheck,
+  wont: CircleMinus,
 }
 
 const icon = computed(() => icons[props.status] ?? CircleDashed)

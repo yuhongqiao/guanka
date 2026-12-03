@@ -9,6 +9,7 @@ import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -57,6 +58,8 @@ const listQuery = computed(() => ({
   status: queryText(route.query.status) || undefined,
   owner: queryText(route.query.owner) || undefined,
   open: route.query.open === '1' ? '1' : undefined,
+  sort: queryText(route.query.sort) || undefined,
+  order: queryText(route.query.order) || undefined,
   limit: String(pageSize),
   offset: String((pageNo.value - 1) * pageSize),
 }))
@@ -102,6 +105,9 @@ const worker = computed(
 )
 const rows = computed(() => list.value?.items ?? [])
 const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
+const filtered = computed(() =>
+  ['q', 'kind', 'status', 'owner', 'open'].some((key) => queryText(route.query[key]) !== ''),
+)
 const people = computed(() =>
   (members.value?.items ?? []).filter(
     (item) => item.kind === 'human' && item.status === 'active' && item.userId,
@@ -248,6 +254,22 @@ async function createDependency() {
             {{ person.name }}
           </option>
         </Select>
+        <Select
+          :model-value="queryText(route.query.sort) || 'updated'"
+          data-testid="dep-sort"
+          :aria-label="t('dependencies.sort')"
+          @update:model-value="setQuery({ sort: $event === 'updated' ? undefined : $event })"
+        >
+          <option value="updated">{{ t('dependencies.sortValue.updated') }}</option>
+          <option value="name">{{ t('dependencies.sortValue.name') }}</option>
+        </Select>
+        <Button
+          variant="ghost"
+          :aria-label="t('dependencies.sort')"
+          @click="setQuery({ order: route.query.order === 'asc' ? undefined : 'asc' })"
+        >
+          {{ route.query.order === 'asc' ? '↑' : '↓' }}
+        </Button>
       </FilterBar>
     </template>
     <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
@@ -255,12 +277,16 @@ async function createDependency() {
       <EmptyState v-if="rows.length === 0">
         <p>
           {{
-            projectWritable(projectInfo?.status)
-              ? t('dependencies.empty')
-              : t('dependencies.emptyQuiet')
+            filtered
+              ? t('dependencies.noMatch')
+              : projectWritable(projectInfo?.status)
+                ? t('dependencies.empty')
+                : t('dependencies.emptyQuiet')
           }}
         </p>
-        <Button v-if="worker" @click="openCreate">{{ t('dependencies.create') }}</Button>
+        <Button v-if="worker && !filtered" @click="openCreate">{{
+          t('dependencies.create')
+        }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="dependency-list">
         <table class="w-full text-sm">
@@ -288,15 +314,19 @@ async function createDependency() {
                 <RouterLink
                   :class="item.overdue ? 'text-danger' : 'text-primary'"
                   :to="`/projects/${project}/dependencies/${item.id}`"
-                  >{{ item.name }}</RouterLink
                 >
+                  <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+                </RouterLink>
               </td>
-              <td class="p-2">{{ item.party }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="item.party">{{ item.party }}</span>
+              </td>
               <td class="p-2">{{ kindLabel(item.kind) }}</td>
               <td class="p-2">
-                <span class="status" :data-status="item.status">{{
-                  statusLabel(item.status)
-                }}</span>
+                <span class="status" :data-status="item.status">
+                  <StatusIcon :status="item.status" />
+                  {{ statusLabel(item.status) }}
+                </span>
               </td>
               <td class="p-2">
                 <span v-if="openGap(item.status) && !item.agreedOn" class="text-warning">{{
@@ -309,7 +339,9 @@ async function createDependency() {
                   </span>
                 </template>
               </td>
-              <td class="p-2">{{ item.needed }}</td>
+              <td class="p-2">
+                <span class="cell-clip" :title="item.needed">{{ item.needed }}</span>
+              </td>
               <td class="p-2">{{ item.requirements.map((link) => link.code).join(' ') }}</td>
               <td class="p-2">
                 <span v-if="openGap(item.status) && !item.ownerName" class="text-warning">{{
