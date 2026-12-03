@@ -150,7 +150,44 @@ func explainViolation(v *domain.Violation) string {
 		}
 		text += " (" + strings.Join(parts, "; ") + ")"
 	}
+	if v.Code == domain.CodePreviousPhaseNotPassed {
+		if phase := detailValue(v, "phase"); phase != "" {
+			return text + ". " + createTaskPhaseNext(phase)
+		}
+	}
 	return text + ". " + nextStep(v.Code)
+}
+
+func detailValue(v *domain.Violation, location string) string {
+	for _, detail := range v.Details {
+		if detail.Location == location {
+			return detail.Message
+		}
+	}
+	return ""
+}
+
+func createTaskPhaseNext(phase string) string {
+	return "Next: 前面的关（" + phaseWord(phase) + "）通过后才能建这一关的任务。开发任务可以先写进开发方案的任务拆分里，方案关通过后再建"
+}
+
+func phaseWord(phase string) string {
+	switch phase {
+	case "requirement":
+		return "需求"
+	case "prototype":
+		return "原型"
+	case "design":
+		return "方案"
+	case "development":
+		return "开发"
+	case "testing":
+		return "测试"
+	case "release":
+		return "上线"
+	default:
+		return phase
+	}
 }
 
 func nextStep(code domain.RuleCode) string {

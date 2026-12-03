@@ -13,6 +13,19 @@ func TestNextStepNamesTheCause(t *testing.T) {
 	if !strings.Contains(start, "start_phase") || strings.Contains(start, "finish the tasks") {
 		t.Fatalf("previous phase hint = %q", start)
 	}
+	plain := explainViolation(&domain.Violation{Code: domain.CodePreviousPhaseNotPassed, Message: "the previous phase must be passed or skipped"})
+	if !strings.Contains(plain, "start_phase") || strings.Contains(plain, "方案关通过后再建") {
+		t.Fatalf("start phase hint = %q", plain)
+	}
+	blocked := explainViolation(&domain.Violation{
+		Code:    domain.CodePreviousPhaseNotPassed,
+		Message: "the previous phase must be passed or skipped",
+		Details: []domain.Detail{{Location: "phase", Message: "design"}},
+	})
+	const wantNext = "Next: 前面的关（方案）通过后才能建这一关的任务。开发任务可以先写进开发方案的任务拆分里，方案关通过后再建"
+	if !strings.Contains(blocked, "PREVIOUS_PHASE_NOT_PASSED") || !strings.Contains(blocked, wantNext) || strings.Contains(blocked, "start_phase") || strings.HasSuffix(blocked, ".") {
+		t.Fatalf("create task hint = %q", blocked)
+	}
 	if !strings.Contains(nextStep(domain.CodeReviewScopeNotReady), "request_review") {
 		t.Fatal(nextStep(domain.CodeReviewScopeNotReady))
 	}

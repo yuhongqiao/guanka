@@ -109,6 +109,53 @@ func TestRequestReviewRefusesAPrototypeLink(t *testing.T) {
 	}
 }
 
+func TestCreateTaskNamesTheBlockingPhase(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, who, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, who, "shop", app.VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, who, "shop", app.RequirementInput{Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, who, "shop", app.AgentInput{Name: "助手", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint: server.URL, HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: created.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	refused, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "create_task", Arguments: map[string]any{
+		"requirement": "REQ-001", "phase": "development", "name": "写结账",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := toolText(refused)
+	if !refused.IsError || !strings.Contains(text, "PREVIOUS_PHASE_NOT_PASSED") || !strings.Contains(text, "Next: 前面的关（需求）通过后才能建这一关的任务。开发任务可以先写进开发方案的任务拆分里，方案关通过后再建") {
+		t.Fatalf("create task: %s", text)
+	}
+}
+
 func TestAgentCanReadTheBoard(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
