@@ -183,15 +183,15 @@ function retry() {
         </p>
         <div class="flex flex-wrap gap-6">
           <p>
-            <span class="block text-2xl font-semibold">{{ list.released }}</span>
+            <span class="metric-value">{{ list.released }}</span>
             <span class="text-xs text-muted">{{ t('delivery.released') }}</span>
           </p>
           <p>
-            <span class="block text-2xl font-semibold">{{ list.inProgress }}</span>
+            <span class="metric-value">{{ list.inProgress }}</span>
             <span class="text-xs text-muted">{{ t('delivery.doing') }}</span>
           </p>
           <p>
-            <span class="block text-2xl font-semibold">{{ list.skipped }}</span>
+            <span class="metric-value">{{ list.skipped }}</span>
             <span class="text-xs text-muted">{{ t('delivery.skipped') }}</span>
           </p>
         </div>
