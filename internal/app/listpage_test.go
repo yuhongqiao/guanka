@@ -55,18 +55,40 @@ func TestOrderTasksAndRequirementsByNumber(t *testing.T) {
 		})
 	}
 
-	// Same status keeps the reference string as the tie-break, in both directions.
+	// Same status or priority keeps numeric ref order. Descending does not flip it.
 	tied := []Task{
-		{Ref: "REQ-001/T2", Code: "T2", Requirement: "REQ-001", Status: "not_started"},
-		{Ref: "REQ-001/T10", Code: "T10", Requirement: "REQ-001", Status: "not_started"},
+		{Ref: "REQ-001/T10", Code: "T10", Requirement: "REQ-001", Status: "not_started", Priority: 2},
+		{Ref: "REQ-001/T2", Code: "T2", Requirement: "REQ-001", Status: "not_started", Priority: 2},
 	}
-	for _, order := range []string{"asc", "desc"} {
-		got, err := orderTasks(append([]Task{}, tied...), "status", order)
-		if err != nil {
-			t.Fatal(err)
+	for _, sortKey := range []string{"status", "priority"} {
+		for _, order := range []string{"asc", "desc"} {
+			got, err := orderTasks(append([]Task{}, tied...), sortKey, order)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if refs := joinRefs(got); refs != "REQ-001/T2 REQ-001/T10" {
+				t.Fatalf("tie %s %s: %s", sortKey, order, refs)
+			}
 		}
-		if refs := joinRefs(got); refs != "REQ-001/T10 REQ-001/T2" {
-			t.Fatalf("tie %s: %s", order, refs)
+	}
+
+	same := []Requirement{
+		{Code: "REQ-10", Name: "同名", Priority: "high"},
+		{Code: "REQ-2", Name: "同名", Priority: "high"},
+	}
+	for _, sortKey := range []string{"name", "priority"} {
+		for _, order := range []string{"asc", "desc"} {
+			got, err := orderRequirements(append([]Requirement{}, same...), sortKey, order)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var codes []string
+			for _, item := range got {
+				codes = append(codes, item.Code)
+			}
+			if strings.Join(codes, " ") != "REQ-2 REQ-10" {
+				t.Fatalf("requirement tie %s %s: %s", sortKey, order, strings.Join(codes, " "))
+			}
 		}
 	}
 

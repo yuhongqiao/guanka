@@ -72,7 +72,8 @@ func orderRequirements(items []Requirement, sortKey, order string) ([]Requiremen
 	slices.SortStableFunc(out, func(a, b Requirement) int {
 		cmp := compareRequirement(a, b, sortKey)
 		if cmp == 0 {
-			return strings.Compare(a.Code, b.Code)
+			// Ties stay in numeric code order. Descending does not flip the tie.
+			return compareCodeNumber(a.Code, b.Code, "REQ-")
 		}
 		return applyOrder(cmp, dir)
 	})
@@ -140,7 +141,8 @@ func orderTasks(items []Task, sortKey, order string) ([]Task, error) {
 			cmp = compareTask(a.task, b.task, sortKey)
 		}
 		if cmp == 0 {
-			return strings.Compare(a.task.Ref, b.task.Ref)
+			// Ties stay in numeric ref order. Descending does not flip the tie.
+			return compareTaskRef(a.task, b.task, a.index, b.index)
 		}
 		return applyOrder(cmp, dir)
 	})
