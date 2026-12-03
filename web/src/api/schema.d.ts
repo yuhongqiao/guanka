@@ -9483,6 +9483,7 @@ export interface operations {
         parameters: {
             query?: {
                 requirement?: string;
+                /** @description Version code. all means every version and is not a version code. */
                 version?: string;
                 phase?: string;
                 assignee?: string;
@@ -9528,6 +9529,7 @@ export interface operations {
         parameters: {
             query?: {
                 requirement?: string;
+                /** @description Version code. all means every version and is not a version code. */
                 version?: string;
                 phase?: string;
                 assignee?: string;

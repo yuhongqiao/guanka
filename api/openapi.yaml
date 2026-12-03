@@ -10394,10 +10394,12 @@ paths:
           name: requirement
           schema:
             type: string
-        - explode: false
+        - description: Version code. all means every version and is not a version code.
+          explode: false
           in: query
           name: version
           schema:
+            description: Version code. all means every version and is not a version code.
             type: string
         - explode: false
           in: query
@@ -10483,10 +10485,12 @@ paths:
           name: requirement
           schema:
             type: string
-        - explode: false
+        - description: Version code. all means every version and is not a version code.
+          explode: false
           in: query
           name: version
           schema:
+            description: Version code. all means every version and is not a version code.
             type: string
         - explode: false
           in: query

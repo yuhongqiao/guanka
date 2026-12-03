@@ -515,7 +515,7 @@ func registerTasks(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project     string `path:"project"`
 			Requirement string `query:"requirement"`
-			Version     string `query:"version"`
+			Version     string `query:"version" doc:"Version code. all means every version and is not a version code."`
 			Phase       string `query:"phase"`
 			Assignee    string `query:"assignee"`
 			Status      string `query:"status"`
@@ -725,7 +725,7 @@ func registerTasks(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project     string `path:"project"`
 			Requirement string `query:"requirement"`
-			Version     string `query:"version"`
+			Version     string `query:"version" doc:"Version code. all means every version and is not a version code."`
 			Phase       string `query:"phase"`
 			Assignee    string `query:"assignee"`
 			Status      string `query:"status"`

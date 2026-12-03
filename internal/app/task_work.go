@@ -168,6 +168,10 @@ func (s *Service) ExportTasks(ctx context.Context, actor Actor, project string, 
 	return file, err
 }
 
+// allVersions is the task list's "every version" query value.
+// It is not a version code, so the filter does not look one up.
+const allVersions = "all"
+
 func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Actor, m membership, filter TaskFilter) ([]Task, error) {
 	var wantPriority int
 	if filter.Priority != "" {
@@ -249,7 +253,7 @@ func (s *Service) matchTasks(ctx context.Context, q *storedb.Queries, actor Acto
 	matched := make([]Task, 0)
 	for _, row := range rows {
 		ref, req := taskRef(row, reqCode[deref(row.RequirementID)], versionCode[row.VersionID])
-		if filter.Version != "" && versionCode[row.VersionID] != filter.Version {
+		if filter.Version != "" && filter.Version != allVersions && versionCode[row.VersionID] != filter.Version {
 			continue
 		}
 		if filter.Requirement == "none" && row.RequirementID != nil {
