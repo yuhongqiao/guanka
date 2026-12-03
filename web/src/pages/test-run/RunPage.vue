@@ -532,7 +532,7 @@ async function saveRun() {
             </label>
             <div v-if="allDone" class="flex flex-wrap items-center gap-3">
               <span data-testid="run-done">{{ t('test-run.allDone') }}</span>
-              <Button v-if="can('complete')" type="button" @click="complete">{{
+              <Button v-if="can('complete')" type="button" variant="ghost" @click="complete">{{
                 t('test-run.complete')
               }}</Button>
             </div>
