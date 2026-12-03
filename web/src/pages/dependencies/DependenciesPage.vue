@@ -6,6 +6,9 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
+import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -18,6 +21,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
@@ -32,7 +36,6 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project ?? ''))
 const error = ref<unknown>(null)
 const showCreate = ref(false)
-const searchText = ref(queryText(route.query.q))
 const picked = ref<string[]>([])
 const form = reactive({
   name: '',
@@ -48,10 +51,7 @@ const form = reactive({
   agreedOn: '',
 })
 
-const pageNo = computed(() => {
-  const value = Number(route.query.page)
-  return Number.isInteger(value) && value > 0 ? value : 1
-})
+const offset = computed(() => listOffset(route.query.offset))
 const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
   kind: queryText(route.query.kind) || undefined,
@@ -61,7 +61,7 @@ const listQuery = computed(() => ({
   sort: queryText(route.query.sort) || undefined,
   order: queryText(route.query.order) || undefined,
   limit: String(pageSize),
-  offset: String((pageNo.value - 1) * pageSize),
+  offset: String(offset.value),
 }))
 
 const { data: projectInfo } = useQuery({
@@ -104,7 +104,7 @@ const worker = computed(
   () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
 )
 const rows = computed(() => list.value?.items ?? [])
-const hasNext = computed(() => pageNo.value * pageSize < (list.value?.total ?? 0))
+const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const filtered = computed(() =>
   ['q', 'kind', 'status', 'owner', 'open'].some((key) => queryText(route.query[key]) !== ''),
 )
@@ -118,7 +118,7 @@ function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
 }
 
-function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
+function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
   const next: Record<string, string> = {}
   for (const [key, value] of Object.entries(route.query)) {
     if (typeof value === 'string' && value !== '') next[key] = value
@@ -127,8 +127,21 @@ function setQuery(patch: Record<string, string | undefined>, resetPage = true) {
     if (!value) delete next[key]
     else next[key] = value
   }
-  if (resetPage) delete next.page
+  delete next.page
+  if (resetOffset) delete next.offset
   void router.replace({ query: next })
+}
+
+function setOffset(nextOffset: number) {
+  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
+}
+
+function toggleSort(key: string) {
+  setQuery(nextSort(queryText(route.query.sort), queryText(route.query.order), key))
+}
+
+function headerSort(key: string) {
+  return ariaSort(queryText(route.query.sort), queryText(route.query.order), key)
 }
 
 function kindLabel(value: string) {
@@ -149,7 +162,6 @@ function openGap(status: string) {
 
 function clearList() {
   setQuery({ q: undefined, kind: undefined, status: undefined, owner: undefined, open: undefined })
-  searchText.value = ''
 }
 
 function openCreate() {
@@ -215,15 +227,12 @@ async function createDependency() {
     </template>
     <template #filters>
       <FilterBar @clear="clearList">
-        <Input
-          v-model="searchText"
-          data-testid="dep-search"
-          :aria-label="t('dependencies.search')"
-          @keydown.enter="setQuery({ q: searchText || undefined })"
+        <SearchField
+          :model-value="queryText(route.query.q)"
+          :label="t('dependencies.search')"
+          testid="dep-search"
+          @search="setQuery({ q: $event || undefined })"
         />
-        <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
-          t('dependencies.search')
-        }}</Button>
         <Select
           :model-value="queryText(route.query.kind)"
           data-testid="filter-kind"
@@ -254,22 +263,6 @@ async function createDependency() {
             {{ person.name }}
           </option>
         </Select>
-        <Select
-          :model-value="queryText(route.query.sort) || 'updated'"
-          data-testid="dep-sort"
-          :aria-label="t('dependencies.sort')"
-          @update:model-value="setQuery({ sort: $event === 'updated' ? undefined : $event })"
-        >
-          <option value="updated">{{ t('dependencies.sortValue.updated') }}</option>
-          <option value="name">{{ t('dependencies.sortValue.name') }}</option>
-        </Select>
-        <Button
-          variant="ghost"
-          :aria-label="t('dependencies.sort')"
-          @click="setQuery({ order: route.query.order === 'asc' ? undefined : 'asc' })"
-        >
-          {{ route.query.order === 'asc' ? '↑' : '↓' }}
-        </Button>
       </FilterBar>
     </template>
     <Alert v-if="error && !showCreate">{{ errorText(translate, error) }}</Alert>
@@ -292,7 +285,9 @@ async function createDependency() {
         <table class="w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2">{{ t('dependencies.name') }}</th>
+              <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
+                {{ t('dependencies.name') }}
+              </SortHeader>
               <th class="p-2">{{ t('dependencies.party') }}</th>
               <th class="p-2">{{ t('dependencies.kind') }}</th>
               <th class="p-2">{{ t('dependencies.status') }}</th>
@@ -300,7 +295,9 @@ async function createDependency() {
               <th class="p-2">{{ t('dependencies.needed') }}</th>
               <th class="p-2">{{ t('dependencies.requirements') }}</th>
               <th class="p-2">{{ t('dependencies.owner') }}</th>
-              <th class="p-2">{{ t('dependencies.updated') }}</th>
+              <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+                {{ t('dependencies.updated') }}
+              </SortHeader>
             </tr>
           </thead>
           <tbody>
@@ -355,19 +352,13 @@ async function createDependency() {
         </table>
       </div>
     </AsyncState>
-    <template v-if="pageNo > 1 || hasNext" #pager>
-      <Button
-        variant="ghost"
-        :disabled="pageNo <= 1"
-        @click="setQuery({ page: pageNo > 2 ? String(pageNo - 1) : undefined }, false)"
-        >{{ t('dependencies.prev') }}</Button
-      >
-      <Button
-        variant="ghost"
-        :disabled="!hasNext"
-        @click="setQuery({ page: String(pageNo + 1) }, false)"
-        >{{ t('dependencies.next') }}</Button
-      >
+    <template v-if="pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="list?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
   </ListPage>
 
