@@ -163,8 +163,16 @@ async function createUser() {
   }
 }
 
+function batchReason(code: string | undefined) {
+  if (code === 'BAD_LINE') return String(t('org-users.badLine'))
+  if (code === 'DEPARTMENT_NOT_FOUND') return String(t('org-users.departmentMissing'))
+  if (code === 'DEPARTMENT_AMBIGUOUS') return String(t('org-users.departmentAmbiguous'))
+  if (code) return String(t('errors.' + code))
+  return String(t('org-users.lineFailed'))
+}
+
 function batchLineText(line: { line: number; email?: string; ok: boolean; code?: string }) {
-  const reason = line.code ? String(t('errors.' + line.code)) : String(t('org-users.lineFailed'))
+  const reason = batchReason(line.code)
   if (line.ok) {
     return line.email
       ? t('org-users.lineOk', { line: line.line, email: line.email })
