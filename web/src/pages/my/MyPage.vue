@@ -248,7 +248,7 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
       </EmptyState>
       <template v-else>
         <section v-for="group in groups" :key="group.project" class="mb-6">
-          <h2 class="mb-2 text-sm font-medium text-ink">{{ group.projectName }}</h2>
+          <h2 class="mb-2 text-base font-semibold text-ink">{{ group.projectName }}</h2>
           <ul class="divide-y divide-line rounded-lg border border-line bg-white">
             <li v-for="item in group.items" :key="`${item.kind}-${item.id}`" class="p-3 text-sm">
               <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -296,7 +296,7 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
     </AsyncState>
     <template #aside>
       <section>
-        <h2 class="mb-2 text-sm font-medium text-ink">{{ t('my.myProjects') }}</h2>
+        <h2 class="mb-2 text-base font-semibold text-ink">{{ t('my.myProjects') }}</h2>
         <p v-if="projects.length === 0" class="text-sm text-muted">{{ t('my.noProjects') }}</p>
         <ul v-else class="space-y-2">
           <li v-for="item in projects" :key="item.id">
@@ -322,7 +322,7 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
         </ul>
       </section>
       <section>
-        <h2 class="mb-2 text-sm font-medium text-ink">{{ t('my.activity') }}</h2>
+        <h2 class="mb-2 text-base font-semibold text-ink">{{ t('my.activity') }}</h2>
         <p v-if="activity.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
         <ul v-else class="space-y-2 text-sm">
           <li v-for="row in activity" :key="row.id">

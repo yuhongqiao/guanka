@@ -46,7 +46,7 @@ function setQuery(patch: Record<string, string | undefined>, resetOffset = true)
 const reporting = ref(false)
 const deciding = ref(false)
 const blockerViews = computed(() => [
-  { id: 'blockers', label: t('blockers.title') },
+  { id: 'blockers', label: t('blockers.tab') },
   { id: 'decisions', label: t('blockers.decisions') },
 ])
 const summary = ref('')

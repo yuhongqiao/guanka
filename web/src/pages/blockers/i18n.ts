@@ -3,6 +3,7 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     title: '阻塞与决策',
+    tab: '阻塞',
     summary: '摘要',
     waiting: '等谁',
     requirements: '相关需求，一行一个编号',
@@ -25,6 +26,7 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Blockers and decisions',
+    tab: 'Blockers',
     summary: 'Summary',
     waiting: 'Waiting on',
     requirements: 'Requirement codes, one per line',

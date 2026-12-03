@@ -124,6 +124,14 @@ describe('workbench', () => {
     expect(wrapper.text()).toContain('待我验收')
     expect(wrapper.text()).toContain('对账')
     expect(wrapper.text()).toContain('门店')
+    const headings = wrapper.findAll('h2')
+    expect(headings.map((heading) => heading.text())).toEqual(
+      expect.arrayContaining(['门店', '我的项目', '我的最近动态']),
+    )
+    for (const heading of headings) {
+      expect(heading.classes()).toContain('text-base')
+      expect(heading.classes()).toContain('font-semibold')
+    }
     expect(wrapper.text()).toContain('进行中')
     expect(wrapper.text()).toContain('把项目改成 已暂停')
     expect(wrapper.html()).toContain('在等外部依赖（未逾期）')
