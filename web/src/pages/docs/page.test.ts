@@ -33,8 +33,56 @@ describe('docs page', () => {
     const page = await mountApp('/projects/shop/docs')
     await flushPromises()
     await vi.waitFor(() => expect(page.text()).toContain('接口'))
+    expect(page.get('[data-testid="doc-search"]').attributes('placeholder')).toBe('搜索标题或路径')
+    expect(page.get('[data-testid="doc-search"]').attributes('aria-label')).toBe('搜索标题或路径')
     expect(page.get('.cell-clip').attributes('title')).toBe('接口')
     expect(page.text()).toContain('方案')
+    page.unmount()
+  })
+
+  it('restores every document when the search box is cleared', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/docs')) {
+        return json({
+          items: [
+            {
+              id: '00000000-0000-0000-0000-000000000041',
+              path: '方案/接口',
+              title: '接口',
+              updatedAt: '',
+            },
+            {
+              id: '00000000-0000-0000-0000-000000000042',
+              path: '方案/收银',
+              title: '收银',
+              updatedAt: '',
+            },
+          ],
+          total: 2,
+        })
+      }
+      return json({ items: [], total: 0, bound: false, issues: [], syncOk: false, changed: 0 })
+    })
+    const page = await mountApp('/projects/shop/docs')
+    await vi.waitFor(() => expect(page.text()).toContain('接口'))
+    expect(page.text()).toContain('收银')
+    const search = page.get('[data-testid="doc-search"]')
+    await search.setValue('接口')
+    await search.trigger('keydown.enter')
+    await flushPromises()
+    await vi.waitFor(() => expect(page.text()).not.toContain('收银'))
+    expect(page.text()).toContain('接口')
+    await search.setValue('')
+    await flushPromises()
+    await vi.waitFor(() => expect(page.text()).toContain('收银'))
+    expect(page.text()).toContain('接口')
+    const router = page.vm.$.appContext.config.globalProperties.$router as {
+      currentRoute: { value: { query: Record<string, unknown> } }
+    }
+    expect(router.currentRoute.value.query.q).toBeUndefined()
     page.unmount()
   })
 

@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import SearchField from '@/components/SearchField.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -29,7 +30,6 @@ const error = ref<unknown>(null)
 const creating = ref(false)
 const showPreview = ref(false)
 const form = reactive({ path: '', title: '', body: '' })
-const searchText = ref(queryText(route.query.q))
 
 const repoPath = computed(() => {
   const value = route.params.docPath
@@ -186,15 +186,12 @@ async function create() {
     </template>
     <template #filters>
       <FilterBar>
-        <Input
-          v-model="searchText"
-          data-testid="doc-search"
-          :aria-label="t('docs.search')"
-          @keydown.enter="setQuery({ q: searchText || undefined })"
+        <SearchField
+          :model-value="queryText(route.query.q)"
+          :label="t('docs.search')"
+          testid="doc-search"
+          @search="setQuery({ q: $event || undefined })"
         />
-        <Button variant="ghost" @click="setQuery({ q: searchText || undefined })">{{
-          t('docs.search')
-        }}</Button>
       </FilterBar>
     </template>
     <Alert v-if="error && !creating">{{ errorText(translate, error) }}</Alert>
