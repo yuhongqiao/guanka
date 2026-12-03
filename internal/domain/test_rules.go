@@ -164,8 +164,10 @@ func FailureText(precondition string, steps []Step, actual string) string {
 		b.WriteString(strconv.Itoa(n))
 		b.WriteString(". ")
 		b.WriteString(action)
+		// A blank line makes the expected result its own paragraph inside the item.
+		// A soft break would leave it on the same line as the step after rendering.
 		if expected != "" {
-			b.WriteString("\n   预期：")
+			b.WriteString("\n\n   预期：")
 			b.WriteString(expected)
 		}
 	}

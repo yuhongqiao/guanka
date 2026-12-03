@@ -13,8 +13,15 @@ func TestFailureTextRendersAsAnOrderedList(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(html, "<ol>") || strings.Count(html, "<li>") < 2 {
+	if !strings.Contains(html, "<ol>") || strings.Count(html, "<li>") != 2 {
 		t.Fatalf("steps were not an ordered list: %s", html)
+	}
+	list := html[strings.Index(html, "<ol>"):]
+	list = list[:strings.Index(list, "</ol>")]
+	for _, item := range strings.Split(list, "<li>")[1:] {
+		if strings.Count(item, "<p>") != 2 || !strings.Contains(item, "预期：") {
+			t.Fatalf("step and expected result are not two paragraphs: %s", item)
+		}
 	}
 }
 

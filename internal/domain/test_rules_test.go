@@ -104,7 +104,7 @@ func TestFailureTextOmitsEmptyLines(t *testing.T) {
 			name:   "no precondition and an empty expected result",
 			steps:  []Step{{Action: "打开页面", Expected: "  "}, {Action: "点保存", Expected: "出现成功"}},
 			actual: "没有反应",
-			want:   "1. 打开页面\n2. 点保存\n   预期：出现成功\n\n**实际结果**：没有反应",
+			want:   "1. 打开页面\n2. 点保存\n\n   预期：出现成功\n\n**实际结果**：没有反应",
 			absent: []string{"前置条件", "预期：\n"},
 		},
 		{
@@ -112,7 +112,7 @@ func TestFailureTextOmitsEmptyLines(t *testing.T) {
 			precondition: "已登录",
 			steps:        []Step{{Action: "第一步", Expected: "甲"}, {Action: "第二步", Expected: "乙"}},
 			actual:       "失败了",
-			want:         "**前置条件**：已登录\n\n1. 第一步\n   预期：甲\n2. 第二步\n   预期：乙\n\n**实际结果**：失败了",
+			want:         "**前置条件**：已登录\n\n1. 第一步\n\n   预期：甲\n2. 第二步\n\n   预期：乙\n\n**实际结果**：失败了",
 		},
 	}
 	for _, tc := range cases {
