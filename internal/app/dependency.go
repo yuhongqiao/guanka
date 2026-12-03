@@ -34,7 +34,7 @@ type Dependency struct {
 	OverdueDays    int                     `json:"overdueDays,omitempty"`
 	Requirements   []DependencyRequirement `json:"requirements"`
 	Blockers       []DependencyBlocker     `json:"blockers"`
-	Credentials    []CredentialName        `json:"credentials"`
+	Credentials    []Credential            `json:"credentials"`
 	RowVersion     int                     `json:"rowVersion"`
 	AllowedActions []string                `json:"allowedActions"`
 	CreatedAt      string                  `json:"createdAt"`
@@ -54,16 +54,6 @@ type DependencyBlocker struct {
 	Summary      string                  `json:"summary"`
 	Status       string                  `json:"status"`
 	Requirements []DependencyRequirement `json:"requirements"`
-}
-
-// CredentialName is a secret hung on a dependency. The plaintext stays off this struct.
-type CredentialName struct {
-	ID             uuid.UUID `json:"id"`
-	Name           string    `json:"name"`
-	Kind           string    `json:"kind,omitempty"`
-	Purpose        string    `json:"purpose,omitempty"`
-	AllowAI        bool      `json:"allowAi,omitempty"`
-	AllowedActions []string  `json:"allowedActions,omitempty"`
 }
 
 // DependencyRef is the short form shown on the board and on a requirement.
@@ -347,7 +337,7 @@ func (s *Service) UpdateDependency(ctx context.Context, actor Actor, project str
 	return out, err
 }
 
-// GetDependency returns one dependency, including linked requirements and credential names.
+// GetDependency returns one dependency, including linked requirements and its secrets' names.
 func (s *Service) GetDependency(ctx context.Context, actor Actor, project string, id uuid.UUID) (Dependency, error) {
 	var out Dependency
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -492,22 +482,11 @@ func (s *Service) loadDependency(ctx context.Context, q *storedb.Queries, m memb
 	if !withSecrets {
 		return item, nil
 	}
-	names, err := q.ListDependencyCredentials(ctx, storedb.ListDependencyCredentialsParams{
-		UserID: m.Member.UserID, ProjectID: m.Project.ID, DependencyID: &row.ID,
-	})
+	creds, err := s.projectCredentials(ctx, q, m, nil, &row.ID)
 	if err != nil {
 		return Dependency{}, err
 	}
-	item.Credentials = make([]CredentialName, 0, len(names))
-	for _, name := range names {
-		var actions []string
-		if domain.CanRevealCredential(m.Role, m.Agent, name.Granted) == nil {
-			actions = []string{"reveal"}
-		}
-		item.Credentials = append(item.Credentials, CredentialName{
-			ID: name.ID, Name: name.Name, Kind: name.Kind, Purpose: name.Purpose, AllowAI: name.AllowAi, AllowedActions: actions,
-		})
-	}
+	item.Credentials = creds
 	return item, nil
 }
 
@@ -671,7 +650,7 @@ func fillDependency(id uuid.UUID, name, party, contact, kind, status string, own
 		ID: id, Name: name, Party: party, Contact: contact, Kind: kind, Status: status,
 		OwnerName: ownerName, Needed: needed, Progress: progress, VerifyNote: verify, SkipReason: reason,
 		AgreedOn: agreedOn, Overdue: overdue, OverdueDays: days,
-		Requirements: links, Blockers: []DependencyBlocker{}, Credentials: []CredentialName{}, RowVersion: version,
+		Requirements: links, Blockers: []DependencyBlocker{}, Credentials: []Credential{}, RowVersion: version,
 		AllowedActions: dependencyActions(m, domain.DependencyStatus(status)),
 		CreatedAt:      created.UTC().Format(time.RFC3339),
 		UpdatedAt:      updated.UTC().Format(time.RFC3339),
@@ -732,13 +711,16 @@ func dependencyActions(m membership, status domain.DependencyStatus) []string {
 	if m.can(domain.ActionPlan, false) == nil {
 		out = append(out, "edit")
 	}
+	if m.can(domain.ActionManage, false) == nil && domain.CanManageCredential(m.Role, m.Agent) == nil {
+		out = append(out, "credential")
+	}
 	if status != domain.DependencyDone && domain.CanFinishDependency(m.Role, m.Agent, domain.DependencyDone) == nil {
 		out = append(out, "complete")
 	}
 	if status != domain.DependencyWont && domain.CanFinishDependency(m.Role, m.Agent, domain.DependencyWont) == nil {
 		out = append(out, "skip")
 	}
-	return out
+	return m.shown(out)
 }
 
 func cleanCodes(codes []string) []string {

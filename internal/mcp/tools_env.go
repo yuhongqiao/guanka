@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	"github.com/google/uuid"
@@ -13,11 +14,11 @@ import (
 func registerEnvTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "record_deployment",
-		Description: "Record a release. environment is the environment uuid. result is success, failed, or rolled_back. Omit requirements on a production environment to include requirements whose testing phase passed, and on any other environment to include requirements whose development phase passed. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
+		Description: "Record a release. environment is the environment uuid (from get_board environments). result is success, failed, or rolled_back. Omit requirements on a production environment to include requirements whose testing phase passed, and on any other environment to include requirements whose development phase passed. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
 	}, recordDeployment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_test_credential",
-		Description: "Read one test secret that is marked for an AI. Production secrets and unmarked test secrets are refused. Each read is audited and the secret is not written to the activity log.",
+		Description: "Read one test secret that is marked for an AI. Production secrets and unmarked test secrets are refused. Each read is audited and the secret is not written to the activity log. The id is in get_board environments.",
 	}, getTestCredential)
 }
 
@@ -38,15 +39,32 @@ func recordDeployment(ctx context.Context, _ *sdkmcp.CallToolRequest, in recordD
 	}
 	id, err := uuid.Parse(strings.TrimSpace(in.Environment))
 	if err != nil {
-		return nil, app.Deployment{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{
-			Location: "body.environmentId", Message: "invalid id",
-		}}})
+		return nil, app.Deployment{}, done(ctx, who, environmentParamError())
 	}
 	row, err := who.svc.RecordDeployment(ctx, who.actor, who.project, app.DeploymentInput{
 		EnvironmentID: id, Version: in.Version, Commit: in.Commit, Result: in.Result, Note: in.Note,
 		DeployedAt: in.DeployedAt, Requirements: in.Requirements,
 	})
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, who, environmentParam(err))
+}
+
+func environmentParamError() error {
+	return &app.ValidationError{Fields: []app.FieldError{{
+		Location: "environment", Message: "环境的 id 在 get_board 的 environments 里",
+	}}}
+}
+
+func environmentParam(err error) error {
+	var invalid *app.ValidationError
+	if errors.As(err, &invalid) {
+		for i := range invalid.Fields {
+			if invalid.Fields[i].Location == "body.environmentId" {
+				invalid.Fields[i].Location = "environment"
+				invalid.Fields[i].Message = "环境的 id 在 get_board 的 environments 里"
+			}
+		}
+	}
+	return err
 }
 
 type getTestCredentialIn struct {

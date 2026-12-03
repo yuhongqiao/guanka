@@ -2418,6 +2418,7 @@ export interface components {
             currentPhase: string;
             dependencies: components["schemas"]["DependencyRef"][];
             deployments: components["schemas"]["Deployment"][];
+            environments: components["schemas"]["BoardEnvironment"][];
             gates: components["schemas"]["Gate"][];
             /** Format: int64 */
             lintOpen: number;
@@ -2427,6 +2428,21 @@ export interface components {
             requirements: components["schemas"]["BoardRow"][];
             version: components["schemas"]["Version"];
             versions: components["schemas"]["Version"][];
+        };
+        BoardCredential: {
+            id: string;
+            kind: string;
+            name: string;
+        };
+        BoardEnvironment: {
+            credentials: components["schemas"]["BoardCredential"][];
+            deployedCommit: string;
+            deployedVersion: string;
+            id: string;
+            name: string;
+            note: string;
+            purpose: string;
+            url: string;
         };
         BoardRow: {
             appendReason?: string;
@@ -2480,7 +2496,9 @@ export interface components {
             requirement?: string;
             resolution?: string;
             resolvedAt?: string;
+            resolverKind?: string;
             resolverName?: string;
+            resolverOwner?: string;
             /** Format: int64 */
             rowVersion: number;
             /** Format: int64 */
@@ -2756,14 +2774,6 @@ export interface components {
             name: string;
             userId: string;
         };
-        CredentialName: {
-            allowAi?: boolean;
-            allowedActions?: string[];
-            id: string;
-            kind?: string;
-            name: string;
-            purpose?: string;
-        };
         CredentialPatchBody: {
             allowAi?: boolean;
             file?: string;
@@ -2908,7 +2918,7 @@ export interface components {
             blockers: components["schemas"]["DependencyBlocker"][];
             contact: string;
             createdAt: string;
-            credentials: components["schemas"]["CredentialName"][];
+            credentials: components["schemas"]["Credential"][];
             id: string;
             kind: string;
             name: string;
@@ -3989,11 +3999,22 @@ export interface components {
             noAcceptance?: boolean;
             requirement: string;
             resolvedBugs?: string[];
+            tasks: components["schemas"]["ReviewTask"][];
         };
         ReviewNeighbor: {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            status: string;
+        };
+        ReviewTask: {
+            assigneeKind?: string;
+            assigneeName?: string;
+            assigneeOwner?: string;
+            doneWhen: string;
+            evidence: string;
+            name: string;
+            ref: string;
             status: string;
         };
         RunBody: {
@@ -4008,6 +4029,10 @@ export interface components {
             allowedActions: string[];
             bug?: string;
             case: string;
+            executedAt?: string;
+            executorKind?: string;
+            executorName?: string;
+            executorOwner?: string;
             precondition?: string;
             requirement: string;
             result: string;

@@ -143,6 +143,8 @@ type Bug struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	SprintID        *uuid.UUID
+	ResolverKind    *string
+	ResolverAgentID *uuid.UUID
 }
 
 type BurndownSnapshot struct {

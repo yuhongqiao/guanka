@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -50,6 +51,10 @@ type RunCase struct {
 	Precondition   string     `json:"precondition,omitempty"`
 	Steps          []CaseStep `json:"steps"`
 	Bug            string     `json:"bug,omitempty"`
+	ExecutorKind   string     `json:"executorKind,omitempty"`
+	ExecutorName   string     `json:"executorName,omitempty"`
+	ExecutorOwner  string     `json:"executorOwner,omitempty"`
+	ExecutedAt     string     `json:"executedAt,omitempty"`
 	AllowedActions []string   `json:"allowedActions"`
 }
 
@@ -855,14 +860,50 @@ func presentRunView(m membership, row storedb.TestRun, g testGraph, full bool) (
 				bug = filed.Code
 			}
 		}
+		kind, name, owner, at := "", "", "", ""
+		if link.Result != string(domain.ResultPending) && link.ExecutedAt != nil {
+			if link.ExecutorKind != nil {
+				kind = *link.ExecutorKind
+			}
+			if link.ExecutorUserID != nil {
+				name = g.users[*link.ExecutorUserID]
+			} else if link.ExecutorAgentID != nil {
+				name = g.agents[*link.ExecutorAgentID]
+				owner = g.owners[*link.ExecutorAgentID]
+			}
+			at = stamp(link.ExecutedAt)
+		}
 		cases = append(cases, RunCase{
 			Case: item.Code, Title: item.Title, Requirement: g.requirementCode(item.RequirementID),
 			Result: link.Result, Actual: link.Actual, Precondition: item.Precondition, Steps: steps, Bug: bug,
+			ExecutorKind: kind, ExecutorName: name, ExecutorOwner: owner, ExecutedAt: at,
 			AllowedActions: runCaseActions(m, domain.RunStatus(row.Status), link.Result, link.BugID != nil),
 		})
 	}
+	slices.SortStableFunc(cases, func(a, b RunCase) int {
+		if left, right := caseNumber(a.Case), caseNumber(b.Case); left != right {
+			return left - right
+		}
+		return strings.Compare(a.Case, b.Case)
+	})
 	view.Cases = cases
 	return view, nil
+}
+
+func caseNumber(code string) int {
+	n := 0
+	seen := false
+	for _, r := range code {
+		if r < '0' || r > '9' {
+			continue
+		}
+		seen = true
+		n = n*10 + int(r-'0')
+	}
+	if !seen {
+		return 0
+	}
+	return n
 }
 
 func testingFacts(g testGraph, versionID uuid.UUID, items []ReviewItem) []TestingFact {
@@ -981,7 +1022,7 @@ func runActions(m membership, status domain.RunStatus, total, pending int) []str
 	if domain.CanCompleteRun(status, total, pending) == nil {
 		out = append(out, "complete")
 	}
-	return out
+	return m.shown(out)
 }
 
 func runCaseActions(m membership, status domain.RunStatus, result string, filed bool) []string {
@@ -995,7 +1036,7 @@ func runCaseActions(m membership, status domain.RunStatus, result string, filed 
 	if m.can(domain.ActionReportBug, false) == nil && domain.CanFileBug(result, filed) == nil {
 		out = append(out, "file_bug")
 	}
-	return out
+	return m.shown(out)
 }
 
 func cleanRunQuery(filter RunFilter) (struct {

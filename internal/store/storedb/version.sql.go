@@ -92,6 +92,29 @@ func (q *Queries) InsertVersionPhase(ctx context.Context, arg InsertVersionPhase
 	return err
 }
 
+const latestClosedVersion = `-- name: LatestClosedVersion :one
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version
+WHERE project_id = $1 AND status = 'closed'
+ORDER BY updated_at DESC, created_at DESC, id DESC
+LIMIT 1
+`
+
+func (q *Queries) LatestClosedVersion(ctx context.Context, projectID uuid.UUID) (Version, error) {
+	row := q.db.QueryRow(ctx, latestClosedVersion, projectID)
+	var i Version
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Code,
+		&i.Scope,
+		&i.Status,
+		&i.TaskSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const latestOpenVersion = `-- name: LatestOpenVersion :one
 SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version
 WHERE project_id = $1 AND status = 'open'

@@ -39,6 +39,21 @@ func (m membership) can(action domain.Action, approver bool) error {
 	return nil
 }
 
+// shown drops write actions when the project is paused or closed.
+// download and reveal stay: they read a file or a secret the caller may already see.
+func (m membership) shown(actions []string) []string {
+	if domain.ProjectAcceptsWrite(m.Project.Status) == nil {
+		return actions
+	}
+	out := []string{}
+	for _, action := range actions {
+		if action == "download" || action == "reveal" {
+			out = append(out, action)
+		}
+	}
+	return out
+}
+
 func (m membership) permit(action domain.Action, approver bool) error {
 	if m.Member.ID != uuid.Nil {
 		if err := domain.Allow(m.Role, m.Agent, approver, action); err == nil {

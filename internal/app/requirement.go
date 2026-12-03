@@ -746,7 +746,7 @@ func phaseActions(m membership, row storedb.RequirementPhase, gate domain.Gate, 
 	if !versionClosed && m.can(domain.ActionPlan, false) == nil && domain.CanCreateTask(gate, false, manager, m.Agent, "") == nil && domain.CanAddTaskToPhase(status) == nil {
 		out = append(out, "create_task")
 	}
-	return out
+	return m.shown(out)
 }
 
 // Board returns the version gate, the requirement matrix and open blockers.
@@ -772,9 +772,15 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			}
 			out.Versions = append(out.Versions, item)
 		}
+		if err := s.attachBoardEnvironments(ctx, q, m.Project.ID, &out); err != nil {
+			return err
+		}
 		var version storedb.Version
 		if versionCode == "" {
 			version, err = q.LatestOpenVersion(ctx, m.Project.ID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				version, err = q.LatestClosedVersion(ctx, m.Project.ID)
+			}
 			if errors.Is(err, pgx.ErrNoRows) {
 				out.Gates = emptyGates()
 				out.Requirements = []BoardRow{}
@@ -922,6 +928,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 	}
 	if out.Gates == nil {
 		out.Gates = emptyGates()
+	}
+	if out.Environments == nil {
+		out.Environments = []BoardEnvironment{}
 	}
 	return out, err
 }

@@ -25,6 +25,12 @@ WHERE project_id = $1 AND status = 'open'
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
+-- name: LatestClosedVersion :one
+SELECT * FROM version
+WHERE project_id = $1 AND status = 'closed'
+ORDER BY updated_at DESC, created_at DESC, id DESC
+LIMIT 1;
+
 -- name: UpdateVersionScope :one
 UPDATE version SET scope = $2 WHERE id = $1 RETURNING *;
 

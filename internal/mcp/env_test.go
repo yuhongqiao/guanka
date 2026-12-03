@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -108,5 +109,32 @@ func TestAgentRecordsAReleaseAndReadsATestSecret(t *testing.T) {
 	}
 	if !refused.IsError || !strings.Contains(toolText(refused), "AI_READ_NOT_ALLOWED") {
 		t.Fatalf("production read %s", toolText(refused))
+	}
+	hidden, err := svc.CreateCredential(ctx, who, "shop", app.CredentialInput{
+		Name: "不给 AI", Kind: "password", Purpose: "test", Secret: secretText, EnvironmentID: &env.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "get_board", Arguments: map[string]any{}})
+	if err != nil || board.IsError {
+		t.Fatalf("board %v %s", err, toolText(board))
+	}
+	raw, _ := json.Marshal(board.StructuredContent)
+	text := string(raw)
+	if !strings.Contains(text, env.ID.String()) || !strings.Contains(text, cred.ID.String()) || !strings.Contains(text, "测试账号") || strings.Contains(text, secretText) || strings.Contains(text, prod.ID.String()) || strings.Contains(text, hidden.ID.String()) {
+		t.Fatalf("board environments: %s", text)
+	}
+	byName, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "record_deployment", Arguments: map[string]any{
+		"environment": "测试环境", "commit": "abc", "result": "success",
+	}})
+	if err != nil || byName == nil || !byName.IsError || !strings.Contains(toolText(byName), "environment") || !strings.Contains(toolText(byName), "环境的 id 在 get_board 的 environments 里") {
+		t.Fatalf("name %v %s", err, toolText(byName))
+	}
+	unknown, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "record_deployment", Arguments: map[string]any{
+		"environment": "11111111-1111-1111-1111-111111111111", "commit": "abc", "result": "success",
+	}})
+	if err != nil || unknown == nil || !unknown.IsError || !strings.Contains(toolText(unknown), "environment") || !strings.Contains(toolText(unknown), "环境的 id 在 get_board 的 environments 里") || strings.Contains(toolText(unknown), "body.environmentId") {
+		t.Fatalf("unknown environment %v %s", err, toolText(unknown))
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/url"
 	"path"
@@ -16,26 +17,28 @@ import (
 
 // PrototypeHandler serves HTML prototypes on their own origin. It does not read
 // the session cookie and does not set one. The token in the path is the only check.
-func PrototypeHandler(svc *app.Service, publicURL, appSecret string) http.Handler {
+// prototypeURL is PROTOTYPE_URL. Its origin is added to the script, style, image,
+// and font sources so a prototype can load its own files.
+func PrototypeHandler(svc *app.Service, publicURL, prototypeURL, appSecret string) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /p/{token}/{path...}", func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Cache-Control", "no-store")
 		h.Set("Referrer-Policy", "no-referrer")
-		h.Set("Content-Security-Policy", prototypeCSP(publicURL))
+		h.Set("Content-Security-Policy", prototypeCSP(publicURL, prototypeURL))
 		if svc == nil {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
 		project, ok := openPreviewToken(appSecret, r.PathValue("token"), svc.Now())
 		if !ok {
-			w.WriteHeader(http.StatusUnauthorized)
+			writePreviewNote(w, http.StatusUnauthorized, "预览已过期", "预览已过期。回到关卡重新打开原型。", "This preview has expired. Go back to Guanka and open the prototype again.")
 			return
 		}
 		data, err := svc.OpenPrototype(r.Context(), project, r.PathValue("path"))
 		if err != nil {
-			w.WriteHeader(http.StatusNotFound)
+			writePreviewNote(w, http.StatusNotFound, "没有这个文件", "原型里没有这个文件。", "This file is not in the prototype.")
 			return
 		}
 		h.Set("Content-Type", prototypeMedia(r.PathValue("path")))
@@ -44,15 +47,32 @@ func PrototypeHandler(svc *app.Service, publicURL, appSecret string) http.Handle
 	return mux
 }
 
-func prototypeCSP(publicURL string) string {
-	origin := "'none'"
-	if parsed, err := url.Parse(publicURL); err == nil && parsed.Scheme != "" && parsed.Host != "" {
-		candidate := parsed.Scheme + "://" + parsed.Host
-		if !strings.ContainsAny(candidate, " ;'\"") {
-			origin = candidate
-		}
+func writePreviewNote(w http.ResponseWriter, status int, title, zh, en string) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(status)
+	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>%s</title></head><body style=\"font-family:sans-serif;margin:2rem\"><p>%s</p><p>%s</p></body></html>", title, zh, en)
+}
+
+func prototypeCSP(publicURL, prototypeURL string) string {
+	frame := cspOrigin(publicURL)
+	source := cspOrigin(prototypeURL)
+	return "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' " + source +
+		"; style-src 'unsafe-inline' " + source +
+		"; img-src 'self' " + source + " data: blob:; font-src 'self' " + source + " data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors " + frame
+}
+
+// cspOrigin is scheme://host, or 'none' when the address is missing or the
+// candidate contains a character that could break the policy out of the header.
+func cspOrigin(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return "'none'"
 	}
-	return "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; style-src 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-ancestors " + origin
+	candidate := parsed.Scheme + "://" + parsed.Host
+	if strings.ContainsAny(candidate, " ;'\"") {
+		return "'none'"
+	}
+	return candidate
 }
 
 func openPreviewToken(secret, token string, now time.Time) (string, bool) {

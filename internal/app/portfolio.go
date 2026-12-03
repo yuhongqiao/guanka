@@ -258,7 +258,7 @@ func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.
 			Template: profile.Template, Onboarding: profile.Onboarding,
 			CurrentVersion: fact.version, CurrentPhase: fact.phase,
 			Health: health.Level, HealthReasons: health.Reasons,
-			MyTodoCount: todos[profile.Code], AllowedActions: manageActions(row.Role, global),
+			MyTodoCount: todos[profile.Code], AllowedActions: manageActions(row.Role, global, profile.Status),
 		})
 	}
 	return out, nil
@@ -274,11 +274,14 @@ func scoreHealth(status string, fact projectFact, today string) domain.Health {
 	})
 }
 
-func manageActions(role string, global domain.GlobalRole) []string {
-	if global == domain.GlobalAdmin || domain.Allow(domain.Role(role), false, false, domain.ActionManage) == nil {
-		return []string{"edit"}
+func manageActions(role string, global domain.GlobalRole, status string) []string {
+	if global != domain.GlobalAdmin && domain.Allow(domain.Role(role), false, false, domain.ActionManage) != nil {
+		return []string{}
 	}
-	return []string{}
+	if domain.ProjectAcceptsWrite(status) != nil {
+		return []string{"status"}
+	}
+	return []string{"edit"}
 }
 
 func listActions(role domain.GlobalRole, everyone bool) []string {

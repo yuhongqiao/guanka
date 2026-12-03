@@ -105,7 +105,9 @@ func TestRepoBindSyncAndHooks(t *testing.T) {
 	}
 
 	secret := strings.Repeat("p", 32)
-	proto := httptest.NewServer(PrototypeHandler(svc, "http://localhost:3000", secret))
+	openedAt := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	svc.SetNow(func() time.Time { return openedAt })
+	proto := httptest.NewServer(PrototypeHandler(svc, "http://localhost:3000", "", secret))
 	t.Cleanup(proto.Close)
 	svc.SetPrototype(proto.URL, secret)
 	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/repo-docs/file?path="+urlQuery("2_原型/REQ-001-收银.html"), ""), &preview)
@@ -129,6 +131,40 @@ func TestRepoBindSyncAndHooks(t *testing.T) {
 	mainPage := serve(handler, apiJSON(http.MethodGet, "/p/not-a-token/2_原型/REQ-001-收银.html", "", admin))
 	if strings.Contains(mainPage.Body.String(), "收银原型") {
 		t.Fatal("the main site served the prototype")
+	}
+	svc.SetNow(func() time.Time { return openedAt.Add(59 * time.Minute) })
+	still, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	still.Body.Close()
+	if still.StatusCode != http.StatusOK {
+		t.Fatalf("preview inside the hour: %d", still.StatusCode)
+	}
+	svc.SetNow(func() time.Time { return openedAt.Add(time.Hour + time.Second) })
+	expired, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredBody, _ := io.ReadAll(expired.Body)
+	expired.Body.Close()
+	if expired.StatusCode != http.StatusUnauthorized || !strings.Contains(string(expiredBody), "预览已过期。回到关卡重新打开原型。") || !strings.Contains(string(expiredBody), "This preview has expired. Go back to Guanka and open the prototype again.") {
+		t.Fatalf("expired preview %d %s", expired.StatusCode, expiredBody)
+	}
+	svc.SetNow(func() time.Time { return openedAt })
+	slash := strings.LastIndex(preview.PreviewURL, "/")
+	missingReq, err := http.NewRequest(http.MethodGet, preview.PreviewURL[:slash+1]+"missing.html", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missing, err := http.DefaultClient.Do(missingReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	missingBody, _ := io.ReadAll(missing.Body)
+	missing.Body.Close()
+	if missing.StatusCode != http.StatusNotFound || !strings.Contains(string(missingBody), "原型里没有这个文件。") || !strings.Contains(string(missingBody), "This file is not in the prototype.") {
+		t.Fatalf("missing file %d %s", missing.StatusCode, missingBody)
 	}
 
 	svc.SetRepoFetcher(func(context.Context, gitsync.Request) (gitsync.Result, error) {

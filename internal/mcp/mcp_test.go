@@ -40,6 +40,75 @@ func TestToolNames(t *testing.T) {
 	}
 }
 
+func TestRequestReviewRefusesAPrototypeLink(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	svc.SetPrototype("https://preview.example", "preview-secret")
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, who, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, who, "shop", app.VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, who, "shop", app.RequirementInput{Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, who, "shop", app.AgentInput{Name: "助手", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	task, err := svc.CreateRequirementTask(ctx, who, "shop", "REQ-001", app.TaskInput{
+		Phase: "requirement", Name: "写标准", DoneWhen: "可检验", AssigneeAgent: &created.Agent.ID,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CompleteTask(ctx, app.Agent(created.Agent.ID, who.UserID, app.SourceMCP), "shop", task.Ref, "写完了"); err != nil {
+		t.Fatal(err)
+	}
+	configs, err := svc.ListPhaseConfigs(ctx, who, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cfg := range configs {
+		if cfg.Phase == "requirement" {
+			if _, err := svc.UpdatePhaseConfig(ctx, who, "shop", "requirement", "all", cfg.Criteria, []uuid.UUID{who.UserID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint: server.URL, HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: created.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	refused, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "request_review", Arguments: map[string]any{
+		"phase": "requirement", "selfCheck": "已自查",
+		"items": []map[string]any{{"requirement": "REQ-001", "links": []string{"https://preview.example/p/token/index.html"}}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := toolText(refused)
+	if !refused.IsError || !strings.Contains(text, "VALIDATION_FAILED: body.items[0].links[0]") || !strings.Contains(text, "原型预览地址会过期，不能当产物链接。评审页会列出当前的原型版本；要指到某一页，在自查说明里写页面名。") {
+		t.Fatalf("preview link: %s", text)
+	}
+}
+
 func TestAgentCanReadTheBoard(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)

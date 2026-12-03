@@ -623,7 +623,7 @@ func credentialActions(m membership, granted bool) []string {
 	if domain.CanRevealCredential(m.Role, m.Agent, granted) == nil {
 		actions = append(actions, "reveal")
 	}
-	return actions
+	return m.shown(actions)
 }
 
 func cleanFileName(name string) (string, error) {

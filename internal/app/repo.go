@@ -32,7 +32,7 @@ import (
 
 const (
 	repoReadLimit   = 8 << 20
-	previewLifetime = 10 * time.Minute
+	previewLifetime = time.Hour
 )
 
 // RepoView is the repository bound to a project. The credential and the webhook
@@ -901,7 +901,7 @@ func repoActions(m membership) []string {
 	if permitSync(m) == nil {
 		out = append(out, "sync")
 	}
-	return listOf(out)
+	return m.shown(listOf(out))
 }
 
 func normalizeRepo(in RepoInput) RepoInput {

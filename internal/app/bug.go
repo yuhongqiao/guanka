@@ -45,7 +45,9 @@ type Bug struct {
 	Activations    int       `json:"activations"`
 	RowVersion     int       `json:"rowVersion"`
 	AllowedActions []string  `json:"allowedActions"`
+	ResolverKind   string    `json:"resolverKind,omitempty"`
 	ResolverName   string    `json:"resolverName,omitempty"`
+	ResolverOwner  string    `json:"resolverOwner,omitempty"`
 	ResolvedAt     string    `json:"resolvedAt,omitempty"`
 	CloserName     string    `json:"closerName,omitempty"`
 	ClosedAt       string    `json:"closedAt,omitempty"`
@@ -119,6 +121,7 @@ type bugNames struct {
 	sprints      map[uuid.UUID]string
 	cases        map[uuid.UUID]string
 	codes        map[uuid.UUID]string
+	owners       map[uuid.UUID]string
 }
 
 type bugQuery struct {
@@ -559,14 +562,20 @@ func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor A
 	}
 	now := s.Now()
 	var resolvedBy *uuid.UUID
+	var resolverAgent *uuid.UUID
+	kind := string(actor.Kind)
 	if actor.Kind == KindHuman {
 		id := actor.UserID
 		resolvedBy = &id
+	} else if actor.Kind == KindAgent {
+		id := actor.AgentID
+		resolverAgent = &id
 	}
 	reporterKind := row.ReporterKind
 	updated, err := q.ResolveBug(ctx, storedb.ResolveBugParams{
 		ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
 		Resolution: resolution, DuplicateOf: dup, ResolvedBy: resolvedBy, ResolvedAt: &now,
+		ResolverKind: &kind, ResolverAgentID: resolverAgent,
 		AssigneeKind: &reporterKind, AssigneeUserID: row.ReporterUserID, AssigneeAgentID: row.ReporterAgentID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -756,6 +765,12 @@ func (s *Service) loadBugNames(ctx context.Context, q *storedb.Queries, projectI
 		return bugNames{}, err
 	}
 	users, agents := assigneeMaps(members)
+	owners := map[uuid.UUID]string{}
+	for _, member := range members {
+		if member.AgentID != nil {
+			owners[*member.AgentID] = member.OwnerName
+		}
+	}
 	reqs, err := q.ListRequirementsByProject(ctx, projectID)
 	if err != nil {
 		return bugNames{}, err
@@ -789,7 +804,7 @@ func (s *Service) loadBugNames(ctx context.Context, q *storedb.Queries, projectI
 		sprintCodes[row.ID] = row.Code
 	}
 	return bugNames{
-		users: users, agents: agents, requirements: requirements, versions: versionCodes,
+		users: users, agents: agents, owners: owners, requirements: requirements, versions: versionCodes,
 		sprints: sprintCodes, cases: caseCodes, codes: map[uuid.UUID]string{},
 	}, nil
 }
@@ -863,8 +878,13 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 	if row.AssigneeKind != nil {
 		assigneeKind = *row.AssigneeKind
 	}
-	resolver, closer := "", ""
-	if row.ResolvedBy != nil {
+	resolverKind, resolver, resolverOwner, closer := "", "", "", ""
+	if row.ResolverKind != nil && *row.ResolverKind == string(KindAgent) && row.ResolverAgentID != nil {
+		resolverKind = string(KindAgent)
+		resolver = names.agents[*row.ResolverAgentID]
+		resolverOwner = names.owners[*row.ResolverAgentID]
+	} else if row.ResolvedBy != nil {
+		resolverKind = string(KindHuman)
 		resolver = names.users[*row.ResolvedBy]
 	}
 	if row.ClosedBy != nil {
@@ -878,7 +898,8 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeID: assigneeID,
 		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),
-		AllowedActions: actions, ResolverName: resolver, ResolvedAt: stamp(row.ResolvedAt),
+		AllowedActions: actions, ResolverKind: resolverKind, ResolverName: resolver, ResolverOwner: resolverOwner,
+		ResolvedAt: stamp(row.ResolvedAt),
 		CloserName: closer, ClosedAt: stamp(row.ClosedAt),
 		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
 	}, nil
@@ -902,7 +923,7 @@ func bugActions(m membership, row storedb.Bug) []string {
 	if m.can(domain.ActionWorkTask, false) == nil && domain.CanReactivateBug(status, "reason") == nil {
 		out = append(out, "reactivate")
 	}
-	return out
+	return m.shown(out)
 }
 
 func humanReporter(m membership, row storedb.Bug) bool {

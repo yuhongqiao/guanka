@@ -557,12 +557,26 @@ type Rejection struct {
 
 // ReviewItem is one requirement covered by a review, with the links typed at request time.
 type ReviewItem struct {
-	Requirement   string      `json:"requirement"`
-	Name          string      `json:"name"`
-	Links         []string    `json:"links"`
-	MasterDocHint *MasterHint `json:"masterDocHint,omitempty"`
-	ResolvedBugs  []string    `json:"resolvedBugs,omitempty"`
-	NoAcceptance  bool        `json:"noAcceptance,omitempty"`
+	Requirement   string       `json:"requirement"`
+	Name          string       `json:"name"`
+	Links         []string     `json:"links"`
+	MasterDocHint *MasterHint  `json:"masterDocHint,omitempty"`
+	ResolvedBugs  []string     `json:"resolvedBugs,omitempty"`
+	NoAcceptance  bool         `json:"noAcceptance,omitempty"`
+	Tasks         []ReviewTask `json:"tasks"`
+}
+
+// ReviewTask is one task of a covered requirement in the review's phase.
+// It is the task as it is now. AssigneeOwner is set when an AI did the work.
+type ReviewTask struct {
+	Ref           string `json:"ref"`
+	Name          string `json:"name"`
+	AssigneeKind  string `json:"assigneeKind,omitempty"`
+	AssigneeName  string `json:"assigneeName,omitempty"`
+	AssigneeOwner string `json:"assigneeOwner,omitempty"`
+	Status        string `json:"status"`
+	DoneWhen      string `json:"doneWhen"`
+	Evidence      string `json:"evidence"`
 }
 
 // Ballot is one current approver's vote, or a pending seat.
@@ -654,17 +668,38 @@ type CreatedAgent struct {
 
 // Board is the project board for one version.
 type Board struct {
-	Version      *Version        `json:"version"`
-	Versions     []Version       `json:"versions"`
-	Gates        []Gate          `json:"gates"`
-	CurrentPhase string          `json:"currentPhase"`
-	Requirements []BoardRow      `json:"requirements"`
-	Blockers     []Blocker       `json:"blockers"`
-	Dependencies []DependencyRef `json:"dependencies"`
-	Deployments  []Deployment    `json:"deployments"`
-	PendingMine  int             `json:"pendingMine"`
-	RepoBound    bool            `json:"repoBound"`
-	LintOpen     int             `json:"lintOpen"`
+	Version      *Version           `json:"version"`
+	Versions     []Version          `json:"versions"`
+	Gates        []Gate             `json:"gates"`
+	CurrentPhase string             `json:"currentPhase"`
+	Requirements []BoardRow         `json:"requirements"`
+	Blockers     []Blocker          `json:"blockers"`
+	Dependencies []DependencyRef    `json:"dependencies"`
+	Deployments  []Deployment       `json:"deployments"`
+	PendingMine  int                `json:"pendingMine"`
+	RepoBound    bool               `json:"repoBound"`
+	LintOpen     int                `json:"lintOpen"`
+	Environments []BoardEnvironment `json:"environments"`
+}
+
+// BoardEnvironment is one environment an AI can deploy to. Credentials lists
+// only test secrets marked for an AI, and never includes the secret itself.
+type BoardEnvironment struct {
+	ID              uuid.UUID         `json:"id"`
+	Name            string            `json:"name"`
+	Purpose         string            `json:"purpose"`
+	URL             string            `json:"url"`
+	Note            string            `json:"note"`
+	DeployedVersion string            `json:"deployedVersion"`
+	DeployedCommit  string            `json:"deployedCommit"`
+	Credentials     []BoardCredential `json:"credentials"`
+}
+
+// BoardCredential names a test secret an AI may read. The content stays out.
+type BoardCredential struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
+	Kind string    `json:"kind"`
 }
 
 // Gate is one column of the version gate.

@@ -424,7 +424,7 @@ func (s *Service) onboardingView(ctx context.Context, q *storedb.Queries, m memb
 		Instructions: onboardingInstructions(s.publicURL, m.Project.Code),
 		RepoBound:    repoBound, LastSyncAt: lastAt, LastSyncOk: lastOK,
 		ImportedRequirements: int(imported), BackfilledPhases: int(backfilled), Dependencies: int(dependencies),
-		AllowedActions: actions, Requirements: requirements,
+		AllowedActions: m.shown(actions), Requirements: requirements,
 	}, nil
 }
 

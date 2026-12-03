@@ -458,7 +458,7 @@ SET sprint_id = $1
 WHERE id = $2
   AND project_id = $3
   AND found_version_id = $4
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type SetBugSprintParams struct {
@@ -509,6 +509,8 @@ func (q *Queries) SetBugSprint(ctx context.Context, arg SetBugSprintParams) (Bug
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }

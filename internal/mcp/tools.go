@@ -13,7 +13,7 @@ import (
 )
 
 func registerTools(server *sdkmcp.Server) {
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, unfinished external dependencies, and recent deployments."}, getBoard)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, unfinished external dependencies, recent deployments, and environments (id, name, purpose, url, login note, current version and commit, plus the id, name, and kind of test credentials an AI may read, without the secret)."}, getBoard)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, related external dependencies, environments it is deployed to, and the latest comments."}, getRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours. sprint=current lists the sprint in progress."}, listTasks)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
@@ -30,7 +30,7 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "upload_attachment", Description: "Attach a base64 file to a requirement, task, bug, or dependency. One file cannot exceed the upload limit. This tool does not use the HTTP upload header. Callers of POST /api/projects/{project}/attachments must send X-Guanka-Upload: 1 and form fields objectType, objectId, and file."}, uploadAttachment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "complete_task", Description: "Complete a task you claimed. Evidence is required: 测试命令和结果、提交号."}, completeTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "release_task", Description: "Release a task you claimed."}, releaseTask)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done."}, requestReview)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "request_review", Description: "Ask for phase acceptance. Covered requirements must be in progress and their tasks done. Artifact links must not be prototype preview URLs."}, requestReview)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "add_comment", Description: "Comment on requirement:REQ-012, task:<uuid>, review:<uuid>, bug:BUG-12, or dependency:<uuid>."}, addComment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "report_blocker", Description: "Report a blocker and mark the current workable phase of each requirement. dependencyId optionally links an external dependency."}, reportBlocker)
 	registerDependencyTools(server)

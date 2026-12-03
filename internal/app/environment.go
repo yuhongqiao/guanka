@@ -286,7 +286,40 @@ func environmentActions(m membership) []string {
 	if m.can(domain.ActionWorkTask, false) == nil && domain.CanRecordDeployment(m.Role, m.Agent) == nil {
 		actions = append(actions, "deploy")
 	}
-	return actions
+	return m.shown(actions)
+}
+
+func (s *Service) attachBoardEnvironments(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, out *Board) error {
+	rows, err := q.ListEnvironments(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	creds, err := q.ListCredentials(ctx, storedb.ListCredentialsParams{ProjectID: projectID})
+	if err != nil {
+		return err
+	}
+	byEnv := map[uuid.UUID][]BoardCredential{}
+	for _, cred := range creds {
+		if cred.EnvironmentID == nil || cred.Purpose != string(domain.CredentialTest) || !cred.AllowAi {
+			continue
+		}
+		byEnv[*cred.EnvironmentID] = append(byEnv[*cred.EnvironmentID], BoardCredential{
+			ID: cred.ID, Name: cred.Name, Kind: cred.Kind,
+		})
+	}
+	out.Environments = make([]BoardEnvironment, 0, len(rows))
+	for _, row := range rows {
+		items := byEnv[row.ID]
+		if items == nil {
+			items = []BoardCredential{}
+		}
+		out.Environments = append(out.Environments, BoardEnvironment{
+			ID: row.ID, Name: row.Name, Purpose: row.Purpose, URL: row.Url, Note: row.Note,
+			DeployedVersion: row.DeployedVersionCode, DeployedCommit: row.DeployedCommit,
+			Credentials: items,
+		})
+	}
+	return nil
 }
 
 func nilID(id *uuid.UUID) *uuid.UUID {

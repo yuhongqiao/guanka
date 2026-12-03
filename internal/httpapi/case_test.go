@@ -160,7 +160,7 @@ func TestCaseAndRunHTTP(t *testing.T) {
 	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/bugs/BUG-1", "", cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"sourceCase":"C-1"`) || !strings.Contains(rec.Body.String(), `"requirement":"REQ-001"`) ||
-		!strings.Contains(rec.Body.String(), "expected: 出现表单") || !strings.Contains(rec.Body.String(), "actual: 按钮没反应") || !strings.Contains(rec.Body.String(), `"severity":1`) {
+		!strings.Contains(rec.Body.String(), "预期：出现表单") || !strings.Contains(rec.Body.String(), "**实际结果**：按钮没反应") || !strings.Contains(rec.Body.String(), `"severity":1`) {
 		t.Fatalf("bug from case %d %s", rec.Code, rec.Body.String())
 	}
 	rec = serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/test-runs/TR-1/cases/C-1/bug", `{"severity":2}`, cookie))
@@ -310,7 +310,7 @@ func TestTestingGateFlow(t *testing.T) {
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/bugs/BUG-1", "", cookie))
 	bug := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(bug, `"sourceCase":"C-1"`) || !strings.Contains(bug, `"requirement":"REQ-001"`) ||
-		!strings.Contains(bug, "expected: 出现表单") || !strings.Contains(bug, "actual: 按钮没反应") || !strings.Contains(bug, "已登录") || !strings.Contains(bug, `"severity":1`) {
+		!strings.Contains(bug, "预期：出现表单") || !strings.Contains(bug, "**实际结果**：按钮没反应") || !strings.Contains(bug, "已登录") || !strings.Contains(bug, `"severity":1`) {
 		t.Fatalf("linked bug %d %s", rec.Code, bug)
 	}
 	var filed struct {

@@ -15,11 +15,11 @@ import (
 func registerMasterTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_master_doc",
-		Description: "Read one master document: requirements, prototype, design, or test_plan. Omit version and baseline for the current version. Pass a version number or a baseline name, not both. Markdown returns the source. A file returns its name, size, and an authenticated download path.",
+		Description: "Read one master document: requirements, prototype, design, or test_plan. Omit version and baseline for the current version. Pass a version number or a baseline name, not both. Markdown returns the source. A file returns its name, size, and an authenticated download path. previewUrl is valid for one hour, only for looking at it now, and must not be pasted into an acceptance request or a document.",
 	}, getMasterDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "submit_master_doc",
-		Description: "Submit a new master-document version. Send markdown in body, or a base64 file with fileName, not both. note says what changed. requirements are requirement codes in this project. This does not take a baseline. A prototype zip needs index.html. When every kept file is in one top-level folder that contains index.html, that folder is the root. __MACOSX and .DS_Store are ignored.",
+		Description: "Submit a new master-document version. Send markdown in body, or a base64 file with fileName, not both. note says what changed. requirements are requirement codes in this project. This does not take a baseline. A prototype zip needs index.html. When every kept file is in one top-level folder that contains index.html, that folder is the root. __MACOSX and .DS_Store are ignored. previewUrl is valid for one hour, only for looking at it now, and must not be pasted into an acceptance request or a document.",
 	}, submitMasterDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "list_baselines",

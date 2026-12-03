@@ -452,7 +452,7 @@ func taskView(m membership, row storedb.Task, ref, req, version, assignee string
 		Version: version, AssigneeKind: kind, AssigneeName: assignee, AssigneeID: assigneeID(row),
 		Priority: int(row.Priority), DueOn: formatDate(row.DueOn), EstimateHours: row.EstimateHours,
 		SpentHours: row.SpentHours, RemainingHours: row.RemainingHours,
-		Overdue: domain.TaskOverdue(row.DueOn, status, time.Now()), AllowedActions: actions,
+		Overdue: domain.TaskOverdue(row.DueOn, status, time.Now()), AllowedActions: m.shown(actions),
 	}
 }
 

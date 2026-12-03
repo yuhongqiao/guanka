@@ -97,7 +97,7 @@ func TestBugWorkflow(t *testing.T) {
 		t.Fatal("self duplicate was accepted")
 	}
 	resolved, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", other.Code, edited.RowVersion)
-	if err != nil || resolved.Status != "resolved" || resolved.DuplicateOf != other.Code || resolved.AssigneeID != businessUser.ID.String() {
+	if err != nil || resolved.Status != "resolved" || resolved.DuplicateOf != other.Code || resolved.AssigneeID != businessUser.ID.String() || resolved.ResolverKind != "human" || resolved.ResolverName != "开发" {
 		t.Fatalf("resolve: %+v %v", resolved, err)
 	}
 	if _, err := svc.CloseBug(ctx, dev, "shop", opened.Code, resolved.RowVersion); !isCode(err, domain.CodeForbidden) {
@@ -111,7 +111,7 @@ func TestBugWorkflow(t *testing.T) {
 		t.Fatalf("reactivate reason: %v", err)
 	}
 	again, err := svc.ReactivateBug(ctx, dev, "shop", opened.Code, "还能复现", closed.RowVersion)
-	if err != nil || again.Status != "active" || again.Activations != 1 || again.Resolution != "" {
+	if err != nil || again.Status != "active" || again.Activations != 1 || again.Resolution != "" || again.ResolverKind != "" || again.ResolverName != "" || again.ResolvedAt != "" {
 		t.Fatalf("reactivate: %+v %v", again, err)
 	}
 
@@ -140,7 +140,7 @@ func TestBugWorkflow(t *testing.T) {
 		t.Fatalf("agent report: %+v %v", agentBug, err)
 	}
 	agentResolved, err := svc.ResolveBug(ctx, agent, "shop", agentBug.Code, "wontfix", "", agentBug.RowVersion)
-	if err != nil || agentResolved.Status != "resolved" || agentResolved.AssigneeID != created.Agent.ID.String() {
+	if err != nil || agentResolved.Status != "resolved" || agentResolved.AssigneeID != created.Agent.ID.String() || agentResolved.ResolverKind != "agent" || agentResolved.ResolverName != "助手" || agentResolved.ResolverOwner == "" {
 		t.Fatalf("agent resolve: %+v %v", agentResolved, err)
 	}
 	if _, err := svc.CloseBug(ctx, agent, "shop", agentBug.Code, agentResolved.RowVersion); !isCode(err, domain.CodeForbidden) {

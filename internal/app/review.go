@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +59,14 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 	}
 	if len(in.Items) == 0 {
 		return Review{}, invalid("body.items", "name at least one requirement")
+	}
+	cleaned := make([][]string, len(in.Items))
+	for i, item := range in.Items {
+		links, err := cleanLinks(item.Links, s.prototypeURL, i)
+		if err != nil {
+			return Review{}, err
+		}
+		cleaned[i] = links
 	}
 	var out Review
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -143,10 +153,7 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 			return err
 		}
 		for i, id := range ids {
-			links, err := cleanLinks(in.Items[i].Links)
-			if err != nil {
-				return err
-			}
+			links := cleaned[i]
 			raw, err := json.Marshal(links)
 			if err != nil {
 				return err
@@ -669,6 +676,9 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 			nameOf[*member.UserID] = member.DisplayName
 		}
 	}
+	if err := attachReviewTasks(ctx, q, m.Project.ID, row.Phase, items, viewItems, members); err != nil {
+		return Review{}, err
+	}
 	ballots := make([]Ballot, 0, len(approvers))
 	voted := false
 	for _, id := range approvers {
@@ -748,7 +758,7 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		OwnerName: owner, Items: viewItems, Approvers: ballots, Criteria: texts,
 		Testing: []TestingFact{}, ApprovedTesting: []TestingFact{}, TestGaps: []TestGap{},
 		ApprovedDocs: approved, CurrentDocs: current, Previous: previous, Next: next,
-		AllowedActions: actions, CreatedAt: row.CreatedAt,
+		AllowedActions: m.shown(actions), CreatedAt: row.CreatedAt,
 	}
 	if row.Phase == string(domain.PhaseTesting) || row.Phase == string(domain.PhaseRelease) {
 		g, err := s.loadTestGraph(ctx, q, m.Project.ID)
@@ -870,19 +880,75 @@ func normalizeChecks(texts []string, got []Check) ([]Check, error) {
 	return out, nil
 }
 
-func cleanLinks(links []string) ([]string, error) {
+// prototypeLinkRefusal is the reason a preview address cannot be stored on a review.
+const prototypeLinkRefusal = "原型预览地址会过期，不能当产物链接。评审页会列出当前的原型版本；要指到某一页，在自查说明里写页面名。"
+
+func cleanLinks(links []string, prototypeURL string, item int) ([]string, error) {
 	out := make([]string, 0, len(links))
-	for _, link := range links {
+	for j, link := range links {
 		link = trim(link)
 		if link == "" {
 			continue
 		}
+		loc := fmt.Sprintf("body.items[%d].links[%d]", item, j)
 		if !domain.AcceptArtifactLink(link) {
-			return nil, invalid("body.links", "links must be http or https")
+			return nil, invalid(loc, "links must be http or https")
+		}
+		if domain.PrototypePreviewLink(link, prototypeURL) {
+			return nil, invalid(loc, prototypeLinkRefusal)
 		}
 		out = append(out, link)
 	}
 	return out, nil
+}
+
+func attachReviewTasks(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, phase string, items []storedb.ListReviewItemsRow, view []ReviewItem, members []storedb.ListProjectMembersRow) error {
+	tasks, err := q.ListTasksInProject(ctx, projectID)
+	if err != nil {
+		return err
+	}
+	users, agents := assigneeMaps(members)
+	owners := map[uuid.UUID]string{}
+	for _, member := range members {
+		if member.AgentID != nil {
+			owners[*member.AgentID] = member.OwnerName
+		}
+	}
+	byReq := map[uuid.UUID][]storedb.Task{}
+	for _, task := range tasks {
+		if task.RequirementID == nil || task.Phase != phase {
+			continue
+		}
+		byReq[*task.RequirementID] = append(byReq[*task.RequirementID], task)
+	}
+	for i := range view {
+		rows := byReq[items[i].RequirementID]
+		slices.SortStableFunc(rows, func(a, b storedb.Task) int {
+			if a.Number != b.Number {
+				return int(a.Number - b.Number)
+			}
+			return strings.Compare(a.Code, b.Code)
+		})
+		view[i].Tasks = make([]ReviewTask, 0, len(rows))
+		for _, task := range rows {
+			item := ReviewTask{
+				Ref: items[i].Code + "/" + task.Code, Name: task.Name, Status: task.Status,
+				DoneWhen: task.DoneWhen, Evidence: task.Evidence,
+			}
+			if task.AssigneeKind != nil {
+				item.AssigneeKind = *task.AssigneeKind
+			}
+			if task.AssigneeUserID != nil {
+				item.AssigneeName = users[*task.AssigneeUserID]
+			}
+			if task.AssigneeAgentID != nil {
+				item.AssigneeName = agents[*task.AssigneeAgentID]
+				item.AssigneeOwner = owners[*task.AssigneeAgentID]
+			}
+			view[i].Tasks = append(view[i].Tasks, item)
+		}
+	}
+	return nil
 }
 
 func containsID(ids []uuid.UUID, id uuid.UUID) bool {

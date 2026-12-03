@@ -303,7 +303,7 @@ func TestMasterDocSafety(t *testing.T) {
 		t.Fatalf("preview without sandbox %+v", kindOf(live, "prototype").Current)
 	}
 	secret := strings.Repeat("p", 32)
-	proto := httptest.NewServer(PrototypeHandler(svc, "http://localhost:3000", secret))
+	proto := httptest.NewServer(PrototypeHandler(svc, "http://localhost:3000", "", secret))
 	t.Cleanup(proto.Close)
 	svc.SetPrototype(proto.URL, secret)
 	live = masterPage(t, handler, admin, "")

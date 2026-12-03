@@ -134,7 +134,7 @@ func (s *Service) ListAgents(ctx context.Context, actor Actor, project string) (
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionManage, false); err != nil {
+		if err := m.permit(domain.ActionManage, false); err != nil {
 			return err
 		}
 		rows, err := q.ListAgents(ctx, m.Project.ID)

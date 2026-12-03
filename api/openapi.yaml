@@ -408,6 +408,10 @@ components:
           items:
             $ref: "#/components/schemas/Deployment"
           type: array
+        environments:
+          items:
+            $ref: "#/components/schemas/BoardEnvironment"
+          type: array
         gates:
           items:
             $ref: "#/components/schemas/Gate"
@@ -442,6 +446,52 @@ components:
         - pendingMine
         - repoBound
         - lintOpen
+        - environments
+      type: object
+    BoardCredential:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
+        - kind
+      type: object
+    BoardEnvironment:
+      additionalProperties: false
+      properties:
+        credentials:
+          items:
+            $ref: "#/components/schemas/BoardCredential"
+          type: array
+        deployedCommit:
+          type: string
+        deployedVersion:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        note:
+          type: string
+        purpose:
+          type: string
+        url:
+          type: string
+      required:
+        - id
+        - name
+        - purpose
+        - url
+        - note
+        - deployedVersion
+        - deployedCommit
+        - credentials
       type: object
     BoardRow:
       additionalProperties: false
@@ -574,7 +624,11 @@ components:
           type: string
         resolvedAt:
           type: string
+        resolverKind:
+          type: string
         resolverName:
+          type: string
+        resolverOwner:
           type: string
         rowVersion:
           format: int64
@@ -1189,27 +1243,6 @@ components:
         - userId
         - name
       type: object
-    CredentialName:
-      additionalProperties: false
-      properties:
-        allowAi:
-          type: boolean
-        allowedActions:
-          items:
-            type: string
-          type: array
-        id:
-          type: string
-        kind:
-          type: string
-        name:
-          type: string
-        purpose:
-          type: string
-      required:
-        - id
-        - name
-      type: object
     CredentialPatchBody:
       additionalProperties: false
       properties:
@@ -1610,7 +1643,7 @@ components:
           type: string
         credentials:
           items:
-            $ref: "#/components/schemas/CredentialName"
+            $ref: "#/components/schemas/Credential"
           type: array
         id:
           type: string
@@ -4404,10 +4437,15 @@ components:
           items:
             type: string
           type: array
+        tasks:
+          items:
+            $ref: "#/components/schemas/ReviewTask"
+          type: array
       required:
         - requirement
         - name
         - links
+        - tasks
       type: object
     ReviewNeighbor:
       additionalProperties: false
@@ -4423,6 +4461,32 @@ components:
         - id
         - status
         - createdAt
+      type: object
+    ReviewTask:
+      additionalProperties: false
+      properties:
+        assigneeKind:
+          type: string
+        assigneeName:
+          type: string
+        assigneeOwner:
+          type: string
+        doneWhen:
+          type: string
+        evidence:
+          type: string
+        name:
+          type: string
+        ref:
+          type: string
+        status:
+          type: string
+      required:
+        - ref
+        - name
+        - status
+        - doneWhen
+        - evidence
       type: object
     RunBody:
       additionalProperties: false
@@ -4452,6 +4516,14 @@ components:
         bug:
           type: string
         case:
+          type: string
+        executedAt:
+          type: string
+        executorKind:
+          type: string
+        executorName:
+          type: string
+        executorOwner:
           type: string
         precondition:
           type: string

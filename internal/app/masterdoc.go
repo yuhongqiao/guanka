@@ -458,7 +458,7 @@ func (s *Service) MasterPage(ctx context.Context, actor Actor, project, baseline
 			actions = append(actions, "baseline")
 		}
 		out = MasterPage{
-			Viewing: viewing, Baseline: chosen, Baselines: baselines, AllowedActions: actions,
+			Viewing: viewing, Baseline: chosen, Baselines: baselines, AllowedActions: m.shown(actions),
 			PrototypePreview: s.prototypeURL != "" && s.appSecret != "",
 			Docs:             docs, Requirements: reqs, Testing: testing,
 		}

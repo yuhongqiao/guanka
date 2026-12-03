@@ -127,6 +127,7 @@ type testGraph struct {
 	requirements []storedb.Requirement
 	users        map[uuid.UUID]string
 	agents       map[uuid.UUID]string
+	owners       map[uuid.UUID]string
 	caseByID     map[uuid.UUID]storedb.TestCase
 	runByID      map[uuid.UUID]storedb.TestRun
 	bugByID      map[uuid.UUID]storedb.Bug
@@ -492,6 +493,12 @@ func (s *Service) loadTestGraph(ctx context.Context, q *storedb.Queries, project
 		return g, err
 	}
 	g.users, g.agents = assigneeMaps(members)
+	g.owners = map[uuid.UUID]string{}
+	for _, member := range members {
+		if member.AgentID != nil {
+			g.owners[*member.AgentID] = member.OwnerName
+		}
+	}
 	g.caseByID = map[uuid.UUID]storedb.TestCase{}
 	g.runByID = map[uuid.UUID]storedb.TestRun{}
 	g.bugByID = map[uuid.UUID]storedb.Bug{}
@@ -570,7 +577,7 @@ func caseActions(m membership) []string {
 	if m.can(domain.ActionWorkTask, false) != nil {
 		return []string{}
 	}
-	return []string{"edit"}
+	return m.shown([]string{"edit"})
 }
 
 func caseVisible(row storedb.TestCase, g testGraph, query caseQuery, runID *uuid.UUID) bool {

@@ -465,7 +465,7 @@ func (s *Service) loadVersion(ctx context.Context, q *storedb.Queries, row store
 
 func versionActions(m membership) []string {
 	if m.can(domain.ActionManage, false) == nil {
-		return []string{"edit"}
+		return m.shown([]string{"edit"})
 	}
 	return []string{}
 }

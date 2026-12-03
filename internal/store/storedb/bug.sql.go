@@ -22,7 +22,7 @@ WHERE id = $4
   AND project_id = $5
   AND status = 'active'
   AND version = $6
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type AssignBugParams struct {
@@ -77,6 +77,8 @@ func (q *Queries) AssignBug(ctx context.Context, arg AssignBugParams) (Bug, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
@@ -91,7 +93,7 @@ WHERE id = $3
   AND project_id = $4
   AND status = 'resolved'
   AND version = $5
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type CloseBugParams struct {
@@ -144,12 +146,14 @@ func (q *Queries) CloseBug(ctx context.Context, arg CloseBugParams) (Bug, error)
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
 
 const getBugByCode = `-- name: GetBugByCode :one
-SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id FROM bug
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id FROM bug
 WHERE project_id = $1 AND upper(code) = upper($2)
 `
 
@@ -194,12 +198,14 @@ func (q *Queries) GetBugByCode(ctx context.Context, arg GetBugByCodeParams) (Bug
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
 
 const getBugInProject = `-- name: GetBugInProject :one
-SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id FROM bug
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id FROM bug
 WHERE id = $1 AND project_id = $2
 `
 
@@ -244,6 +250,8 @@ func (q *Queries) GetBugInProject(ctx context.Context, arg GetBugInProjectParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
@@ -261,7 +269,7 @@ INSERT INTO bug (
     $12, $13, $14,
     $15, $16, $17, $18
 )
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type InsertBugParams struct {
@@ -340,6 +348,8 @@ func (q *Queries) InsertBug(ctx context.Context, arg InsertBugParams) (Bug, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
@@ -380,7 +390,7 @@ func (q *Queries) ListOpenSevereBugs(ctx context.Context, projectID uuid.UUID) (
 }
 
 const listProjectBugs = `-- name: ListProjectBugs :many
-SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id FROM bug
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id FROM bug
 WHERE project_id = $1
 ORDER BY number DESC
 `
@@ -427,6 +437,8 @@ func (q *Queries) ListProjectBugs(ctx context.Context, projectID uuid.UUID) ([]B
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.SprintID,
+			&i.ResolverKind,
+			&i.ResolverAgentID,
 		); err != nil {
 			return nil, err
 		}
@@ -499,6 +511,8 @@ UPDATE bug SET
     resolution = '',
     duplicate_of = NULL,
     resolved_by = NULL,
+    resolver_kind = NULL,
+    resolver_agent_id = NULL,
     resolved_at = NULL,
     closed_by = NULL,
     closed_at = NULL,
@@ -508,7 +522,7 @@ WHERE id = $1
   AND project_id = $2
   AND status IN ('resolved', 'closed')
   AND version = $3
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type ReactivateBugParams struct {
@@ -553,6 +567,8 @@ func (q *Queries) ReactivateBug(ctx context.Context, arg ReactivateBugParams) (B
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
@@ -563,22 +579,26 @@ UPDATE bug SET
     resolution = $1,
     duplicate_of = $2,
     resolved_by = $3,
-    resolved_at = $4,
-    assignee_kind = $5,
-    assignee_user_id = $6,
-    assignee_agent_id = $7,
+    resolver_kind = $4,
+    resolver_agent_id = $5,
+    resolved_at = $6,
+    assignee_kind = $7,
+    assignee_user_id = $8,
+    assignee_agent_id = $9,
     version = version + 1
-WHERE id = $8
-  AND project_id = $9
+WHERE id = $10
+  AND project_id = $11
   AND status = 'active'
-  AND version = $10
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+  AND version = $12
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type ResolveBugParams struct {
 	Resolution      string
 	DuplicateOf     *uuid.UUID
 	ResolvedBy      *uuid.UUID
+	ResolverKind    *string
+	ResolverAgentID *uuid.UUID
 	ResolvedAt      *time.Time
 	AssigneeKind    *string
 	AssigneeUserID  *uuid.UUID
@@ -593,6 +613,8 @@ func (q *Queries) ResolveBug(ctx context.Context, arg ResolveBugParams) (Bug, er
 		arg.Resolution,
 		arg.DuplicateOf,
 		arg.ResolvedBy,
+		arg.ResolverKind,
+		arg.ResolverAgentID,
 		arg.ResolvedAt,
 		arg.AssigneeKind,
 		arg.AssigneeUserID,
@@ -635,6 +657,8 @@ func (q *Queries) ResolveBug(ctx context.Context, arg ResolveBugParams) (Bug, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }
@@ -654,7 +678,7 @@ UPDATE bug SET
 WHERE id = $10
   AND project_id = $11
   AND version = $12
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
 `
 
 type UpdateBugParams struct {
@@ -721,6 +745,8 @@ func (q *Queries) UpdateBug(ctx context.Context, arg UpdateBugParams) (Bug, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
 	)
 	return i, err
 }

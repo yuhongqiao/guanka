@@ -16,7 +16,7 @@ import (
 
 // TestRepoFlow walks 产品全貌 §3 steps 2 and 6: a requirement from the register
 // is linked by the repository, the board shows the spec check, a fix clears it,
-// and the prototype link is what the next review can open.
+// and a prototype preview address is refused as an artifact link.
 func TestRepoFlow(t *testing.T) {
 	handler, svc, _, admin := repoAdmin(t)
 	me := decodeID(t, callOK(t, handler, admin, http.MethodGet, "/api/auth/me", ""))
@@ -77,7 +77,7 @@ func TestRepoFlow(t *testing.T) {
 	}
 
 	secret := strings.Repeat("p", 32)
-	proto := httptest.NewServer(PrototypeHandler(svc, "http://localhost:3000", secret))
+	proto := httptest.NewServer(PrototypeHandler(svc, "http://localhost:3000", "", secret))
 	t.Cleanup(proto.Close)
 	svc.SetPrototype(proto.URL, secret)
 	var preview struct {
@@ -99,10 +99,16 @@ func TestRepoFlow(t *testing.T) {
 		t.Fatalf("after the fix sync %+v board %+v", synced, board)
 	}
 
+	rejected := serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/reviews", fmt.Sprintf(
+		`{"version":"v1.0","phase":"requirement","selfCheck":"对照了仓库里的原型","items":[{"requirement":"REQ-001","links":[%q]}]}`, preview.PreviewURL), admin))
+	if rejected.Code != http.StatusUnprocessableEntity || !strings.Contains(rejected.Body.String(), "原型预览地址会过期") {
+		t.Fatalf("preview link %d %s", rejected.Code, rejected.Body.String())
+	}
+	const kept = "https://files.example/cashier.html"
 	review := callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/reviews", fmt.Sprintf(
-		`{"version":"v1.0","phase":"requirement","selfCheck":"对照了仓库里的原型","items":[{"requirement":"REQ-001","links":[%q]}]}`, preview.PreviewURL))
-	if !strings.Contains(string(review), preview.PreviewURL) {
-		t.Fatalf("review did not keep the prototype link: %s", review)
+		`{"version":"v1.0","phase":"requirement","selfCheck":"对照了仓库里的原型","items":[{"requirement":"REQ-001","links":[%q]}]}`, kept))
+	if !strings.Contains(string(review), kept) {
+		t.Fatalf("review did not keep the document link: %s", review)
 	}
 }
 
