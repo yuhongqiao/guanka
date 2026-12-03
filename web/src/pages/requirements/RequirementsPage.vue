@@ -5,6 +5,9 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
+import ListPager from '@/components/ListPager.vue'
+import SearchField from '@/components/SearchField.vue'
+import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import PhaseMark from '@/components/templates/PhaseMark.vue'
@@ -17,6 +20,7 @@ import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
+import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
@@ -53,10 +57,7 @@ const filters = computed(() => ({
   sort: queryText(route.query.sort),
   order: queryText(route.query.order) === 'desc' ? 'desc' : 'asc',
 }))
-const offset = computed(() => {
-  const n = Number(queryText(route.query.offset))
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
-})
+const offset = computed(() => listOffset(route.query.offset))
 const filtered = computed(
   () =>
     filters.value.q !== '' ||
@@ -90,13 +91,15 @@ function clearFilters() {
 }
 
 function toggleSort(key: string) {
-  const order = filters.value.sort === key && filters.value.order === 'asc' ? 'desc' : 'asc'
-  setQuery({ sort: key, order })
+  setQuery(nextSort(filters.value.sort, queryText(route.query.order), key))
 }
 
-function ariaSort(key: string) {
-  if (filters.value.sort !== key) return 'none'
-  return filters.value.order === 'desc' ? 'descending' : 'ascending'
+function headerSort(key: string) {
+  return ariaSort(filters.value.sort, queryText(route.query.order), key)
+}
+
+function setOffset(next: number) {
+  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
 }
 
 const { data: projectInfo } = useQuery({
@@ -156,6 +159,7 @@ const humans = computed(() =>
   (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
 )
 const items = computed(() => page.value?.items ?? [])
+const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
 
 function versionPassed(code: string) {
   if (!code) return false
@@ -338,12 +342,10 @@ async function download() {
     </template>
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearFilters">
-        <Input
+        <SearchField
           :model-value="filters.q"
-          name="q"
-          :placeholder="t('requirements.search')"
-          :aria-label="t('requirements.search')"
-          @update:model-value="setQuery({ q: $event || undefined })"
+          :label="t('requirements.search')"
+          @search="setQuery({ q: $event || undefined })"
         />
         <Select
           :model-value="filters.version"
@@ -454,29 +456,23 @@ async function download() {
           <thead>
             <tr class="border-b text-left">
               <th class="p-2"></th>
-              <th class="p-2" :aria-sort="ariaSort('code')">
-                <button type="button" @click="toggleSort('code')">
-                  {{ t('board.requirement') }}
-                </button>
-              </th>
-              <th class="p-2" :aria-sort="ariaSort('name')">
-                <button type="button" @click="toggleSort('name')">{{ t('board.name') }}</button>
-              </th>
+              <SortHeader :order="headerSort('code')" @sort="toggleSort('code')">
+                {{ t('board.requirement') }}
+              </SortHeader>
+              <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
+                {{ t('board.name') }}
+              </SortHeader>
               <th class="p-2">{{ t('requirements.version') }}</th>
               <th class="p-2">{{ t('requirements.phase') }}</th>
               <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
-              <th class="p-2" :aria-sort="ariaSort('priority')">
-                <button type="button" @click="toggleSort('priority')">
-                  {{ t('priority.label') }}
-                </button>
-              </th>
+              <SortHeader :order="headerSort('priority')" @sort="toggleSort('priority')">
+                {{ t('priority.label') }}
+              </SortHeader>
               <th class="p-2">{{ t('requirement.owner') }}</th>
               <th class="p-2">{{ t('requirements.tasks') }}</th>
-              <th class="p-2" :aria-sort="ariaSort('updated')">
-                <button type="button" @click="toggleSort('updated')">
-                  {{ t('requirements.updated') }}
-                </button>
-              </th>
+              <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+                {{ t('requirements.updated') }}
+              </SortHeader>
             </tr>
           </thead>
           <tbody>
@@ -518,25 +514,13 @@ async function download() {
         </table>
       </div>
     </AsyncState>
-    <template v-if="offset > 0 || (page?.total ?? 0) > pageSize" #pager>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset <= 0"
-        @click="
-          setQuery({ offset: offset - pageSize > 0 ? String(offset - pageSize) : undefined }, false)
-        "
-      >
-        {{ t('nav.prev') }}
-      </Button>
-      <Button
-        variant="ghost"
-        type="button"
-        :disabled="offset + pageSize >= (page?.total ?? 0)"
-        @click="setQuery({ offset: String(offset + pageSize) }, false)"
-      >
-        {{ t('nav.next') }}
-      </Button>
+    <template v-if="pager.visible" #pager>
+      <ListPager
+        :offset="offset"
+        :total="page?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </template>
     <Dialog :open="showMove" :title="t('requirements.move')" @close="showMove = false">
       <form id="move-requirements" class="space-y-3" @submit.prevent="move">
