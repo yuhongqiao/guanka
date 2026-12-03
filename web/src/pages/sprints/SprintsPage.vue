@@ -15,6 +15,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { errorText } from '@/lib/errors'
+import { sprintCodeAndName } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
 
 const route = useRoute()
@@ -170,7 +171,7 @@ async function create() {
                     class="font-medium text-primary"
                     :to="`/projects/${project}/sprints/${item.id}`"
                   >
-                    {{ item.code }} {{ item.name }}
+                    {{ sprintCodeAndName(item.code, item.name) }}
                   </RouterLink>
                   <p v-if="item.goal" class="text-muted">{{ item.goal }}</p>
                 </td>

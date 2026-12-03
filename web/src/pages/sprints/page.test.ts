@@ -47,7 +47,21 @@ describe('sprints page', () => {
         })
       }
       if (url.pathname.endsWith('/sprints') && init?.method === 'POST') return json(sprint)
-      if (url.pathname.endsWith('/sprints')) return json({ items: [sprint], total: 1 })
+      if (url.pathname.endsWith('/sprints')) {
+        return json({
+          items: [
+            sprint,
+            {
+              ...sprint,
+              id: '00000000-0000-0000-0000-0000000000s2',
+              code: 'S2',
+              name: 'S2',
+              goal: '',
+            },
+          ],
+          total: 2,
+        })
+      }
       return json({ items: [], total: 0 })
     })
     const wrapper = await mountApp('/projects/shop/sprints')
@@ -56,6 +70,9 @@ describe('sprints page', () => {
     expect(
       wrapper.get('a[href="/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1"]').text(),
     ).toBe('S1 第一周')
+    expect(
+      wrapper.get('a[href="/projects/shop/sprints/00000000-0000-0000-0000-0000000000s2"]').text(),
+    ).toBe('S2')
     expect(wrapper.text()).toContain('0 / 1')
     const open = wrapper.findAll('button').find((button) => button.text() === '新建迭代')
     await open?.trigger('click')

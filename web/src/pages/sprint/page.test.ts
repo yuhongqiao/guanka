@@ -74,7 +74,7 @@ describe('sprint page', () => {
     })
     const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
     await vi.waitFor(() => expect(wrapper.text()).toContain('还没做'))
-    expect(wrapper.get('h1').text()).toContain('v1.0 S1')
+    expect(wrapper.get('h1').text()).toBe('v1.0 S1 第一周')
     expect(wrapper.text()).toContain('REQ-001/T1 做完了')
     expect(wrapper.get('[title="退货"]').text()).toContain('REQ-001/T1 做完了')
     expect(wrapper.text()).toContain('开发')
@@ -103,6 +103,19 @@ describe('sprint page', () => {
     await chart?.trigger('click')
     await flushPromises()
     await vi.waitFor(() => expect(wrapper.find('svg').exists()).toBe(true))
+    const point = wrapper.get('[data-testid="burndown-point"]')
+    expect(point.attributes('r')).toBe('4')
+    expect(point.get('title').text()).toBe('11-29 剩余 2')
+    expect(wrapper.get('[data-testid="burndown-start"]').text()).toBe('11-29')
+    expect(wrapper.get('[data-testid="burndown-end"]').text()).toBe('12-05')
+    expect(wrapper.get('[data-testid="burndown-max"]').text()).toBe('2')
+    expect(wrapper.get('[data-testid="burndown-zero"]').text()).toBe('0')
+    expect(wrapper.get('[data-testid="burndown-last"]').text()).toBe('2')
+    expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe(
+      '剩余任务是还没通过验收的任务，在等验收的也算。',
+    )
+    expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).toContain('bg-primary-soft')
+    expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).not.toContain('bg-primary')
   })
 
   it('asks for every ready requirement of the phase', async () => {
@@ -261,6 +274,8 @@ describe('sprint page', () => {
       (wrapper.get('input[name="move"][value="next"]').element as HTMLInputElement).checked,
     ).toBe(true)
     expect(wrapper.text()).toContain('移回未排期')
+    expect(wrapper.text()).toContain('另有 1 条在等验收，留在本迭代。')
+    expect(wrapper.text()).toContain('还在做')
     wrapper.unmount()
   })
 
@@ -297,6 +312,197 @@ describe('sprint page', () => {
     expect(
       (wrapper.get('input[name="move"][value="next"]').element as HTMLInputElement).checked,
     ).toBe(false)
+    expect(wrapper.text()).not.toContain('在等验收')
+    wrapper.unmount()
+  })
+
+  it('keeps tasks waiting for acceptance even when nothing else is unfinished', async () => {
+    const waiting = {
+      ...plan,
+      scheduled: [
+        ...plan.scheduled,
+        {
+          id: '00000000-0000-0000-0000-0000000000b1',
+          kind: 'bug',
+          code: 'B1',
+          name: '不算缺陷',
+          status: 'resolved',
+        },
+      ],
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(waiting)
+      if (url.pathname === '/api/projects/shop/sprints') return json({ items: [sprint], total: 1 })
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('做完了'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '结束迭代')
+    await open?.trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="sprint-waiting"]').text()).toBe(
+        '另有 1 条在等验收，留在本迭代。',
+      ),
+    )
+    expect(wrapper.find('input[name="move"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('writes the sprint once when its name matches its code', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(plan)
+      if (url.pathname.includes('/sprints/')) return json({ ...sprint, name: 'S1' })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(wrapper.get('h1').text()).toBe('v1.0 S1'))
+    expect(wrapper.get('h1').text()).not.toContain('S1 S1')
+    wrapper.unmount()
+  })
+
+  it('names the next sprint once when its name matches its code', async () => {
+    const openPlan = {
+      ...plan,
+      scheduled: [
+        {
+          id: '00000000-0000-0000-0000-0000000000t3',
+          kind: 'task',
+          code: 'T3',
+          name: '还在做',
+          status: 'in_progress',
+        },
+      ],
+    }
+    const next = {
+      ...sprint,
+      id: '00000000-0000-0000-0000-0000000000s2',
+      code: 'S2',
+      name: 'S2',
+      status: 'planning',
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(openPlan)
+      if (url.pathname === '/api/projects/shop/sprints')
+        return json({ items: [sprint, next], total: 2 })
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还在做'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '结束迭代')
+    await open?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('移到下一个迭代 S2'))
+    expect(wrapper.text()).not.toContain('移到下一个迭代 S2（S2）')
+    wrapper.unmount()
+  })
+
+  it('marks a blocked task already in the sprint', async () => {
+    const blockedPlan = {
+      ...plan,
+      scheduled: [
+        {
+          id: '00000000-0000-0000-0000-0000000000t4',
+          kind: 'task',
+          code: 'T4',
+          name: '能做',
+          status: 'in_progress',
+          requirement: 'REQ-004',
+        },
+        {
+          id: '00000000-0000-0000-0000-0000000000b2',
+          kind: 'bug',
+          code: 'B2',
+          name: '算错了',
+          status: 'active',
+          blocked: true,
+          blockReason: '不该标',
+        },
+        {
+          id: '00000000-0000-0000-0000-0000000000t9',
+          kind: 'task',
+          code: 'T9',
+          name: '被挡住',
+          status: 'not_started',
+          requirement: 'REQ-009',
+          blocked: true,
+          blockReason: '等对方接口',
+        },
+      ],
+    }
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(blockedPlan)
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('被挡住'))
+    const column = wrapper.findAll('section').find((section) => section.text().includes('本迭代'))
+    expect(column).toBeTruthy()
+    const marks = column!.findAll('[data-status="blocked"]')
+    expect(marks).toHaveLength(1)
+    expect(marks[0]?.text()).toContain('阻塞')
+    expect(marks[0]?.attributes('title')).toBe('等对方接口')
+    expect(column!.text().indexOf('能做')).toBeLessThan(column!.text().indexOf('被挡住'))
+    wrapper.unmount()
+  })
+
+  it('places burndown snapshots on their dates and switches to hours', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/plan')) return json(plan)
+      if (url.pathname.endsWith('/burndown')) {
+        return json([
+          { day: '2026-12-10', remainingTasks: 1, remainingHours: 2 },
+          { day: '2026-11-20', remainingTasks: 6, remainingHours: 9 },
+          { day: '2026-12-01', remainingTasks: 3, remainingHours: 4 },
+        ])
+      }
+      if (url.pathname.includes('/sprints/')) return json(sprint)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/sprints/00000000-0000-0000-0000-0000000000s1?tab=burndown',
+    )
+    await vi.waitFor(() =>
+      expect(wrapper.findAll('[data-testid="burndown-point"]')).toHaveLength(3),
+    )
+    const points = wrapper.findAll('[data-testid="burndown-point"]')
+    const xs = points.map((point) => Number(point.attributes('cx')))
+    expect(xs[0]).toBeLessThan(xs[1] ?? 0)
+    expect(xs[1]).toBeLessThan(xs[2] ?? 0)
+    expect(wrapper.get('[data-testid="burndown-start"]').text()).toBe('11-20')
+    expect(wrapper.get('[data-testid="burndown-end"]').text()).toBe('12-10')
+    expect(points[0]?.get('title').text()).toBe('11-20 剩余 6')
+    expect(points[2]?.get('title').text()).toBe('12-10 剩余 1')
+    expect(wrapper.get('[data-testid="burndown-last"]').text()).toBe('1')
+    const hours = wrapper.get('[data-testid="burndown-hours"]')
+    expect(hours.classes()).not.toContain('bg-primary')
+    await hours.trigger('click')
+    expect(wrapper.get('[data-testid="burndown-hours"]').classes()).toContain('bg-primary-soft')
+    expect(wrapper.get('[data-testid="burndown-hours"]').classes()).toContain('text-primary')
+    expect(wrapper.get('[data-testid="burndown-hours"]').classes()).not.toContain('bg-primary')
+    expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).not.toContain('bg-primary')
+    expect(wrapper.get('[data-testid="burndown-point"]').get('title').text()).toBe(
+      '11-20 剩余 9 小时',
+    )
+    expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe(
+      '剩余工时按还没通过验收的任务算。',
+    )
     wrapper.unmount()
   })
 })

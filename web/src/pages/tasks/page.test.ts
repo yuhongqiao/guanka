@@ -97,4 +97,37 @@ describe('tasks page', () => {
     await flushPromises()
     expect(data.text()).toContain('需求不存在')
   })
+
+  it('writes a sprint once in the filter when its name matches its code', async () => {
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/sprints')) {
+        return json({
+          items: [
+            {
+              id: '00000000-0000-0000-0000-0000000000s1',
+              code: 'S1',
+              name: '第一周',
+              version: 'v1.0',
+            },
+            {
+              id: '00000000-0000-0000-0000-0000000000s3',
+              code: 'S3',
+              name: 'S3',
+              version: 'v1.1',
+            },
+          ],
+          total: 2,
+        })
+      }
+      return page(url, 'empty')
+    })
+    const wrapper = await mountApp('/projects/shop/tasks')
+    await vi.waitFor(() =>
+      expect(wrapper.get('select[name="sprint"]').text()).toContain('v1.0 S1 第一周'),
+    )
+    const options = wrapper.get('select[name="sprint"]').text()
+    expect(options).toContain('v1.1 S3')
+    expect(options).not.toContain('S3 S3')
+    wrapper.unmount()
+  })
 })

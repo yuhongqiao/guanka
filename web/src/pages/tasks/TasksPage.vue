@@ -17,6 +17,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { errorText } from '@/lib/errors'
+import { sprintWithVersion } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork } from '@/lib/phases'
 
@@ -410,7 +411,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
           <option value="current">{{ t('tasks.currentSprint') }}</option>
           <option value="none">{{ t('tasks.unscheduled') }}</option>
           <option v-for="item in sprints?.items ?? []" :key="item.id" :value="item.id">
-            {{ item.version }} {{ item.code }} {{ item.name }}
+            {{ sprintWithVersion(item.version, item.code, item.name) }}
           </option>
         </Select>
         <Select v-model="filters.version" name="version" class="w-32">

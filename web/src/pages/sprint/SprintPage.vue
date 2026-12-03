@@ -15,7 +15,9 @@ import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import { errorText } from '@/lib/errors'
+import { sprintWithVersion, sameSprintName } from '@/lib/sprintLabel'
 import { notify, succeeded } from '@/lib/toast'
+import { layoutBurndown } from './burndown'
 
 const route = useRoute()
 const router = useRouter()
@@ -120,6 +122,12 @@ const openWork = computed(() =>
       ? item.status === 'active'
       : item.status === 'not_started' || item.status === 'in_progress',
   ),
+)
+const waitingCount = computed(
+  () =>
+    (plan.value?.scheduled ?? []).filter(
+      (item) => item.kind === 'task' && item.status === 'pending_review',
+    ).length,
 )
 const asideRows = computed(() => {
   const row = sprint.value
@@ -361,25 +369,31 @@ function statusText(kind: string, status: string) {
   return t(`taskStatus.${status}`)
 }
 
-const line = computed(() => {
+const chart = computed(() => {
+  const row = sprint.value
   const points = burndown.value ?? []
-  if (points.length === 0) return { actual: '', ideal: '' }
-  const values = points.map((point) =>
-    metric.value === 'tasks' ? point.remainingTasks : point.remainingHours,
-  )
-  const max = Math.max(values[0] ?? 0, ...values, 1)
-  const width = 300
-  const height = 100
-  const actual = values
-    .map((value, index) => {
-      const x = points.length === 1 ? 0 : (index / (points.length - 1)) * width
-      const y = height - (value / max) * height
-      return `${x},${y}`
-    })
-    .join(' ')
-  const start = height - ((values[0] ?? 0) / max) * height
-  return { actual, ideal: `0,${start} ${width},${height}` }
+  if (!row || points.length === 0) return null
+  return layoutBurndown({
+    startsOn: row.startsOn ?? '',
+    endsOn: row.endsOn ?? '',
+    points: points.map((point) => ({
+      day: point.day,
+      value: metric.value === 'tasks' ? point.remainingTasks : point.remainingHours,
+    })),
+  })
 })
+
+function pointTitle(day: string, count: string) {
+  const key = metric.value === 'tasks' ? 'sprint.pointTasks' : 'sprint.pointHours'
+  return t(key, { day, count })
+}
+
+function nextMoveLabel() {
+  const next = laterPlanned.value
+  if (!next) return t('sprint.toNextNew', { code: newSprintCode.value })
+  if (sameSprintName(next.code, next.name)) return t('sprint.toNextCode', { code: next.code })
+  return t('sprint.toNextNamed', { code: next.code, name: next.name })
+}
 </script>
 
 <template>
@@ -392,7 +406,9 @@ const line = computed(() => {
       ]"
     >
       <template #title>
-        <h1 class="text-xl font-semibold text-ink">{{ mention }} {{ sprint.name }}</h1>
+        <h1 class="text-xl font-semibold text-ink">
+          {{ sprintWithVersion(sprint.version, sprint.code, sprint.name) }}
+        </h1>
       </template>
       <template v-if="manager" #actions>
         <Button v-if="sprint.status === 'planning'" type="button" @click="start">{{
@@ -470,7 +486,14 @@ const line = computed(() => {
                   />
                   <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
                   ·
-                  <span class="status status-compact" :data-status="item.status">
+                  <span
+                    v-if="item.kind === 'task' && item.blocked"
+                    class="status status-compact"
+                    data-status="blocked"
+                    :title="item.blockReason"
+                    >{{ t('sprint.blocked') }}</span
+                  >
+                  <span v-else class="status status-compact" :data-status="item.status">
                     <StatusIcon :status="item.status" />
                     {{ statusText(item.kind, item.status) }}
                   </span>
@@ -507,32 +530,108 @@ const line = computed(() => {
       </div>
 
       <div v-else-if="tab === 'burndown'" class="space-y-3">
-        <div class="flex gap-2">
-          <Button
+        <div class="inline-flex rounded-md border border-line bg-white p-0.5" role="group">
+          <button
             type="button"
-            :variant="metric === 'tasks' ? 'primary' : 'ghost'"
+            class="h-7 rounded px-3 text-sm"
+            :class="metric === 'tasks' ? 'bg-primary-soft text-primary' : 'text-muted'"
+            :aria-pressed="metric === 'tasks'"
+            data-testid="burndown-tasks"
             @click="metric = 'tasks'"
-            >{{ t('sprint.tasks') }}</Button
           >
-          <Button
+            {{ t('sprint.tasks') }}
+          </button>
+          <button
             type="button"
-            :variant="metric === 'hours' ? 'primary' : 'ghost'"
+            class="h-7 rounded px-3 text-sm"
+            :class="metric === 'hours' ? 'bg-primary-soft text-primary' : 'text-muted'"
+            :aria-pressed="metric === 'hours'"
+            data-testid="burndown-hours"
             @click="metric = 'hours'"
-            >{{ t('sprint.effort') }}</Button
           >
+            {{ t('sprint.effort') }}
+          </button>
         </div>
-        <p v-if="(burndown?.length ?? 0) === 0" class="text-sm text-muted">
-          {{ t('sprint.emptyChart') }}
-        </p>
-        <svg v-else viewBox="0 0 300 100" class="h-40 w-full rounded-lg border bg-white">
-          <polyline :points="line.ideal" fill="none" stroke="var(--color-line)" stroke-width="2" />
-          <polyline
-            :points="line.actual"
-            fill="none"
-            stroke="var(--color-primary)"
-            stroke-width="2"
-          />
-        </svg>
+        <p v-if="!chart" class="text-sm text-muted">{{ t('sprint.emptyChart') }}</p>
+        <template v-else>
+          <svg :viewBox="chart.viewBox" class="h-40 w-full rounded-lg border bg-white">
+            <text
+              data-testid="burndown-max"
+              x="4"
+              :y="chart.axisTop"
+              fill="var(--color-muted)"
+              font-size="12"
+            >
+              {{ chart.maxLabel }}
+            </text>
+            <text
+              data-testid="burndown-zero"
+              x="4"
+              :y="chart.axisBase"
+              fill="var(--color-muted)"
+              font-size="12"
+            >
+              {{ chart.zeroLabel }}
+            </text>
+            <text
+              data-testid="burndown-start"
+              :x="chart.plotLeft"
+              :y="chart.labelY"
+              fill="var(--color-muted)"
+              font-size="12"
+              text-anchor="middle"
+            >
+              {{ chart.startLabel }}
+            </text>
+            <text
+              data-testid="burndown-end"
+              :x="chart.plotRight"
+              :y="chart.labelY"
+              fill="var(--color-muted)"
+              font-size="12"
+              text-anchor="middle"
+            >
+              {{ chart.endLabel }}
+            </text>
+            <polyline
+              :points="chart.ideal"
+              fill="none"
+              stroke="var(--color-muted)"
+              stroke-width="2"
+            />
+            <polyline
+              :points="chart.actual"
+              fill="none"
+              stroke="var(--color-primary)"
+              stroke-width="2"
+            />
+            <circle
+              v-for="(point, index) in chart.points"
+              :key="`${point.day}-${index}`"
+              data-testid="burndown-point"
+              :cx="point.x"
+              :cy="point.y"
+              r="4"
+              fill="var(--color-primary)"
+            >
+              <title>{{ pointTitle(point.day, point.label) }}</title>
+            </circle>
+            <text
+              data-testid="burndown-last"
+              :x="chart.last.x"
+              :y="chart.last.y"
+              :text-anchor="chart.last.anchor"
+              fill="var(--color-ink)"
+              font-size="12"
+              dominant-baseline="middle"
+            >
+              {{ chart.last.text }}
+            </text>
+          </svg>
+          <p data-testid="burndown-note" class="text-xs text-muted">
+            {{ metric === 'tasks' ? t('sprint.noteTasks') : t('sprint.noteHours') }}
+          </p>
+        </template>
       </div>
 
       <div v-else-if="tab === 'review'" class="space-y-4">
@@ -630,13 +729,12 @@ const line = computed(() => {
         <span :title="item.requirementName || undefined">{{ itemLabel(item) }}</span>
       </li>
     </ul>
+    <p v-if="waitingCount" data-testid="sprint-waiting" class="mb-3 text-sm">
+      {{ t('sprint.waiting', { count: waitingCount }) }}
+    </p>
     <label v-if="openWork.length" class="mb-2 flex items-center gap-2 text-sm">
       <input v-model="move" type="radio" name="move" value="next" />
-      {{
-        laterPlanned
-          ? t('sprint.toNextNamed', { code: laterPlanned.code, name: laterPlanned.name })
-          : t('sprint.toNextNew', { code: newSprintCode })
-      }}
+      {{ nextMoveLabel() }}
     </label>
     <label v-if="openWork.length" class="mb-3 flex items-center gap-2 text-sm">
       <input v-model="move" type="radio" name="move" value="unscheduled" />
