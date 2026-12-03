@@ -3,7 +3,20 @@ package render
 import (
 	"strings"
 	"testing"
+
+	"guanka/internal/domain"
 )
+
+func TestFailureTextRendersAsAnOrderedList(t *testing.T) {
+	text := domain.FailureText("", []domain.Step{{Action: "打开页面", Expected: "看到标题"}, {Action: "点保存", Expected: "出现成功"}}, "没有反应")
+	html, err := HTML(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(html, "<ol>") || strings.Count(html, "<li>") < 2 {
+		t.Fatalf("steps were not an ordered list: %s", html)
+	}
+}
 
 func TestHTMLDropsScriptEventHandlersAndJavaScriptLinks(t *testing.T) {
 	got, err := HTML("说明 <script>alert(1)</script>")

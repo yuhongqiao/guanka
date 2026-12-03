@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Case statuses, run statuses, and results match the test_case, test_run, and
 // test_run_case columns. Rules are 模块设计 §8.
@@ -137,25 +140,39 @@ type Step struct {
 	Expected string
 }
 
-// FailureText is the bug body copied from a failed execution: the steps as they
-// were at execution time, then the actual outcome.
+// FailureText is the bug body copied from a failed execution, as Chinese
+// Markdown: the precondition when there is one, numbered steps with the
+// expected result under each step that has one, then the actual outcome.
 func FailureText(precondition string, steps []Step, actual string) string {
 	var b strings.Builder
 	if text := strings.TrimSpace(precondition); text != "" {
+		b.WriteString("**前置条件**：")
 		b.WriteString(text)
 		b.WriteString("\n\n")
 	}
-	for i, step := range steps {
-		if i > 0 {
+	n := 0
+	for _, step := range steps {
+		action := strings.TrimSpace(step.Action)
+		expected := strings.TrimSpace(step.Expected)
+		if action == "" && expected == "" {
+			continue
+		}
+		if n > 0 {
 			b.WriteByte('\n')
 		}
-		b.WriteString(strings.TrimSpace(step.Action))
-		if expected := strings.TrimSpace(step.Expected); expected != "" {
-			b.WriteString("\nexpected: ")
+		n++
+		b.WriteString(strconv.Itoa(n))
+		b.WriteString(". ")
+		b.WriteString(action)
+		if expected != "" {
+			b.WriteString("\n   预期：")
 			b.WriteString(expected)
 		}
 	}
-	b.WriteString("\n\nactual: ")
+	if n > 0 {
+		b.WriteString("\n\n")
+	}
+	b.WriteString("**实际结果**：")
 	b.WriteString(strings.TrimSpace(actual))
 	return b.String()
 }

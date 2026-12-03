@@ -84,10 +84,49 @@ func TestPassRateLeavesOutSkipsBlocksAndPending(t *testing.T) {
 
 func TestFailureTextKeepsTheStepsAndTheActualOutcome(t *testing.T) {
 	text := FailureText("已登录", []Step{{Action: "打开退货页", Expected: "看到金额"}}, "页面报错")
-	for _, part := range []string{"已登录", "打开退货页", "expected: 看到金额", "actual: 页面报错"} {
+	for _, part := range []string{"**前置条件**：已登录", "1. 打开退货页", "预期：看到金额", "**实际结果**：页面报错"} {
 		if !strings.Contains(text, part) {
 			t.Fatalf("missing %q in %q", part, text)
 		}
+	}
+}
+
+func TestFailureTextOmitsEmptyLines(t *testing.T) {
+	cases := []struct {
+		name         string
+		precondition string
+		steps        []Step
+		actual       string
+		want         string
+		absent       []string
+	}{
+		{
+			name:   "no precondition and an empty expected result",
+			steps:  []Step{{Action: "打开页面", Expected: "  "}, {Action: "点保存", Expected: "出现成功"}},
+			actual: "没有反应",
+			want:   "1. 打开页面\n2. 点保存\n   预期：出现成功\n\n**实际结果**：没有反应",
+			absent: []string{"前置条件", "预期：\n"},
+		},
+		{
+			name:         "several steps",
+			precondition: "已登录",
+			steps:        []Step{{Action: "第一步", Expected: "甲"}, {Action: "第二步", Expected: "乙"}},
+			actual:       "失败了",
+			want:         "**前置条件**：已登录\n\n1. 第一步\n   预期：甲\n2. 第二步\n   预期：乙\n\n**实际结果**：失败了",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := FailureText(tc.precondition, tc.steps, tc.actual)
+			if got != tc.want {
+				t.Fatalf("got %q", got)
+			}
+			for _, part := range tc.absent {
+				if strings.Contains(got, part) {
+					t.Fatalf("unexpected %q in %q", part, got)
+				}
+			}
+		})
 	}
 }
 
