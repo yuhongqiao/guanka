@@ -1,11 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { ApiError } from '@/api/client'
 import { i18n } from '@/i18n'
-import { errorText } from './errors'
+import { errorText, noApproverView, reviewFailure } from './errors'
 
 function t(key: string, values?: Record<string, unknown>) {
   return String(i18n.global.t(key, values ?? {}))
 }
+
+const opts = { phase: 'requirement', canManage: true, project: 'shop', locale: 'zh-CN' }
 
 afterEach(() => {
   i18n.global.locale.value = 'zh-CN'
@@ -42,5 +44,46 @@ describe('errorText', () => {
     expect(
       errorText(t, new ApiError(409, 'VERSION_HAS_UNFINISHED', 'REQ-001 prototype blocked')),
     ).toBe('还有没做完的需求：REQ-001 prototype blocked')
+  })
+})
+
+describe('review request failures', () => {
+  it('tells a manager to set up the phase and tells everyone else to ask', () => {
+    const manager = noApproverView(t, opts)
+    expect(manager.text).toBe('需求关还没有验收人。')
+    expect(manager.linkLabel).toBe('去阶段配置')
+    expect(manager.linkTo).toBe('/projects/shop/settings?tab=phases')
+
+    const other = noApproverView(t, { ...opts, canManage: false, phase: 'testing' })
+    expect(other.text).toBe('测试关还没有验收人。请项目经理先配验收人。')
+    expect(other.linkLabel).toBe('')
+    expect(other.linkTo).toBe('')
+
+    i18n.global.locale.value = 'en'
+    const english = noApproverView(t, { ...opts, canManage: false })
+    expect(english.text).toBe(
+      'The Requirements gate has no approver yet. Ask a project manager to add one.',
+    )
+    expect(english.linkTo).toBe('')
+  })
+
+  it('names unfinished tasks, a phase that is not in progress, and a mixed version', () => {
+    const err = new ApiError(409, 'REVIEW_SCOPE_NOT_READY', 'not ready', [
+      { location: 'REQ-001/T2', message: 'task_unfinished' },
+      { location: 'REQ-002/T1', message: 'task_unfinished' },
+      { location: 'REQ-003', message: 'phase_not_in_progress' },
+      { location: 'REQ-003', message: 'mixed_version' },
+    ])
+    expect(reviewFailure(t, err, opts)?.text).toBe(
+      '还有任务没完成或取消：REQ-001/T2、REQ-002/T1。这些需求的需求阶段不在进行中：REQ-003。勾选的需求不在同一个版本：REQ-003。',
+    )
+    expect(
+      reviewFailure(t, new ApiError(409, 'REVIEW_SCOPE_NOT_READY', 'not ready'), opts)?.text,
+    ).toBe('这些需求还不能一起申请验收')
+
+    i18n.global.locale.value = 'en'
+    expect(reviewFailure(t, err, { ...opts, locale: 'en' })?.text).toBe(
+      'These tasks are not finished or cancelled: REQ-001/T2, REQ-002/T1. These requirements are not in progress at the Requirements gate: REQ-003. The selected requirements are not in the same version: REQ-003.',
+    )
   })
 })

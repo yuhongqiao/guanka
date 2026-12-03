@@ -14,7 +14,7 @@ import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Tabs from '@/components/ui/tabs.vue'
-import { errorText } from '@/lib/errors'
+import { canManageProject, errorText } from '@/lib/errors'
 import { sprintWithVersion, sameSprintName } from '@/lib/sprintLabel'
 import { notify, succeeded } from '@/lib/toast'
 import { layoutBurndown } from './burndown'
@@ -128,6 +128,7 @@ const { data: review } = useQuery({
 })
 
 const manager = computed(() => info.value?.myRole === 'manager')
+const canManage = computed(() => canManageProject(info.value))
 const closed = computed(() => sprint.value?.status === 'closed')
 const tabs = computed(() => [
   { id: 'plan', label: t('sprint.plan') },
@@ -803,6 +804,7 @@ function nextMoveLabel() {
     :version="sprint?.version ?? ''"
     :phase="askPhase"
     :rows="askRows"
+    :can-manage="canManage"
     @close="askOpen = false"
     @created="asked"
   />

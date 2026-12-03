@@ -281,6 +281,10 @@ describe('review ballot', () => {
       (wrapper.get('input[name="criterion-1"][value="pass"]').element as HTMLInputElement).checked,
     ).toBe(true)
     expect(wrapper.get('button[type="submit"]').text()).toContain('提交验收意见')
+    const legends = wrapper.findAll('legend').map((item) => item.text())
+    expect(legends).toContain('能结账')
+    expect(legends).toContain('能退货')
+    expect(legends).toContain('结论')
     wrapper.unmount()
   })
 })

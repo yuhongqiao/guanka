@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { RouterLink } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
@@ -7,7 +8,7 @@ import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
 import Label from '@/components/ui/label.vue'
 import Textarea from '@/components/ui/textarea.vue'
-import { errorText } from '@/lib/errors'
+import { errorText, noApproverView, reviewFailure } from '@/lib/errors'
 
 export type ReviewRequestRow = { code: string; name: string }
 
@@ -17,10 +18,13 @@ const props = defineProps<{
   version: string
   phase: string
   rows: ReviewRequestRow[]
+  /** The board already knows this gate has no approver. */
+  noApprover?: boolean
+  canManage?: boolean
 }>()
 const emit = defineEmits<{ close: []; created: [id: string] }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const selfCheck = ref('')
 const shared = ref('')
@@ -37,6 +41,25 @@ const shownReminders = computed(() =>
   reminders.value.filter((item) => picked.value[item.code] && item.bugs.length > 0),
 )
 const shownGaps = computed(() => gaps.value.filter((item) => picked.value[item.requirement]))
+const ahead = computed(() =>
+  props.noApprover
+    ? noApproverView(translate, {
+        phase: props.phase,
+        canManage: props.canManage === true,
+        project: props.project,
+      })
+    : null,
+)
+const failure = computed(() =>
+  reviewFailure(translate, error.value, {
+    phase: props.phase,
+    canManage: props.canManage === true,
+    project: props.project,
+    locale: locale.value,
+  }),
+)
+const blocked = computed(() => ahead.value !== null)
+
 const title = computed(() => {
   const phase = props.phase ? translate(`phase.${props.phase}`) : ''
   return props.version
@@ -131,7 +154,7 @@ async function loadReminders() {
 }
 
 async function submit() {
-  if (selected.value.length === 0) return
+  if (blocked.value || selected.value.length === 0) return
   error.value = null
   try {
     const review = await call(
@@ -207,7 +230,15 @@ async function submit() {
       </details>
       <Label for="self-check">{{ t('board.selfCheck') }}</Label>
       <Textarea id="self-check" v-model="selfCheck" rows="3" />
-      <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="ahead">
+        {{ ahead.text }}
+        <RouterLink v-if="ahead.linkTo" :to="ahead.linkTo">{{ ahead.linkLabel }}</RouterLink>
+      </Alert>
+      <Alert v-else-if="failure">
+        {{ failure.text }}
+        <RouterLink v-if="failure.linkTo" :to="failure.linkTo">{{ failure.linkLabel }}</RouterLink>
+      </Alert>
+      <Alert v-else-if="error">{{ errorText(translate, error) }}</Alert>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="emit('close')">{{
@@ -217,7 +248,7 @@ async function submit() {
         type="submit"
         form="request-review"
         data-testid="request-review-submit"
-        :disabled="selected.length === 0"
+        :disabled="blocked || selected.length === 0"
       >
         {{ t('review.requestSubmit', { count: selected.length }) }}
       </Button>

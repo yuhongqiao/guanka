@@ -23,7 +23,7 @@ import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
-import { errorText } from '@/lib/errors'
+import { canManageProject, errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork } from '@/lib/phases'
 
@@ -205,6 +205,7 @@ const currentGate = computed(() =>
 const missingApprover = computed(
   () => Boolean(board.value?.version) && (currentGate.value?.approvers.length ?? 0) === 0,
 )
+const canManage = computed(() => canManageProject(projectInfo.value))
 const visibleRows = computed(() => {
   const index = PHASES.indexOf(gate.value as (typeof PHASES)[number])
   const text = needle.value.trim().toLowerCase()
@@ -429,7 +430,9 @@ async function asked(id: string) {
       </template>
       <p v-if="missingApprover" class="mb-3 text-sm text-warning">
         {{ t('board.noApprover') }}
-        <RouterLink :to="`/projects/${code}/settings`">{{ t('board.configure') }}</RouterLink>
+        <RouterLink :to="`/projects/${code}/settings?tab=phases`">{{
+          t('board.configure')
+        }}</RouterLink>
       </p>
       <ol class="steps mb-4">
         <li v-for="item in board.gates" :key="item.phase">
@@ -668,6 +671,8 @@ async function asked(id: string) {
     :version="board?.version?.code ?? ''"
     :phase="board?.currentPhase ?? ''"
     :rows="reviewItems.map((row) => ({ code: row.code, name: row.name }))"
+    :no-approver="missingApprover"
+    :can-manage="canManage"
     @close="showReview = false"
     @created="asked"
   >

@@ -36,3 +36,69 @@ export function fieldMessage(t: Translate, err: unknown, location: string): stri
   if (!(err instanceof ApiError)) return ''
   return err.details.some((item) => item.location === location) ? t('states.invalid') : ''
 }
+
+const scopeReasons = ['task_unfinished', 'phase_not_in_progress', 'mixed_version'] as const
+
+export type ReviewFailureView = {
+  text: string
+  linkLabel: string
+  linkTo: string
+}
+
+function phaseName(t: Translate, phase: string) {
+  const key = `phase.${phase}`
+  const text = t(key)
+  return text === key ? phase : text
+}
+
+/** A project the caller can manage. Missing allowedActions falls back to the project-manager role. */
+export function canManageProject(project?: { allowedActions?: string[]; myRole?: string } | null) {
+  const actions = project?.allowedActions
+  if (actions) return actions.includes('edit')
+  return project?.myRole === 'manager'
+}
+
+export function noApproverView(
+  t: Translate,
+  opts: { phase: string; canManage: boolean; project: string },
+): ReviewFailureView {
+  const text = t('errors.NO_APPROVER', { phase: phaseName(t, opts.phase) })
+  if (opts.canManage) {
+    return {
+      text,
+      linkLabel: t('errors.NO_APPROVER_LINK'),
+      linkTo: `/projects/${opts.project}/settings?tab=phases`,
+    }
+  }
+  const ask = t('errors.NO_APPROVER_ASK')
+  const gap = text.endsWith('.') ? ' ' : ''
+  return { text: `${text}${gap}${ask}`, linkLabel: '', linkTo: '' }
+}
+
+/** Review-request failures. Other errors stay on errorText. null means this is not an API error. */
+export function reviewFailure(
+  t: Translate,
+  err: unknown,
+  opts: { phase: string; canManage: boolean; project: string; locale: string },
+): ReviewFailureView | null {
+  if (!(err instanceof ApiError)) return null
+  if (err.code === 'NO_APPROVER') return noApproverView(t, opts)
+  if (err.code !== 'REVIEW_SCOPE_NOT_READY') {
+    return { text: errorText(t, err), linkLabel: '', linkTo: '' }
+  }
+  const sep = opts.locale === 'en' ? ', ' : '、'
+  const phase = phaseName(t, opts.phase)
+  const sentences: string[] = []
+  for (const reason of scopeReasons) {
+    const codes = err.details
+      .filter((item) => item.message === reason && item.location)
+      .map((item) => item.location)
+    if (codes.length === 0) continue
+    sentences.push(t(`errors.scope_${reason}`, { codes: codes.join(sep), phase }))
+  }
+  if (sentences.length === 0)
+    return { text: t('errors.REVIEW_SCOPE_NOT_READY'), linkLabel: '', linkTo: '' }
+  const joiner = opts.locale === 'en' ? '. ' : '。'
+  const end = opts.locale === 'en' ? '.' : '。'
+  return { text: `${sentences.join(joiner)}${end}`, linkLabel: '', linkTo: '' }
+}

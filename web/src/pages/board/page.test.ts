@@ -410,6 +410,29 @@ describe('board page', () => {
     wrapper.unmount()
   })
 
+  it('blocks the request and links to phase setup when the gate has no approver', async () => {
+    const bare = {
+      ...board,
+      gates: gates.map((item) => ({ ...item, approvers: [] as string[] })),
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json(bare)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('这个阶段还没有验收人。'))
+    const link = wrapper.findAll('a').find((item) => item.text() === '去阶段配置')
+    expect(link?.attributes('href')).toBe('/projects/shop/settings?tab=phases')
+    const request = wrapper.findAll('button').find((button) => button.text() === '申请验收')
+    await request?.trigger('click')
+    await vi.waitFor(() => wrapper.get('[data-testid="request-review-submit"]'))
+    expect(wrapper.text()).toContain('需求关还没有验收人。')
+    expect(
+      wrapper.get('[data-testid="request-review-submit"]').attributes('disabled'),
+    ).toBeDefined()
+    wrapper.unmount()
+  })
+
   it('requests the checked rows, keeps a per-requirement link, and reminds about resolved bugs', async () => {
     const testing = ['passed', 'passed', 'passed', 'passed', 'in_progress', 'not_started']
     const two = {
