@@ -30,6 +30,7 @@ func registerProject(api huma.API, deps Deps) {
 				Name         string `json:"name"`
 				Summary      string `json:"summary,omitempty"`
 				DepartmentID string `json:"departmentId,omitempty"`
+				OwnerID      string `json:"ownerId,omitempty" doc:"Person responsible for the project. Empty means the caller. Must be an active user."`
 				StartsOn     string `json:"startsOn,omitempty" doc:"YYYY-MM-DD. Empty means none."`
 				EndsOn       string `json:"endsOn,omitempty" doc:"YYYY-MM-DD. Empty means none."`
 				Template     string `json:"template,omitempty" doc:"Project template id. Empty uses zh-CN."`
@@ -42,7 +43,7 @@ func registerProject(api huma.API, deps Deps) {
 			}
 			value, err := svc.OpenProject(ctx, who, app.ProjectInput{
 				Code: in.Body.Code, Name: in.Body.Name, Summary: in.Body.Summary,
-				DepartmentID: in.Body.DepartmentID, StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn,
+				DepartmentID: in.Body.DepartmentID, OwnerID: in.Body.OwnerID, StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn,
 				Template: in.Body.Template, Onboarding: in.Body.Onboarding,
 			})
 			return result(ctx, value, err)
@@ -67,6 +68,7 @@ func registerProject(api huma.API, deps Deps) {
 				Name         *string `json:"name,omitempty"`
 				Summary      *string `json:"summary,omitempty"`
 				DepartmentID *string `json:"departmentId,omitempty" doc:"Empty clears the department."`
+				OwnerID      *string `json:"ownerId,omitempty" doc:"An active human project manager of this project."`
 				StartsOn     *string `json:"startsOn,omitempty" doc:"YYYY-MM-DD. Empty clears the date."`
 				EndsOn       *string `json:"endsOn,omitempty" doc:"YYYY-MM-DD. Empty clears the date."`
 				Status       *string `json:"status,omitempty" doc:"active, paused, or closed."`
@@ -78,7 +80,7 @@ func registerProject(api huma.API, deps Deps) {
 			}
 			value, err := svc.PatchProject(ctx, who, in.Project, app.ProjectPatch{
 				Name: in.Body.Name, Summary: in.Body.Summary, DepartmentID: in.Body.DepartmentID,
-				StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn, Status: in.Body.Status,
+				OwnerID: in.Body.OwnerID, StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn, Status: in.Body.Status,
 			})
 			return result(ctx, value, err)
 		})

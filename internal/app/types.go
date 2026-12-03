@@ -67,13 +67,15 @@ type ProjectPage struct {
 	AllowedActions []string  `json:"allowedActions"`
 }
 
-// ProjectInput is a new project. The caller becomes the owner. Dates are YYYY-MM-DD or empty.
-// An empty Template uses the Chinese template. Onboarding opens the backfill window.
+// ProjectInput is a new project. Dates are YYYY-MM-DD or empty.
+// An empty OwnerID makes the caller the owner. An empty Template uses the Chinese template.
+// Onboarding opens the backfill window.
 type ProjectInput struct {
 	Code         string
 	Name         string
 	Summary      string
 	DepartmentID string
+	OwnerID      string
 	StartsOn     string
 	EndsOn       string
 	Template     string
@@ -82,10 +84,12 @@ type ProjectInput struct {
 
 // ProjectPatch changes the profile. A nil pointer leaves the field as it is.
 // An empty department or date clears it. An empty name is rejected.
+// OwnerID, when set, must be an active human project manager of this project.
 type ProjectPatch struct {
 	Name         *string
 	Summary      *string
 	DepartmentID *string
+	OwnerID      *string
 	StartsOn     *string
 	EndsOn       *string
 	Status       *string

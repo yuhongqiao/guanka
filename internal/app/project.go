@@ -19,7 +19,9 @@ func (s *Service) CreateProject(ctx context.Context, actor Actor, code, name str
 	return s.OpenProject(ctx, actor, ProjectInput{Code: code, Name: name})
 }
 
-// OpenProject creates a project with the optional profile fields. The caller becomes the owner.
+// OpenProject creates a project with the optional profile fields.
+// The caller becomes a project manager. OwnerID defaults to the caller;
+// someone else named as owner is also added as a project manager.
 func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput) (Project, error) {
 	in.Code, in.Name, in.Summary = trim(in.Code), trim(in.Name), trim(in.Summary)
 	if !projectCodePattern.MatchString(in.Code) {
@@ -72,8 +74,12 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 		if err := departmentExists(ctx, q, departmentID); err != nil {
 			return err
 		}
+		owner, err := projectOwner(ctx, q, user, in.OwnerID, s.now())
+		if err != nil {
+			return err
+		}
 		id, err := q.InsertProjectFull(ctx, storedb.InsertProjectFullParams{
-			Code: in.Code, Name: in.Name, OwnerID: user.ID, Summary: in.Summary,
+			Code: in.Code, Name: in.Name, OwnerID: owner.ID, Summary: in.Summary,
 			DepartmentID: departmentID, StartsOn: starts, EndsOn: ends,
 			Template: file.ID, Onboarding: in.Onboarding,
 		})
@@ -85,6 +91,16 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 		})
 		if err != nil {
 			return err
+		}
+		var ownerMemberID uuid.UUID
+		if owner.ID != user.ID {
+			added, err := q.InsertMember(ctx, storedb.InsertMemberParams{
+				ProjectID: id, Kind: "human", UserID: &owner.ID, Role: string(domain.RoleManager), Status: "active",
+			})
+			if err != nil {
+				return err
+			}
+			ownerMemberID = added.ID
 		}
 		criteria := domain.ProjectCriteria(readGateMap(ctx, q))
 		for _, phase := range domain.AllPhases() {
@@ -117,6 +133,14 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 			Detail: map[string]any{"role": "manager"},
 		}); err != nil {
 			return err
+		}
+		if owner.ID != user.ID {
+			if err := s.record(ctx, q, actor, ActivityInput{
+				ProjectID: &id, Action: "member.added", ObjectType: "member", ObjectID: &ownerMemberID, Label: owner.Name,
+				Detail: map[string]any{"role": "manager"},
+			}); err != nil {
+				return err
+			}
 		}
 		items, err := s.decorate(ctx, q, user.ID, domain.GlobalRole(user.GlobalRole), []listedProject{{ID: id, Role: string(domain.RoleManager)}}, false)
 		if err != nil {
@@ -211,7 +235,7 @@ func (s *Service) UpdateProject(ctx context.Context, actor Actor, code, name str
 // PatchProject changes the profile. A paused or closed project accepts a write only when
 // this call sets the status back to active. That call may change the other fields too.
 func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, patch ProjectPatch) (Project, error) {
-	if patch.Name == nil && patch.Summary == nil && patch.DepartmentID == nil && patch.StartsOn == nil && patch.EndsOn == nil && patch.Status == nil {
+	if patch.Name == nil && patch.Summary == nil && patch.DepartmentID == nil && patch.OwnerID == nil && patch.StartsOn == nil && patch.EndsOn == nil && patch.Status == nil {
 		return Project{}, invalid("body", "nothing to change")
 	}
 	if patch.Name != nil {
@@ -255,6 +279,14 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 		}
 		patch.Status = &status
 	}
+	var requestedOwner *uuid.UUID
+	if patch.OwnerID != nil {
+		id, err := uuid.Parse(trim(*patch.OwnerID))
+		if err != nil {
+			return Project{}, invalid("body.ownerId", "pick an active project manager")
+		}
+		requestedOwner = &id
+	}
 	var out Project
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, code)
@@ -279,6 +311,17 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 		}
 		nextName, nextSummary := row.Name, row.Summary
 		nextDepartment, nextStarts, nextEnds := row.DepartmentID, row.StartsOn, row.EndsOn
+		nextOwner, ownerName := row.OwnerID, ""
+		ownerChanged := false
+		if requestedOwner != nil && *requestedOwner != row.OwnerID {
+			person, err := activeProjectManager(ctx, q, row.ID, *requestedOwner, s.now())
+			if err != nil {
+				return err
+			}
+			nextOwner = person.ID
+			ownerName = person.Name
+			ownerChanged = true
+		}
 		if patch.Name != nil {
 			nextName = *patch.Name
 		}
@@ -304,15 +347,17 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 		statusChanged := nextStatus != row.Status
 		// A paused or closed project rejects content writes. Reopening to active
 		// may change other fields in the same request. Closing a paused project may not.
+		// Changing the owner is a content write, so a paused project cannot do it on the way to closed.
 		reopening := nextStatus == domain.ProjectActive
-		closingFromPause := row.Status == domain.ProjectPaused && nextStatus == domain.ProjectClosed && !changed
-		if v := domain.ProjectAcceptsWrite(row.Status); v != nil && !reopening && !closingFromPause && (changed || statusChanged) {
+		closingFromPause := row.Status == domain.ProjectPaused && nextStatus == domain.ProjectClosed && !changed && !ownerChanged
+		if v := domain.ProjectAcceptsWrite(row.Status); v != nil && !reopening && !closingFromPause && (changed || ownerChanged || statusChanged) {
 			return v
 		}
-		if changed || statusChanged {
+		if changed || ownerChanged || statusChanged {
 			if _, err := q.UpdateProjectProfile(ctx, storedb.UpdateProjectProfileParams{
 				Name: nextName, Summary: nextSummary, Status: nextStatus,
-				DepartmentID: nextDepartment, StartsOn: nextStarts, EndsOn: nextEnds, ID: row.ID,
+				DepartmentID: nextDepartment, StartsOn: nextStarts, EndsOn: nextEnds,
+				OwnerID: nextOwner, ID: row.ID,
 			}); err != nil {
 				return err
 			}
@@ -321,6 +366,13 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 			if err := s.record(ctx, q, actor, ActivityInput{
 				ProjectID: &row.ID, Action: "project.updated", ObjectType: "project", ObjectID: &row.ID, Label: row.Code,
 				Detail: map[string]any{"name": nextName},
+			}); err != nil {
+				return err
+			}
+		}
+		if ownerChanged {
+			if err := s.record(ctx, q, actor, ActivityInput{
+				ProjectID: &row.ID, Action: "project.owner_changed", ObjectType: "project", ObjectID: &row.ID, Label: ownerName,
 			}); err != nil {
 				return err
 			}
@@ -369,6 +421,57 @@ func (s *Service) optionalDate(value, location string) (*time.Time, error) {
 		return nil, invalid(location, "use YYYY-MM-DD")
 	}
 	return &day, nil
+}
+
+func projectOwner(ctx context.Context, q *storedb.Queries, caller storedb.User, ownerID string, now time.Time) (storedb.User, error) {
+	ownerID = trim(ownerID)
+	if ownerID == "" || ownerID == caller.ID.String() {
+		return caller, nil
+	}
+	id, err := uuid.Parse(ownerID)
+	if err != nil {
+		return storedb.User{}, invalid("body.ownerId", "pick someone who is active")
+	}
+	picked, err := q.GetUser(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storedb.User{}, invalid("body.ownerId", "pick someone who is active")
+	}
+	if err != nil {
+		return storedb.User{}, err
+	}
+	if !onDuty(picked, now) {
+		return storedb.User{}, invalid("body.ownerId", "pick someone who is active")
+	}
+	return picked, nil
+}
+
+func activeProjectManager(ctx context.Context, q *storedb.Queries, projectID, userID uuid.UUID, now time.Time) (storedb.User, error) {
+	member, err := q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: projectID, UserID: &userID})
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && member.Role != string(domain.RoleManager) {
+		if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			return storedb.User{}, invalid("body.ownerId", "pick an active project manager")
+		}
+	}
+	if err != nil {
+		return storedb.User{}, err
+	}
+	user, err := q.GetUser(ctx, userID)
+	if errors.Is(err, pgx.ErrNoRows) || err == nil && !onDuty(user, now) {
+		if err == nil || errors.Is(err, pgx.ErrNoRows) {
+			return storedb.User{}, invalid("body.ownerId", "pick an active project manager")
+		}
+	}
+	if err != nil {
+		return storedb.User{}, err
+	}
+	return user, nil
+}
+
+func onDuty(user storedb.User, now time.Time) bool {
+	if user.Status != "active" {
+		return false
+	}
+	return user.LockedUntil == nil || !user.LockedUntil.After(now)
 }
 
 func departmentExists(ctx context.Context, q *storedb.Queries, id *uuid.UUID) error {
@@ -453,7 +556,7 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, code, email, role 
 			return err
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "member.added", ObjectType: "member", ObjectID: &row.ID, Label: email,
+			ProjectID: &m.Project.ID, Action: "member.added", ObjectType: "member", ObjectID: &row.ID, Label: user.Name,
 			Detail: map[string]any{"role": role},
 		}); err != nil {
 			return err
@@ -493,12 +596,14 @@ func (s *Service) UpdateMember(ctx context.Context, actor Actor, code string, me
 			return err
 		}
 		tokenEnabled := true
+		agentName := ""
 		if row.Kind == "agent" {
 			agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: *row.AgentID, ProjectID: m.Project.ID})
 			if err != nil {
 				return err
 			}
 			tokenEnabled = agent.Enabled
+			agentName = agent.Name
 		}
 		if v := domain.CanRestoreAgent(row.Kind, status == "active" && row.Status != "active", tokenEnabled); v != nil {
 			return v
@@ -522,6 +627,9 @@ func (s *Service) UpdateMember(ctx context.Context, actor Actor, code string, me
 				return err
 			}
 			label = person.Name
+		}
+		if row.Kind == "agent" && agentName != "" {
+			label = agentName
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: "member.updated", ObjectType: "member", ObjectID: &row.ID, Label: label,

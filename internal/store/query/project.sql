@@ -25,7 +25,8 @@ UPDATE project SET
     status = sqlc.arg('status'),
     department_id = sqlc.narg('department_id'),
     starts_on = sqlc.narg('starts_on'),
-    ends_on = sqlc.narg('ends_on')
+    ends_on = sqlc.narg('ends_on'),
+    owner_id = sqlc.arg('owner_id')
 WHERE id = sqlc.arg('id')
 RETURNING *;
 

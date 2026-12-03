@@ -49,6 +49,7 @@ var ActivityActions = []string{
 	"phase.unblocked",
 	"phase_config.updated",
 	"project.created",
+	"project.owner_changed",
 	"project.status_changed",
 	"project.updated",
 	"repo.bound",

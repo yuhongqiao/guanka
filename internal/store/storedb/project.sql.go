@@ -866,8 +866,9 @@ UPDATE project SET
     status = $3,
     department_id = $4,
     starts_on = $5,
-    ends_on = $6
-WHERE id = $7
+    ends_on = $6,
+    owner_id = $7
+WHERE id = $8
 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding
 `
 
@@ -878,6 +879,7 @@ type UpdateProjectProfileParams struct {
 	DepartmentID *uuid.UUID
 	StartsOn     *time.Time
 	EndsOn       *time.Time
+	OwnerID      uuid.UUID
 	ID           uuid.UUID
 }
 
@@ -889,6 +891,7 @@ func (q *Queries) UpdateProjectProfile(ctx context.Context, arg UpdateProjectPro
 		arg.DepartmentID,
 		arg.StartsOn,
 		arg.EndsOn,
+		arg.OwnerID,
 		arg.ID,
 	)
 	var i Project

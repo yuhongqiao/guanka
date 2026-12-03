@@ -943,6 +943,9 @@ components:
         onboarding:
           description: Open the onboarding window so passed phases can be recorded.
           type: boolean
+        ownerId:
+          description: Person responsible for the project. Empty means the caller. Must be an active user.
+          type: string
         startsOn:
           description: YYYY-MM-DD. Empty means none.
           type: string
@@ -5226,6 +5229,9 @@ components:
           description: YYYY-MM-DD. Empty clears the date.
           type: string
         name:
+          type: string
+        ownerId:
+          description: An active human project manager of this project.
           type: string
         startsOn:
           description: YYYY-MM-DD. Empty clears the date.

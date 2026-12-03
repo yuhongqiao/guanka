@@ -2639,6 +2639,8 @@ export interface components {
             name: string;
             /** @description Open the onboarding window so passed phases can be recorded. */
             onboarding?: boolean;
+            /** @description Person responsible for the project. Empty means the caller. Must be an active user. */
+            ownerId?: string;
             /** @description YYYY-MM-DD. Empty means none. */
             startsOn?: string;
             summary?: string;
@@ -4306,6 +4308,8 @@ export interface components {
             /** @description YYYY-MM-DD. Empty clears the date. */
             endsOn?: string;
             name?: string;
+            /** @description An active human project manager of this project. */
+            ownerId?: string;
             /** @description YYYY-MM-DD. Empty clears the date. */
             startsOn?: string;
             /** @description active, paused, or closed. */
