@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
+import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
@@ -517,7 +518,15 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               </td>
               <td class="p-2">{{ task.requirement || task.version }}</td>
               <td class="p-2">{{ t(`phase.${task.phase}`) }}</td>
-              <td class="p-2">{{ task.assigneeName || t('tasks.unassigned') }}</td>
+              <td class="p-2">
+                <ActorName
+                  v-if="task.assigneeName"
+                  :name="task.assigneeName"
+                  :kind="task.assigneeKind"
+                  :owner="task.assigneeOwner"
+                />
+                <template v-else>{{ t('tasks.unassigned') }}</template>
+              </td>
               <td class="p-2">
                 <span class="status" :data-status="task.status">
                   <StatusIcon :status="task.status" />
@@ -554,7 +563,13 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               {{ task.code }} {{ task.name }}
             </RouterLink>
             <p class="text-muted">
-              {{ task.assigneeName || t('tasks.unassigned') }}
+              <ActorName
+                v-if="task.assigneeName"
+                :name="task.assigneeName"
+                :kind="task.assigneeKind"
+                :owner="task.assigneeOwner"
+              />
+              <template v-else>{{ t('tasks.unassigned') }}</template>
               <template v-if="task.dueOn"> · {{ task.dueOn }}</template>
             </p>
             <p v-if="task.overdue" class="text-danger">{{ t('tasks.overdue') }}</p>

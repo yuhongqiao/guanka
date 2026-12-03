@@ -219,4 +219,49 @@ describe('bug page', () => {
     expect(person.get('[data-testid="bug-resolver"]').text()).not.toContain('AI（')
     person.unmount()
   })
+
+  it('names an AI in a comment and in the history', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/comments')) {
+        return json({
+          items: [
+            {
+              id: 'c1',
+              body: '看过了',
+              authorName: '开发助手',
+              authorKind: 'agent',
+              ownerName: '林夏',
+              createdAt: '2026-11-28T02:00:00Z',
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/activity')) {
+        return json({
+          items: [
+            {
+              id: 'a1',
+              action: 'bug.reported',
+              actorName: '开发助手',
+              actorKind: 'agent',
+              ownerName: '林夏',
+              createdAt: '2026-11-28T01:00:00Z',
+              objectType: 'bug',
+              label: 'BUG-1 打不开',
+            },
+          ],
+          total: 1,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/bugs/BUG-1')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('看过了'))
+    expect(wrapper.text()).toContain('AI（开发助手·林夏）')
+    expect(wrapper.text()).toContain('提了缺陷')
+    const named = wrapper.findAll('*').filter((item) => item.text() === 'AI（开发助手·林夏）')
+    expect(named.length).toBeGreaterThanOrEqual(2)
+    wrapper.unmount()
+  })
 })

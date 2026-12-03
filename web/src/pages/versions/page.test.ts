@@ -81,4 +81,73 @@ describe('versions page', () => {
     expect(outside).toHaveLength(0)
     page.unmount()
   })
+
+  it('closes an open version from the card and reopens a closed one', async () => {
+    const bodies: { path: string; body: string }[] = []
+    const openVersion = {
+      id: 'v1',
+      code: 'v1.0',
+      scope: '首版',
+      status: 'open',
+      phases: [],
+      allowedActions: ['edit', 'close'],
+    }
+    const closedVersion = {
+      ...openVersion,
+      id: 'v0',
+      code: 'v0.9',
+      status: 'closed',
+      allowedActions: ['edit', 'reopen'],
+    }
+    stubFetch((url, init) => {
+      if (init?.method === 'PATCH' && url.pathname.includes('/versions/')) {
+        bodies.push({ path: url.pathname, body: String(init.body ?? '') })
+        return json({ id: 'v', code: 'v1.0', scope: '', status: 'open', phases: [] })
+      }
+      if (url.pathname.endsWith('/versions')) {
+        return json({ items: [openVersion, closedVersion], total: 2 })
+      }
+      if (url.pathname.endsWith('/requirements')) return json({ items: [], total: 0 })
+      return shell(url)
+    })
+    const page = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(page.text()).toContain('v1.0'))
+    const openCard = page.findAll('article').find((item) => item.text().includes('v1.0'))
+    const closedCard = page.findAll('article').find((item) => item.text().includes('v0.9'))
+    expect(openCard?.get('[data-testid="version-close"]').text()).toBe('关闭')
+    expect(openCard?.find('[data-testid="version-reopen"]').exists()).toBe(false)
+    expect(closedCard?.get('[data-testid="version-reopen"]').text()).toBe('重新打开')
+    expect(closedCard?.find('[data-testid="version-close"]').exists()).toBe(false)
+
+    await openCard
+      ?.findAll('button')
+      .find((item) => item.text() === '编辑版本')
+      ?.trigger('click')
+    await vi.waitFor(() => page.get('[id="scope-v1.0"]'))
+    const drawer = overlayPanel(page.element, '编辑版本')
+    const labels = [...drawer.querySelectorAll('button')].map((item) => item.textContent?.trim())
+    expect(labels).not.toContain('关闭')
+    expect(labels).not.toContain('重新打开')
+
+    await openCard?.get('[data-testid="version-close"]').trigger('click')
+    await vi.waitFor(() => page.get('[data-testid="version-close-confirm"]'))
+    expect(page.text()).toContain('关闭版本 v1.0？')
+    await vi.waitFor(() =>
+      expect(
+        (page.get('[data-testid="version-close-confirm"]').element as HTMLButtonElement).disabled,
+      ).toBe(false),
+    )
+    await page.get('[data-testid="version-close-confirm"]').trigger('click')
+    await flushPromises()
+    const closedBody = JSON.parse(bodies.at(-1)?.body ?? '{}') as { status?: string }
+    expect(bodies.at(-1)?.path).toContain('/versions/v1.0')
+    expect(closedBody.status).toBe('closed')
+
+    await closedCard?.get('[data-testid="version-reopen"]').trigger('click')
+    await flushPromises()
+    const reopened = JSON.parse(bodies.at(-1)?.body ?? '{}') as { status?: string; scope?: string }
+    expect(bodies.at(-1)?.path).toContain('/versions/v0.9')
+    expect(reopened).toEqual({ status: 'open' })
+    page.unmount()
+  })
 })

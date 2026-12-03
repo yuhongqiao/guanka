@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import ActorName from '@/components/ActorName.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -460,7 +461,13 @@ async function reportBlocker() {
               :key="note.id"
               class="rounded-lg border border-line p-3"
             >
-              <p class="text-sm font-medium">{{ note.authorName }}</p>
+              <p class="text-sm font-medium">
+                <ActorName
+                  :name="note.authorName"
+                  :kind="note.authorKind"
+                  :owner="note.ownerName"
+                />
+              </p>
               <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ note.body }}</p>
             </li>
           </ul>

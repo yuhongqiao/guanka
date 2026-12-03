@@ -29,10 +29,10 @@ const version = {
   planChanges: 1,
   requirementCount: 1,
   releasedCount: 0,
-  allowedActions: ['edit'],
+  allowedActions: ['edit', 'close'],
 }
 
-const closed = { ...version, code: 'v0.9', status: 'closed' }
+const closed = { ...version, code: 'v0.9', status: 'closed', allowedActions: ['edit', 'reopen'] }
 
 const list = {
   project: 'shop',
@@ -549,7 +549,7 @@ describe('version plan changes', () => {
     await vi.waitFor(() => expect(bodies.length).toBeGreaterThan(0))
     const sent = JSON.parse(bodies.at(-1) ?? '{}') as { status?: string; scope?: string }
     expect(sent.status).toBe('closed')
-    expect(sent.scope).toBe('改过的范围')
+    expect(sent.scope).toBeUndefined()
     wrapper.unmount()
   })
 

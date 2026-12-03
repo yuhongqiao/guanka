@@ -9,6 +9,7 @@ const messages: LocaleMessages = {
     goal: '目标',
     start: '开始',
     end: '结束',
+    datesHint: '空着就从今天起，按项目设置的默认天数（{days} 天）。',
     version: '版本',
     progress: '{done} / {total}',
     hours: '预计 {hours} 小时',
@@ -30,6 +31,8 @@ const messages: LocaleMessages = {
     goal: 'Goal',
     start: 'Start',
     end: 'End',
+    datesHint:
+      'Leave the dates empty to start today, for the default length in project settings ({days} days).',
     version: 'Version',
     progress: '{done} / {total}',
     hours: '{hours} hours estimated',

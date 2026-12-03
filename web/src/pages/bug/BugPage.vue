@@ -333,7 +333,9 @@ async function sendComment() {
             :key="item.id"
             class="rounded-lg border border-line p-3"
           >
-            <p class="text-sm font-medium">{{ item.authorName }}</p>
+            <p class="text-sm font-medium">
+              <ActorName :name="item.authorName" :kind="item.authorKind" :owner="item.ownerName" />
+            </p>
             <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
           </li>
         </ul>
@@ -352,7 +354,8 @@ async function sendComment() {
         <ul class="space-y-1 text-sm">
           <li v-for="item in history?.items ?? []" :key="item.id">
             {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
-            {{ item.actorName }} {{ actionText(item.action) }}
+            <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
+            {{ actionText(item.action) }}
           </li>
         </ul>
       </div>
@@ -384,7 +387,15 @@ async function sendComment() {
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.assignee') }}</dt>
-            <dd>{{ bug.assigneeName || '—' }}</dd>
+            <dd>
+              <ActorName
+                v-if="bug.assigneeName"
+                :name="bug.assigneeName"
+                :kind="bug.assigneeKind"
+                :owner="bug.assigneeOwner"
+              />
+              <span v-else>—</span>
+            </dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.reporter') }}</dt>
@@ -393,6 +404,7 @@ async function sendComment() {
                 v-if="bug.reporterName"
                 :name="bug.reporterName"
                 :kind="bug.reporterKind"
+                :owner="bug.reporterOwner"
               />
               <span v-else>—</span>
             </dd>
@@ -461,7 +473,8 @@ async function sendComment() {
           <div>
             <dt class="text-muted">{{ t('bug.closer') }}</dt>
             <dd>
-              {{ bug.closerName || '—' }}
+              <ActorName v-if="bug.closerName" :name="bug.closerName" />
+              <span v-else>—</span>
               {{ showWhen(bug.closedAt, new Date(), t('time.yesterday')) }}
             </dd>
           </div>

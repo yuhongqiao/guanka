@@ -58,6 +58,16 @@ const { data: versions } = useQuery({
 const manager = computed(
   () => projectWritable(info.value?.status) && info.value?.myRole === 'manager',
 )
+const { data: methodology } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'methodology']),
+  enabled: manager,
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/settings/methodology', {
+        params: { path: { project: project.value } },
+      }),
+    ),
+})
 const openVersions = computed(() =>
   (versions.value?.items ?? []).filter((item) => item.status === 'open'),
 )
@@ -140,6 +150,13 @@ async function create() {
           <Label for="sprint-end">{{ t('sprints.end') }}</Label>
           <Input id="sprint-end" v-model="endsOn" name="ends" type="date" class="mt-1" />
         </div>
+        <p
+          v-if="methodology?.sprintDays"
+          class="text-sm text-muted md:col-span-2"
+          data-testid="sprint-dates-hint"
+        >
+          {{ t('sprints.datesHint', { days: methodology.sprintDays }) }}
+        </p>
       </form>
       <template #footer>
         <Button variant="ghost" type="button" @click="creating = false">{{

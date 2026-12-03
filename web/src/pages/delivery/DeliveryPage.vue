@@ -7,11 +7,11 @@ import { ApiError, api, call } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
 import ListPage from '@/components/templates/ListPage.vue'
+import ArtifactLink from '@/components/ArtifactLink.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { showDate } from '@/lib/date'
 import { errorText } from '@/lib/errors'
-import { safeHref } from '@/lib/href'
 import { PHASES } from '@/lib/phases'
 import type { components } from '@/api/schema'
 
@@ -255,10 +255,7 @@ function retry() {
                     {{ line }}
                   </p>
                   <p v-for="link in item.links" :key="link">
-                    <a v-if="safeHref(link)" class="text-primary" :href="safeHref(link)">{{
-                      link
-                    }}</a>
-                    <span v-else>{{ link }}</span>
+                    <ArtifactLink class="text-primary" :href="link" />
                   </p>
                 </td>
                 <td class="p-3">

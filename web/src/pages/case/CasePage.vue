@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
+import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -219,7 +220,14 @@ async function save() {
                 run.run
               }}</RouterLink>
               · <span class="pill" :data-tone="run.result">{{ resultLabel(run.result) }}</span>
-              <span v-if="run.executorName"> · {{ run.executorName }}</span>
+              <span v-if="run.executorName">
+                ·
+                <ActorName
+                  :name="run.executorName"
+                  :kind="run.executorKind"
+                  :owner="run.executorOwner"
+                />
+              </span>
               <span v-if="run.executedAt">
                 · {{ showWhen(run.executedAt, new Date(), t('time.yesterday')) }}</span
               >

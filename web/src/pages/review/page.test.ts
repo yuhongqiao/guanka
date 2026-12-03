@@ -422,3 +422,63 @@ describe('review ballot', () => {
     wrapper.unmount()
   })
 })
+
+describe('release deployments', () => {
+  it('lists production releases, including one recorded by an AI, and the empty state', async () => {
+    const release = {
+      ...review,
+      phase: 'release',
+      productionDeployments: [
+        {
+          id: 'd1',
+          environmentId: 'e1',
+          environment: '生产',
+          purpose: 'production',
+          version: 'v1.0',
+          commit: 'abc1234',
+          result: 'success',
+          note: '已发到生产\n回滚点 abc',
+          deployedAt: '2020-06-01T12:00:00Z',
+          actorKind: 'agent',
+          actorName: '开发助手',
+          actorOwner: '林夏',
+          requirements: [{ code: 'REQ-001', name: '收银' }],
+        },
+      ],
+    }
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json(release)
+        : shell(url),
+    )
+    const page = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(page.get('[data-testid="review-release"]').text()).toContain('生产'),
+    )
+    const table = page.get('[data-testid="review-release"]')
+    const headers = table.findAll('th').map((item) => item.text())
+    expect(headers).toEqual(['环境', '时间', '结果', '版本和提交', '谁记的', '说明'])
+    expect(table.text()).toContain('2020-06-01')
+    expect(table.text()).toContain('成功')
+    expect(table.text()).toContain('v1.0 abc1234')
+    expect(table.text()).toContain('AI（开发助手·林夏）')
+    expect(table.get('td.whitespace-pre-wrap').element.textContent).toContain(
+      '已发到生产\n回滚点 abc',
+    )
+    page.unmount()
+
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({ ...review, phase: 'release', productionDeployments: [] })
+        : shell(url),
+    )
+    const empty = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(empty.get('[data-testid="review-release"]').text()).toContain(
+        '还没有记到生产环境的发布',
+      ),
+    )
+    expect(empty.get('[data-testid="review-release"]').find('th').exists()).toBe(false)
+    empty.unmount()
+  })
+})

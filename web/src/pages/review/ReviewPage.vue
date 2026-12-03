@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
+import ArtifactLink from '@/components/ArtifactLink.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
@@ -19,7 +20,6 @@ import { showMonthDay, showWhen } from '@/lib/date'
 import { confirm } from '@/lib/confirm'
 import { errorText } from '@/lib/errors'
 import { notify, succeeded } from '@/lib/toast'
-import { safeHref } from '@/lib/href'
 
 const verdicts = ['pass', 'conditional', 'reject']
 const checkResults = ['pass', 'fail', 'na']
@@ -392,8 +392,7 @@ async function withdraw() {
               >
               <ul>
                 <li v-for="link in item.links" :key="link">
-                  <a v-if="safeHref(link)" :href="safeHref(link)">{{ link }}</a>
-                  <span v-else>{{ link }}</span>
+                  <ArtifactLink :href="link" />
                 </li>
               </ul>
               <ul v-if="item.tasks?.length" class="mt-2 space-y-2" data-testid="review-tasks">
@@ -584,20 +583,34 @@ async function withdraw() {
           <table v-else class="mt-2 w-full text-sm">
             <thead>
               <tr class="border-b text-left">
-                <th class="p-2">{{ t('review.production') }}</th>
-                <th class="p-2">{{ t('requirements.version') }}</th>
-                <th class="p-2">{{ t('review.coverage') }}</th>
+                <th class="p-2">{{ t('review.environment') }}</th>
+                <th class="p-2">{{ t('review.when') }}</th>
+                <th class="p-2">{{ t('review.result') }}</th>
+                <th class="p-2">{{ t('review.versionCommit') }}</th>
+                <th class="p-2">{{ t('review.actor') }}</th>
+                <th class="p-2">{{ t('review.note') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in review.productionDeployments" :key="item.id" class="border-b">
                 <td class="p-2">{{ item.environment }}</td>
-                <td class="p-2">{{ item.version || '—' }} {{ item.commit }}</td>
                 <td class="p-2">
-                  <span v-for="req in item.requirements" :key="req.code" class="mr-2"
-                    >{{ req.code }} {{ req.name }}</span
-                  >
+                  {{ showWhen(item.deployedAt, new Date(), t('time.yesterday')) }}
                 </td>
+                <td class="p-2">{{ t(`environments.results.${item.result}`) }}</td>
+                <td class="p-2">
+                  {{ [item.version, item.commit].filter(Boolean).join(' ') || '—' }}
+                </td>
+                <td class="p-2">
+                  <ActorName
+                    v-if="item.actorName"
+                    :name="item.actorName"
+                    :kind="item.actorKind"
+                    :owner="item.actorOwner"
+                  />
+                  <span v-else>—</span>
+                </td>
+                <td class="whitespace-pre-wrap p-2">{{ item.note || '—' }}</td>
               </tr>
             </tbody>
           </table>

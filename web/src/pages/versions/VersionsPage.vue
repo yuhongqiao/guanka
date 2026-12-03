@@ -218,12 +218,31 @@ async function moveUnfinished() {
 async function confirmClose() {
   const item = closing.value
   if (!item || closeBlocked.value) return
-  await save(item, 'closed')
+  await setStatus(item, 'closed')
   if (!error.value) closing.value = null
 }
 
-async function save(item: Version, status = item.status) {
-  const closingNow = status === 'closed' && item.status !== 'closed'
+async function setStatus(item: Version, status: string) {
+  error.value = null
+  try {
+    await call(
+      api.PATCH('/api/projects/{project}/versions/{version}', {
+        params: { path: { project: code.value, version: item.code } },
+        body: { status },
+      }),
+    )
+    succeeded(
+      status === 'closed'
+        ? translate('versions.closedDone', { code: item.code })
+        : translate('actions.saved'),
+    )
+    await invalidateProject(code.value)
+  } catch (err) {
+    error.value = err
+  }
+}
+
+async function save(item: Version) {
   error.value = null
   const planned: Record<string, string> = {}
   for (const phase of PHASES) planned[phase] = dates[phase] ?? ''
@@ -233,18 +252,14 @@ async function save(item: Version, status = item.status) {
         params: { path: { project: code.value, version: item.code } },
         body: {
           scope: scope.value,
-          status,
+          status: item.status,
           dates: planned,
           ...(reason.value.trim() ? { reason: reason.value.trim() } : {}),
         },
       }),
     )
     editing.value = ''
-    succeeded(
-      closingNow
-        ? translate('versions.closedDone', { code: item.code })
-        : translate('actions.saved'),
-    )
+    succeeded(translate('actions.saved'))
     await invalidateProject(code.value)
   } catch (err) {
     error.value = err
@@ -302,20 +317,6 @@ async function save(item: Version, status = item.status) {
         <Alert v-if="error">{{ errorText(translate, error) }}</Alert>
       </div>
       <template v-if="editingItem" #footer>
-        <Button
-          v-if="editingItem.status === 'open'"
-          variant="danger"
-          type="button"
-          @click="askClose(editingItem)"
-          >{{ t('actions.close') }}</Button
-        >
-        <Button
-          v-if="editingItem.status !== 'open'"
-          variant="ghost"
-          type="button"
-          @click="save(editingItem, 'open')"
-          >{{ t('actions.reopen') }}</Button
-        >
         <Button variant="ghost" type="button" @click="editing = ''">{{
           t('actions.cancel')
         }}</Button>
@@ -478,6 +479,20 @@ async function save(item: Version, status = item.status) {
           <Button v-if="canEdit(item)" variant="ghost" @click="edit(item)">{{
             t('versions.edit')
           }}</Button>
+          <Button
+            v-if="item.allowedActions?.includes('close')"
+            variant="danger"
+            data-testid="version-close"
+            @click="askClose(item)"
+            >{{ t('actions.close') }}</Button
+          >
+          <Button
+            v-if="item.allowedActions?.includes('reopen')"
+            variant="ghost"
+            data-testid="version-reopen"
+            @click="setStatus(item, 'open')"
+            >{{ t('actions.reopen') }}</Button
+          >
         </div>
       </article>
     </AsyncState>

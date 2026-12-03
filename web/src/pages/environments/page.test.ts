@@ -170,6 +170,9 @@ describe('environments page', () => {
     expect(wrapper.get('[data-testid="env-url"]').attributes('href')).toBe(
       'https://test.example.com',
     )
+    const note = wrapper.get('[data-testid="env-note"]')
+    expect(note.element.textContent).toBe('账号在机密信息里')
+    expect(note.classes()).toContain('whitespace-pre-wrap')
     expect(wrapper.text()).not.toContain('north-test-password')
 
     await wrapper.get('[data-testid="env-reveal"]').trigger('click')
@@ -294,6 +297,32 @@ describe('environments page', () => {
     await flushPromises()
     expect(checked('REQ-001')).toBe(true)
     expect(checked('REQ-002')).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('hides the sign-in note when it is empty and keeps line breaks when it is set', async () => {
+    const wrapped = { ...environment, note: '账号 admin\n密码在机密信息里' }
+    const blank = {
+      ...environment,
+      id: '00000000-0000-0000-0000-0000000000e2',
+      name: '验收环境',
+      note: '',
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/environments')) {
+        return json({ items: [wrapped, blank], total: 2 })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('验收环境'))
+    const notes = wrapper.findAll('[data-testid="env-note"]')
+    expect(notes).toHaveLength(1)
+    expect(notes[0]?.element.textContent).toBe('账号 admin\n密码在机密信息里')
+    expect(notes[0]?.classes()).toContain('whitespace-pre-wrap')
+    const cards = wrapper.findAll('[data-testid="env-card"]')
+    expect(cards[1]?.text()).toContain('验收环境')
+    expect(cards[1]?.find('[data-testid="env-note"]').exists()).toBe(false)
     wrapper.unmount()
   })
 })

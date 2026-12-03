@@ -419,4 +419,53 @@ describe('master documents page', () => {
     expect(page.text()).toContain('当前版本')
     page.unmount()
   })
+
+  it('opens and downloads a prototype preview, and only offers download without one', async () => {
+    const preview = 'https://preview.example.com/proto/shop'
+    const file = '/api/projects/shop/master-docs/prototype/versions/1/file'
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/master-docs')) {
+        return json({
+          ...live,
+          prototypePreview: true,
+          docs: live.docs.map((item) =>
+            item.kind === 'prototype'
+              ? {
+                  ...item,
+                  current: { ...prototype, previewUrl: preview, downloadUrl: file },
+                }
+              : item,
+          ),
+        })
+      }
+      return shell(url)
+    })
+    const page = await mountApp('/projects/shop/master-docs?kind=prototype')
+    await vi.waitFor(() =>
+      expect(page.get('[data-testid="prototype-open"]').text()).toContain('在新窗口打开'),
+    )
+    const open = page.get('[data-testid="prototype-open"]')
+    expect(open.attributes('href')).toBe(preview)
+    expect(open.attributes('target')).toBe('_blank')
+    expect(open.attributes('rel')).toBe('noopener noreferrer')
+    const download = page.get('[data-testid="prototype-download"]')
+    expect(download.attributes('href')).toBe(file)
+    expect(download.text()).toBe('下载')
+    const frame = page.get('iframe')
+    expect(frame.attributes('src')).toBe(preview)
+    expect(frame.classes()).toContain('h-[70vh]')
+    expect(frame.classes()).toContain('min-h-[480px]')
+    expect(page.text()).not.toContain('下载查看')
+    page.unmount()
+
+    stubFetch((url) => (url.pathname.endsWith('/master-docs') ? json(live) : shell(url)))
+    const plain = await mountApp('/projects/shop/master-docs?kind=prototype')
+    await vi.waitFor(() => expect(plain.text()).toContain('下载查看'))
+    expect(plain.find('[data-testid="prototype-open"]').exists()).toBe(false)
+    expect(plain.find('iframe').exists()).toBe(false)
+    expect(
+      plain.get('a[href="/api/projects/shop/master-docs/prototype/versions/1/file"]').text(),
+    ).toContain('proto.zip')
+    plain.unmount()
+  })
 })

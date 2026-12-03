@@ -419,6 +419,32 @@ function compareQuery(item: Doc) {
             :title="t('master-docs.preview')"
             :src="shown.downloadUrl"
           />
+          <template v-else-if="tab === 'prototype' && shown.previewUrl">
+            <p class="mt-4 flex gap-3 text-sm">
+              <a
+                data-testid="prototype-open"
+                class="text-primary"
+                :href="shown.previewUrl"
+                target="_blank"
+                rel="noopener noreferrer"
+                >{{ t('master-docs.openWindow') }}</a
+              >
+              <a
+                v-if="shown.downloadUrl"
+                data-testid="prototype-download"
+                class="text-primary"
+                :href="shown.downloadUrl"
+                >{{ t('master-docs.download') }}</a
+              >
+            </p>
+            <iframe
+              class="mt-2 h-[70vh] min-h-[480px] w-full rounded-lg border border-line"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+              :title="t('master-docs.preview')"
+              :src="shown.previewUrl"
+            />
+          </template>
           <iframe
             v-else-if="shown.previewUrl"
             class="mt-4 h-96 w-full rounded-lg border border-line"

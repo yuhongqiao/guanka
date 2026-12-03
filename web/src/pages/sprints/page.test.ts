@@ -46,6 +46,7 @@ describe('sprints page', () => {
           total: 2,
         })
       }
+      if (url.pathname.endsWith('/settings/methodology')) return json({ sprintDays: 7 })
       if (url.pathname.endsWith('/sprints') && init?.method === 'POST') return json(sprint)
       if (url.pathname.endsWith('/sprints')) {
         return json({
@@ -77,6 +78,7 @@ describe('sprints page', () => {
     const open = wrapper.findAll('button').find((button) => button.text() === '新建迭代')
     await open?.trigger('click')
     await vi.waitFor(() => wrapper.get('input[name="name"]'))
+    expect(wrapper.get('[data-testid="sprint-dates-hint"]').text()).toContain('（7 天）')
     const version = wrapper.get('#sprint-version')
     expect(version.text()).toContain('v1.0')
     expect(version.text()).not.toContain('v0.9')

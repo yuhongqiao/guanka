@@ -612,8 +612,10 @@ async function asked(id: string) {
           </p>
           <ul v-else class="mt-3 space-y-2 text-sm">
             <li v-for="item in board.blockers" :key="item.id">
-              {{ item.summary }} · {{ item.waitingOn }} ·
-              {{ t('board.days', { count: daysOpen(item.startedOn) }) }}
+              <RouterLink data-testid="blocker-link" :to="`/projects/${code}/blockers`">
+                {{ item.summary }} · {{ item.waitingOn }} ·
+                {{ t('board.days', { count: daysOpen(item.startedOn) }) }}
+              </RouterLink>
             </li>
           </ul>
         </section>

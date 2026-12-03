@@ -424,8 +424,11 @@ describe('review and navigation', () => {
       expect(wrapper.get('[data-testid="review-release"]').text()).toContain('生产环境'),
     )
     const block = wrapper.get('[data-testid="review-release"]')
-    expect(block.text()).toContain('def5678')
-    expect(block.text()).toContain('REQ-001')
+    expect(block.text()).toContain('环境')
+    expect(block.text()).toContain('谁记的')
+    expect(block.text()).toContain('v1.0 def5678')
+    expect(block.text()).toContain('林夏')
+    expect(block.text()).toContain('成功')
     wrapper.unmount()
   })
 

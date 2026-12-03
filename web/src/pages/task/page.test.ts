@@ -92,6 +92,45 @@ describe('task page', () => {
     expect(page.text()).toContain('写了')
     expect(page.text()).toContain('记工时')
     expect(page.text()).toContain('逾期')
+    expect(page.get('[data-testid="task-done-when"]').text()).toContain('完成标准')
+    expect(page.get('[data-testid="task-done-when"]').text()).toContain('能结账')
+    expect(page.get('[data-testid="task-evidence"]').text()).toContain('完成依据')
+    expect(page.get('[data-testid="task-evidence"]').text()).toContain('—')
+  })
+
+  it('shows both the completion standard and the evidence when they are filled', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/')) return json({ ...task, evidence: '截图在仓库' })
+      return json({ items: [], total: 0 })
+    })
+    const filled = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() =>
+      expect(filled.get('[data-testid="task-evidence"]').text()).toContain('截图在仓库'),
+    )
+    expect(filled.get('[data-testid="task-done-when"]').text()).toContain('能结账')
+    filled.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/')) return json({ ...task, doneWhen: '', evidence: '' })
+      return json({ items: [], total: 0 })
+    })
+    const empty = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() =>
+      expect(empty.get('[data-testid="task-done-when"]').text()).toContain('完成标准'),
+    )
+    expect(empty.get('[data-testid="task-done-when"]').text()).toContain('—')
+    expect(empty.get('[data-testid="task-evidence"]').text()).toContain('完成依据')
+    expect(empty.get('[data-testid="task-evidence"]').text()).toContain('—')
+    expect(empty.get('[data-testid="task-done-when"]').text()).not.toContain('能结账')
+    empty.unmount()
   })
 
   it('says a business member cannot take a requirement task', async () => {

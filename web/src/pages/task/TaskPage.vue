@@ -4,6 +4,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call, postKeepalive } from '@/api/client'
+import ActorName from '@/components/ActorName.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -259,10 +260,16 @@ async function cancel() {
         >
       </template>
       <div class="space-y-4">
-        <p class="whitespace-pre-wrap text-sm">{{ task.doneWhen }}</p>
-        <p v-if="task.evidence" class="whitespace-pre-wrap text-sm text-muted">
-          {{ task.evidence }}
-        </p>
+        <dl class="space-y-3 text-sm">
+          <div data-testid="task-done-when">
+            <dt class="text-muted">{{ t('task.doneWhen') }}</dt>
+            <dd class="whitespace-pre-wrap">{{ task.doneWhen || '—' }}</dd>
+          </div>
+          <div data-testid="task-evidence">
+            <dt class="text-muted">{{ t('task.evidence') }}</dt>
+            <dd class="whitespace-pre-wrap">{{ task.evidence || '—' }}</dd>
+          </div>
+        </dl>
         <h2 class="text-lg font-medium">{{ t('task.efforts') }}</h2>
         <p v-if="rows.length === 0" class="text-sm text-muted">{{ t('task.noEffort') }}</p>
         <table v-else class="w-full text-sm">
@@ -278,7 +285,13 @@ async function cancel() {
           <tbody>
             <tr v-for="entry in rows" :key="entry.id" class="border-b">
               <td class="p-2">{{ entry.spentOn }}</td>
-              <td class="p-2">{{ entry.actorName }}</td>
+              <td class="p-2">
+                <ActorName
+                  :name="entry.actorName"
+                  :kind="entry.actorKind"
+                  :owner="entry.actorOwner"
+                />
+              </td>
               <td class="p-2">{{ entry.hours }}</td>
               <td class="p-2">{{ entry.remainingHours ?? '—' }}</td>
               <td class="p-2">{{ entry.note }}</td>
@@ -312,7 +325,15 @@ async function cancel() {
           <p v-if="task.sprint" data-testid="task-sprint">
             {{ t('tasks.sprint') }} {{ task.version }} {{ task.sprint }}
           </p>
-          <p>{{ task.assigneeName || t('tasks.unassigned') }}</p>
+          <p>
+            <ActorName
+              v-if="task.assigneeName"
+              :name="task.assigneeName"
+              :kind="task.assigneeKind"
+              :owner="task.assigneeOwner"
+            />
+            <template v-else>{{ t('tasks.unassigned') }}</template>
+          </p>
           <p>
             {{ t('tasks.estimate') }} {{ task.estimateHours ?? '—' }} · {{ t('tasks.spent') }}
             {{ task.spentHours ?? '—' }} · {{ t('tasks.remaining') }}

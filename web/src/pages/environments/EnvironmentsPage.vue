@@ -311,6 +311,9 @@ async function recordDeployment() {
             }}</a>
             <span v-else>{{ env.url || t('states.none') }}</span>
           </p>
+          <p v-if="env.note" class="mt-2 whitespace-pre-wrap text-sm" data-testid="env-note">
+            {{ env.note }}
+          </p>
           <p class="mt-2 text-sm text-muted">
             {{ t('environments.current') }}
             {{ env.deployedVersion || t('states.none') }}
@@ -365,7 +368,11 @@ async function recordDeployment() {
               <td class="p-2">{{ row.version || t('states.none') }}</td>
               <td class="p-2">{{ row.commit }}</td>
               <td class="p-2">
-                <ActorName :name="row.actorName ?? ''" :kind="row.actorKind" />
+                <ActorName
+                  :name="row.actorName ?? ''"
+                  :kind="row.actorKind"
+                  :owner="row.actorOwner"
+                />
               </td>
               <td class="p-2">{{ named('results', row.result) }}</td>
               <td class="p-2">

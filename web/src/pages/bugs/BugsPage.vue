@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import type { components } from '@/api/schema'
+import ActorName from '@/components/ActorName.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
@@ -597,8 +598,22 @@ async function runResolve() {
                   {{ t(`bugs.statusValue.${item.status}`) }}
                 </span>
               </td>
-              <td class="p-2">{{ item.assigneeName }}</td>
-              <td class="p-2">{{ item.reporterName }}</td>
+              <td class="p-2">
+                <ActorName
+                  v-if="item.assigneeName"
+                  :name="item.assigneeName"
+                  :kind="item.assigneeKind"
+                  :owner="item.assigneeOwner"
+                />
+              </td>
+              <td class="p-2">
+                <ActorName
+                  v-if="item.reporterName"
+                  :name="item.reporterName"
+                  :kind="item.reporterKind"
+                  :owner="item.reporterOwner"
+                />
+              </td>
               <td class="p-2">
                 <RouterLink
                   v-if="item.requirement"

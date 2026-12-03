@@ -73,6 +73,8 @@ describe('requirement page', () => {
     expect(page.text()).toContain(
       '需求阶段已通过，正文和验收标准已锁定。要改内容，请登记补充或变更。',
     )
+    const locked = page.get('[data-testid="requirement-locked"]')
+    expect(locked.attributes('role')).toBeUndefined()
     expect(page.find('input[name="child-name"]').exists()).toBe(true)
     expect(page.text()).toContain('需求关已通过，正文和验收标准已锁定；要改内容，请登记补充或变更')
     expect(page.get('[data-testid="req-raised"]').text()).toContain('王店长')
@@ -215,6 +217,7 @@ describe('requirement page operations', () => {
     expect(page.text()).toContain(
       '需求阶段已通过，正文和验收标准已锁定。要改内容，在讨论里提出，由项目经理登记补充或变更。',
     )
+    expect(page.get('[data-testid="requirement-locked"]').attributes('role')).toBeUndefined()
     expect(page.text()).not.toContain('请登记补充或变更。')
     expect(page.find('input[name="child-name"]').exists()).toBe(false)
     page.unmount()
@@ -354,6 +357,66 @@ describe('requirement page operations', () => {
     expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/cancel')?.body).toContain('不做了')
     expect(hit('/comments')?.body).toContain('请补充退货时限')
     wrapper.unmount()
+  })
+
+  it('collapses an empty phase and names an AI comment', async () => {
+    const phases = [
+      {
+        phase: 'requirement',
+        status: 'in_progress',
+        rowVersion: 1,
+        allowedActions: ['create_task'],
+      },
+      {
+        phase: 'design',
+        status: 'not_started',
+        rowVersion: 1,
+        allowedActions: ['create_task'],
+      },
+      {
+        phase: 'prototype',
+        status: 'not_started',
+        rowVersion: 1,
+        allowedActions: ['start'],
+      },
+    ]
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/comments')) {
+        return json({
+          items: [
+            {
+              id: 'c1',
+              authorName: '开发助手',
+              authorKind: 'agent',
+              ownerName: '林夏',
+              body: '写好了',
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/tasks')) return json({ items: [task], total: 1 })
+      if (url.pathname.endsWith('/requirements/REQ-001')) {
+        return json({ ...openRequirement, phases })
+      }
+      return workPage(url)
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('核对退货'))
+    expect(page.find('[data-testid="phase-empty-requirement"]').exists()).toBe(false)
+    expect(page.find('#task-requirement').exists()).toBe(true)
+    const design = page.get('[data-testid="phase-empty-design"]')
+    expect(design.text()).toContain('方案：没有任务')
+    expect(design.find('.rounded-lg').exists()).toBe(false)
+    expect(page.find('#task-design').exists()).toBe(false)
+    await page.get('[data-testid="phase-create-design"]').trigger('click')
+    expect(page.find('#task-design').exists()).toBe(true)
+    const prototype = page.get('[data-testid="phase-empty-prototype"]')
+    expect(prototype.text()).toContain('原型：没有任务')
+    expect(prototype.text()).toContain('开始')
+    expect(prototype.find('[data-testid="phase-create-prototype"]').exists()).toBe(false)
+    expect(page.text()).toContain('AI（开发助手·林夏）')
+    page.unmount()
   })
 
   it('loads the next page of comments by offset', async () => {

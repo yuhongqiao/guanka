@@ -4,6 +4,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -325,7 +326,10 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
         <p v-if="activity.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
         <ul v-else class="space-y-2 text-sm">
           <li v-for="row in activity" :key="row.id">
-            <span>{{ row.actorName }} {{ phrase(row.action, row.label, row.note) }}</span>
+            <span>
+              <ActorName :name="row.actorName" :kind="row.actorKind" :owner="row.ownerName" />
+              {{ phrase(row.action, row.label, row.note) }}
+            </span>
             <span class="ml-2 text-muted">{{
               showWhen(row.createdAt, new Date(), t('time.yesterday'))
             }}</span>
