@@ -49,7 +49,7 @@ const messages: LocaleMessages = {
     cannotBackfill: '补录',
     cannotReadSecret: '读生产用途的机密信息，以及没允许 AI 读取的测试机密',
     cannotJoinPassed: '把新需求直接加进已过需求关的版本（会放进需求池）',
-    cannotGovern: '开始或结束迭代、改研发模式、打基线',
+    cannotGovern: '建迭代、开始或结束迭代、改研发模式、打基线',
     cannotMovePassed: '把已有需求移进或移出已过需求关的版本',
     cannotManage: '管理成员、令牌、仓库和验收人',
     agentScopeNote: 'AI 实际能做的，是它的角色和上面这些的交集。例如角色是访客的 AI 只能查看。',
@@ -154,7 +154,8 @@ const messages: LocaleMessages = {
     cannotReadSecret: 'Read a production secret, or a test secret that is not allowed for an AI',
     cannotJoinPassed:
       'Add a new requirement directly to a version that has passed the requirement gate (it goes to the backlog)',
-    cannotGovern: 'Start or end a sprint, change the way of working, or take a baseline',
+    cannotGovern:
+      'Create a sprint, start or end a sprint, change the way of working, or take a baseline',
     cannotMovePassed:
       'Move an existing requirement into or out of a version that has passed the requirement gate',
     cannotManage: 'Manage members, tokens, the repository, and approvers',

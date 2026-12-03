@@ -123,13 +123,14 @@ describe('agent connection guide', () => {
       '补录',
       '读生产用途的机密信息，以及没允许 AI 读取的测试机密',
       '把新需求直接加进已过需求关的版本（会放进需求池）',
-      '开始或结束迭代、改研发模式、打基线',
+      '建迭代、开始或结束迭代、改研发模式、打基线',
       '把已有需求移进或移出已过需求关的版本',
       '管理成员、令牌、仓库和验收人',
     ])
     expect(settingsText.en.savedClose).toBe("I've saved it, close")
     expect(settingsText.en.agentScopeNote).toContain('guest can only view')
     expect(settingsText.en.cannotReadSecret).toContain('not allowed for an AI')
+    expect(settingsText.en.cannotGovern).toContain('Create a sprint')
     expect(settingsText.en.cannotGovern).toContain('take a baseline')
     expect(settingsText.en.cannotMovePassed).toContain('into or out of')
     wrapper.unmount()
