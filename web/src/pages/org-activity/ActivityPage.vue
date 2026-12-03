@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -10,14 +10,18 @@ import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import { activityPhrase } from '@/lib/activity'
 import { showWhen } from '@/lib/date'
+import { errorText } from '@/lib/errors'
 import Button from '@/components/ui/button.vue'
 
 const { t, te } = useI18n()
+const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const route = useRoute()
 const router = useRouter()
-const limit = ref(20)
+const pageSize = 20
 const project = computed(() => String(route.query.project ?? ''))
 const userId = computed(() => String(route.query.userId ?? ''))
+const from = computed(() => String(route.query.from ?? ''))
+const to = computed(() => String(route.query.to ?? ''))
 
 const projects = useQuery({
   queryKey: ['projects'],
@@ -27,22 +31,32 @@ const users = useQuery({
   queryKey: ['users', 'activity'],
   queryFn: () => call(api.GET('/api/users', { params: { query: { limit: '200', offset: '0' } } })),
 })
-const feed = useQuery({
-  queryKey: computed(() => ['company-activity', project.value, userId.value, limit.value]),
-  queryFn: () =>
+const feed = useInfiniteQuery({
+  queryKey: computed(() => ['company-activity', project.value, userId.value, from.value, to.value]),
+  initialPageParam: 0,
+  queryFn: ({ pageParam }) =>
     call(
       api.GET('/api/activity', {
         params: {
           query: {
-            project: project.value,
-            userId: userId.value,
-            limit: String(limit.value),
-            offset: '0',
+            project: project.value || undefined,
+            userId: userId.value || undefined,
+            from: from.value || undefined,
+            to: to.value || undefined,
+            limit: String(pageSize),
+            offset: String(pageParam),
           },
         },
       }),
     ),
+  getNextPageParam: (last, pages, lastPageParam) => {
+    if (last.items.length === 0) return undefined
+    const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+    return loaded >= last.total ? undefined : Number(lastPageParam) + pageSize
+  },
 })
+const items = computed(() => feed.data.value?.pages.flatMap((page) => page.items) ?? [])
+const total = computed(() => feed.data.value?.pages.at(-1)?.total)
 
 function write(next: Record<string, string>) {
   const query: Record<string, string> = {}
@@ -51,16 +65,14 @@ function write(next: Record<string, string>) {
   }
   void router.replace({ query })
 }
-
-const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data.value?.total ?? 0))
 </script>
 
 <template>
-  <ListPage :title="t('org-activity.title')" :total="feed.data.value?.total">
+  <ListPage :title="t('org-activity.title')" :total="total">
     <template #filters>
       <FilterBar
-        :clearable="project !== '' || userId !== ''"
-        @clear="write({ project: '', userId: '' })"
+        :clearable="project !== '' || userId !== '' || from !== '' || to !== ''"
+        @clear="write({ project: '', userId: '', from: '', to: '' })"
       >
         <label for="org-activity-project">
           {{ t('org-activity.project') }}
@@ -94,19 +106,39 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
             </option>
           </select>
         </label>
+        <label for="org-activity-from">
+          {{ t('org-activity.from') }}
+          <input
+            id="org-activity-from"
+            type="date"
+            :value="from"
+            :max="to || undefined"
+            @change="write({ from: ($event.target as HTMLInputElement).value })"
+          />
+        </label>
+        <label for="org-activity-to">
+          {{ t('org-activity.to') }}
+          <input
+            id="org-activity-to"
+            type="date"
+            :value="to"
+            :min="from || undefined"
+            @change="write({ to: ($event.target as HTMLInputElement).value })"
+          />
+        </label>
       </FilterBar>
     </template>
     <AsyncState
       :pending="feed.isPending.value"
-      :error="feed.error.value"
-      :empty="(feed.data.value?.items.length ?? 0) === 0"
+      :error="feed.data.value ? null : feed.error.value"
+      :empty="items.length === 0"
       @retry="feed.refetch()"
     >
       <template #empty>
         <p>{{ t('org-activity.empty') }}</p>
       </template>
       <ul class="space-y-2 text-sm">
-        <li v-for="item in feed.data.value?.items ?? []" :key="item.id">
+        <li v-for="item in items" :key="item.id">
           <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
           {{ item.project }}
           {{
@@ -124,8 +156,19 @@ const canMore = computed(() => (feed.data.value?.items.length ?? 0) < (feed.data
         </li>
       </ul>
     </AsyncState>
-    <template v-if="canMore" #pager>
-      <Button variant="ghost" @click="limit += 20">{{ t('actions.more') }}</Button>
+    <template v-if="feed.hasNextPage.value || feed.isFetchNextPageError.value" #pager>
+      <p v-if="feed.isFetchNextPageError.value" role="alert">
+        {{ errorText(translate, feed.error.value) }}
+        <Button variant="ghost" @click="feed.fetchNextPage()">{{ t('actions.retry') }}</Button>
+      </p>
+      <Button
+        v-else
+        variant="ghost"
+        :disabled="feed.isFetchingNextPage.value"
+        @click="feed.fetchNextPage()"
+      >
+        {{ feed.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
+      </Button>
     </template>
   </ListPage>
 </template>

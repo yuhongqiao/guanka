@@ -356,6 +356,41 @@ describe('requirement page operations', () => {
     wrapper.unmount()
   })
 
+  it('loads the next page of comments by offset', async () => {
+    const seen: string[] = []
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/comments') && !url.pathname.endsWith('/comments/')) {
+        seen.push(url.search)
+        const offset = url.searchParams.get('offset')
+        if (url.searchParams.get('limit') !== '50') {
+          return json({ error: { code: 'VALIDATION_FAILED', message: 'limit' } }, 422)
+        }
+        if (offset === '50') {
+          return json({ items: [{ id: 'c2', authorName: '乙', body: '第二条' }], total: 51 })
+        }
+        return json({ items: [{ id: 'c1', authorName: '甲', body: '第一条' }], total: 51 })
+      }
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/requirements/REQ-001')) return json(requirement)
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('第一条'))
+    await page
+      .findAll('button')
+      .find((button) => button.text() === '加载更多')
+      ?.trigger('click')
+    await vi.waitFor(() => expect(page.text()).toContain('第二条'))
+    expect(page.text()).toContain('第一条')
+    expect(seen.some((search) => search.includes('offset=50') && search.includes('limit=50'))).toBe(
+      true,
+    )
+    expect(seen.every((search) => search.includes('limit=50'))).toBe(true)
+    page.unmount()
+  })
+
   it('requires an affected master document before registering a change', async () => {
     const bodies: { path: string; body: string }[] = []
     stubFetch((url, init) => {

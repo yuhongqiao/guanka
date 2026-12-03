@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useQuery } from '@tanstack/vue-query'
+import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -62,7 +62,7 @@ const childPlace = ref('')
 const childReason = ref('')
 const docKinds = ['requirements', 'prototype', 'design', 'test_plan'] as const
 const comment = ref('')
-const commentLimit = ref(50)
+
 const summary = ref('')
 const waiting = ref('')
 const taskName = reactive<Record<string, string>>({})
@@ -212,17 +212,34 @@ const { data: reviews } = useQuery({
       }),
     ),
 })
-const { data: comments } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'comments', req.value, commentLimit.value]),
-  queryFn: () =>
+const commentQuery = useInfiniteQuery({
+  queryKey: computed(() => ['projects', project.value, 'comments', req.value]),
+  initialPageParam: 0,
+  queryFn: ({ pageParam }) =>
     call(
       api.GET('/api/projects/{project}/comments', {
         params: {
           path: { project: project.value },
-          query: { target: `requirement:${req.value}`, limit: String(commentLimit.value) },
+          query: {
+            target: `requirement:${req.value}`,
+            limit: '50',
+            offset: String(pageParam),
+          },
         },
       }),
     ),
+  getNextPageParam: (last, pages, lastPageParam) => {
+    if (last.items.length === 0) return undefined
+    const loaded = pages.reduce((sum, page) => sum + page.items.length, 0)
+    return loaded >= last.total ? undefined : Number(lastPageParam) + 50
+  },
+})
+const comments = computed(() => {
+  const pages = commentQuery.data.value?.pages ?? []
+  return {
+    items: pages.flatMap((page) => page.items),
+    total: pages.at(-1)?.total ?? 0,
+  }
 })
 
 const humans = computed(() =>
@@ -965,12 +982,19 @@ async function addComment() {
             <p class="whitespace-pre-wrap">{{ item.body }}</p>
           </li>
         </ul>
+        <p v-if="commentQuery.isFetchNextPageError.value" role="alert">
+          {{ errorText(translate, commentQuery.error.value) }}
+          <Button variant="ghost" @click="commentQuery.fetchNextPage()">{{
+            t('actions.retry')
+          }}</Button>
+        </p>
         <Button
-          v-if="(comments?.total ?? 0) > (comments?.items.length ?? 0)"
+          v-else-if="commentQuery.hasNextPage.value"
           variant="ghost"
-          @click="commentLimit += 50"
+          :disabled="commentQuery.isFetchingNextPage.value"
+          @click="commentQuery.fetchNextPage()"
         >
-          {{ t('actions.more') }}
+          {{ commentQuery.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
         </Button>
         <form v-if="projectInfo?.myRole !== 'guest'" class="space-y-2" @submit.prevent="addComment">
           <Label for="comment">{{ t('requirement.comment') }}</Label>
