@@ -1,5 +1,6 @@
 import { DOMWrapper, flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { queryClient } from '@/api/query'
 import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = { id: 'p', code: 'shop', name: '门店', myRole: 'tester' }
@@ -92,6 +93,7 @@ function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 
 }
 
 afterEach(() => {
+  queryClient.clear()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -278,6 +280,8 @@ describe('test run page', () => {
     expect(last.get('a').attributes('href')).toBe('/projects/shop/bugs/BUG-9')
     expect(current.get('[data-testid="run-current"]').text()).toContain('重新执行')
     expect(current.get('[data-testid="run-cases"]').text()).not.toContain('金额不对')
+    expect(current.get('[data-testid="run-done"]').text()).toBe('都执行完了')
+    expect(current.find('[data-testid="save-result"]').exists()).toBe(false)
     current.unmount()
 
     const finished = await mountApp('/projects/shop/test-runs/TR-1?case=C-10')
@@ -320,5 +324,183 @@ describe('test run page', () => {
     await flushPromises()
     expect(wrapper.text()).not.toContain('请填写理由')
     wrapper.unmount()
+  })
+
+  type RunRow = {
+    case: string
+    title: string
+    result: string
+    actual?: string
+    executedAt?: string
+    steps: { action: string; expected: string }[]
+    allowedActions: string[]
+  }
+
+  function row(code: string, title: string, result: string, extra: Partial<RunRow> = {}): RunRow {
+    return {
+      case: code,
+      title,
+      result,
+      steps: [{ action: '做', expected: '成' }],
+      allowedActions: ['record'],
+      ...extra,
+    }
+  }
+
+  function live(cases: RunRow[]) {
+    const pending = cases.filter((item) => item.result === 'pending').length
+    return {
+      ...run,
+      total: cases.length,
+      pending,
+      executed: cases.length - pending,
+      passed: cases.filter((item) => item.result === 'pass').length,
+      allowedActions: ['edit', 'add', 'record', 'complete'],
+      cases,
+    }
+  }
+
+  function mountCases(cases: RunRow[]) {
+    stubFetch((url, init) => {
+      if (url.pathname.includes('/results') && init?.method === 'POST') {
+        const payload = JSON.parse(String(init.body)) as {
+          items: { case: string; result: string; actual?: string }[]
+        }
+        for (const item of payload.items) {
+          const found = cases.find((entry) => entry.case === item.case)
+          if (found) {
+            found.result = item.result
+            found.actual = item.actual
+            found.executedAt = '2026-12-03T10:00:00Z'
+          }
+        }
+        return json(live(cases))
+      }
+      if (url.pathname.endsWith('/test-runs/TR-1') && (!init?.method || init.method === 'GET')) {
+        return json(live(cases))
+      }
+      return page(url, init, 'data')
+    })
+  }
+
+  function open(url: string) {
+    queryClient.clear()
+    return mountApp(url, queryClient)
+  }
+
+  async function savePass(wrapper: Awaited<ReturnType<typeof mountApp>>) {
+    await wrapper.get('input[name="result"][value="pass"]').setValue(true)
+    await submit(wrapper, 'save-result')
+  }
+
+  it('jumps back to an earlier unrun case after saving the last one', async () => {
+    const cases = [
+      row('C-1', '能退货', 'pending'),
+      row('C-2', '能看记录', 'pass', { actual: '看到了', executedAt: '2026-12-03T08:00:00Z' }),
+    ]
+    mountCases(cases)
+    const wrapper = await open('/projects/shop/test-runs/TR-1?case=C-2')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="run-current"]').text()).toContain('C-2'),
+    )
+    expect(wrapper.get('[data-testid="save-result"]').text()).toBe('保存并下一条')
+    await savePass(wrapper)
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="run-current"]').text()).toContain('C-1'),
+    )
+    expect(wrapper.find('input[name="result"]:checked').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('stays and clears the form when the last unrun case is saved', async () => {
+    const cases = [
+      row('C-1', '能退货', 'pass', { actual: '好了', executedAt: '2026-12-03T08:00:00Z' }),
+      row('C-2', '能看记录', 'pending'),
+    ]
+    mountCases(cases)
+    const wrapper = await open('/projects/shop/test-runs/TR-1?case=C-2')
+    await vi.waitFor(() => expect(wrapper.get('[data-testid="save-result"]').text()).toBe('保存'))
+    await wrapper.get('input[name="result"][value="fail"]').setValue(true)
+    await wrapper.get('[data-testid="actual"]').setValue('不行')
+    await wrapper.get('[data-testid="file-bug"]').setValue(true)
+    await wrapper.get('input[name="severity"][value="3"]').setValue(true)
+    await submit(wrapper, 'confirm-bug')
+    await submit(wrapper, 'save-result')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="run-done"]').text()).toBe('都执行完了'),
+    )
+    expect(wrapper.get('[data-testid="run-current"]').text()).toContain('C-2')
+    expect(wrapper.text()).toContain('标为已完成')
+    expect(wrapper.find('input[name="result"]:checked').exists()).toBe(false)
+    expect((wrapper.get('[data-testid="actual"]').element as HTMLTextAreaElement).value).toBe('')
+    expect(wrapper.find('[data-testid="file-bug"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="save-result"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('moves to the next unrun case when an executed case is saved again', async () => {
+    const cases = [
+      row('C-1', '能退货', 'pass', { actual: '好了', executedAt: '2026-12-03T08:00:00Z' }),
+      row('C-2', '能看记录', 'pending'),
+      row('C-3', '能打印', 'pending'),
+    ]
+    mountCases(cases)
+    const wrapper = await open('/projects/shop/test-runs/TR-1?case=C-1')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="save-result"]').text()).toBe('保存并下一条'),
+    )
+    await savePass(wrapper)
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="run-current"]').text()).toContain('C-2'),
+    )
+    wrapper.unmount()
+
+    const done = [
+      row('C-1', '能退货', 'pass', { actual: '好了', executedAt: '2026-12-03T08:00:00Z' }),
+      row('C-2', '能看记录', 'pass', { actual: '看到了', executedAt: '2026-12-03T09:00:00Z' }),
+    ]
+    mountCases(done)
+    const again = await open('/projects/shop/test-runs/TR-1?case=C-1')
+    await vi.waitFor(() => expect(again.get('[data-testid="run-done"]').text()).toBe('都执行完了'))
+    await again.get('input[name="result"][value="pass"]').setValue(true)
+    expect(again.get('[data-testid="save-result"]').text()).toBe('保存')
+    await submit(again, 'save-result')
+    await vi.waitFor(() => expect(again.find('input[name="result"]:checked').exists()).toBe(false))
+    expect(again.get('[data-testid="run-current"]').text()).toContain('C-1')
+    expect(again.get('[data-testid="run-done"]').text()).toBe('都执行完了')
+    again.unmount()
+  })
+
+  it('stays inside the filtered list when saving', async () => {
+    const cases = [
+      row('C-1', '能退货', 'pending'),
+      row('C-2', '能看记录', 'pass', { actual: '看到了', executedAt: '2026-12-03T08:00:00Z' }),
+      row('C-3', '能打印', 'pending'),
+    ]
+    mountCases(cases)
+    const pending = await open('/projects/shop/test-runs/TR-1?result=pending')
+    await vi.waitFor(() =>
+      expect(pending.get('[data-testid="run-current"]').text()).toContain('C-1'),
+    )
+    expect(pending.get('[data-testid="run-cases"]').text()).not.toContain('C-2')
+    expect(pending.get('[data-testid="save-result"]').text()).toBe('保存并下一条')
+    await savePass(pending)
+    await vi.waitFor(() =>
+      expect(pending.get('[data-testid="run-current"]').text()).toContain('C-3'),
+    )
+    pending.unmount()
+
+    const hidden = [
+      row('C-1', '能退货', 'pending'),
+      row('C-2', '能看记录', 'pass', { actual: '看到了', executedAt: '2026-12-03T08:00:00Z' }),
+    ]
+    mountCases(hidden)
+    const passed = await open('/projects/shop/test-runs/TR-1?result=pass&case=C-2')
+    await vi.waitFor(() => expect(passed.get('[data-testid="save-result"]').text()).toBe('保存'))
+    await savePass(passed)
+    await vi.waitFor(() => expect(passed.find('input[name="result"]:checked').exists()).toBe(false))
+    expect(passed.get('[data-testid="run-current"]').text()).toContain('C-2')
+    expect(passed.find('[data-testid="run-done"]').exists()).toBe(false)
+    passed.unmount()
   })
 })

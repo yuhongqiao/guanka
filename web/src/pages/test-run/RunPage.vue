@@ -19,6 +19,7 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { confirm } from '@/lib/confirm'
+import { projectWritable } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
 import { errorText } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
@@ -66,6 +67,11 @@ const { data: requirements } = useQuery({
       }),
     ),
 })
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value]),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
 const { data: members } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'members']),
   queryFn: () =>
@@ -102,10 +108,22 @@ const allDone = computed(() => {
   const cases = run.value?.cases ?? []
   return cases.length > 0 && cases.every((item) => item.result !== 'pending')
 })
-const hasLater = computed(() => {
-  const index = visible.value.findIndex((item) => item.case === current.value?.case)
-  return index >= 0 && index < visible.value.length - 1
-})
+function nextUnrun(fromCase: string) {
+  const list = visible.value
+  const index = list.findIndex((item) => item.case === fromCase)
+  const pending = (start: number, end: number) => {
+    for (let i = start; i < end; i += 1) {
+      const item = list[i]
+      if (item && item.result === 'pending' && item.case !== fromCase) return item.case
+    }
+    return ''
+  }
+  if (index >= 0) return pending(index + 1, list.length) || pending(0, index)
+  return pending(0, list.length)
+}
+const saveLabel = computed(() =>
+  nextUnrun(current.value?.case ?? '') ? t('test-run.saveNext') : t('actions.save'),
+)
 const saveDisabled = computed(() => {
   if (!draft.value) return true
   if (draft.value === 'fail' && actual.value.trim() === '') return true
@@ -118,14 +136,18 @@ const actualRequiredError = computed(() => {
 })
 const can = (action: string) => run.value?.allowedActions.includes(action) ?? false
 
+function resetForm() {
+  draft.value = ''
+  actual.value = ''
+  fileBug.value = false
+  bugSeverity.value = ''
+  showBug.value = false
+}
+
 watch(
   () => current.value?.case,
   () => {
-    draft.value = ''
-    actual.value = ''
-    fileBug.value = false
-    bugSeverity.value = ''
-    showBug.value = false
+    resetForm()
   },
 )
 
@@ -213,11 +235,11 @@ async function saveResult() {
         },
       }),
     )
+    const next = nextUnrun(caseCode)
     succeeded(String(t('actions.saved')))
     await invalidateProject(project.value)
-    const index = visible.value.findIndex((item) => item.case === caseCode)
-    const next = visible.value[index + 1]
-    if (next) pick(next.case)
+    if (next) pick(next)
+    else resetForm()
   } catch (err) {
     error.value = err
   }
@@ -330,7 +352,13 @@ async function saveRun() {
 </script>
 
 <template>
-  <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+  <AsyncState
+    :pending="isPending"
+    :error="loadError"
+    :missing-to="`/projects/${project}/test-runs`"
+    :missing-label="t('test-run.missingBack')"
+    @retry="refetch()"
+  >
     <DetailPage
       v-if="run"
       :crumbs="[
@@ -364,8 +392,14 @@ async function saveRun() {
         errorText(translate, error)
       }}</Alert>
       <EmptyState v-if="run.cases.length === 0">
-        <p>{{ t('test-run.empty') }}</p>
-        <Button v-if="can('add')" @click="showAdd = true">{{ t('test-run.add') }}</Button>
+        <p>
+          {{
+            projectWritable(projectInfo?.status) ? t('test-run.empty') : t('test-run.emptyQuiet')
+          }}
+        </p>
+        <Button v-if="can('add') && projectWritable(projectInfo?.status)" @click="showAdd = true">{{
+          t('test-run.add')
+        }}</Button>
       </EmptyState>
       <div v-else class="grid gap-4 lg:grid-cols-[16rem_1fr]">
         <div>
@@ -496,24 +530,19 @@ async function saveRun() {
                 </button>
               </template>
             </label>
-            <div v-if="allDone && !hasLater" class="flex flex-wrap items-center gap-3">
+            <div v-if="allDone" class="flex flex-wrap items-center gap-3">
               <span data-testid="run-done">{{ t('test-run.allDone') }}</span>
               <Button v-if="can('complete')" type="button" @click="complete">{{
                 t('test-run.complete')
               }}</Button>
-              <Button
-                v-if="draft"
-                type="submit"
-                data-testid="save-result"
-                :disabled="saveDisabled"
-                >{{ t('actions.save') }}</Button
-              >
             </div>
-            <div v-else>
-              <Button type="submit" data-testid="save-result" :disabled="saveDisabled">{{
-                t('test-run.saveNext')
-              }}</Button>
-            </div>
+            <Button
+              v-if="!allDone || draft"
+              type="submit"
+              data-testid="save-result"
+              :disabled="saveDisabled"
+              >{{ saveLabel }}</Button
+            >
           </form>
           <Button
             v-if="current.allowedActions.includes('file_bug')"
