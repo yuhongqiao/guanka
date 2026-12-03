@@ -582,8 +582,9 @@ async function asked(id: string) {
                   :key="phase"
                   class="board-phase p-2"
                   :title="t(`phase.${phase}`)"
+                  :aria-label="t(`phase.${phase}`)"
                 >
-                  {{ t(`phase.${phase}`) }}
+                  {{ t(`phaseShort.${phase}`) }}
                 </th>
                 <th class="p-2">{{ t('board.tasks') }}</th>
                 <th class="p-2">{{ t('board.blocker') }}</th>

@@ -930,4 +930,53 @@ describe('board page', () => {
     expect(matrix).toContain('width: 13%;')
     wrapper.unmount()
   })
+
+  it('shows short English phase headers and the full name on hover and for reading', async () => {
+    stubFetch((url, init) => page(url, init, 'data'))
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/projects/shop')
+    try {
+      await vi.waitFor(() => expect(english.text()).toContain('REQ-001'))
+      const heads = english.findAll('th.board-phase')
+      expect(heads.map((head) => head.text())).toEqual(['Req', 'Pro', 'Des', 'Dev', 'Test', 'Rel'])
+      expect(heads.map((head) => head.attributes('title'))).toEqual([
+        'Requirements',
+        'Prototype',
+        'Design',
+        'Development',
+        'Testing',
+        'Release',
+      ])
+      expect(heads.map((head) => head.attributes('aria-label'))).toEqual([
+        'Requirements',
+        'Prototype',
+        'Design',
+        'Development',
+        'Testing',
+        'Release',
+      ])
+    } finally {
+      english.unmount()
+      localStorage.clear()
+      i18n.global.locale.value = 'zh-CN'
+    }
+
+    stubFetch((url, init) => page(url, init, 'data'))
+    const chinese = await mountApp('/projects/shop')
+    try {
+      await vi.waitFor(() => expect(chinese.text()).toContain('REQ-001'))
+      const heads = chinese.findAll('th.board-phase')
+      expect(heads.map((head) => head.text())).toEqual(['需求', '原型', '方案', '开发', '测试', '上线'])
+      expect(heads.map((head) => head.attributes('title'))).toEqual([
+        '需求',
+        '原型',
+        '方案',
+        '开发',
+        '测试',
+        '上线',
+      ])
+    } finally {
+      chinese.unmount()
+    }
+  })
 })

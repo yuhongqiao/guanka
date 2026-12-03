@@ -86,6 +86,15 @@ export const common = {
       testing: '测试',
       release: '上线',
     },
+    // Matrix column headers. Chinese fits; English is shorter than the full name.
+    phaseShort: {
+      requirement: '需求',
+      prototype: '原型',
+      design: '方案',
+      development: '开发',
+      testing: '测试',
+      release: '上线',
+    },
     status: {
       not_started: '未开始',
       in_progress: '进行中',
@@ -462,6 +471,14 @@ export const common = {
       development: 'Development',
       testing: 'Testing',
       release: 'Release',
+    },
+    phaseShort: {
+      requirement: 'Req',
+      prototype: 'Pro',
+      design: 'Des',
+      development: 'Dev',
+      testing: 'Test',
+      release: 'Rel',
     },
     status: {
       not_started: 'Not started',
