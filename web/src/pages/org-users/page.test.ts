@@ -380,4 +380,62 @@ describe('users page', () => {
     expect(wrapper.text()).toContain('correct-horse-9')
     wrapper.unmount()
   })
+
+  it('shows an add-user failure inside the sheet', async () => {
+    install((url, method) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (method === 'POST' && url.pathname === '/api/users') {
+        return json({ error: { code: 'ALREADY_EXISTS', message: 'taken' } }, 409)
+      }
+      if (url.pathname === '/api/users') return json({ items: [ada], total: 1 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/org/users')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Ada'))
+    await clickText(wrapper, '添加用户')
+    await vi.waitFor(() => expect(wrapper.find('#add-user').exists()).toBe(true))
+    setField(wrapper, 'name', '甲')
+    setField(wrapper, 'email', 'jia@example.com')
+    setField(wrapper, 'password', 'correct-horse-1')
+    submitNamed(wrapper, 'email')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.get('#add-user [role="alert"]').text()).toBe('已经存在'))
+    expect(wrapper.find('.person-list [role="alert"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps a failed disable inside the dialog', async () => {
+    install((url, method) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (method === 'PATCH' && url.pathname === `/api/users/${other.id}`) {
+        return json({ error: { code: 'LAST_ADMIN', message: 'last' } }, 409)
+      }
+      if (url.pathname === `/api/users/${other.id}`) return json(other)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(`/org/users/${other.id}`)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('Bea'))
+    await clickText(wrapper, '停用')
+    const confirm = wrapper.findAll('button').filter((item) => item.text() === '停用')
+    await confirm.at(-1)!.trigger('click')
+    await flushPromises()
+    const dialog = overlayPanel(wrapper.element, '停用 Bea？')
+    expect(dialog.textContent).toContain('至少要留一位在岗的系统管理员')
+    expect(dialog.querySelector('[role="alert"]')).not.toBeNull()
+    wrapper.unmount()
+  })
+
+  it('tells someone who cannot manage who adds a person to a project', async () => {
+    install((url) => {
+      if (url.pathname === '/api/auth/me') {
+        return json({ ...me, isAdmin: false, globalRole: 'manager' })
+      }
+      if (url.pathname === `/api/users/${other.id}`) return json(other)
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp(`/org/users/${other.id}`)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('请管理员把这个人加进项目'))
+    expect(wrapper.text()).not.toContain('加进一个项目后')
+    wrapper.unmount()
+  })
 })

@@ -186,7 +186,11 @@ function batchReason(code: string | undefined) {
   if (code === 'BAD_LINE') return String(t('org-users.badLine'))
   if (code === 'DEPARTMENT_NOT_FOUND') return String(t('org-users.departmentMissing'))
   if (code === 'DEPARTMENT_AMBIGUOUS') return String(t('org-users.departmentAmbiguous'))
-  if (code) return String(t('errors.' + code))
+  if (code) {
+    const key = `errors.${code}`
+    const text = String(t(key))
+    return text === key ? String(t('errors.UNKNOWN', { code })) : text
+  }
   return String(t('org-users.lineFailed'))
 }
 
@@ -298,7 +302,6 @@ async function readFile(event: Event) {
         </select>
       </FilterBar>
     </template>
-    <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     <AsyncState
       :pending="users.isPending.value"
       :error="users.error.value"
@@ -309,7 +312,7 @@ async function readFile(event: Event) {
         <p>{{ t('org-users.empty') }}</p>
         <Button v-if="canManage" @click="openAdd">{{ t('org-users.add') }}</Button>
       </template>
-      <div class="person-list rounded-2xl border">
+      <div class="person-list rounded-lg border">
         <EmptyState v-if="filtered && (users.data.value?.items.length ?? 0) === 0" class="m-4">
           <p>{{ t('org-users.noMatch') }}</p>
           <Button
@@ -359,7 +362,7 @@ async function readFile(event: Event) {
     <Sheet :open="adding" :title="t('org-users.add')" @close="adding = false">
       <div v-if="handed" class="grid gap-3" role="status">
         <p>{{ t('org-users.handed', { name: handed.name }) }}</p>
-        <p class="text-sm text-neutral-600">{{ handed.email }}</p>
+        <p class="text-sm text-muted">{{ handed.email }}</p>
         <div class="secret-box">
           <span>{{ handed.password }}</span>
           <Button type="button" variant="ghost" @click="copyPassword(handed.password)">{{
@@ -371,6 +374,7 @@ async function readFile(event: Event) {
         }}</RouterLink>
       </div>
       <form v-else id="add-user" class="grid gap-3" @submit.prevent="createUser">
+        <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
         <label class="field">
           <span>{{ t('org-users.name') }}</span>
           <Input v-model="draft.name" name="name" required />

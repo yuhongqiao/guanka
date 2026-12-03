@@ -133,7 +133,6 @@ async function setStatus(next: string) {
     succeeded(translate(next === 'active' ? 'org-users.restored' : 'org-users.disabledDone'))
     await refreshPerson()
   } catch (err) {
-    disableOpen.value = false
     formError.value = errorText(translate, err)
   }
 }
@@ -204,7 +203,6 @@ async function confirmLeave() {
     succeeded(translate('org-users.removed'))
     await client.invalidateQueries({ queryKey: ['user-projects', userId.value] })
   } catch (err) {
-    leaving.value = null
     formError.value = errorText(translate, err)
   }
 }
@@ -284,12 +282,28 @@ async function reset() {
         </div>
       </template>
       <template v-if="canManage" #actions>
-        <Button type="button" variant="ghost" @click="editing = true">{{
-          t('org-users.edit')
-        }}</Button>
-        <Button type="button" variant="ghost" @click="resetOpen = true">{{
-          t('org-users.reset')
-        }}</Button>
+        <Button
+          type="button"
+          variant="ghost"
+          @click="
+            () => {
+              formError = ''
+              editing = true
+            }
+          "
+          >{{ t('org-users.edit') }}</Button
+        >
+        <Button
+          type="button"
+          variant="ghost"
+          @click="
+            () => {
+              formError = ''
+              resetOpen = true
+            }
+          "
+          >{{ t('org-users.reset') }}</Button
+        >
         <Button v-if="person.data.value?.locked" type="button" variant="ghost" @click="unlock">{{
           t('org-users.unlock')
         }}</Button>
@@ -307,7 +321,12 @@ async function reset() {
           type="button"
           class="quiet-danger"
           variant="ghost"
-          @click="disableOpen = true"
+          @click="
+            () => {
+              formError = ''
+              disableOpen = true
+            }
+          "
           >{{ t('org-users.disable') }}</Button
         >
       </template>
@@ -326,12 +345,18 @@ async function reset() {
       <p v-if="person.data.value.mustChangePassword" class="banner banner-warn">
         {{ t('org-users.mustChange') }}
       </p>
-      <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
+      <p
+        v-if="formError && !editing && !resetOpen && !disableOpen && leaving === null"
+        class="banner banner-bad"
+        role="alert"
+      >
+        {{ formError }}
+      </p>
 
       <section class="rounded-lg border border-line bg-white p-5">
         <h2 class="mb-3 font-semibold">{{ t('org-users.projects') }}</h2>
         <p v-if="(memberships.data.value?.items.length ?? 0) === 0" class="text-sm text-muted">
-          {{ t('org-users.noProjects') }}
+          {{ canManage ? t('org-users.noProjects') : t('org-users.noProjectsAsk') }}
         </p>
         <div
           v-for="item in memberships.data.value?.items ?? []"
@@ -365,7 +390,12 @@ async function reset() {
               type="button"
               class="quiet-danger"
               variant="ghost"
-              @click="leaving = item"
+              @click="
+                () => {
+                  formError = ''
+                  leaving = item
+                }
+              "
               >{{ t('org-users.removeProject') }}</Button
             >
             <Button v-else type="button" variant="ghost" @click="returnMember(item)">{{
@@ -375,7 +405,7 @@ async function reset() {
         </div>
       </section>
 
-      <form v-if="canManage" class="grid gap-4 rounded-2xl border p-5" @submit.prevent="addProject">
+      <form v-if="canManage" class="grid gap-4 rounded-lg border p-5" @submit.prevent="addProject">
         <h2 class="font-semibold">{{ t('org-users.addProject') }}</h2>
         <p v-if="projects.isPending.value" class="text-sm text-muted">
           {{ t('states.loading') }}
@@ -461,6 +491,7 @@ async function reset() {
           </Select>
         </label>
       </div>
+      <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     </form>
     <template #footer>
       <Button variant="ghost" type="button" @click="editing = false">{{
@@ -478,6 +509,7 @@ async function reset() {
       <Button type="button" variant="ghost" @click="password = suggestPassword()">{{
         t('org-users.suggest')
       }}</Button>
+      <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     </form>
     <div v-else class="space-y-2" role="status">
       <p>{{ resetNotice }}</p>
@@ -502,6 +534,7 @@ async function reset() {
     @close="disableOpen = false"
   >
     <p>{{ t('org-users.disableHint') }}</p>
+    <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     <template #footer>
       <Button type="button" variant="danger" @click="setStatus('disabled')">{{
         t('org-users.disable')
@@ -523,6 +556,7 @@ async function reset() {
     @close="leaving = null"
   >
     <p>{{ t('org-users.removeHint') }}</p>
+    <p v-if="formError" class="banner banner-bad" role="alert">{{ formError }}</p>
     <template #footer>
       <Button type="button" variant="danger" @click="confirmLeave">{{
         t('org-users.removeProject')
