@@ -215,6 +215,8 @@ const agentCannot = [
   'project-settings.cannotBackfill',
   'project-settings.cannotReadSecret',
   'project-settings.cannotJoinPassed',
+  'project-settings.cannotGovern',
+  'project-settings.cannotMovePassed',
   'project-settings.cannotManage',
 ] as const
 
@@ -928,7 +930,7 @@ async function revoke(agent: { id: string; name: string }) {
     </AsyncState>
     <Dialog :open="tokenOpen" :title="t('project-settings.tokenOnce')" @close="confirmDiscardToken">
       <p data-testid="token-value" class="break-all font-mono text-sm">{{ createdToken }}</p>
-      <Button class="mt-3" type="button" @click="copyText(createdToken, 'token')">{{
+      <Button class="mt-3" variant="ghost" type="button" @click="copyText(createdToken, 'token')">{{
         copiedWhat === 'token' ? t('project-settings.copied') : t('project-settings.copy')
       }}</Button>
       <Tabs
@@ -944,12 +946,13 @@ async function revoke(agent: { id: string; name: string }) {
       />
       <p class="mt-3 text-sm">{{ guideSteps }}</p>
       <pre class="mt-2 overflow-auto whitespace-pre-wrap text-sm">{{ guideConfig }}</pre>
-      <Button class="mt-2" type="button" @click="copyText(guideConfig, 'config')">{{
+      <Button class="mt-2" variant="ghost" type="button" @click="copyText(guideConfig, 'config')">{{
         copiedWhat === 'config' ? t('project-settings.copied') : t('project-settings.copyConfig')
       }}</Button>
       <p class="mt-4 text-sm">{{ t('project-settings.firstWords') }}</p>
       <Button
         class="mt-2"
+        variant="ghost"
         type="button"
         @click="copyText(translate('project-settings.firstWords'), 'words')"
         >{{
@@ -966,9 +969,15 @@ async function revoke(agent: { id: string; name: string }) {
       @close="confirmDiscardWebhook"
     >
       <p data-testid="webhook-secret" class="break-all font-mono text-sm">{{ webhookOnce }}</p>
-      <Button class="mt-3" type="button" @click="copyText(webhookOnce, 'webhook')">{{
-        copiedWhat === 'webhook' ? t('project-settings.copied') : t('project-settings.copy')
-      }}</Button>
+      <Button
+        class="mt-3"
+        variant="ghost"
+        type="button"
+        @click="copyText(webhookOnce, 'webhook')"
+        >{{
+          copiedWhat === 'webhook' ? t('project-settings.copied') : t('project-settings.copy')
+        }}</Button
+      >
       <template #footer>
         <Button type="button" @click="forgetWebhook">{{ t('project-settings.savedClose') }}</Button>
       </template>

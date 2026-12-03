@@ -123,11 +123,15 @@ describe('agent connection guide', () => {
       '补录',
       '读生产用途的机密信息，以及没允许 AI 读取的测试机密',
       '把新需求直接加进已过需求关的版本（会放进需求池）',
+      '开始或结束迭代、改研发模式、打基线',
+      '把已有需求移进或移出已过需求关的版本',
       '管理成员、令牌、仓库和验收人',
     ])
     expect(settingsText.en.savedClose).toBe("I've saved it, close")
     expect(settingsText.en.agentScopeNote).toContain('guest can only view')
     expect(settingsText.en.cannotReadSecret).toContain('not allowed for an AI')
+    expect(settingsText.en.cannotGovern).toContain('take a baseline')
+    expect(settingsText.en.cannotMovePassed).toContain('into or out of')
     wrapper.unmount()
   })
 
@@ -378,6 +382,11 @@ describe('project settings page', () => {
       expect(wrapper.get('[data-testid="token-value"]').text()).toBe('gk_secret'),
     )
     expect(wrapper.text()).toContain('令牌只显示这一次')
+    const copies = wrapper
+      .findAll('button')
+      .filter((button) => ['复制', '复制配置', '复制第一句话'].includes(button.text()))
+    expect(copies).toHaveLength(3)
+    for (const button of copies) expect(button.classes()).not.toContain('bg-primary')
     const created = calls.find((call) => call.method === 'POST' && call.path.endsWith('/agents'))
     expect(created?.body).toContain('助手')
     expect(created?.body).not.toContain('ownerId')
@@ -587,6 +596,8 @@ describe('repository settings', () => {
       expect(wrapper.get('[data-testid="webhook-secret"]').text()).toBe('whsec-example'),
     )
     expect(wrapper.text()).toContain('这是仅此一次的密钥')
+    const copySecret = wrapper.findAll('button').find((button) => button.text() === '复制')
+    expect(copySecret?.classes()).not.toContain('bg-primary')
     const saved = calls.find((call) => call.method === 'PUT' && call.path.endsWith('/repo'))
     expect(saved?.body).toContain('https://example.com/shop.git')
     expect(saved?.body).toContain('shop-token-not-real')
