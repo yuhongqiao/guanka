@@ -12,6 +12,34 @@ func TestAcceptanceLinesDropsBlankLines(t *testing.T) {
 	}
 }
 
+func TestAcceptanceLinesStripOneListMarker(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"- 积分不够时不能兑换", "积分不够时不能兑换"},
+		{"* 星号", "星号"},
+		{"+ 加号", "加号"},
+		{"1. 第一条", "第一条"},
+		{"1) 另一种", "另一种"},
+		{"10. 第十条", "第十条"},
+		{"12) 第十二", "第十二"},
+		{"没有符号", "没有符号"},
+		{"行中间的 - 保留", "行中间的 - 保留"},
+		{"-1 不是列表", "-1 不是列表"},
+		{"- - twice", "- twice"},
+		{"(1) 不是", "(1) 不是"},
+		{"1.item", "1.item"},
+		{"+", "+"},
+	}
+	for _, tc := range cases {
+		got := AcceptanceLines(tc.in)
+		if len(got) != 1 || got[0] != tc.want {
+			t.Fatalf("%q -> %#v, want %q", tc.in, got, tc.want)
+		}
+	}
+	if got := AcceptanceLines("- \n* \n+ \n1. \n12) \n"); got != nil {
+		t.Fatalf("a marker alone is not a criterion: %#v", got)
+	}
+}
+
 func TestCanEditRequirementBody(t *testing.T) {
 	if CanEditRequirementBody(StatusInProgress) != nil {
 		t.Fatal("an open requirement phase can still be edited")

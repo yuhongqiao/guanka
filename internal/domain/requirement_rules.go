@@ -107,12 +107,33 @@ func DecideMove(in MoveScope) (MoveEffect, *Violation) {
 	}, nil
 }
 
+// StripListMarker removes one leading Markdown list marker: "- ", "* ", "+ ",
+// "1. ", or "1) ". A dash in the middle of the line, or a marker without the
+// trailing space, is left as written.
+func StripListMarker(line string) string {
+	if len(line) >= 2 {
+		switch line[:2] {
+		case "- ", "* ", "+ ":
+			return strings.TrimSpace(line[2:])
+		}
+	}
+	i := 0
+	for i < len(line) && line[i] >= '0' && line[i] <= '9' {
+		i++
+	}
+	if i > 0 && i+2 <= len(line) && (line[i] == '.' || line[i] == ')') && line[i+1] == ' ' {
+		return strings.TrimSpace(line[i+2:])
+	}
+	return line
+}
+
 // AcceptanceLines splits a requirement's acceptance text into the lines a reviewer
-// judges. Blank lines are not criteria.
+// judges. Blank lines are not criteria, and one leading list marker is dropped.
 func AcceptanceLines(text string) []string {
 	var lines []string
 	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
+		// Trim the left only, so a line that is just "- " still has the marker's space.
+		line = strings.TrimSpace(StripListMarker(strings.TrimLeft(line, " \t\r")))
 		if line != "" {
 			lines = append(lines, line)
 		}
