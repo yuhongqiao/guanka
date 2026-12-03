@@ -1,5 +1,6 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import type { Router } from 'vue-router'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -145,4 +146,75 @@ describe('tasks page', () => {
     expect(options).not.toContain('S3 S3')
     wrapper.unmount()
   })
+
+  it('keeps every version in the address and still defaults to the open one', async () => {
+    const checkout = { ...task, name: '结账', version: 'v1.0' }
+    const exchange = {
+      ...task,
+      id: '00000000-0000-0000-0000-000000000022',
+      code: 'T2',
+      ref: 'REQ-002/T1',
+      name: '换一件',
+      requirement: 'REQ-002',
+      version: 'v1.1',
+    }
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [
+            { id: '00000000-0000-0000-0000-0000000000a1', code: 'v1.0', status: 'closed' },
+            { id: '00000000-0000-0000-0000-0000000000a2', code: 'v1.1', status: 'open' },
+          ],
+          total: 2,
+        })
+      }
+      if (url.pathname.endsWith('/tasks')) {
+        const version = url.searchParams.get('version')
+        const items = [checkout, exchange].filter(
+          (item) => !version || version === 'all' || item.version === version,
+        )
+        return json({ items, total: items.length })
+      }
+      return page(url, 'data')
+    })
+
+    const opened = await mountApp('/projects/shop/tasks?version=all')
+    await vi.waitFor(() => expect(opened.text()).toContain('结账'))
+    expect(opened.text()).toContain('换一件')
+    expect((opened.get('select[name="version"]').element as HTMLSelectElement).value).toBe('all')
+    expect(routeQuery(opened).version).toBe('all')
+    expect(taskRequests().some((url) => url.includes('version=all'))).toBe(true)
+
+    const fresh = await mountApp('/projects/shop/tasks')
+    await vi.waitFor(() => expect(routeQuery(fresh).version).toBe('v1.1'))
+    expect((fresh.get('select[name="version"]').element as HTMLSelectElement).value).toBe('v1.1')
+    await vi.waitFor(() => {
+      expect(fresh.text()).toContain('换一件')
+      expect(fresh.text()).not.toContain('结账')
+    })
+
+    await fresh.get('select[name="version"]').setValue('all')
+    await vi.waitFor(() => expect(routeQuery(fresh).version).toBe('all'))
+    await vi.waitFor(() => expect(fresh.text()).toContain('结账'))
+    expect(fresh.text()).toContain('换一件')
+    const exportButton = fresh.findAll('button').find((button) => button.text() === '导出 CSV')
+    await exportButton?.trigger('click')
+    await flushPromises()
+    expect(
+      taskRequests().some((url) => url.includes('tasks-export') && url.includes('version=all')),
+    ).toBe(true)
+    opened.unmount()
+    fresh.unmount()
+  })
 })
+
+function routeQuery(wrapper: VueWrapper) {
+  const router = wrapper.vm.$.appContext.config.globalProperties.$router as Router
+  return router.currentRoute.value.query
+}
+
+function taskRequests() {
+  return vi
+    .mocked(fetch)
+    .mock.calls.map((call) => String(call[0] instanceof Request ? call[0].url : call[0]))
+}

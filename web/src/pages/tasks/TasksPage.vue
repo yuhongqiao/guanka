@@ -47,6 +47,13 @@ function queryText(value: unknown) {
 }
 
 const view = computed<'list' | 'board'>(() => (route.query.view === 'board' ? 'board' : 'list'))
+// "all" is the address value for every version. It is not a version code.
+const everyVersion = 'all'
+
+function versionCode(value: string) {
+  return value === everyVersion ? '' : value
+}
+
 const filters = computed(() => ({
   q: queryText(route.query.q),
   version: queryText(route.query.version),
@@ -213,11 +220,10 @@ const items = computed(() => page.value?.items ?? [])
 const people = computed(() =>
   (members.value?.items ?? []).filter((item) => item.status === 'active'),
 )
-const requirementOptions = computed(() =>
-  (requirements.value?.items ?? []).filter(
-    (item) => !filters.value.version || item.version === filters.value.version,
-  ),
-)
+const requirementOptions = computed(() => {
+  const version = versionCode(filters.value.version)
+  return (requirements.value?.items ?? []).filter((item) => !version || item.version === version)
+})
 const canCommit = computed(() => preview.value.length > 0 && preview.value.every((line) => line.ok))
 
 watch(
@@ -251,7 +257,7 @@ async function refresh() {
 }
 
 function openCreate() {
-  draft.version = filters.value.version
+  draft.version = versionCode(filters.value.version)
   draft.requirement = ''
   draft.name = ''
   draft.doneWhen = ''
@@ -361,7 +367,7 @@ async function runImport(commit: boolean) {
           : '/api/projects/{project}/task-imports',
         {
           params: { path: { project: project.value } },
-          body: { version: filters.value.version, text: importText.value },
+          body: { version: versionCode(filters.value.version), text: importText.value },
         },
       ),
     )
@@ -493,7 +499,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
           name="version"
           @update:model-value="setQuery({ version: $event || undefined })"
         >
-          <option value="">{{ t('tasks.allVersion') }}</option>
+          <option :value="everyVersion">{{ t('tasks.allVersion') }}</option>
           <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
             {{ item.code }}
           </option>
@@ -578,7 +584,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     <Alert v-if="error && !showCreate && !showImport && completeID === ''">{{
       errorText(translate, error)
     }}</Alert>
-    <p v-if="view === 'board' && !filters.version" class="text-sm text-muted">
+    <p v-if="view === 'board' && !versionCode(filters.version)" class="text-sm text-muted">
       {{ t('tasks.pickVersion') }}
     </p>
     <AsyncState :pending="isPending" :error="loadError" :empty="false" @retry="refetch()">
