@@ -150,3 +150,37 @@ func TestReviewHTMLOmitsVoteTimesWhenNobodyIsAsked(t *testing.T) {
 		t.Fatalf("printed a vote line with no approvers: %s", page)
 	}
 }
+
+func TestReviewHTMLNamesFilesChangedAfterTheRequest(t *testing.T) {
+	page, err := ReviewHTML(ReviewDoc{
+		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Phase: "需求",
+		Status: "待审", Applicant: "张三",
+		Items: []ReviewItemDoc{{
+			Code: "REQ-001", Name: "收银", Links: []string{"https://example.com/doc"},
+			Files: []ReviewFileDoc{
+				{Label: "收银", Commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+				{Label: "说明", Commit: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Note: "申请后又改过 / Changed after the request（现在 / now cccccccccccccccccccccccccccccccccccccccc）"},
+				{Label: "旧说明", Commit: "dddddddddddddddddddddddddddddddddddddddd", Note: "已删除 / Deleted"},
+				{Label: "新的", Note: "申请后新增 / Added after the request"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	for _, want := range []string{
+		"https://example.com/doc",
+		"收银 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		"说明 bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 申请后又改过 / Changed after the request（现在 / now cccccccccccccccccccccccccccccccccccccccc）",
+		"旧说明 dddddddddddddddddddddddddddddddddddddddd 已删除 / Deleted",
+		"新的 申请后新增 / Added after the request",
+	} {
+		if !strings.Contains(html, want) {
+			t.Fatalf("missing %s in %s", want, html)
+		}
+	}
+	if strings.Contains(html, "收银 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 申请后又改过") {
+		t.Fatalf("unchanged file was marked: %s", html)
+	}
+}

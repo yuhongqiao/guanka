@@ -94,6 +94,15 @@ type ReviewItemDoc struct {
 	Code  string
 	Name  string
 	Links []string
+	Files []ReviewFileDoc
+}
+
+// ReviewFileDoc is one repository file listed under a requirement.
+// Note is empty when the file is unchanged.
+type ReviewFileDoc struct {
+	Label  string
+	Commit string
+	Note   string
 }
 
 // ReviewVoteDoc is one approver's ballot.
@@ -266,7 +275,7 @@ const reviewSrc = `<!DOCTYPE html>
 <p>版本 / Version：{{.Version}} · 阶段 / Phase：{{.Phase}}</p>
 <p>自查 / Self check：{{.SelfCheck}}</p>
 <h2>覆盖需求 / Requirements</h2>
-<ul>{{range .Items}}<li>{{.Code}} {{.Name}}{{range .Links}} {{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a>{{end}}{{end}}</li>{{end}}</ul>
+<ul>{{range .Items}}<li>{{.Code}} {{.Name}}{{range .Links}} {{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a>{{end}}{{end}}{{if .Files}}<ul>{{range .Files}}<li>{{.Label}}{{if .Commit}} {{.Commit}}{{end}}{{if .Note}} {{.Note}}{{end}}</li>{{end}}</ul>{{end}}</li>{{end}}</ul>
 <h2>过闸标准与验收标准 / Criteria</h2>
 <table><thead><tr>
 <th>标准 / Criterion</th>
