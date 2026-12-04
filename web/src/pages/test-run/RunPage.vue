@@ -421,7 +421,8 @@ async function saveRun() {
               <button
                 type="button"
                 class="flex w-full items-center justify-between rounded-md px-2 py-1 text-left"
-                :class="item.case === current?.case ? 'bg-canvas font-medium' : ''"
+                :class="item.case === current?.case ? 'case-current' : ''"
+                :aria-current="item.case === current?.case ? 'true' : undefined"
                 @click="pick(item.case)"
               >
                 <span

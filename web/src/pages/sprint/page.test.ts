@@ -116,7 +116,9 @@ describe('sprint page', () => {
     expect(wrapper.get('[data-testid="burndown-note"]').text()).toBe(
       '剩余任务是还没验收的任务，已完成、在等验收的也算。',
     )
-    expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).toContain('bg-primary-soft')
+    expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).toContain('pressable')
+    expect(wrapper.get('[data-testid="burndown-tasks"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="burndown-hours"]').attributes('aria-pressed')).toBe('false')
     expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).not.toContain('bg-primary')
   })
 
@@ -500,8 +502,9 @@ describe('sprint page', () => {
     const hours = wrapper.get('[data-testid="burndown-hours"]')
     expect(hours.classes()).not.toContain('bg-primary')
     await hours.trigger('click')
-    expect(wrapper.get('[data-testid="burndown-hours"]').classes()).toContain('bg-primary-soft')
-    expect(wrapper.get('[data-testid="burndown-hours"]').classes()).toContain('text-primary')
+    expect(wrapper.get('[data-testid="burndown-hours"]').classes()).toContain('pressable')
+    expect(wrapper.get('[data-testid="burndown-hours"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('[data-testid="burndown-tasks"]').attributes('aria-pressed')).toBe('false')
     expect(wrapper.get('[data-testid="burndown-hours"]').classes()).not.toContain('bg-primary')
     expect(wrapper.get('[data-testid="burndown-tasks"]').classes()).not.toContain('bg-primary')
     expect(wrapper.get('[data-testid="burndown-point"]').get('title').text()).toBe(

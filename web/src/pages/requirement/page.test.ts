@@ -34,7 +34,10 @@ const requirement = {
   updatedAt: '2026-11-28T00:00:00Z',
   children: [{ code: 'REQ-002', name: '退货补充', relation: 'supplement' }],
   revisions: [{ body: '旧正文', acceptance: '', at: '2026-11-27T00:00:00Z' }],
-  deployments: [{ environment: '测试环境', deployedAt: '2026-11-26T00:00:00Z', commit: 'abc1234' }],
+  deployments: [
+    { environment: '测试环境', deployedAt: '2026-11-26T00:00:00Z', commit: 'abc1234' },
+    { environment: '预发环境', deployedAt: '2026-11-27T00:00:00Z', commit: 'def5678' },
+  ],
 }
 
 describe('requirement page', () => {
@@ -90,8 +93,14 @@ describe('requirement page', () => {
     expect(page.get('[data-testid="req-registered-at"]').text()).toContain('2026-11-28')
     expect(page.text()).toContain('REQ-002')
     expect(page.text()).toContain('旧正文')
-    expect(page.get('[data-testid="req-deployed"]').text()).toContain('测试环境')
-    expect(page.get('[data-testid="req-deployed"]').text()).toContain('11-26')
+    const deployed = page.get('[data-testid="req-deployed"]')
+    const places = deployed.findAll('.block')
+    expect(places).toHaveLength(2)
+    expect(places[0]?.text()).toContain('测试环境')
+    expect(places[0]?.text()).toContain('11-26')
+    expect(places[0]?.text()).not.toContain('预发环境')
+    expect(places[1]?.text()).toContain('预发环境')
+    expect(places[1]?.text()).toContain('11-27')
     const body = page.get('#req-body')
     expect(body.attributes('disabled')).toBeDefined()
     page.unmount()

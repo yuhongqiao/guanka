@@ -105,8 +105,29 @@ describe('projects page', () => {
     const wrapper = await mountApp('/projects')
     await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
     const card = wrapper.get('a.project-card')
-    expect(card.text()).toContain('我的角色')
-    expect(card.text()).toContain('项目经理')
+    expect(card.text()).toContain('负责人 林夏')
+    expect(card.text()).toContain('当前版本 v1.0')
+    expect(card.text()).toContain('我的待办 3')
+    expect(card.text()).toContain('我的角色 项目经理')
+    const cardsBtn = wrapper.findAll('button').find((item) => item.text() === '卡片')
+    const tableBtn = wrapper.findAll('button').find((item) => item.text() === '表格')
+    expect(cardsBtn?.attributes('aria-pressed')).toBe('true')
+    expect(tableBtn?.attributes('aria-pressed')).toBe('false')
+    expect(cardsBtn?.classes()).toContain('pressable')
+    await tableBtn?.trigger('click')
+    await flushPromises()
+    expect(
+      wrapper
+        .findAll('button')
+        .find((item) => item.text() === '表格')
+        ?.attributes('aria-pressed'),
+    ).toBe('true')
+    expect(
+      wrapper
+        .findAll('button')
+        .find((item) => item.text() === '卡片')
+        ?.attributes('aria-pressed'),
+    ).toBe('false')
     const owner = card.get('[data-testid="project-card-owner"]')
     expect(owner.classes()).toContain('text-ink')
     expect(owner.classes()).not.toContain('text-primary')

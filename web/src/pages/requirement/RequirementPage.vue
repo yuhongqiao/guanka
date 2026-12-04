@@ -1154,6 +1154,7 @@ async function addComment() {
             <span
               v-for="place in detail.deployments ?? []"
               :key="place.environment + place.deployedAt"
+              class="block"
             >
               {{
                 t('requirement.deployedItem', {

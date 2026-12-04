@@ -508,10 +508,20 @@ function whenText(value: string | undefined) {
   >
     <template #actions>
       <template v-if="view === 'mine'">
-        <Button variant="ghost" :aria-pressed="layout === 'cards'" @click="setLayout('cards')">
+        <Button
+          class="pressable"
+          variant="ghost"
+          :aria-pressed="layout === 'cards'"
+          @click="setLayout('cards')"
+        >
           {{ t('nav.cards') }}
         </Button>
-        <Button variant="ghost" :aria-pressed="layout === 'table'" @click="setLayout('table')">
+        <Button
+          class="pressable"
+          variant="ghost"
+          :aria-pressed="layout === 'table'"
+          @click="setLayout('table')"
+        >
           {{ t('nav.table') }}
         </Button>
       </template>
@@ -614,53 +624,73 @@ function whenText(value: string | undefined) {
         v-else-if="view === 'overview'"
         class="overflow-x-auto rounded-lg border border-line bg-white"
       >
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <SortHeader :order="headerSort('health')" @sort="sortBy('health')">
+              <SortHeader class="fit" :order="headerSort('health')" @sort="sortBy('health')">
                 {{ t('projects.health') }}
               </SortHeader>
               <SortHeader :order="headerSort('name')" @sort="sortBy('name')">
                 {{ t('projects.name') }}
               </SortHeader>
-              <SortHeader :order="headerSort('owner')" @sort="sortBy('owner')">
+              <SortHeader class="fit" :order="headerSort('owner')" @sort="sortBy('owner')">
                 {{ t('projects.owner') }}
               </SortHeader>
               <SortHeader :order="headerSort('department')" @sort="sortBy('department')">
                 {{ t('projects.department') }}
               </SortHeader>
-              <SortHeader :order="headerSort('status')" @sort="sortBy('status')">
+              <SortHeader class="fit" :order="headerSort('status')" @sort="sortBy('status')">
                 {{ t('projects.status') }}
               </SortHeader>
-              <SortHeader :order="headerSort('version')" @sort="sortBy('version')">
+              <SortHeader
+                class="head-wrap"
+                :order="headerSort('version')"
+                @sort="sortBy('version')"
+              >
                 {{ t('projects.version') }}
               </SortHeader>
-              <SortHeader :order="headerSort('phase')" @sort="sortBy('phase')">
+              <SortHeader class="head-wrap" :order="headerSort('phase')" @sort="sortBy('phase')">
                 {{ t('projects.phase') }}
               </SortHeader>
-              <SortHeader :order="headerSort('progress')" @sort="sortBy('progress')">
+              <SortHeader
+                class="head-wrap"
+                :order="headerSort('progress')"
+                @sort="sortBy('progress')"
+              >
                 {{ t('projects.progress') }}
               </SortHeader>
-              <SortHeader :order="headerSort('blockers')" @sort="sortBy('blockers')">
+              <SortHeader class="fit" :order="headerSort('blockers')" @sort="sortBy('blockers')">
                 {{ t('projects.blockers') }}
               </SortHeader>
-              <SortHeader :order="headerSort('pending')" @sort="sortBy('pending')">
+              <SortHeader
+                class="head-wrap"
+                :order="headerSort('pending')"
+                @sort="sortBy('pending')"
+              >
                 {{ t('projects.pending') }}
               </SortHeader>
-              <SortHeader :order="headerSort('severe')" @sort="sortBy('severe')">
+              <SortHeader class="fit" :order="headerSort('severe')" @sort="sortBy('severe')">
                 {{ t('projects.severe') }}
               </SortHeader>
-              <SortHeader :order="headerSort('overdue')" @sort="sortBy('overdue')">
+              <SortHeader
+                class="head-wrap"
+                :order="headerSort('overdue')"
+                @sort="sortBy('overdue')"
+              >
                 {{ t('projects.overdue') }}
               </SortHeader>
-              <SortHeader :order="headerSort('activity')" @sort="sortBy('activity')">
+              <SortHeader
+                class="head-wrap"
+                :order="headerSort('activity')"
+                @sort="sortBy('activity')"
+              >
                 {{ t('projects.activity') }}
               </SortHeader>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in portfolio.data.value?.items ?? []" :key="item.code" class="border-b">
-              <td class="p-2" :title="reasonText(item.healthReasons)">
+              <td class="fit p-2" :title="reasonText(item.healthReasons)">
                 <span class="inline-flex items-center gap-2">
                   <span
                     v-if="healthDot(item.health)"
@@ -670,24 +700,26 @@ function whenText(value: string | undefined) {
                   {{ healthText(item.health) }}
                 </span>
               </td>
-              <td class="p-2">
+              <td class="clip p-2">
                 <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
                   item.name
                 }}</RouterLink>
               </td>
-              <td class="p-2">{{ item.ownerName || t('states.none') }}</td>
-              <td class="p-2">{{ item.departmentName || t('states.none') }}</td>
-              <td class="p-2">{{ projectStatus(item.status) }}</td>
-              <td class="p-2 whitespace-nowrap">{{ item.currentVersion || t('states.none') }}</td>
-              <td class="p-2">{{ phaseText(item) }}</td>
-              <td class="p-2 whitespace-nowrap">
-                {{ item.requirementPassed }}/{{ item.requirementTotal }}
+              <td class="fit p-2">{{ item.ownerName || t('states.none') }}</td>
+              <td class="clip p-2">
+                <span class="cell-clip" :title="item.departmentName || undefined">{{
+                  item.departmentName || t('states.none')
+                }}</span>
               </td>
-              <td class="p-2">{{ item.blockers }}</td>
-              <td class="p-2">{{ item.pendingReviews }}</td>
-              <td class="p-2">{{ item.severeBugs }}</td>
-              <td class="p-2">{{ item.overdueTasks }}</td>
-              <td class="p-2 whitespace-nowrap">{{ whenText(item.lastActivity) }}</td>
+              <td class="fit p-2">{{ projectStatus(item.status) }}</td>
+              <td class="fit p-2">{{ item.currentVersion || t('states.none') }}</td>
+              <td class="p-2">{{ phaseText(item) }}</td>
+              <td class="fit p-2">{{ item.requirementPassed }}/{{ item.requirementTotal }}</td>
+              <td class="fit p-2">{{ item.blockers }}</td>
+              <td class="fit p-2">{{ item.pendingReviews }}</td>
+              <td class="fit p-2">{{ item.severeBugs }}</td>
+              <td class="fit p-2">{{ item.overdueTasks }}</td>
+              <td class="fit p-2">{{ whenText(item.lastActivity) }}</td>
             </tr>
           </tbody>
         </table>
@@ -696,38 +728,40 @@ function whenText(value: string | undefined) {
         v-else-if="layout === 'table'"
         class="overflow-x-auto rounded-lg border border-line bg-white"
       >
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
               <th class="p-2">{{ t('projects.name') }}</th>
-              <th class="p-2">{{ t('projects.code') }}</th>
-              <th class="p-2">{{ t('projects.owner') }}</th>
-              <th class="p-2">{{ t('projects.version') }}</th>
-              <th class="p-2">{{ t('projects.phase') }}</th>
-              <th class="p-2">{{ t('projects.health') }}</th>
-              <th class="p-2">{{ t('projects.todos') }}</th>
-              <th class="p-2">{{ t('projects.role') }}</th>
+              <th class="fit p-2">{{ t('projects.code') }}</th>
+              <th class="fit p-2">{{ t('projects.owner') }}</th>
+              <th class="head-wrap p-2">{{ t('projects.version') }}</th>
+              <th class="head-wrap p-2">{{ t('projects.phase') }}</th>
+              <th class="fit p-2">{{ t('projects.health') }}</th>
+              <th class="fit p-2">{{ t('projects.todos') }}</th>
+              <th class="fit p-2">{{ t('projects.role') }}</th>
               <th class="p-2" />
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in projects.data.value?.items ?? []" :key="item.id" class="border-b">
-              <td class="p-2">
+              <td class="clip p-2">
                 <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
                   item.name
                 }}</RouterLink>
               </td>
-              <td class="p-2 whitespace-nowrap">{{ item.code }}</td>
-              <td class="p-2">{{ item.ownerName || t('states.none') }}</td>
-              <td class="p-2">{{ item.currentVersion || t('states.none') }}</td>
-              <td class="p-2">
+              <td class="fit p-2">{{ item.code }}</td>
+              <td class="fit p-2">{{ item.ownerName || t('states.none') }}</td>
+              <td class="fit p-2">{{ item.currentVersion || t('states.none') }}</td>
+              <td class="fit p-2">
                 {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
               </td>
-              <td class="p-2" :title="reasonText(item.healthReasons)">
+              <td class="fit p-2" :title="reasonText(item.healthReasons)">
                 {{ healthText(item.health) }}
               </td>
-              <td class="p-2">{{ item.myTodoCount ?? 0 }}</td>
-              <td class="p-2">{{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}</td>
+              <td class="fit p-2">{{ item.myTodoCount ?? 0 }}</td>
+              <td class="fit p-2">
+                {{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}
+              </td>
               <td class="p-2">
                 <Button
                   v-if="item.allowedActions?.includes('edit')"
@@ -766,17 +800,17 @@ function whenText(value: string | undefined) {
             <span class="mt-3 block text-sm">
               <span class="text-muted">{{ t('projects.owner') }}</span>
               <span class="text-ink" data-testid="project-card-owner">{{
-                item.ownerName || t('states.none')
+                ` ${item.ownerName || t('states.none')}`
               }}</span>
             </span>
             <span class="block text-sm">
               <span class="text-muted">{{ t('projects.version') }}</span>
-              <span class="text-ink">{{ item.currentVersion || t('states.none') }}</span>
+              <span class="text-ink">{{ ` ${item.currentVersion || t('states.none')}` }}</span>
             </span>
             <span class="block text-sm">
               <span class="text-muted">{{ t('projects.phase') }}</span>
               <span class="text-ink">{{
-                item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none')
+                ' ' + (item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none'))
               }}</span>
             </span>
             <span
@@ -789,15 +823,15 @@ function whenText(value: string | undefined) {
                 :class="healthDot(item.health)"
               />
               <span class="text-muted">{{ t('projects.health') }}</span>
-              <span class="text-ink">{{ healthText(item.health) }}</span>
+              <span class="text-ink">{{ ` ${healthText(item.health)}` }}</span>
             </span>
             <span class="block text-sm">
               <span class="text-muted">{{ t('projects.todos') }}</span>
-              <span class="text-ink">{{ item.myTodoCount ?? 0 }}</span>
+              <span class="text-ink">{{ ` ${item.myTodoCount ?? 0}` }}</span>
             </span>
             <span v-if="item.myRole" class="block text-sm">
               <span class="text-muted">{{ t('projects.role') }}</span>
-              <span class="text-ink">{{ t(`role.${item.myRole}`) }}</span>
+              <span class="text-ink">{{ ' ' + t(`role.${item.myRole}`) }}</span>
             </span>
           </RouterLink>
         </li>

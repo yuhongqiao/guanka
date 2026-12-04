@@ -576,8 +576,8 @@ function nextMoveLabel() {
         <div class="inline-flex rounded-md border border-line bg-white p-0.5" role="group">
           <button
             type="button"
-            class="h-7 rounded px-3 text-sm"
-            :class="metric === 'tasks' ? 'bg-primary-soft text-primary' : 'text-muted'"
+            class="pressable h-7 rounded px-3 text-sm"
+            :class="metric === 'tasks' ? '' : 'text-muted'"
             :aria-pressed="metric === 'tasks'"
             data-testid="burndown-tasks"
             @click="metric = 'tasks'"
@@ -586,8 +586,8 @@ function nextMoveLabel() {
           </button>
           <button
             type="button"
-            class="h-7 rounded px-3 text-sm"
-            :class="metric === 'hours' ? 'bg-primary-soft text-primary' : 'text-muted'"
+            class="pressable h-7 rounded px-3 text-sm"
+            :class="metric === 'hours' ? '' : 'text-muted'"
             :aria-pressed="metric === 'hours'"
             data-testid="burndown-hours"
             @click="metric = 'hours'"
