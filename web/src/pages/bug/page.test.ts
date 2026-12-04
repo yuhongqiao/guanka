@@ -163,6 +163,12 @@ describe('bug page', () => {
     await clickFoot(wrapper, '重新激活')
 
     await wrapper.get('[data-testid="comment-body"]').setValue('看过了')
+    expect(
+      wrapper
+        .find('#comment-body, [data-testid="comment-body"]')
+        .element.closest('form')
+        ?.querySelector('button')?.textContent,
+    ).toContain('发送')
     await click(wrapper, '发送')
 
     const fetchMock = vi.mocked(fetch)

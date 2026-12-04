@@ -6,6 +6,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
+import CommentBox from '@/components/CommentBox.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -484,18 +485,15 @@ async function reportBlocker() {
           >
             {{ t('dependency.noComments') }}
           </p>
-          <form v-if="canComment" class="mt-3 grid gap-2" @submit.prevent="sendComment">
-            <Label for="dep-comment">{{ t('dependency.comment') }}</Label>
-            <textarea
-              id="dep-comment"
-              v-model="comment"
-              rows="3"
-              required
-              data-testid="dep-comment"
-              class="w-full rounded-lg border border-line px-3 py-2 text-sm"
-            />
-            <Button type="submit">{{ t('dependency.send') }}</Button>
-          </form>
+          <CommentBox
+            v-if="canComment"
+            v-model="comment"
+            class="mt-3"
+            :label="t('dependency.comment')"
+            input-id="dep-comment"
+            testid="dep-comment"
+            @send="sendComment"
+          />
         </section>
       </div>
       <template #aside>

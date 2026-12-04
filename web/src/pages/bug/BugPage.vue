@@ -6,6 +6,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import ActorName from '@/components/ActorName.vue'
+import CommentBox from '@/components/CommentBox.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -358,19 +359,14 @@ async function sendComment() {
         >
           {{ t('bug.noComments') }}
         </p>
-        <template v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'">
-          <Label for="bug-comment">
-            {{ t('bug.comment') }}
-            <textarea
-              id="bug-comment"
-              v-model="comment"
-              rows="3"
-              data-testid="comment-body"
-              class="w-full rounded-lg border border-line px-3 py-2 text-sm"
-            />
-          </Label>
-          <Button @click="sendComment">{{ t('bug.send') }}</Button>
-        </template>
+        <CommentBox
+          v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
+          v-model="comment"
+          :label="t('bug.comment')"
+          input-id="bug-comment"
+          testid="comment-body"
+          @send="sendComment"
+        />
         <h2 class="text-base font-semibold">{{ t('bug.history') }}</h2>
         <ul class="space-y-1 text-sm">
           <li v-for="item in history?.items ?? []" :key="item.id">

@@ -20,7 +20,7 @@ const requirement = {
   phases: [{ phase: 'requirement', status: 'passed', rowVersion: 1, allowedActions: [] }],
   body: '# 顾客可以退货',
   bodyHtml: '<h1>顾客可以<strong>退货</strong></h1>',
-  acceptance: '退货成功\n库存回滚',
+  acceptance: '- 退货成功\n* 库存回滚',
   sortOrder: 0,
   source: 'meeting',
   raisedBy: '王店长',
@@ -56,6 +56,12 @@ describe('requirement page', () => {
       '退货成功',
       '库存回滚',
     ])
+    expect(page.get('.req-acceptance').text()).not.toContain('- ')
+    expect(page.find('[data-testid="children-empty"]').exists()).toBe(false)
+    expect(page.get('[data-testid="links-empty"]').text()).toBe(
+      '还没有产物。申请验收时填的产物链接会列在这里。',
+    )
+    expect(page.get('[data-testid="requirement-links"]').classes()).toContain('bg-white')
     const files = page.findAll('[role="tab"]').find((item) => item.text().includes('附件'))
     expect(files, 'files tab').toBeTruthy()
     await files?.trigger('click')
@@ -374,7 +380,57 @@ describe('requirement page operations', () => {
     expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/complete')?.body).toContain('截图')
     expect(hit('/tasks/00000000-0000-0000-0000-0000000000t1/cancel')?.body).toContain('不做了')
     expect(hit('/comments')?.body).toContain('请补充退货时限')
+    expect(wrapper.findAll('button').some((item) => item.text() === '发送')).toBe(true)
     wrapper.unmount()
+  })
+
+  it('explains an empty supplement list and lists artifacts when a review has links', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/requirements/REQ-001')) {
+        return json({ ...requirement, children: [], related: '', bodyLocked: true })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const empty = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() =>
+      expect(empty.get('[data-testid="children-empty"]').text()).toBe('还没有补充或变更。'),
+    )
+    expect(empty.get('[data-testid="links-empty"]').text()).toBe(
+      '还没有产物。申请验收时填的产物链接会列在这里。',
+    )
+    expect(empty.find('input[name="child-name"]').exists()).toBe(true)
+    empty.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/reviews')) {
+        return json({
+          items: [
+            {
+              id: 'r1',
+              version: 'v1.0',
+              phase: 'development',
+              status: 'pending',
+              items: [{ requirement: 'REQ-001', links: ['https://example.com/build'] }],
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/requirements/REQ-001')) return json(requirement)
+      return json({ items: [], total: 0 })
+    })
+    const filled = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(filled.text()).toContain('REQ-002'))
+    expect(filled.find('[data-testid="children-empty"]').exists()).toBe(false)
+    expect(filled.find('[data-testid="links-empty"]').exists()).toBe(false)
+    expect(filled.text()).toContain('https://example.com/build')
+    filled.unmount()
   })
 
   it('collapses an empty phase and names an AI comment', async () => {

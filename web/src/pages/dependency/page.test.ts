@@ -97,6 +97,10 @@ describe('dependency page', () => {
     expect(sent.status).toBe('done')
     expect(sent.rowVersion).toBe(2)
 
+    expect(
+      wrapper.get('[data-testid="dep-comment"]').element.closest('form')?.querySelector('button')
+        ?.textContent,
+    ).toContain('发送')
     await wrapper.get('[data-testid="dep-comment"]').setValue('联调记录：报文对过了')
     await wrapper
       .get('[data-testid="dep-comment"]')

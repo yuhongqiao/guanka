@@ -7,6 +7,7 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import ArtifactLink from '@/components/ArtifactLink.vue'
+import CommentBox from '@/components/CommentBox.vue'
 import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -23,6 +24,7 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { acceptanceLines as splitAcceptance } from '@/lib/acceptance'
 import { showDate } from '@/lib/date'
 import { canManageProject, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
@@ -334,22 +336,14 @@ const tabs = computed(() => [
 const openVersions = computed(() =>
   (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
 )
-const acceptanceLines = computed(() =>
-  acceptance.value
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== ''),
-)
+const acceptanceLines = computed(() => splitAcceptance(acceptance.value))
 const requestRows = computed(() => {
   const row = detail.value
   if (!row) return []
   const phase = currentPhaseRow.value?.phase ?? ''
   const missing =
     (phase === 'requirement' || phase === 'testing') &&
-    (row.acceptance ?? '')
-      .split('\n')
-      .map((line) => line.trim())
-      .filter((line) => line !== '').length === 0
+    splitAcceptance(row.acceptance ?? '').length === 0
   return [{ code: row.code, name: row.name, ...(missing ? { noAcceptance: true } : {}) }]
 })
 
@@ -782,7 +776,14 @@ async function addComment() {
               detail.related
             }}</RouterLink>
           </p>
-          <ul class="mt-2 text-sm">
+          <p
+            v-else-if="(detail.children?.length ?? 0) === 0"
+            class="mt-2 text-sm text-muted"
+            data-testid="children-empty"
+          >
+            {{ t('requirement.noChildren') }}
+          </p>
+          <ul v-if="(detail.children?.length ?? 0) > 0" class="mt-2 text-sm">
             <li v-for="child in detail.children" :key="child.code">
               {{ t(`requirement.${child.relation}`) }}
               <RouterLink :to="`/projects/${project}/requirements/${child.code}`"
@@ -841,9 +842,12 @@ async function addComment() {
             }}</Button>
           </form>
         </section>
-        <section>
+        <section class="rounded-lg border border-line bg-white p-5" data-testid="requirement-links">
           <h2 class="text-base font-semibold">{{ t('requirement.links') }}</h2>
-          <ul class="mt-2 text-sm">
+          <p v-if="links.length === 0" class="mt-2 text-sm text-muted" data-testid="links-empty">
+            {{ t('requirement.noLinks') }}
+          </p>
+          <ul v-else class="mt-2 text-sm">
             <li v-for="item in links" :key="`${item.review}-${item.link}`">
               <ArtifactLink :href="item.link" />
             </li>
@@ -1067,15 +1071,13 @@ async function addComment() {
         >
           {{ commentQuery.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
         </Button>
-        <form
+        <CommentBox
           v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
-          class="space-y-2"
-          @submit.prevent="addComment"
-        >
-          <Label for="comment">{{ t('requirement.comment') }}</Label>
-          <Textarea id="comment" v-model="comment" rows="3" />
-          <Button type="submit">{{ t('actions.add') }}</Button>
-        </form>
+          v-model="comment"
+          :label="t('requirement.comment')"
+          input-id="comment"
+          @send="addComment"
+        />
       </div>
       <div v-show="tab === 'history'" class="space-y-2">
         <article
@@ -1145,17 +1147,21 @@ async function addComment() {
         </p>
         <p class="prop" data-testid="req-deployed">
           <span class="text-muted">{{ t('requirement.deployed') }}</span>
-          <span v-if="(detail.deployments ?? []).length === 0">{{ t('states.none') }}</span>
-          <span
-            v-for="place in detail.deployments ?? []"
-            :key="place.environment + place.deployedAt"
-          >
-            {{
-              t('requirement.deployedItem', {
-                name: place.environment,
-                date: showDate(place.deployedAt).slice(5, 10),
-              })
-            }}
+          <span>
+            <template v-if="(detail.deployments ?? []).length === 0">{{
+              t('states.none')
+            }}</template>
+            <span
+              v-for="place in detail.deployments ?? []"
+              :key="place.environment + place.deployedAt"
+            >
+              {{
+                t('requirement.deployedItem', {
+                  name: place.environment,
+                  date: showDate(place.deployedAt).slice(5, 10),
+                })
+              }}
+            </span>
           </span>
         </p>
       </template>
