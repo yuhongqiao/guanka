@@ -809,6 +809,150 @@ func TestAgentSeesAnExternalDependency(t *testing.T) {
 	}
 }
 
+func TestAgentUpdatesRequirementAndLogsEffort(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", app.VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", app.RequirementInput{Version: "v1.0", Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	task, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", app.TaskInput{Phase: "requirement", Name: "写标准"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, admin, "shop", app.AgentInput{Name: "助手", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := mcpSession(t, ctx, svc, created.Token)
+
+	updated := toolValue[app.Requirement](t, ctx, session, "update_requirement", map[string]any{
+		"requirement": "REQ-001", "name": "换货",
+	})
+	if updated.Name != "换货" || updated.Code != "REQ-001" {
+		t.Fatalf("update returned %+v", updated)
+	}
+	type requirementView struct {
+		Requirement app.Requirement `json:"requirement"`
+	}
+	again := toolValue[requirementView](t, ctx, session, "get_requirement", map[string]any{"requirement": "REQ-001"})
+	if again.Requirement.Name != "换货" {
+		t.Fatalf("read back %+v", again.Requirement)
+	}
+	loggedTask := toolValue[app.Task](t, ctx, session, "log_effort", map[string]any{
+		"task": task.Ref, "hours": 1.5, "note": "写验收标准",
+	})
+	if loggedTask.SpentHours == nil || *loggedTask.SpentHours != 1.5 {
+		t.Fatalf("log returned %+v", loggedTask)
+	}
+	listed := toolValue[app.Page[app.Task]](t, ctx, session, "list_tasks", map[string]any{"requirement": "REQ-001"})
+	var found bool
+	for _, item := range listed.Items {
+		if item.Ref == task.Ref && item.SpentHours != nil && *item.SpentHours == 1.5 {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("tasks %+v", listed.Items)
+	}
+
+	feed, err := svc.ListActivity(ctx, admin, "shop", app.ActivityFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawUpdate, sawEffort := false, false
+	for _, item := range feed.Items {
+		if item.ActorKind != "agent" || item.ActorName != "助手" || item.OwnerName != "ada" {
+			continue
+		}
+		if item.Action == "requirement.updated" && item.Label == "REQ-001" {
+			sawUpdate = true
+		}
+		if item.Action == "effort.logged" && item.Label == task.Ref {
+			sawEffort = true
+		}
+	}
+	if !sawUpdate || !sawEffort {
+		t.Fatalf("activity update %v effort %v %+v", sawUpdate, sawEffort, feed.Items)
+	}
+}
+
+func TestListTasksFiltersTheCurrentSprint(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", app.VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", app.RequirementInput{Version: "v1.0", Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	inside, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", app.TaskInput{Phase: "requirement", Name: "本迭代"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	outside, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", app.TaskInput{Phase: "requirement", Name: "未排期"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sprint, err := svc.CreateSprint(ctx, admin, "shop", app.SprintInput{Version: "v1.0", Name: "第一周"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ChangeSprintItems(ctx, admin, "shop", sprint.ID.String(), app.SprintItems{AddTasks: []uuid.UUID{inside.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.StartSprint(ctx, admin, "shop", sprint.ID.String(), sprint.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, admin, "shop", app.AgentInput{Name: "助手", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := mcpSession(t, ctx, svc, created.Token)
+
+	all := toolValue[app.Page[app.Task]](t, ctx, session, "list_tasks", map[string]any{})
+	names := map[string]bool{}
+	for _, item := range all.Items {
+		names[item.Name] = true
+	}
+	if len(all.Items) != 2 || !names["本迭代"] || !names["未排期"] {
+		t.Fatalf("all %+v", all.Items)
+	}
+	current := toolValue[app.Page[app.Task]](t, ctx, session, "list_tasks", map[string]any{"sprint": "current"})
+	if len(current.Items) != 1 || current.Items[0].Name != "本迭代" || current.Items[0].Ref != inside.Ref || current.Total != 1 {
+		t.Fatalf("current %+v", current)
+	}
+	if current.Items[0].Ref == outside.Ref {
+		t.Fatalf("unscheduled task returned: %+v", current.Items)
+	}
+}
+
 func structuredContains(t *testing.T, value any, needle string) bool {
 	t.Helper()
 	raw, err := json.Marshal(value)
