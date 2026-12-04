@@ -348,7 +348,7 @@ async function jump() {
       <details ref="switcher" class="menu" @toggle="onMenuToggle">
         <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
         <summary class="menu-trigger" role="button" data-testid="project-switch">
-          <span class="truncate">{{ currentName }}</span>
+          <span class="min-w-0 truncate">{{ currentName }}</span>
           <LineIcon name="chevron" />
         </summary>
         <div v-if="switcherOpen" class="menu-panel w-72">

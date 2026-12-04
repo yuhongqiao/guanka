@@ -178,16 +178,16 @@ async function create() {
           <table class="list-table w-full text-sm">
             <thead>
               <tr class="border-b text-left">
-                <th class="head-wrap p-2">{{ t('sprints.colName') }}</th>
+                <th data-primary class="primary head-wrap p-2">{{ t('sprints.colName') }}</th>
                 <th class="fit p-2">{{ t('sprints.dates') }}</th>
                 <th class="fit p-2">{{ t('sprints.status') }}</th>
                 <th class="fit p-2">{{ t('sprints.colProgress') }}</th>
-                <th class="head-wrap p-2">{{ t('sprints.colHours') }}</th>
+                <th class="fit head-wrap p-2">{{ t('sprints.colHours') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in items" :key="item.id" class="border-b">
-                <td class="clip p-2">
+                <td class="primary p-2">
                   <RouterLink
                     class="cell-clip font-medium text-primary"
                     :title="sprintCodeAndName(item.code, item.name)"

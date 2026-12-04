@@ -233,13 +233,13 @@ async function savePoints(item: Requirement, raw: string) {
               <th class="fit p-2"></th>
               <th class="fit p-2">{{ t('backlog.sort') }}</th>
               <th class="fit p-2">{{ t('board.requirement') }}</th>
-              <th class="p-2">{{ t('board.name') }}</th>
+              <th data-primary class="primary p-2">{{ t('board.name') }}</th>
               <th class="fit p-2">{{ t('priority.label') }}</th>
               <th class="fit p-2">{{ t('requirement.points') }}</th>
-              <th class="head-wrap p-2">{{ t('backlog.phase') }}</th>
+              <th class="fit head-wrap p-2">{{ t('backlog.phase') }}</th>
               <th class="fit p-2">{{ t('requirement.owner') }}</th>
               <th class="fit p-2">{{ t('backlog.registered') }}</th>
-              <th v-if="worker" class="p-2"></th>
+              <th v-if="worker" class="fit p-2"></th>
             </tr>
           </thead>
           <tbody>
@@ -270,7 +270,7 @@ async function savePoints(item: Requirement, raw: string) {
                   {{ item.code }}
                 </RouterLink>
               </td>
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <span class="cell-clip" :title="item.name">{{ item.name }}</span>
               </td>
               <td class="fit p-2">{{ t(`priority.${item.priority}`) }}</td>
@@ -297,7 +297,7 @@ async function savePoints(item: Requirement, raw: string) {
               <td class="fit p-2">
                 {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
               </td>
-              <td v-if="worker" class="p-2">
+              <td v-if="worker" class="fit p-2">
                 <Button
                   class="cell-fit"
                   variant="ghost"

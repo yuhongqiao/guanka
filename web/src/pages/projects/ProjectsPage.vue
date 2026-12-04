@@ -630,30 +630,43 @@ function whenText(value: string | undefined) {
               <SortHeader class="fit" :order="headerSort('health')" @sort="sortBy('health')">
                 {{ t('projects.health') }}
               </SortHeader>
-              <SortHeader :order="headerSort('name')" @sort="sortBy('name')">
+              <SortHeader
+                data-primary
+                class="primary"
+                :order="headerSort('name')"
+                @sort="sortBy('name')"
+              >
                 {{ t('projects.name') }}
               </SortHeader>
               <SortHeader class="fit" :order="headerSort('owner')" @sort="sortBy('owner')">
                 {{ t('projects.owner') }}
               </SortHeader>
-              <SortHeader :order="headerSort('department')" @sort="sortBy('department')">
+              <SortHeader
+                class="cap cap-dept"
+                :order="headerSort('department')"
+                @sort="sortBy('department')"
+              >
                 {{ t('projects.department') }}
               </SortHeader>
               <SortHeader class="fit" :order="headerSort('status')" @sort="sortBy('status')">
                 {{ t('projects.status') }}
               </SortHeader>
               <SortHeader
-                class="head-wrap"
+                class="fit head-wrap"
                 :order="headerSort('version')"
                 @sort="sortBy('version')"
               >
                 {{ t('projects.version') }}
               </SortHeader>
-              <SortHeader class="head-wrap" :order="headerSort('phase')" @sort="sortBy('phase')">
+              <SortHeader
+                class="fit head-wrap"
+                :order="headerSort('phase')"
+                @sort="sortBy('phase')"
+              >
                 {{ t('projects.phase') }}
               </SortHeader>
               <SortHeader
-                class="head-wrap"
+                class="fit head-wrap"
                 :order="headerSort('progress')"
                 @sort="sortBy('progress')"
               >
@@ -663,7 +676,7 @@ function whenText(value: string | undefined) {
                 {{ t('projects.blockers') }}
               </SortHeader>
               <SortHeader
-                class="head-wrap"
+                class="fit head-wrap"
                 :order="headerSort('pending')"
                 @sort="sortBy('pending')"
               >
@@ -673,14 +686,14 @@ function whenText(value: string | undefined) {
                 {{ t('projects.severe') }}
               </SortHeader>
               <SortHeader
-                class="head-wrap"
+                class="fit head-wrap"
                 :order="headerSort('overdue')"
                 @sort="sortBy('overdue')"
               >
                 {{ t('projects.overdue') }}
               </SortHeader>
               <SortHeader
-                class="head-wrap"
+                class="fit head-wrap"
                 :order="headerSort('activity')"
                 @sort="sortBy('activity')"
               >
@@ -700,20 +713,20 @@ function whenText(value: string | undefined) {
                   {{ healthText(item.health) }}
                 </span>
               </td>
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
                   item.name
                 }}</RouterLink>
               </td>
               <td class="fit p-2">{{ item.ownerName || t('states.none') }}</td>
-              <td class="clip p-2">
+              <td class="cap cap-dept p-2">
                 <span class="cell-clip" :title="item.departmentName || undefined">{{
                   item.departmentName || t('states.none')
                 }}</span>
               </td>
               <td class="fit p-2">{{ projectStatus(item.status) }}</td>
               <td class="fit p-2">{{ item.currentVersion || t('states.none') }}</td>
-              <td class="p-2">{{ phaseText(item) }}</td>
+              <td class="fit p-2">{{ phaseText(item) }}</td>
               <td class="fit p-2">{{ item.requirementPassed }}/{{ item.requirementTotal }}</td>
               <td class="fit p-2">{{ item.blockers }}</td>
               <td class="fit p-2">{{ item.pendingReviews }}</td>
@@ -731,20 +744,20 @@ function whenText(value: string | undefined) {
         <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2">{{ t('projects.name') }}</th>
+              <th data-primary class="primary p-2">{{ t('projects.name') }}</th>
               <th class="fit p-2">{{ t('projects.code') }}</th>
               <th class="fit p-2">{{ t('projects.owner') }}</th>
-              <th class="head-wrap p-2">{{ t('projects.version') }}</th>
-              <th class="head-wrap p-2">{{ t('projects.phase') }}</th>
+              <th class="fit head-wrap p-2">{{ t('projects.version') }}</th>
+              <th class="fit head-wrap p-2">{{ t('projects.phase') }}</th>
               <th class="fit p-2">{{ t('projects.health') }}</th>
               <th class="fit p-2">{{ t('projects.todos') }}</th>
               <th class="fit p-2">{{ t('projects.role') }}</th>
-              <th class="p-2" />
+              <th class="fit p-2" />
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in projects.data.value?.items ?? []" :key="item.id" class="border-b">
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
                   item.name
                 }}</RouterLink>
@@ -762,7 +775,7 @@ function whenText(value: string | undefined) {
               <td class="fit p-2">
                 {{ item.myRole ? t(`role.${item.myRole}`) : t('states.none') }}
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <Button
                   v-if="item.allowedActions?.includes('edit')"
                   variant="ghost"

@@ -330,7 +330,7 @@ function retry() {
                 <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                   {{ t('cases.code') }}
                 </SortHeader>
-                <th class="p-2">{{ t('cases.name') }}</th>
+                <th data-primary class="primary p-2">{{ t('cases.name') }}</th>
                 <th class="fit p-2">{{ t('cases.requirement') }}</th>
                 <th class="fit p-2">{{ t('cases.kind') }}</th>
                 <th class="fit p-2">{{ t('cases.priority') }}</th>
@@ -353,7 +353,7 @@ function retry() {
                     >{{ item.code }}</RouterLink
                   >
                 </td>
-                <td class="clip p-2">
+                <td class="primary p-2">
                   <span class="cell-clip" :title="item.title">{{ item.title }}</span>
                 </td>
                 <td class="fit p-2">{{ item.requirement }}</td>
@@ -381,7 +381,7 @@ function retry() {
             <thead>
               <tr class="border-b text-left">
                 <th class="fit p-2">{{ t('cases.requirement') }}</th>
-                <th class="p-2">{{ t('cases.name') }}</th>
+                <th data-primary class="primary p-2">{{ t('cases.name') }}</th>
                 <th class="fit p-2">{{ t('cases.title') }}</th>
                 <th class="fit p-2">{{ t('cases.passed') }}</th>
                 <th class="fit p-2">{{ t('cases.failed') }}</th>
@@ -393,7 +393,7 @@ function retry() {
             <tbody>
               <tr v-for="item in coverageRows" :key="item.requirement" class="border-b">
                 <td class="fit p-2">{{ item.requirement }}</td>
-                <td class="clip p-2">
+                <td class="primary p-2">
                   <span class="cell-clip" :title="item.name">{{ item.name }}</span>
                 </td>
                 <td class="fit p-2">

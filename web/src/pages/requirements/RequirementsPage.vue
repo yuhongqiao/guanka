@@ -459,7 +459,12 @@ async function download() {
               <SortHeader class="fit" :order="headerSort('code')" @sort="toggleSort('code')">
                 {{ t('board.requirement') }}
               </SortHeader>
-              <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
+              <SortHeader
+                data-primary
+                class="primary"
+                :order="headerSort('name')"
+                @sort="toggleSort('name')"
+              >
                 {{ t('board.name') }}
               </SortHeader>
               <th class="fit p-2">{{ t('requirements.version') }}</th>
@@ -505,7 +510,7 @@ async function download() {
                   {{ item.code }}
                 </RouterLink>
               </td>
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <span class="cell-clip" :title="item.name">{{ item.name }}</span>
               </td>
               <td class="fit p-2">{{ item.version || t('requirements.pool') }}</td>

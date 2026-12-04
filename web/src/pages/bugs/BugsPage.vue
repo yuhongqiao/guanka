@@ -570,7 +570,7 @@ async function runResolve() {
               <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                 {{ t('bugs.code') }}
               </SortHeader>
-              <th class="p-2">{{ t('bugs.name') }}</th>
+              <th data-primary class="primary p-2">{{ t('bugs.name') }}</th>
               <SortHeader
                 class="fit"
                 :order="headerSort('severity')"
@@ -616,7 +616,7 @@ async function runResolve() {
                   >{{ item.code }}</RouterLink
                 >
               </td>
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <span class="cell-clip" :title="item.title">{{ item.title }}</span>
               </td>
               <td class="fit p-2">

@@ -250,15 +250,15 @@ function retry() {
           </ul>
         </section>
         <div class="overflow-x-auto rounded-lg border border-line bg-white">
-          <table class="list-table w-full text-sm">
+          <table class="delivery-table list-table w-full text-sm">
             <thead>
               <tr class="border-b border-line text-left text-muted">
-                <th class="p-3 font-medium">{{ t('delivery.requirement') }}</th>
-                <th class="p-3 font-medium">{{ t('delivery.phases') }}</th>
-                <th class="fit p-3 font-medium">{{ t('delivery.build') }}</th>
+                <th data-primary class="req p-3 font-medium">{{ t('delivery.requirement') }}</th>
+                <th class="phase p-3 font-medium">{{ t('delivery.phases') }}</th>
+                <th class="build fit p-3 font-medium">{{ t('delivery.build') }}</th>
                 <th class="fit p-3 font-medium">{{ t('delivery.verify') }}</th>
-                <th class="p-3 font-medium">{{ t('delivery.deploy') }}</th>
-                <th class="p-3 font-medium">{{ t('delivery.boundary') }}</th>
+                <th class="deploy p-3 font-medium">{{ t('delivery.deploy') }}</th>
+                <th class="bound p-3 font-medium">{{ t('delivery.boundary') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -267,13 +267,14 @@ function retry() {
                 :key="item.code"
                 class="border-b border-line align-top"
               >
-                <td class="clip clip-min p-3">
+                <td class="req p-3">
                   <RouterLink
-                    class="cell-clip text-primary"
+                    class="block text-primary"
                     :title="`${item.code} ${item.name}`"
                     :to="`/projects/${project}/requirements/${item.code}`"
                   >
-                    <span class="cell-fit">{{ item.code }}</span>{{ ` ${item.name}` }}
+                    <span class="cell-fit block">{{ item.code }}</span>
+                    <span class="req-name">{{ item.name }}</span>
                   </RouterLink>
                   <p v-if="item.appended" class="text-xs" :title="item.appendReason">
                     {{ t('scope.appended')
@@ -281,9 +282,9 @@ function retry() {
                   </p>
                   <p class="cell-fit text-xs text-muted">{{ classLabel(item.class) }}</p>
                 </td>
-                <td class="badge-col p-3">
+                <td class="phase p-3">
                   <p v-for="phase in PHASES" :key="phase">
-                    <span class="status status-wrap" :data-status="phaseStatus(item, phase)">
+                    <span class="status" :data-status="phaseStatus(item, phase)">
                       <StatusIcon :status="phaseStatus(item, phase)" />
                       <span class="cell-fit">{{ t(`phase.${phase}`) }}</span>
                       <span class="cell-fit">{{ t(`status.${phaseStatus(item, phase)}`) }}</span>
@@ -293,7 +294,7 @@ function retry() {
                     </span>
                   </p>
                 </td>
-                <td class="p-3">
+                <td class="build p-3">
                   <p v-if="item.backfill">{{ item.backfill }}</p>
                   <p v-else class="cell-fit">
                     {{ t('delivery.doneTasks', { count: item.doneTasks }) }}
@@ -309,7 +310,7 @@ function retry() {
                     <ArtifactLink class="text-primary" :href="link" />
                   </p>
                 </td>
-                <td class="p-3">
+                <td class="fit p-3">
                   <p class="whitespace-nowrap">
                     {{ t('delivery.cases', { count: item.caseCount }) }}
                   </p>
@@ -318,14 +319,14 @@ function retry() {
                     {{ t('delivery.bugs', { count: item.openBugs }) }}
                   </p>
                 </td>
-                <td class="p-3">
+                <td class="deploy p-3">
                   <p v-if="item.deployments.length === 0">{{ t('states.none') }}</p>
                   <p v-for="deploy in item.deployments" :key="`${deploy.environment}-${deploy.at}`">
                     <span class="whitespace-nowrap">{{ deploy.environment }}</span>
                     <span class="whitespace-nowrap">{{ ` ${deploy.at}` }}</span>
                   </p>
                 </td>
-                <td class="wrap-min p-3">
+                <td class="bound p-3">
                   <p v-if="item.boundaries.length === 0">{{ t('states.none') }}</p>
                   <p v-for="(bound, index) in item.boundaries" :key="index">
                     {{ boundaryText(bound) }}

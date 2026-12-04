@@ -285,14 +285,19 @@ async function createDependency() {
         <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
+              <SortHeader
+                data-primary
+                class="primary"
+                :order="headerSort('name')"
+                @sort="toggleSort('name')"
+              >
                 {{ t('dependencies.name') }}
               </SortHeader>
-              <th class="clip-min p-2">{{ t('dependencies.party') }}</th>
+              <th class="cap cap-party p-2">{{ t('dependencies.party') }}</th>
               <th class="fit p-2">{{ t('dependencies.kind') }}</th>
               <th class="fit p-2">{{ t('dependencies.status') }}</th>
               <th class="fit p-2">{{ t('dependencies.agreed') }}</th>
-              <th class="clip-wide head-wrap p-2">{{ t('dependencies.needed') }}</th>
+              <th class="cap cap-needed head-wrap p-2">{{ t('dependencies.needed') }}</th>
               <th class="fit p-2">{{ t('dependencies.requirements') }}</th>
               <th class="fit p-2">{{ t('dependencies.owner') }}</th>
               <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
@@ -307,7 +312,7 @@ async function createDependency() {
               class="border-b"
               :class="{ 'text-danger': item.overdue }"
             >
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <RouterLink
                   :class="item.overdue ? 'text-danger' : 'text-primary'"
                   :to="`/projects/${project}/dependencies/${item.id}`"
@@ -315,7 +320,7 @@ async function createDependency() {
                   <span class="cell-clip" :title="item.name">{{ item.name }}</span>
                 </RouterLink>
               </td>
-              <td class="clip clip-min p-2">
+              <td class="cap cap-party p-2">
                 <span class="cell-clip" :title="item.party">{{ item.party }}</span>
               </td>
               <td class="fit p-2">{{ kindLabel(item.kind) }}</td>
@@ -336,7 +341,7 @@ async function createDependency() {
                   </span>
                 </template>
               </td>
-              <td class="clip clip-wide p-2">
+              <td class="cap cap-needed p-2">
                 <span class="cell-clip" :title="item.needed">{{ item.needed }}</span>
               </td>
               <td class="fit p-2">

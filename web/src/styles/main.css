@@ -650,9 +650,16 @@ summary::-webkit-details-marker {
   font-weight: 600;
 }
 
-/* From 1280 a list fills the main pane. Long columns give up width and
-   ellipsize; short columns stay as wide as their text. The head can stick
-   because the table no longer needs its own horizontal scroller. */
+/* The delivery requirement name sits under its code and may wrap. */
+.req-name {
+  display: block;
+  white-space: normal;
+}
+
+/* From 1280 a list fills the main pane. The primary column (the name that
+   opens the detail) takes the leftover width. Other long columns are capped.
+   Short columns stay as wide as their text. The head can stick because the
+   table no longer needs its own horizontal scroller. */
 @media (min-width: 1280px) {
   .app-main table.list-table {
     width: 100%;
@@ -664,31 +671,39 @@ summary::-webkit-details-marker {
     padding-left: 0.35rem;
   }
 
-  .app-main table.list-table th.clip,
-  .app-main table.list-table td.clip {
+  /* width 100% takes the leftover; max-width 0 lets the text ellipsize;
+     min-width keeps the floor. The used width is still the leftover. */
+  .app-main table.list-table th.primary,
+  .app-main table.list-table td.primary {
+    width: 100%;
     max-width: 0;
+    min-width: 12rem;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  .app-main table.list-table th.clip-min,
-  .app-main table.list-table td.clip-min {
-    min-width: 8rem;
+  .app-main table.list-table th.cap,
+  .app-main table.list-table td.cap {
+    width: 1%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
-  /* Eight Chinese characters, or a wrapped English header, stay readable. */
-  .app-main table.list-table th.clip-wide,
-  .app-main table.list-table td.clip-wide {
-    min-width: 11rem;
+  /* About ten Chinese characters. Shorter text shrinks under the ceiling. */
+  .app-main table.list-table th.cap-party,
+  .app-main table.list-table td.cap-party {
+    max-width: 10rem;
   }
 
-  .app-main table.list-table td.wrap-min {
-    min-width: 12rem;
+  .app-main table.list-table th.cap-needed,
+  .app-main table.list-table td.cap-needed {
+    max-width: 14rem;
   }
 
-  /* Longest status badge (icon plus "Pending review") stays on one line. */
-  .app-main table.list-table td.badge-col {
-    min-width: 11rem;
+  .app-main table.list-table th.cap-dept,
+  .app-main table.list-table td.cap-dept {
+    max-width: 8rem;
   }
 
   .app-main table.list-table .cell-clip {
@@ -707,6 +722,59 @@ summary::-webkit-details-marker {
   .app-main table.list-table th.head-wrap .sort-button {
     white-space: normal;
     word-break: keep-all;
+  }
+
+  /* Delivery: the requirement name wraps in a fixed column. Phase badges
+     size their column. Build stays 12rem. Boundary takes the leftover. */
+  .app-main table.list-table.delivery-table th.req,
+  .app-main table.list-table.delivery-table td.req {
+    width: 12rem;
+    min-width: 12rem;
+    max-width: 12rem;
+    overflow: visible;
+    overflow-wrap: anywhere;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  .app-main table.list-table.delivery-table .req-name {
+    overflow-wrap: anywhere;
+  }
+
+  .app-main table.list-table.delivery-table th.phase,
+  .app-main table.list-table.delivery-table td.phase {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .app-main table.list-table.delivery-table td.phase .status {
+    flex-wrap: nowrap;
+    white-space: nowrap;
+  }
+
+  .app-main table.list-table.delivery-table th.build,
+  .app-main table.list-table.delivery-table td.build {
+    width: 12rem;
+    min-width: 12rem;
+    max-width: 12rem;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .app-main table.list-table.delivery-table th.deploy,
+  .app-main table.list-table.delivery-table td.deploy {
+    width: 1%;
+    white-space: nowrap;
+  }
+
+  .app-main table.list-table.delivery-table td.deploy span {
+    display: block;
+  }
+
+  .app-main table.list-table.delivery-table th.bound,
+  .app-main table.list-table.delivery-table td.bound {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 }
 
@@ -849,18 +917,6 @@ th,
   padding: 0;
   background: transparent;
   font-size: var(--text-body);
-}
-
-/* A phase badge can break between the phase, the status, and the date.
-   The pieces themselves do not shrink, so a status stays one line. */
-.status.status-wrap {
-  max-width: 100%;
-  flex-wrap: wrap;
-  white-space: normal;
-}
-
-.status.status-wrap > .cell-fit {
-  flex: none;
 }
 
 .gate {

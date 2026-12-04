@@ -598,7 +598,12 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <SortHeader :order="headerSort('ref')" @sort="toggleSort('ref')">
+              <SortHeader
+                data-primary
+                class="primary"
+                :order="headerSort('ref')"
+                @sort="toggleSort('ref')"
+              >
                 {{ t('tasks.name') }}
               </SortHeader>
               <th class="fit p-2">{{ t('tasks.requirement') }}</th>
@@ -629,7 +634,7 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               class="border-b"
               :class="{ 'row-fresh': task.id === freshId }"
             >
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <span class="flex min-w-0 items-center gap-2">
                   <RouterLink
                     class="cell-clip min-w-0 underline"

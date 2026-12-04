@@ -232,7 +232,12 @@ async function createRun() {
               <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                 {{ t('test-runs.code') }}
               </SortHeader>
-              <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
+              <SortHeader
+                data-primary
+                class="primary"
+                :order="headerSort('name')"
+                @sort="toggleSort('name')"
+              >
                 {{ t('test-runs.name') }}
               </SortHeader>
               <th class="fit p-2">{{ t('test-runs.version') }}</th>
@@ -240,7 +245,7 @@ async function createRun() {
               <th class="fit p-2">{{ t('test-runs.dates') }}</th>
               <th class="fit p-2">{{ t('test-runs.status') }}</th>
               <th class="fit p-2">{{ t('test-runs.progress') }}</th>
-              <th class="p-2">{{ t('test-runs.passRate') }}</th>
+              <th class="fit p-2">{{ t('test-runs.passRate') }}</th>
               <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('test-runs.updated') }}
               </SortHeader>
@@ -255,7 +260,7 @@ async function createRun() {
                   >{{ item.code }}</RouterLink
                 >
               </td>
-              <td class="clip p-2">
+              <td class="primary p-2">
                 <span class="cell-clip" :title="item.name">{{ item.name }}</span>
               </td>
               <td class="fit p-2">{{ item.version }}</td>
@@ -274,7 +279,7 @@ async function createRun() {
                 </span>
               </td>
               <td class="fit p-2">{{ item.executed }}/{{ item.total }}</td>
-              <td class="p-2">{{ rateText(item) }}</td>
+              <td class="fit p-2">{{ rateText(item) }}</td>
               <td class="fit p-2">
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
               </td>

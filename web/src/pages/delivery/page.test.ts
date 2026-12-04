@@ -195,9 +195,9 @@ describe('delivery page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/delivery')
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
-    expect(wrapper.get('a[href="/projects/shop/requirements/REQ-001"]').text()).toContain(
-      'REQ-001 结账',
-    )
+    const link = wrapper.get('a[href="/projects/shop/requirements/REQ-001"]')
+    expect(link.text()).toContain('REQ-001')
+    expect(link.get('.req-name').text()).toBe('结账')
     expect(wrapper.text()).toContain('2026-11-20')
     expect(wrapper.text()).toContain('结账')
     expect(wrapper.text()).toContain('完成的任务 1')
