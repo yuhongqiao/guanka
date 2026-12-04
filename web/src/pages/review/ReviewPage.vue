@@ -65,6 +65,15 @@ function fileSyncTime(value: string | undefined) {
   return value ? showDateTime(value) : '—'
 }
 
+function fileNow(commit: string | undefined) {
+  if (!commit) return ''
+  return translate('review.fileNow', { commit: shortCommit(commit) })
+}
+
+const filesCompared = computed(() =>
+  (review.value?.items ?? []).find((item) => (item.files?.length ?? 0) > 0),
+)
+
 const canVote = computed(() => {
   if (!verdicts.includes(conclusion.value)) return false
   if (conclusion.value === 'reject' && comment.value.trim() === '') return false
@@ -427,38 +436,47 @@ async function withdraw() {
                 </li>
               </ul>
               <ul v-if="item.files?.length" class="mt-1 space-y-1" data-testid="review-files">
-                <li v-for="file in item.files" :key="file.path">
-                  <RouterLink class="underline" :to="repoDocTo(file.path)">{{
-                    file.title || file.path
-                  }}</RouterLink>
-                  <span v-if="file.commit"> {{ shortCommit(file.commit) }}</span>
+                <li
+                  v-for="file in item.files"
+                  :key="file.path"
+                  class="flex flex-wrap items-center gap-x-2 gap-y-1"
+                >
+                  <RouterLink
+                    v-if="file.status !== 'deleted'"
+                    class="underline"
+                    :to="repoDocTo(file.path)"
+                    >{{ file.title || file.path }}</RouterLink
+                  >
+                  <span v-else class="text-muted line-through">{{ file.title || file.path }}</span>
+                  <span v-if="file.commit" class="commit-ref" :title="file.commit">{{
+                    shortCommit(file.commit)
+                  }}</span>
                   <span
                     v-if="file.status === 'changed'"
-                    class="text-warning"
+                    class="status"
+                    data-status="pending_review"
                     data-testid="review-file-changed"
-                    :title="file.currentCommit"
+                    :title="fileNow(file.currentCommit)"
                   >
                     {{ t('review.fileChanged') }}
                   </span>
                   <span
                     v-else-if="file.status === 'deleted'"
-                    class="text-danger"
+                    class="status"
+                    data-status="blocked"
                     data-testid="review-file-deleted"
                   >
                     {{ t('review.fileDeleted') }}
                   </span>
-                  <span v-else-if="file.status === 'added'" data-testid="review-file-added">
+                  <span
+                    v-else-if="file.status === 'added'"
+                    class="status"
+                    data-testid="review-file-added"
+                  >
                     {{ t('review.fileAdded') }}
                   </span>
                 </li>
               </ul>
-              <p
-                v-if="item.files?.length"
-                class="text-xs text-muted"
-                data-testid="review-file-sync"
-              >
-                {{ t('review.filesCompared', { time: fileSyncTime(item.syncedAt) }) }}
-              </p>
               <ul v-if="item.tasks?.length" class="mt-2 space-y-2" data-testid="review-tasks">
                 <li v-for="task in item.tasks" :key="task.ref">
                   <RouterLink
@@ -541,6 +559,21 @@ async function withdraw() {
               }}
             </li>
           </ul>
+          <p v-if="filesCompared" class="mt-2 text-xs text-muted" data-testid="review-file-sync">
+            {{ t('review.filesCompared', { time: fileSyncTime(filesCompared.syncedAt) }) }}
+          </p>
+          <p
+            v-if="filesCompared?.syncFailedAt"
+            class="mt-1 text-xs text-warning"
+            data-testid="review-file-sync-failed"
+          >
+            {{
+              t('review.syncFailed', {
+                failed: fileSyncTime(filesCompared.syncFailedAt),
+                synced: fileSyncTime(filesCompared.syncedAt),
+              })
+            }}
+          </p>
         </section>
         <section
           v-if="review.status === 'pending' && (review.currentDocs ?? []).length"

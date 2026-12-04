@@ -75,7 +75,9 @@ const messages: LocaleMessages = {
     fileChanged: '申请后又改过',
     fileDeleted: '已删除',
     fileAdded: '申请后新增',
+    fileNow: '现在是 {commit}',
     filesCompared: '按最近一次同步比较（{time}）',
+    syncFailed: '最近一次同步失败（{failed}），文件状态停在（{synced}）',
   },
   en: {
     missingBack: 'Back to reviews',
@@ -153,7 +155,9 @@ const messages: LocaleMessages = {
     fileChanged: 'Changed after the request',
     fileDeleted: 'Deleted',
     fileAdded: 'Added after the request',
+    fileNow: 'Now {commit}',
     filesCompared: 'Compared with the latest sync ({time})',
+    syncFailed: 'The latest sync failed ({failed}). File status is from ({synced}).',
   },
 }
 

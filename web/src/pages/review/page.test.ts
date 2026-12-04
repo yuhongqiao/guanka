@@ -83,6 +83,28 @@ const snapshotFiles = [
   },
 ]
 
+const syncedAt = '2026-12-04T01:02:00Z'
+const syncFailedAt = '2026-12-04T03:04:00Z'
+
+function fileItems(failed = false) {
+  const stamp = failed ? { syncedAt, syncFailedAt } : { syncedAt }
+  return [
+    {
+      ...review.items[0],
+      links: ['https://example.com/return'],
+      files: snapshotFiles,
+      ...stamp,
+    },
+    {
+      requirement: 'REQ-004',
+      name: '对账',
+      links: [] as string[],
+      files: [snapshotFiles[0]],
+      ...stamp,
+    },
+  ]
+}
+
 describe('review repository files', () => {
   it('marks files that changed, disappeared, or appeared, and still offers a vote', async () => {
     stubFetch((url) =>
@@ -91,14 +113,7 @@ describe('review repository files', () => {
             ...review,
             criteria: ['能退货'],
             allowedActions: ['vote'],
-            items: [
-              {
-                ...review.items[0],
-                links: ['https://example.com/return'],
-                files: snapshotFiles,
-                syncedAt: '2026-12-04T01:02:00Z',
-              },
-            ],
+            items: fileItems(),
           })
         : shell(url),
     )
@@ -106,38 +121,84 @@ describe('review repository files', () => {
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="review-files"]').text()).toContain('退货说明'),
     )
-    const rows = wrapper.get('[data-testid="review-files"]').findAll('li')
+    const lists = wrapper.findAll('[data-testid="review-files"]')
+    expect(lists).toHaveLength(2)
+    const rows = lists[0]?.findAll('li') ?? []
     expect(rows).toHaveLength(4)
     const same = rows[0]
     const changed = rows[1]
     const deleted = rows[2]
     const added = rows[3]
     if (!same || !changed || !deleted || !added) throw new Error('missing file row')
+    expect(same.classes()).toContain('flex')
+    expect(same.classes()).toContain('flex-wrap')
     expect(same.text()).toContain('退货说明')
-    expect(same.text()).toContain('aaaaaaa')
+    expect(same.get('.commit-ref').text()).toBe('aaaaaaa')
+    expect(same.get('.commit-ref').attributes('title')).toBe(
+      'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    )
     expect(same.text()).not.toContain('申请后又改过')
     expect(same.text()).not.toContain('已删除')
     expect(same.text()).not.toContain('申请后新增')
     expect(same.get('a').attributes('href')).toContain('/projects/shop/repo-docs/')
-    expect(changed.get('[data-testid="review-file-changed"]').text()).toBe('申请后又改过')
-    expect(changed.get('[data-testid="review-file-changed"]').attributes('title')).toBe(
-      'cccccccccccccccccccccccccccccccccccccccc',
+    expect(changed.get('a').attributes('href')).toContain('/projects/shop/repo-docs/')
+    expect(changed.get('.commit-ref').text()).toBe('bbbbbbb')
+    expect(changed.get('.commit-ref').attributes('title')).toBe(
+      'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
     )
-    expect(deleted.text()).toContain('3_方案/旧方案.md')
-    expect(deleted.get('[data-testid="review-file-deleted"]').text()).toBe('已删除')
-    expect(added.get('[data-testid="review-file-added"]').text()).toBe('申请后新增')
-    expect(wrapper.get('[data-testid="review-file-sync"]').text()).toContain('按最近一次同步比较')
+    const changedMark = changed.get('[data-testid="review-file-changed"]')
+    expect(changedMark.text()).toBe('申请后又改过')
+    expect(changedMark.classes()).toContain('status')
+    expect(changedMark.attributes('data-status')).toBe('pending_review')
+    expect(changedMark.attributes('title')).toBe('现在是 ccccccc')
+    expect(deleted.find('a').exists()).toBe(false)
+    expect(deleted.get('.line-through').text()).toBe('3_方案/旧方案.md')
+    expect(deleted.get('.line-through').classes()).toContain('text-muted')
+    expect(deleted.get('.commit-ref').text()).toBe('ddddddd')
+    expect(deleted.get('.commit-ref').attributes('title')).toBe(
+      'dddddddddddddddddddddddddddddddddddddddd',
+    )
+    const deletedMark = deleted.get('[data-testid="review-file-deleted"]')
+    expect(deletedMark.text()).toBe('已删除')
+    expect(deletedMark.classes()).toContain('status')
+    expect(deletedMark.attributes('data-status')).toBe('blocked')
+    expect(added.get('a').attributes('href')).toContain('/projects/shop/repo-docs/')
+    const addedMark = added.get('[data-testid="review-file-added"]')
+    expect(addedMark.text()).toBe('申请后新增')
+    expect(addedMark.classes()).toContain('status')
+    expect(addedMark.attributes('data-status')).toBeUndefined()
+    expect(wrapper.findAll('[data-testid="review-file-sync"]')).toHaveLength(1)
+    expect(wrapper.get('[data-testid="review-file-sync"]').text()).toBe(
+      `按最近一次同步比较（${showDateTime(syncedAt)}）`,
+    )
+    expect(wrapper.find('[data-testid="review-file-sync-failed"]').exists()).toBe(false)
     expect(wrapper.find('[data-testid="mark-all-pass"]').exists()).toBe(true)
     wrapper.unmount()
+
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({ ...review, items: fileItems(true) })
+        : shell(url),
+    )
+    const failed = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(failed.get('[data-testid="review-file-sync-failed"]').text()).toContain(
+        '最近一次同步失败',
+      ),
+    )
+    expect(failed.findAll('[data-testid="review-file-sync"]')).toHaveLength(1)
+    const note = failed.get('[data-testid="review-file-sync-failed"]')
+    expect(note.classes()).toContain('text-warning')
+    expect(note.text()).toBe(
+      `最近一次同步失败（${showDateTime(syncFailedAt)}），文件状态停在（${showDateTime(syncedAt)}）`,
+    )
+    failed.unmount()
   })
 
   it('uses the English labels', async () => {
     stubFetch((url) =>
       url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
-        ? json({
-            ...review,
-            items: [{ ...review.items[0], files: snapshotFiles, syncedAt: '2026-12-04T01:02:00Z' }],
-          })
+        ? json({ ...review, items: fileItems(true) })
         : shell(url),
     )
     localStorage.setItem('guanka.locale', 'en')
@@ -147,7 +208,18 @@ describe('review repository files', () => {
       await vi.waitFor(() => expect(wrapper.text()).toContain('Changed after the request'))
       expect(wrapper.text()).toContain('Deleted')
       expect(wrapper.text()).toContain('Added after the request')
-      expect(wrapper.text()).toContain('Compared with the latest sync')
+      expect(wrapper.findAll('[data-testid="review-file-sync"]')).toHaveLength(1)
+      expect(wrapper.get('[data-testid="review-file-sync"]').text()).toBe(
+        `Compared with the latest sync (${showDateTime(syncedAt)})`,
+      )
+      expect(wrapper.get('[data-testid="review-file-changed"]').attributes('title')).toBe(
+        'Now ccccccc',
+      )
+      const note = wrapper.get('[data-testid="review-file-sync-failed"]')
+      expect(note.classes()).toContain('text-warning')
+      expect(note.text()).toBe(
+        `The latest sync failed (${showDateTime(syncFailedAt)}). File status is from (${showDateTime(syncedAt)}).`,
+      )
     } finally {
       wrapper.unmount()
       localStorage.removeItem('guanka.locale')
