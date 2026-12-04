@@ -52,6 +52,133 @@ afterEach(() => {
   i18n.global.locale.value = 'zh-CN'
 })
 
+const snapshotFiles = [
+  {
+    path: '1_需求/REQ-003-退货.md',
+    kind: 'doc',
+    title: '退货说明',
+    commit: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+    status: 'unchanged',
+  },
+  {
+    path: '1_需求/REQ-003-说明.md',
+    kind: 'doc',
+    title: '说明',
+    commit: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+    status: 'changed',
+    currentCommit: 'cccccccccccccccccccccccccccccccccccccccc',
+  },
+  {
+    path: '3_方案/旧方案.md',
+    kind: 'doc',
+    title: '',
+    commit: 'dddddddddddddddddddddddddddddddddddddddd',
+    status: 'deleted',
+  },
+  {
+    path: '1_需求/REQ-003-新.md',
+    kind: 'doc',
+    title: '新的',
+    status: 'added',
+  },
+]
+
+describe('review repository files', () => {
+  it('marks files that changed, disappeared, or appeared, and still offers a vote', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({
+            ...review,
+            criteria: ['能退货'],
+            allowedActions: ['vote'],
+            items: [
+              {
+                ...review.items[0],
+                links: ['https://example.com/return'],
+                files: snapshotFiles,
+                syncedAt: '2026-12-04T01:02:00Z',
+              },
+            ],
+          })
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="review-files"]').text()).toContain('退货说明'),
+    )
+    const rows = wrapper.get('[data-testid="review-files"]').findAll('li')
+    expect(rows).toHaveLength(4)
+    const same = rows[0]
+    const changed = rows[1]
+    const deleted = rows[2]
+    const added = rows[3]
+    if (!same || !changed || !deleted || !added) throw new Error('missing file row')
+    expect(same.text()).toContain('退货说明')
+    expect(same.text()).toContain('aaaaaaa')
+    expect(same.text()).not.toContain('申请后又改过')
+    expect(same.text()).not.toContain('已删除')
+    expect(same.text()).not.toContain('申请后新增')
+    expect(same.get('a').attributes('href')).toContain('/projects/shop/repo-docs/')
+    expect(changed.get('[data-testid="review-file-changed"]').text()).toBe('申请后又改过')
+    expect(changed.get('[data-testid="review-file-changed"]').attributes('title')).toBe(
+      'cccccccccccccccccccccccccccccccccccccccc',
+    )
+    expect(deleted.text()).toContain('3_方案/旧方案.md')
+    expect(deleted.get('[data-testid="review-file-deleted"]').text()).toBe('已删除')
+    expect(added.get('[data-testid="review-file-added"]').text()).toBe('申请后新增')
+    expect(wrapper.get('[data-testid="review-file-sync"]').text()).toContain('按最近一次同步比较')
+    expect(wrapper.find('[data-testid="mark-all-pass"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('uses the English labels', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({
+            ...review,
+            items: [{ ...review.items[0], files: snapshotFiles, syncedAt: '2026-12-04T01:02:00Z' }],
+          })
+        : shell(url),
+    )
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    try {
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Changed after the request'))
+      expect(wrapper.text()).toContain('Deleted')
+      expect(wrapper.text()).toContain('Added after the request')
+      expect(wrapper.text()).toContain('Compared with the latest sync')
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem('guanka.locale')
+      i18n.global.locale.value = 'zh-CN'
+    }
+  })
+
+  it('hides the file list when no snapshot was stored', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json(review)
+        : shell(url),
+    )
+    const missing = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(missing.text()).toContain('退货'))
+    expect(missing.find('[data-testid="review-files"]').exists()).toBe(false)
+    expect(missing.find('[data-testid="review-file-sync"]').exists()).toBe(false)
+    missing.unmount()
+
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({ ...review, items: [{ ...review.items[0], files: [] }] })
+        : shell(url),
+    )
+    const empty = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(empty.text()).toContain('退货'))
+    expect(empty.find('[data-testid="review-files"]').exists()).toBe(false)
+    empty.unmount()
+  })
+})
+
 describe('review status', () => {
   it('calls a rejected review 不通过', async () => {
     stubFetch((url) =>

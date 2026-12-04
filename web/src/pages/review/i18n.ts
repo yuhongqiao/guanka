@@ -72,6 +72,10 @@ const messages: LocaleMessages = {
     approvedCaption: '批准时的测试情况，和现在不同的已标出',
     gapNone: '{code} 没有用例',
     gapNotRun: '{code} 有 {count} 条用例还没执行',
+    fileChanged: '申请后又改过',
+    fileDeleted: '已删除',
+    fileAdded: '申请后新增',
+    filesCompared: '按最近一次同步比较（{time}）',
   },
   en: {
     missingBack: 'Back to reviews',
@@ -146,6 +150,10 @@ const messages: LocaleMessages = {
     approvedCaption: 'Approved results. Differences from now are marked.',
     gapNone: '{code} has no test cases',
     gapNotRun: '{code} has {count} test case(s) not run yet',
+    fileChanged: 'Changed after the request',
+    fileDeleted: 'Deleted',
+    fileAdded: 'Added after the request',
+    filesCompared: 'Compared with the latest sync ({time})',
   },
 }
 

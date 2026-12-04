@@ -53,6 +53,18 @@ const {
     ),
 })
 
+function repoDocTo(path: string) {
+  const encoded = path
+    .split('/')
+    .map((part) => encodeURIComponent(part))
+    .join('/')
+  return `/projects/${project.value}/repo-docs/${encoded}`
+}
+
+function fileSyncTime(value: string | undefined) {
+  return value ? showDateTime(value) : '—'
+}
+
 const canVote = computed(() => {
   if (!verdicts.includes(conclusion.value)) return false
   if (conclusion.value === 'reject' && comment.value.trim() === '') return false
@@ -414,6 +426,39 @@ async function withdraw() {
                   <ArtifactLink :href="link" />
                 </li>
               </ul>
+              <ul v-if="item.files?.length" class="mt-1 space-y-1" data-testid="review-files">
+                <li v-for="file in item.files" :key="file.path">
+                  <RouterLink class="underline" :to="repoDocTo(file.path)">{{
+                    file.title || file.path
+                  }}</RouterLink>
+                  <span v-if="file.commit"> {{ shortCommit(file.commit) }}</span>
+                  <span
+                    v-if="file.status === 'changed'"
+                    class="text-warning"
+                    data-testid="review-file-changed"
+                    :title="file.currentCommit"
+                  >
+                    {{ t('review.fileChanged') }}
+                  </span>
+                  <span
+                    v-else-if="file.status === 'deleted'"
+                    class="text-danger"
+                    data-testid="review-file-deleted"
+                  >
+                    {{ t('review.fileDeleted') }}
+                  </span>
+                  <span v-else-if="file.status === 'added'" data-testid="review-file-added">
+                    {{ t('review.fileAdded') }}
+                  </span>
+                </li>
+              </ul>
+              <p
+                v-if="item.files?.length"
+                class="text-xs text-muted"
+                data-testid="review-file-sync"
+              >
+                {{ t('review.filesCompared', { time: fileSyncTime(item.syncedAt) }) }}
+              </p>
               <ul v-if="item.tasks?.length" class="mt-2 space-y-2" data-testid="review-tasks">
                 <li v-for="task in item.tasks" :key="task.ref">
                   <RouterLink
