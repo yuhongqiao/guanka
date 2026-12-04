@@ -238,7 +238,7 @@ func (q *Queries) LatestRepoSync(ctx context.Context, projectID *uuid.UUID) (Lat
 }
 
 const listArtifacts = `-- name: ListArtifacts :many
-SELECT path, kind, title, requirement_code
+SELECT path, kind, title, requirement_code, blob_id, commit_id
 FROM artifact
 WHERE repo_id = $1
 ORDER BY path
@@ -249,6 +249,8 @@ type ListArtifactsRow struct {
 	Kind            string
 	Title           string
 	RequirementCode string
+	BlobID          string
+	CommitID        string
 }
 
 func (q *Queries) ListArtifacts(ctx context.Context, repoID uuid.UUID) ([]ListArtifactsRow, error) {
@@ -265,6 +267,8 @@ func (q *Queries) ListArtifacts(ctx context.Context, repoID uuid.UUID) ([]ListAr
 			&i.Kind,
 			&i.Title,
 			&i.RequirementCode,
+			&i.BlobID,
+			&i.CommitID,
 		); err != nil {
 			return nil, err
 		}
@@ -448,17 +452,27 @@ func (q *Queries) UpdateRepoCommit(ctx context.Context, arg UpdateRepoCommitPara
 
 const upsertArtifact = `-- name: UpsertArtifact :exec
 INSERT INTO artifact (
-    repo_id, path, kind, title, requirement_code, commit_id, author, committed_at
+    repo_id, path, kind, title, requirement_code, blob_id, commit_id, author, committed_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 ON CONFLICT (repo_id, path) DO UPDATE SET
     kind = EXCLUDED.kind,
     title = EXCLUDED.title,
     requirement_code = EXCLUDED.requirement_code,
-    commit_id = EXCLUDED.commit_id,
-    author = EXCLUDED.author,
-    committed_at = EXCLUDED.committed_at
+    blob_id = EXCLUDED.blob_id,
+    commit_id = CASE
+        WHEN artifact.blob_id <> '' AND artifact.blob_id = EXCLUDED.blob_id THEN artifact.commit_id
+        ELSE EXCLUDED.commit_id
+    END,
+    author = CASE
+        WHEN artifact.blob_id <> '' AND artifact.blob_id = EXCLUDED.blob_id THEN artifact.author
+        ELSE EXCLUDED.author
+    END,
+    committed_at = CASE
+        WHEN artifact.blob_id <> '' AND artifact.blob_id = EXCLUDED.blob_id THEN artifact.committed_at
+        ELSE EXCLUDED.committed_at
+    END
 `
 
 type UpsertArtifactParams struct {
@@ -467,11 +481,15 @@ type UpsertArtifactParams struct {
 	Kind            string
 	Title           string
 	RequirementCode string
+	BlobID          string
 	CommitID        string
 	Author          string
 	CommittedAt     *time.Time
 }
 
+// A non-empty blob that did not change keeps the commit, author, and time.
+// Those columns mean the first sync that saw this content. An empty blob
+// (a directory entry, or a fetch that did not report objects) still overwrites.
 func (q *Queries) UpsertArtifact(ctx context.Context, arg UpsertArtifactParams) error {
 	_, err := q.db.Exec(ctx, upsertArtifact,
 		arg.RepoID,
@@ -479,6 +497,7 @@ func (q *Queries) UpsertArtifact(ctx context.Context, arg UpsertArtifactParams) 
 		arg.Kind,
 		arg.Title,
 		arg.RequirementCode,
+		arg.BlobID,
 		arg.CommitID,
 		arg.Author,
 		arg.CommittedAt,

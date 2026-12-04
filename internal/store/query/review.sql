@@ -7,8 +7,8 @@ INSERT INTO review (
 RETURNING *;
 
 -- name: InsertReviewItem :exec
-INSERT INTO review_item (review_id, requirement_id, artifact_links)
-VALUES ($1, $2, $3);
+INSERT INTO review_item (review_id, requirement_id, artifact_links, snapshot)
+VALUES ($1, $2, $3, $4);
 
 -- name: LockReview :one
 SELECT r.*
@@ -24,7 +24,7 @@ JOIN version v ON v.id = r.version_id
 WHERE r.id = $1 AND v.project_id = $2;
 
 -- name: ListReviewItems :many
-SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name, req.acceptance,
+SELECT ri.review_id, ri.requirement_id, ri.artifact_links, ri.snapshot, req.code, req.name, req.acceptance,
        req.created_at, req.affected_docs
 FROM review_item ri
 JOIN requirement req ON req.id = ri.requirement_id

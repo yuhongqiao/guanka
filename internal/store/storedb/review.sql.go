@@ -124,18 +124,24 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) (Rev
 }
 
 const insertReviewItem = `-- name: InsertReviewItem :exec
-INSERT INTO review_item (review_id, requirement_id, artifact_links)
-VALUES ($1, $2, $3)
+INSERT INTO review_item (review_id, requirement_id, artifact_links, snapshot)
+VALUES ($1, $2, $3, $4)
 `
 
 type InsertReviewItemParams struct {
 	ReviewID      uuid.UUID
 	RequirementID uuid.UUID
 	ArtifactLinks []byte
+	Snapshot      []byte
 }
 
 func (q *Queries) InsertReviewItem(ctx context.Context, arg InsertReviewItemParams) error {
-	_, err := q.db.Exec(ctx, insertReviewItem, arg.ReviewID, arg.RequirementID, arg.ArtifactLinks)
+	_, err := q.db.Exec(ctx, insertReviewItem,
+		arg.ReviewID,
+		arg.RequirementID,
+		arg.ArtifactLinks,
+		arg.Snapshot,
+	)
 	return err
 }
 
@@ -393,7 +399,7 @@ func (q *Queries) ListReviewCoverage(ctx context.Context, projectID uuid.UUID) (
 }
 
 const listReviewItems = `-- name: ListReviewItems :many
-SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name, req.acceptance,
+SELECT ri.review_id, ri.requirement_id, ri.artifact_links, ri.snapshot, req.code, req.name, req.acceptance,
        req.created_at, req.affected_docs
 FROM review_item ri
 JOIN requirement req ON req.id = ri.requirement_id
@@ -405,6 +411,7 @@ type ListReviewItemsRow struct {
 	ReviewID      uuid.UUID
 	RequirementID uuid.UUID
 	ArtifactLinks []byte
+	Snapshot      []byte
 	Code          string
 	Name          string
 	Acceptance    string
@@ -425,6 +432,7 @@ func (q *Queries) ListReviewItems(ctx context.Context, reviewID uuid.UUID) ([]Li
 			&i.ReviewID,
 			&i.RequirementID,
 			&i.ArtifactLinks,
+			&i.Snapshot,
 			&i.Code,
 			&i.Name,
 			&i.Acceptance,

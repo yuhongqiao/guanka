@@ -57,24 +57,37 @@ JOIN repo r ON r.id = i.repo_id
 WHERE r.project_id = $1 AND i.resolved_at IS NULL;
 
 -- name: UpsertArtifact :exec
+-- A non-empty blob that did not change keeps the commit, author, and time.
+-- Those columns mean the first sync that saw this content. An empty blob
+-- (a directory entry, or a fetch that did not report objects) still overwrites.
 INSERT INTO artifact (
-    repo_id, path, kind, title, requirement_code, commit_id, author, committed_at
+    repo_id, path, kind, title, requirement_code, blob_id, commit_id, author, committed_at
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9
 )
 ON CONFLICT (repo_id, path) DO UPDATE SET
     kind = EXCLUDED.kind,
     title = EXCLUDED.title,
     requirement_code = EXCLUDED.requirement_code,
-    commit_id = EXCLUDED.commit_id,
-    author = EXCLUDED.author,
-    committed_at = EXCLUDED.committed_at;
+    blob_id = EXCLUDED.blob_id,
+    commit_id = CASE
+        WHEN artifact.blob_id <> '' AND artifact.blob_id = EXCLUDED.blob_id THEN artifact.commit_id
+        ELSE EXCLUDED.commit_id
+    END,
+    author = CASE
+        WHEN artifact.blob_id <> '' AND artifact.blob_id = EXCLUDED.blob_id THEN artifact.author
+        ELSE EXCLUDED.author
+    END,
+    committed_at = CASE
+        WHEN artifact.blob_id <> '' AND artifact.blob_id = EXCLUDED.blob_id THEN artifact.committed_at
+        ELSE EXCLUDED.committed_at
+    END;
 
 -- name: DeleteArtifact :exec
 DELETE FROM artifact WHERE repo_id = $1 AND path = $2;
 
 -- name: ListArtifacts :many
-SELECT path, kind, title, requirement_code
+SELECT path, kind, title, requirement_code, blob_id, commit_id
 FROM artifact
 WHERE repo_id = $1
 ORDER BY path;

@@ -50,6 +50,7 @@ type Artifact struct {
 	CommittedAt     *time.Time
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	BlobID          string
 }
 
 type Attachment struct {
@@ -577,6 +578,7 @@ type ReviewItem struct {
 	ArtifactLinks []byte
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	Snapshot      []byte
 }
 
 type ReviewMasterVersion struct {
