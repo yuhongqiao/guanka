@@ -110,6 +110,138 @@ async function fit(page: Page, path: string) {
       if (!found) problems.push(`missing-node ${phrase}`)
     }
     if (body.includes('— – —')) problems.push('empty range')
+    function contentWidth(cell: Element) {
+      const pieces: { top: number; left: number; right: number }[] = []
+      function addRect(rect: DOMRect | null) {
+        if (!rect || rect.width < 0.5 || rect.height < 0.5) return
+        pieces.push({ top: rect.top, left: rect.left, right: rect.right })
+      }
+      const widgets = cell.querySelectorAll(
+        'button, input, select, svg, .status, .pill, .sev, .phase-cell, .rounded-full, .commit-ref',
+      )
+      const widgetList: Element[] = []
+      for (let i = 0; i < widgets.length; i += 1) {
+        const el = widgets.item(i)
+        if (!el || el.closest('.sr-only')) continue
+        widgetList.push(el)
+        addRect(el.getBoundingClientRect())
+      }
+      const range = document.createRange()
+      const walker = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      let node = walker.nextNode()
+      while (node) {
+        const parent = node.parentElement
+        const hidden = !parent || parent.closest('.sr-only')
+        const inWidget = parent ? widgetList.some((widget) => widget.contains(parent)) : false
+        if (hidden || inWidget || !(node.textContent || '').trim()) {
+          node = walker.nextNode()
+          continue
+        }
+        range.selectNodeContents(node)
+        const rects = range.getClientRects()
+        for (let i = 0; i < rects.length; i += 1) addRect(rects.item(i))
+        node = walker.nextNode()
+      }
+      const lines: { top: number; left: number; right: number }[] = []
+      for (const piece of pieces) {
+        const line = lines.find((candidate) => Math.abs(candidate.top - piece.top) < 3)
+        if (!line) lines.push({ ...piece })
+        else {
+          line.left = Math.min(line.left, piece.left)
+          line.right = Math.max(line.right, piece.right)
+        }
+      }
+      let max = 0
+      for (const line of lines) max = Math.max(max, line.right - line.left)
+      return max
+    }
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+    const tables = document.querySelectorAll('table.list-table')
+    for (let t = 0; t < tables.length; t += 1) {
+      const table = tables.item(t)
+      if (!table) continue
+      const heads = table.querySelectorAll('th[data-primary]')
+      if (heads.length !== 1) {
+        problems.push(`primary ${heads.length}`)
+        continue
+      }
+      const head = heads.item(0)
+      if (!head) continue
+      const primaryIndex = (head as HTMLTableCellElement).cellIndex
+      if (head.getBoundingClientRect().width < rem * 12 - 1) {
+        problems.push(`primary-narrow ${Math.round(head.getBoundingClientRect().width)}`)
+      }
+      const rows = table.querySelectorAll('tr')
+      let ellipsized = false
+      for (let r = 0; r < rows.length; r += 1) {
+        const cell = rows.item(r)?.cells.item(primaryIndex)
+        if (!cell || cell.tagName === 'TH') continue
+        const clips = cell.querySelectorAll('.cell-clip')
+        for (let c = 0; c < clips.length; c += 1) {
+          const clip = clips.item(c)
+          if (!clip) continue
+          if (
+            clip.scrollWidth > clip.clientWidth + 1 ||
+            clip.scrollHeight > clip.clientHeight + 1
+          ) {
+            ellipsized = true
+          }
+        }
+      }
+      if (ellipsized) {
+        const colCount = head.parentElement?.children.length ?? 0
+        for (let col = 0; col < colCount; col += 1) {
+          if (col === primaryIndex) continue
+          let colWidth = 0
+          let limit = 0
+          for (let r = 0; r < rows.length; r += 1) {
+            const cell = rows.item(r)?.cells.item(col)
+            if (!cell) continue
+            colWidth = Math.max(colWidth, cell.getBoundingClientRect().width)
+            const style = getComputedStyle(cell)
+            const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)
+            limit = Math.max(limit, contentWidth(cell) + pad)
+          }
+          if (colWidth > limit + 8) {
+            const sample = rows.item(0)?.cells.item(col)?.textContent?.replace(/\s+/g, ' ').trim()
+            problems.push(
+              `slack ${col} ${Math.round(colWidth)}>${Math.round(limit)} ${sample ?? ''}`,
+            )
+          }
+        }
+      }
+      if (table.classList.contains('delivery-table')) {
+        const badges = table.querySelectorAll('td.phase .status')
+        for (let i = 0; i < badges.length; i += 1) {
+          const badge = badges.item(i)
+          if (!badge) continue
+          const range = document.createRange()
+          range.selectNodeContents(badge)
+          const rects = range.getClientRects()
+          let top = -1
+          for (let k = 0; k < rects.length; k += 1) {
+            const rect = rects.item(k)
+            if (!rect || rect.height < 1) continue
+            if (top < 0) top = rect.top
+            else if (Math.abs(rect.top - top) > 4) {
+              problems.push('badge-wrap')
+              break
+            }
+          }
+        }
+        const names = table.querySelectorAll('.req-name')
+        for (let i = 0; i < names.length; i += 1) {
+          const name = names.item(i)
+          if (!name) continue
+          if (
+            name.scrollWidth > name.clientWidth + 1 ||
+            name.scrollHeight > name.clientHeight + 1
+          ) {
+            problems.push('req-clip')
+          }
+        }
+      }
+    }
     return problems.slice(0, 12).join('\n')
   })
   expect(report, path).toBe('')
@@ -128,7 +260,7 @@ test('list tables fit 1280 and 1440 in both languages', async ({ page }, info) =
   const party = longText('对岸清算行', 180)
   const needed = longText('测试商户号和报文', 240)
   await login(page, adminEmail, adminPassword)
-  await createProject(page, code, '宽表市集')
+  await createProject(page, code, longText('宽表市集', 120))
 
   await post(page, `/api/projects/${code}/versions`, { code: 'v1.0', scope: '第一版收银，虚构' })
   await post(page, `/api/projects/${code}/requirements`, {
