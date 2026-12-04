@@ -81,6 +81,9 @@ type ReviewDoc struct {
 	ApprovedLines       []string
 	CurrentHeading      string
 	CurrentLines        []string
+	ShowFileSync        bool   // a covered requirement lists repository files
+	FileSyncAt          string // that sync's clock, or — when the time is missing
+	SyncFailedAt        string // a later failed sync; empty when the latest sync worked
 }
 
 // ReviewCriterionRow is one gate or acceptance line, with one cell per approver.
@@ -276,6 +279,8 @@ const reviewSrc = `<!DOCTYPE html>
 <p>自查 / Self check：{{.SelfCheck}}</p>
 <h2>覆盖需求 / Requirements</h2>
 <ul>{{range .Items}}<li>{{.Code}} {{.Name}}{{range .Links}} {{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a>{{end}}{{end}}{{if .Files}}<ul>{{range .Files}}<li>{{.Label}}{{if .Commit}} {{.Commit}}{{end}}{{if .Note}} {{.Note}}{{end}}</li>{{end}}</ul>{{end}}</li>{{end}}</ul>
+{{if .ShowFileSync}}<p>文件状态按（{{.FileSyncAt}}）的同步比较 / File status compared with the sync at ({{.FileSyncAt}})</p>{{end}}
+{{if .SyncFailedAt}}<p>之后（{{.SyncFailedAt}}）的同步失败 / A later sync at ({{.SyncFailedAt}}) failed</p>{{end}}
 <h2>过闸标准与验收标准 / Criteria</h2>
 <table><thead><tr>
 <th>标准 / Criterion</th>

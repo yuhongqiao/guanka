@@ -183,4 +183,45 @@ func TestReviewHTMLNamesFilesChangedAfterTheRequest(t *testing.T) {
 	if strings.Contains(html, "收银 aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 申请后又改过") {
 		t.Fatalf("unchanged file was marked: %s", html)
 	}
+	if strings.Contains(html, "文件状态按") || strings.Contains(html, "A later sync") {
+		t.Fatalf("named a sync when none was given: %s", html)
+	}
+}
+
+func TestReviewHTMLNamesTheSyncItCompared(t *testing.T) {
+	page, err := ReviewHTML(ReviewDoc{
+		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Phase: "需求",
+		Status: "待审", Applicant: "张三",
+		ShowFileSync: true, FileSyncAt: "2026-12-04 09:15", SyncFailedAt: "2026-12-04 09:20",
+		Items: []ReviewItemDoc{
+			{Code: "REQ-001", Name: "收银", Files: []ReviewFileDoc{{Label: "收银", Commit: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}}},
+			{Code: "REQ-002", Name: "退货", Files: []ReviewFileDoc{{Label: "退货", Commit: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(page)
+	compared := "文件状态按（2026-12-04 09:15）的同步比较 / File status compared with the sync at (2026-12-04 09:15)"
+	failed := "之后（2026-12-04 09:20）的同步失败 / A later sync at (2026-12-04 09:20) failed"
+	if strings.Count(html, compared) != 1 || strings.Count(html, failed) != 1 {
+		t.Fatalf("sync lines in %s", html)
+	}
+
+	quiet, err := ReviewHTML(ReviewDoc{
+		Project: "shop", ProjectName: "门店收银", Version: "v1.0", Phase: "需求",
+		Status: "待审", Applicant: "张三",
+		ShowFileSync: true, FileSyncAt: "2026-12-04 09:15",
+		Items: []ReviewItemDoc{{Code: "REQ-001", Name: "收银", Files: []ReviewFileDoc{{Label: "收银"}}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(quiet)
+	if strings.Count(text, "文件状态按（2026-12-04 09:15）的同步比较 / File status compared with the sync at (2026-12-04 09:15)") != 1 {
+		t.Fatalf("comparison line in %s", text)
+	}
+	if strings.Contains(text, "的同步失败") || strings.Contains(text, "A later sync") {
+		t.Fatalf("a later failure was not recorded: %s", text)
+	}
 }
