@@ -46,16 +46,22 @@ const view = computed(() => (route.query.view === 'overview' ? 'overview' : 'min
 const layout = computed(() => (route.query.layout === 'table' ? 'table' : 'cards'))
 const statusFilter = computed(() => stringQuery('status'))
 const offset = computed(() => Number(stringQuery('offset')) || 0)
-const portfolioKey = computed(() => ({
-  status: stringQuery('status'),
-  departmentId: stringQuery('departmentId'),
-  ownerId: stringQuery('ownerId'),
-  health: stringQuery('health'),
-  q: stringQuery('q'),
-  sort: stringQuery('sort'),
-  order: stringQuery('order'),
-  offset: offset.value,
-}))
+const retiredSorts = new Set(['owner', 'department'])
+
+const portfolioKey = computed(() => {
+  const sort = stringQuery('sort')
+  const retired = retiredSorts.has(sort)
+  return {
+    status: stringQuery('status'),
+    departmentId: stringQuery('departmentId'),
+    ownerId: stringQuery('ownerId'),
+    health: stringQuery('health'),
+    q: stringQuery('q'),
+    sort: retired ? '' : sort,
+    order: retired ? '' : stringQuery('order'),
+    offset: offset.value,
+  }
+})
 
 const projects = useQuery({
   queryKey: computed(() => ['projects', statusFilter.value]),
@@ -288,7 +294,7 @@ function clearFilters() {
 }
 
 function currentSort() {
-  return activeSort(stringQuery('sort'), stringQuery('order'), 'name', 'asc')
+  return activeSort(portfolioKey.value.sort, portfolioKey.value.order, 'name', 'asc')
 }
 
 function headerSort(key: string) {
@@ -485,12 +491,19 @@ function projectStatus(value: string | undefined) {
   return value && te(key) ? t(key) : value || t('states.none')
 }
 
-function phaseText(row: PortfolioRow) {
-  if (!row.currentPhase && !row.phaseStatus) return t('states.none')
-  const phase = row.currentPhase ? t(`phase.${row.currentPhase}`) : t('states.none')
+function personLine(row: PortfolioRow) {
+  const owner = row.ownerName?.trim() ?? ''
+  const department = row.departmentName?.trim() ?? ''
+  if (owner && department) return `${owner} · ${department}`
+  return owner || department
+}
+
+function phaseLines(row: PortfolioRow) {
+  const phase = row.currentPhase ? String(t(`phase.${row.currentPhase}`)) : ''
   const statusKey = `status.${row.phaseStatus}`
-  if (!row.phaseStatus || !te(statusKey)) return String(phase)
-  return `${phase} · ${t(statusKey)}`
+  const status = row.phaseStatus && te(statusKey) ? String(t(statusKey)) : ''
+  if (!phase && !status) return { phase: String(t('states.none')), status: '' }
+  return { phase: phase || String(t('states.none')), status }
 }
 
 function whenText(value: string | undefined) {
@@ -627,28 +640,26 @@ function whenText(value: string | undefined) {
         <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <SortHeader class="fit" :order="headerSort('health')" @sort="sortBy('health')">
+              <SortHeader
+                class="fit head-wrap"
+                :order="headerSort('health')"
+                @sort="sortBy('health')"
+              >
                 {{ t('projects.health') }}
               </SortHeader>
               <SortHeader
                 data-primary
-                class="primary"
+                class="primary head-wrap"
                 :order="headerSort('name')"
                 @sort="sortBy('name')"
               >
                 {{ t('projects.name') }}
               </SortHeader>
-              <SortHeader class="fit" :order="headerSort('owner')" @sort="sortBy('owner')">
-                {{ t('projects.owner') }}
-              </SortHeader>
               <SortHeader
-                class="cap cap-dept"
-                :order="headerSort('department')"
-                @sort="sortBy('department')"
+                class="fit head-wrap"
+                :order="headerSort('status')"
+                @sort="sortBy('status')"
               >
-                {{ t('projects.department') }}
-              </SortHeader>
-              <SortHeader class="fit" :order="headerSort('status')" @sort="sortBy('status')">
                 {{ t('projects.status') }}
               </SortHeader>
               <SortHeader
@@ -672,7 +683,11 @@ function whenText(value: string | undefined) {
               >
                 {{ t('projects.progress') }}
               </SortHeader>
-              <SortHeader class="fit" :order="headerSort('blockers')" @sort="sortBy('blockers')">
+              <SortHeader
+                class="fit head-wrap"
+                :order="headerSort('blockers')"
+                @sort="sortBy('blockers')"
+              >
                 {{ t('projects.blockers') }}
               </SortHeader>
               <SortHeader
@@ -717,16 +732,18 @@ function whenText(value: string | undefined) {
                 <RouterLink class="cell-clip" :title="item.name" :to="`/projects/${item.code}`">{{
                   item.name
                 }}</RouterLink>
-              </td>
-              <td class="fit p-2">{{ item.ownerName || t('states.none') }}</td>
-              <td class="cap cap-dept p-2">
-                <span class="cell-clip" :title="item.departmentName || undefined">{{
-                  item.departmentName || t('states.none')
+                <span v-if="personLine(item)" class="subline" :title="personLine(item)">{{
+                  personLine(item)
                 }}</span>
               </td>
               <td class="fit p-2">{{ projectStatus(item.status) }}</td>
               <td class="fit p-2">{{ item.currentVersion || t('states.none') }}</td>
-              <td class="fit p-2">{{ phaseText(item) }}</td>
+              <td class="fit p-2">
+                <span class="block whitespace-nowrap">{{ phaseLines(item).phase }}</span>
+                <span v-if="phaseLines(item).status" class="block whitespace-nowrap">{{
+                  phaseLines(item).status
+                }}</span>
+              </td>
               <td class="fit p-2">{{ item.requirementPassed }}/{{ item.requirementTotal }}</td>
               <td class="fit p-2">{{ item.blockers }}</td>
               <td class="fit p-2">{{ item.pendingReviews }}</td>
@@ -793,7 +810,9 @@ function whenText(value: string | undefined) {
           <RouterLink class="metric project-card h-full" :to="`/projects/${item.code}`">
             <span class="flex items-start justify-between gap-2">
               <span class="flex items-center gap-2">
-                <span class="block font-medium text-ink">{{ item.name }}</span>
+                <span class="line-clamp-2 font-medium text-ink" :title="item.name">{{
+                  item.name
+                }}</span>
                 <span
                   v-if="item.status === 'paused' || item.status === 'closed'"
                   class="text-sm font-normal text-muted"

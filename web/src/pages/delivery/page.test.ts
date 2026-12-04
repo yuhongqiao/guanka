@@ -216,7 +216,7 @@ describe('delivery page', () => {
     const deploy = wrapper.findAll('td').find((cell) => cell.text().includes('测试环境'))
     expect(deploy?.findAll('span').map((item) => item.classes())).toEqual([
       ['whitespace-nowrap'],
-      ['whitespace-nowrap'],
+      ['whitespace-nowrap', 'text-muted'],
     ])
     expect(wrapper.text()).toContain('100%')
     expect(wrapper.text()).toContain('测试环境')

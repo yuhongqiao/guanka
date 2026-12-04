@@ -297,8 +297,7 @@ async function createDependency() {
               <th class="fit p-2">{{ t('dependencies.kind') }}</th>
               <th class="fit p-2">{{ t('dependencies.status') }}</th>
               <th class="fit p-2">{{ t('dependencies.agreed') }}</th>
-              <th class="cap cap-needed head-wrap p-2">{{ t('dependencies.needed') }}</th>
-              <th class="fit p-2">{{ t('dependencies.requirements') }}</th>
+              <th class="codes p-2">{{ t('dependencies.requirements') }}</th>
               <th class="fit p-2">{{ t('dependencies.owner') }}</th>
               <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('dependencies.updated') }}
@@ -319,6 +318,9 @@ async function createDependency() {
                 >
                   <span class="cell-clip" :title="item.name">{{ item.name }}</span>
                 </RouterLink>
+                <span v-if="item.needed" class="subline" :title="item.needed">{{
+                  item.needed
+                }}</span>
               </td>
               <td class="cap cap-party p-2">
                 <span class="cell-clip" :title="item.party">{{ item.party }}</span>
@@ -341,13 +343,12 @@ async function createDependency() {
                   </span>
                 </template>
               </td>
-              <td class="cap cap-needed p-2">
-                <span class="cell-clip" :title="item.needed">{{ item.needed }}</span>
-              </td>
-              <td class="fit p-2">
-                <span v-for="link in item.requirements" :key="link.code" class="cell-fit"
-                  >{{ link.code }}
-                </span>
+              <td class="codes p-2">
+                <div class="code-list">
+                  <span v-for="link in item.requirements" :key="link.code" class="code-token">{{
+                    link.code
+                  }}</span>
+                </div>
               </td>
               <td class="fit p-2">
                 <span

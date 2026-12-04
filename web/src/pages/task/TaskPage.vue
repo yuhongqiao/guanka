@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call, postKeepalive } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
@@ -444,7 +444,13 @@ async function cancel() {
             </div>
             <div v-if="task.requirement">
               <dt class="text-muted">{{ t('tasks.requirement') }}</dt>
-              <dd>{{ task.requirement }}</dd>
+              <dd>
+                <RouterLink
+                  class="underline"
+                  :to="`/projects/${project}/requirements/${task.requirement}`"
+                  >{{ task.requirement }}</RouterLink
+                >
+              </dd>
             </div>
             <div v-else-if="task.version">
               <dt class="text-muted">{{ t('tasks.version') }}</dt>

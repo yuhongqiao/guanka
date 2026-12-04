@@ -464,7 +464,7 @@ async function recordDeployment() {
                 <th class="fit p-2 font-medium">{{ t('environments.commit') }}</th>
                 <th class="fit p-2 font-medium">{{ t('environments.actor') }}</th>
                 <th class="fit p-2 font-medium">{{ t('environments.result') }}</th>
-                <th class="fit p-2 font-medium">{{ t('environments.requirements') }}</th>
+                <th class="codes p-2 font-medium">{{ t('environments.requirements') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -489,14 +489,16 @@ async function recordDeployment() {
                   />
                 </td>
                 <td class="fit p-2">{{ named('results', row.result) }}</td>
-                <td class="fit p-2">
-                  <RouterLink
-                    v-for="item in row.requirements"
-                    :key="item.code"
-                    class="mr-2 whitespace-nowrap underline"
-                    :to="`/projects/${project}/requirements/${item.code}`"
-                    >{{ item.code }}</RouterLink
-                  >
+                <td class="codes p-2">
+                  <div class="code-list">
+                    <RouterLink
+                      v-for="item in row.requirements"
+                      :key="item.code"
+                      class="code-token underline"
+                      :to="`/projects/${project}/requirements/${item.code}`"
+                      >{{ item.code }}</RouterLink
+                    >
+                  </div>
                 </td>
               </tr>
             </tbody>

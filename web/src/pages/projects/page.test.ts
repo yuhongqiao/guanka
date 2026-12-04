@@ -105,6 +105,11 @@ describe('projects page', () => {
     const wrapper = await mountApp('/projects')
     await vi.waitFor(() => expect(wrapper.text()).toContain('门店收银'))
     const card = wrapper.get('a.project-card')
+    const cardName = card.get('.line-clamp-2')
+    expect(cardName.text()).toBe('门店收银')
+    expect(cardName.attributes('title')).toBe('门店收银')
+    expect(cardName.classes()).toContain('line-clamp-2')
+    expect(cardName.classes()).not.toContain('block')
     expect(card.text()).toContain('负责人 林夏')
     expect(card.text()).toContain('当前版本 v1.0')
     expect(card.text()).toContain('我的待办 3')
@@ -351,7 +356,10 @@ describe('projects page', () => {
     const wrapper = await mountApp('/projects')
     await vi.waitFor(() => expect(wrapper.text()).toContain('总览'))
     await clickText(wrapper, '总览')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('原型 · 进行中'))
+    await vi.waitFor(() => expect(wrapper.find('table.list-table tbody tr').exists()).toBe(true))
+    const phase = wrapper.get('tbody tr').findAll('td')[4]
+    expect(phase?.findAll('span').map((line) => line.text())).toEqual(['原型', '进行中'])
+    expect(phase?.findAll('.whitespace-nowrap')).toHaveLength(2)
     expect(wrapper.html()).toContain('外部依赖逾期')
     expect(wrapper.text()).toContain('1/4')
     await clickText(wrapper, '红色项目')
@@ -363,6 +371,69 @@ describe('projects page', () => {
       ).toBe(true),
     )
     wrapper.unmount()
+  })
+
+  it('puts the owner and department under the name and ignores those sorts', async () => {
+    const searches: string[] = []
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json(list())
+      if (url.pathname === '/api/portfolio') {
+        searches.push(url.search)
+        const onlyOwner = {
+          ...portfolio('').items[0],
+          code: 'owner-only',
+          name: '只有负责人',
+          ownerName: '何舟',
+          departmentName: '',
+        }
+        const onlyDept = {
+          ...portfolio('').items[0],
+          code: 'dept-only',
+          name: '只有部门',
+          ownerName: '',
+          departmentName: '零售部',
+        }
+        const neither = {
+          ...portfolio('').items[0],
+          code: 'bare',
+          name: '都没有',
+          ownerName: '',
+          departmentName: '',
+        }
+        return json({
+          ...portfolio(url.search),
+          total: 4,
+          items: [portfolio('').items[0], onlyOwner, onlyDept, neither],
+        })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const byOwner = await mountApp('/projects?view=overview&sort=owner')
+    await vi.waitFor(() => expect(byOwner.text()).toContain('门店收银'))
+    const headers = byOwner.findAll('thead th').map((cell) => cell.text())
+    expect(headers.some((text) => text.includes('负责人'))).toBe(false)
+    expect(headers.some((text) => text.includes('部门'))).toBe(false)
+    expect(byOwner.find('[aria-label="负责人"]').exists()).toBe(true)
+    expect(byOwner.find('[aria-label="部门"]').exists()).toBe(true)
+    const lines = byOwner.findAll('tbody tr').map((row) => row.find('.subline'))
+    expect(lines[0]?.text()).toBe('林夏 · 门店部')
+    expect(lines[0]?.attributes('title')).toBe('林夏 · 门店部')
+    expect(lines[1]?.text()).toBe('何舟')
+    expect(lines[2]?.text()).toBe('零售部')
+    expect(lines[3]?.exists()).toBe(false)
+    expect(byOwner.get('th[aria-sort="ascending"]').text()).toContain('名称')
+    expect(searches.some((item) => item.includes('sort=owner'))).toBe(false)
+    expect(byOwner.text()).not.toContain('服务暂时不可用')
+    byOwner.unmount()
+
+    searches.length = 0
+    const byDept = await mountApp('/projects?view=overview&sort=department')
+    await vi.waitFor(() => expect(byDept.text()).toContain('门店收银'))
+    expect(byDept.get('th[aria-sort="ascending"]').text()).toContain('名称')
+    expect(searches.some((item) => item.includes('sort=department'))).toBe(false)
+    expect(byDept.text()).not.toContain('服务暂时不可用')
+    byDept.unmount()
   })
 
   it('shows the dependency health reasons in English', async () => {

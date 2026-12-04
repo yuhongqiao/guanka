@@ -323,7 +323,7 @@ function retry() {
                   <p v-if="item.deployments.length === 0">{{ t('states.none') }}</p>
                   <p v-for="deploy in item.deployments" :key="`${deploy.environment}-${deploy.at}`">
                     <span class="whitespace-nowrap">{{ deploy.environment }}</span>
-                    <span class="whitespace-nowrap">{{ ` ${deploy.at}` }}</span>
+                    <span class="whitespace-nowrap text-muted">{{ deploy.at }}</span>
                   </p>
                 </td>
                 <td class="bound p-3">

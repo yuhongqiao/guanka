@@ -540,27 +540,32 @@ async function reportBlocker() {
           </div>
           <div v-if="(item.blockers ?? []).length > 0" data-testid="dep-blockers">
             <dt class="text-muted">{{ t('dependency.blockers') }}</dt>
-            <dd>
-              <p v-for="blocker in item.blockers" :key="blocker.id" class="mt-1">
-                {{ blocker.summary }}
-                {{
-                  blocker.status === 'open'
-                    ? t('dependency.blockerOpen')
-                    : t('dependency.blockerCleared')
-                }}
-                <template v-for="link in blocker.requirements" :key="link.code">
-                  <RouterLink :to="`/projects/${project}/requirements/${link.code}`"
+            <dd class="space-y-3">
+              <div v-for="blocker in item.blockers" :key="blocker.id" data-testid="dep-blocker-row">
+                <p data-testid="blocker-summary">{{ blocker.summary }}</p>
+                <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
+                  <span data-testid="blocker-status">{{
+                    blocker.status === 'open'
+                      ? t('dependency.blockerOpen')
+                      : t('dependency.blockerCleared')
+                  }}</span>
+                  <RouterLink
+                    v-for="link in blocker.requirements"
+                    :key="link.code"
+                    class="quiet-link underline whitespace-nowrap"
+                    :to="`/projects/${project}/requirements/${link.code}`"
                     >{{ link.code }} {{ link.name }}</RouterLink
                   >
-                </template>
-                <Button
-                  v-if="blocker.status === 'open' && writable"
-                  variant="ghost"
-                  type="button"
-                  @click="clearOne(blocker.id)"
-                  >{{ t('blockers.clear') }}</Button
-                >
-              </p>
+                  <Button
+                    v-if="blocker.status === 'open' && writable"
+                    class="shrink-0 whitespace-nowrap"
+                    variant="ghost"
+                    type="button"
+                    @click="clearOne(blocker.id)"
+                    >{{ t('blockers.clear') }}</Button
+                  >
+                </p>
+              </div>
             </dd>
           </div>
           <div v-if="item.verifyNote">

@@ -61,10 +61,14 @@ describe('dependencies page', () => {
     })
     const wrapper = await mountApp('/projects/shop/dependencies')
     await vi.waitFor(() => expect(wrapper.text()).toContain('收款接口'))
+    const headers = wrapper.findAll('thead th').map((cell) => cell.text())
+    expect(headers.some((text) => text.includes('需要对方提供什么'))).toBe(false)
+    const nameCell = wrapper.get('tbody tr').findAll('td')[0]
+    expect(nameCell?.get('.subline').text()).toBe('测试商户号')
+    expect(nameCell?.get('.subline').attributes('title')).toBe('测试商户号')
     const clips = wrapper.findAll('.cell-clip')
     expect(clips[0]?.attributes('title')).toBe('收款接口')
     expect(clips[1]?.attributes('title')).toBe('北境银行')
-    expect(clips[2]?.attributes('title')).toBe('测试商户号')
     expect(wrapper.text()).toContain('北境银行')
     expect(wrapper.text()).toContain('测试商户号')
     expect(wrapper.text()).toContain('REQ-001')
@@ -107,6 +111,7 @@ describe('dependencies page', () => {
       ...item,
       id: '00000000-0000-0000-0000-000000000071',
       name: '缺项',
+      needed: '',
       agreedOn: '',
       ownerName: '',
       overdue: false,
@@ -128,6 +133,9 @@ describe('dependencies page', () => {
     })
     const wrapper = await mountApp('/projects/shop/dependencies')
     await vi.waitFor(() => expect(wrapper.text()).toContain('缺项'))
+    const rows = wrapper.findAll('tbody tr')
+    expect(rows[0]?.find('.subline').exists()).toBe(false)
+    expect(rows[1]?.get('.subline').text()).toBe('测试商户号')
     expect(wrapper.text().match(/未约定/g)).toEqual(['未约定'])
     expect(wrapper.text().match(/未指定/g)).toEqual(['未指定'])
     expect(wrapper.get('.text-warning').classes()).toContain('text-warning')

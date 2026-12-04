@@ -628,6 +628,23 @@ summary::-webkit-details-marker {
   white-space: nowrap;
 }
 
+/* A secondary line under a name: one line, the rest available on hover. */
+.subline {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Several codes in one cell wrap between codes. A code itself stays intact. */
+.app-main table.list-table .code-token {
+  display: inline-block;
+  margin-right: 0.35rem;
+  white-space: nowrap;
+}
+
 /* Codes, status, dates, and names stay on one line in every list.
    Below 1280 the list scroller takes the extra width. */
 .cell-fit,
@@ -696,14 +713,20 @@ summary::-webkit-details-marker {
     max-width: 10rem;
   }
 
-  .app-main table.list-table th.cap-needed,
-  .app-main table.list-table td.cap-needed {
-    max-width: 14rem;
+  /* Cap is about two codes, for example REQ-001 and REQ-002. Further codes wrap.
+     width 1% lets the column sit on its text instead of taking a fixed 11rem. */
+  .app-main table.list-table th.codes,
+  .app-main table.list-table td.codes {
+    width: 1%;
+    white-space: normal;
   }
 
-  .app-main table.list-table th.cap-dept,
-  .app-main table.list-table td.cap-dept {
-    max-width: 8rem;
+  .app-main table.list-table td.codes .code-list {
+    max-width: 11rem;
+  }
+
+  .app-main table.list-table td.primary {
+    height: auto;
   }
 
   .app-main table.list-table .cell-clip {
@@ -769,6 +792,10 @@ summary::-webkit-details-marker {
 
   .app-main table.list-table.delivery-table td.deploy span {
     display: block;
+  }
+
+  .app-main table.list-table.delivery-table td.deploy p + p {
+    margin-top: 0.35rem;
   }
 
   .app-main table.list-table.delivery-table th.bound,

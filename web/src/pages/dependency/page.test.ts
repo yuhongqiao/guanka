@@ -168,10 +168,14 @@ describe('dependency page', () => {
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('等银行测试账号'),
     )
-    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('未解除')
-    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('REQ-001')
-    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('银行卡收款')
-    expect(wrapper.get('[data-testid="dep-blockers"]').text()).toContain('解除')
+    const blockerRow = wrapper.get('[data-testid="dep-blocker-row"]')
+    expect(blockerRow.get('[data-testid="blocker-summary"]').text()).toBe('等银行测试账号')
+    expect(blockerRow.get('[data-testid="blocker-status"]').text()).toBe('未解除')
+    const link = blockerRow.get('a')
+    expect(link.text()).toContain('REQ-001')
+    expect(link.text()).toContain('银行卡收款')
+    expect(link.attributes('href')).toBe('/projects/shop/requirements/REQ-001')
+    expect(blockerRow.get('button').text()).toBe('解除')
     const edit = wrapper.findAll('button').find((button) => button.text().trim() === '编辑外部依赖')
     await edit?.trigger('click')
     expect(wrapper.get('[data-testid="dep-owner"]').text()).toContain('不指定')
@@ -197,6 +201,36 @@ describe('dependency page', () => {
     await flushPromises()
     await vi.waitFor(() => wrapper.get('[data-testid="dep-clear-together"]'))
     await wrapper.get('[data-testid="dep-clear-together"]').trigger('click')
+    await flushPromises()
+    await vi.waitFor(() =>
+      expect(clears.some((path) => path.endsWith('/blockers/b1/clear'))).toBe(true),
+    )
+    wrapper.unmount()
+  })
+
+  it('clears one linked blocker from its row', async () => {
+    const clears: string[] = []
+    const blocker = {
+      id: 'b1',
+      summary: '等银行测试账号',
+      status: 'open',
+      requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/clear')) {
+        clears.push(url.pathname)
+        return json({ id: 'b1', status: 'cleared' })
+      }
+      if (url.pathname.includes('/dependencies/')) {
+        return json({ ...item, status: 'waiting', blockers: [blocker] })
+      }
+      return page(url, init)
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
+    )
+    await vi.waitFor(() => wrapper.get('[data-testid="dep-blocker-row"]'))
+    await wrapper.get('[data-testid="dep-blocker-row"] button').trigger('click')
     await flushPromises()
     await vi.waitFor(() =>
       expect(clears.some((path) => path.endsWith('/blockers/b1/clear'))).toBe(true),
