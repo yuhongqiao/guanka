@@ -452,32 +452,44 @@ async function download() {
         <Button v-if="worker" @click="openRegister">{{ t('board.register') }}</Button>
       </template>
       <div class="overflow-x-auto rounded-lg border bg-white">
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2"></th>
-              <SortHeader :order="headerSort('code')" @sort="toggleSort('code')">
+              <th class="fit p-2"></th>
+              <SortHeader class="fit" :order="headerSort('code')" @sort="toggleSort('code')">
                 {{ t('board.requirement') }}
               </SortHeader>
               <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
                 {{ t('board.name') }}
               </SortHeader>
-              <th class="p-2">{{ t('requirements.version') }}</th>
-              <th class="p-2">{{ t('requirements.phase') }}</th>
-              <th v-for="phase in PHASES" :key="phase" class="p-2">{{ t(`phase.${phase}`) }}</th>
-              <SortHeader :order="headerSort('priority')" @sort="toggleSort('priority')">
+              <th class="fit p-2">{{ t('requirements.version') }}</th>
+              <th class="fit p-2">{{ t('requirements.phase') }}</th>
+              <th
+                v-for="phase in PHASES"
+                :key="phase"
+                class="fit p-2"
+                :title="t(`phase.${phase}`)"
+                :aria-label="t(`phase.${phase}`)"
+              >
+                {{ t(`phaseShort.${phase}`) }}
+              </th>
+              <SortHeader
+                class="fit"
+                :order="headerSort('priority')"
+                @sort="toggleSort('priority')"
+              >
                 {{ t('priority.label') }}
               </SortHeader>
-              <th class="p-2">{{ t('requirement.owner') }}</th>
-              <th class="p-2">{{ t('requirements.tasks') }}</th>
-              <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+              <th class="fit p-2">{{ t('requirement.owner') }}</th>
+              <th class="fit p-2">{{ t('requirements.tasks') }}</th>
+              <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('requirements.updated') }}
               </SortHeader>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in items" :key="item.code" class="border-b">
-              <td class="p-2">
+              <td class="fit p-2">
                 <input
                   type="checkbox"
                   :aria-label="item.code"
@@ -485,28 +497,28 @@ async function download() {
                   @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
                 />
               </td>
-              <td class="p-2 whitespace-nowrap">
+              <td class="fit p-2">
                 <RouterLink
-                  class="underline"
+                  class="cell-fit underline"
                   :to="`/projects/${project}/requirements/${item.code}`"
                 >
                   {{ item.code }}
                 </RouterLink>
               </td>
-              <td class="p-2">
+              <td class="clip p-2">
                 <span class="cell-clip" :title="item.name">{{ item.name }}</span>
               </td>
-              <td class="p-2">{{ item.version || t('requirements.pool') }}</td>
-              <td class="p-2">
+              <td class="fit p-2">{{ item.version || t('requirements.pool') }}</td>
+              <td class="fit p-2">
                 {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
               </td>
-              <td v-for="phase in PHASES" :key="phase" class="p-2">
+              <td v-for="phase in PHASES" :key="phase" class="fit p-2">
                 <PhaseMark :status="phaseStatus(item, phase)" :label="t(`phase.${phase}`)" />
               </td>
-              <td class="p-2">{{ t(`priority.${item.priority}`) }}</td>
-              <td class="p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
-              <td class="p-2">{{ item.taskCount }}</td>
-              <td class="p-2 whitespace-nowrap">
+              <td class="fit p-2">{{ t(`priority.${item.priority}`) }}</td>
+              <td class="fit p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
+              <td class="fit p-2">{{ item.taskCount }}</td>
+              <td class="fit p-2">
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
               </td>
             </tr>

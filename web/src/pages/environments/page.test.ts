@@ -181,9 +181,10 @@ describe('environments page', () => {
 
     const search = wrapper.get('[data-testid="release-search"]')
     const releaseRow = wrapper.get('[data-testid="env-releases"]').findAll('tbody tr')[0]
-    expect(releaseRow?.findAll('td')[0]?.classes()).toContain('whitespace-nowrap')
-    expect(releaseRow?.findAll('td')[1]?.classes()).toContain('whitespace-nowrap')
-    expect(releaseRow?.findAll('td')[5]?.classes()).toContain('whitespace-nowrap')
+    expect(releaseRow?.findAll('td')[0]?.classes()).toContain('fit')
+    expect(releaseRow?.findAll('td')[1]?.classes()).toContain('clip')
+    expect(releaseRow?.findAll('td')[1]?.find('.cell-clip').exists()).toBe(true)
+    expect(releaseRow?.findAll('td')[5]?.classes()).toContain('fit')
     expect(search.attributes('placeholder')).toBe('搜索环境、版本、提交号或说明')
     expect(search.attributes('aria-label')).toBe('搜索环境、版本、提交号或说明')
     await search.setValue('abc')

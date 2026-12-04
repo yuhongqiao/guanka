@@ -78,6 +78,38 @@ const baselineText = computed(() =>
   baselineDocsLine(list.value?.baseline?.docs, (kind) => translate(`master-docs.kind.${kind}`)),
 )
 
+function boundaryText(bound: DeliveryItem['boundaries'][number]) {
+  if (bound.kind === 'dependency' && bound.name) {
+    const statusKey = `dependencies.statusValue.${bound.status ?? ''}`
+    const status = bound.status ? translate(statusKey) : ''
+    let line = translate('delivery.depLine', {
+      name: bound.name,
+      party: bound.party ?? '',
+      status,
+    })
+    if (bound.needed) {
+      line +=
+        translate('delivery.needsStop') + translate('delivery.needs', { needed: bound.needed })
+    }
+    return line
+  }
+  if (bound.kind === 'blocker' && bound.summary) {
+    if (bound.waitingOn) {
+      return translate('delivery.blockerLine', {
+        summary: bound.summary,
+        waiting: bound.waitingOn,
+      })
+    }
+    return bound.summary
+  }
+  if (bound.kind === 'skipped' && bound.phase) {
+    const phase = translate(`phase.${bound.phase}`)
+    if (bound.note) return translate('delivery.skippedLine', { phase, note: bound.note })
+    return phase
+  }
+  return bound.text
+}
+
 function phasePlan(row: Delivery, phase: string) {
   return row.phases.find((item) => item.phase === phase)
 }
@@ -218,13 +250,13 @@ function retry() {
           </ul>
         </section>
         <div class="overflow-x-auto rounded-lg border border-line bg-white">
-          <table class="w-full text-sm">
+          <table class="list-table w-full text-sm">
             <thead>
               <tr class="border-b border-line text-left text-muted">
                 <th class="p-3 font-medium">{{ t('delivery.requirement') }}</th>
                 <th class="p-3 font-medium">{{ t('delivery.phases') }}</th>
-                <th class="p-3 font-medium">{{ t('delivery.build') }}</th>
-                <th class="p-3 font-medium">{{ t('delivery.verify') }}</th>
+                <th class="fit p-3 font-medium">{{ t('delivery.build') }}</th>
+                <th class="fit p-3 font-medium">{{ t('delivery.verify') }}</th>
                 <th class="p-3 font-medium">{{ t('delivery.deploy') }}</th>
                 <th class="p-3 font-medium">{{ t('delivery.boundary') }}</th>
               </tr>
@@ -235,33 +267,37 @@ function retry() {
                 :key="item.code"
                 class="border-b border-line align-top"
               >
-                <td class="p-3">
+                <td class="clip clip-min p-3">
                   <RouterLink
-                    class="text-primary"
+                    class="cell-clip text-primary"
+                    :title="`${item.code} ${item.name}`"
                     :to="`/projects/${project}/requirements/${item.code}`"
                   >
-                    <span class="whitespace-nowrap">{{ item.code }}</span>
-                    <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+                    <span class="cell-fit">{{ item.code }}</span>{{ ` ${item.name}` }}
                   </RouterLink>
                   <p v-if="item.appended" class="text-xs" :title="item.appendReason">
                     {{ t('scope.appended')
                     }}<template v-if="item.appendReason"> · {{ item.appendReason }}</template>
                   </p>
-                  <p class="text-xs text-muted">{{ classLabel(item.class) }}</p>
+                  <p class="cell-fit text-xs text-muted">{{ classLabel(item.class) }}</p>
                 </td>
-                <td class="p-3">
+                <td class="badge-col p-3">
                   <p v-for="phase in PHASES" :key="phase">
-                    <span class="status whitespace-nowrap" :data-status="phaseStatus(item, phase)">
+                    <span class="status status-wrap" :data-status="phaseStatus(item, phase)">
                       <StatusIcon :status="phaseStatus(item, phase)" />
-                      {{ t(`phase.${phase}`) }}
-                      {{ t(`status.${phaseStatus(item, phase)}`) }}
-                      {{ phasePassedOn(item, phase) }}
+                      <span class="cell-fit">{{ t(`phase.${phase}`) }}</span>
+                      <span class="cell-fit">{{ t(`status.${phaseStatus(item, phase)}`) }}</span>
+                      <span v-if="phasePassedOn(item, phase)" class="cell-fit">{{
+                        phasePassedOn(item, phase)
+                      }}</span>
                     </span>
                   </p>
                 </td>
                 <td class="p-3">
                   <p v-if="item.backfill">{{ item.backfill }}</p>
-                  <p v-else>{{ t('delivery.doneTasks', { count: item.doneTasks }) }}</p>
+                  <p v-else class="cell-fit">
+                    {{ t('delivery.doneTasks', { count: item.doneTasks }) }}
+                  </p>
                   <p
                     v-for="(line, index) in item.evidence"
                     :key="index"
@@ -286,14 +322,13 @@ function retry() {
                   <p v-if="item.deployments.length === 0">{{ t('states.none') }}</p>
                   <p v-for="deploy in item.deployments" :key="`${deploy.environment}-${deploy.at}`">
                     <span class="whitespace-nowrap">{{ deploy.environment }}</span>
-                    {{ ' ' }}
-                    <span class="whitespace-nowrap">{{ deploy.at }}</span>
+                    <span class="whitespace-nowrap">{{ ` ${deploy.at}` }}</span>
                   </p>
                 </td>
-                <td class="p-3">
+                <td class="wrap-min p-3">
                   <p v-if="item.boundaries.length === 0">{{ t('states.none') }}</p>
                   <p v-for="(bound, index) in item.boundaries" :key="index">
-                    {{ bound.text }}
+                    {{ boundaryText(bound) }}
                     <span v-if="bound.deadline" class="whitespace-nowrap">{{
                       bound.deadline
                     }}</span>

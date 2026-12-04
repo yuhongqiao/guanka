@@ -441,62 +441,66 @@ async function recordDeployment() {
             releaseFiltered ? t('environments.releasesNoMatch') : t('environments.releasesEmpty')
           }}
         </p>
-        <table v-else class="mt-2 w-full text-sm">
-          <thead>
-            <tr class="border-b text-left text-muted">
-              <SortHeader
-                class="font-medium"
-                :order="headerSort('time')"
-                @sort="toggleSort('time')"
-              >
-                {{ t('environments.time') }}
-              </SortHeader>
-              <SortHeader
-                class="font-medium"
-                :order="headerSort('environment')"
-                @sort="toggleSort('environment')"
-              >
-                {{ t('environments.environment') }}
-              </SortHeader>
-              <th class="p-2 font-medium">{{ t('environments.version') }}</th>
-              <th class="p-2 font-medium">{{ t('environments.commit') }}</th>
-              <th class="p-2 font-medium">{{ t('environments.actor') }}</th>
-              <th class="p-2 font-medium">{{ t('environments.result') }}</th>
-              <th class="p-2 font-medium">{{ t('environments.requirements') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in releases" :key="row.id" class="border-b">
-              <td class="whitespace-nowrap p-2">
-                {{ showWhen(row.deployedAt, new Date(), t('time.yesterday')) }}
-              </td>
-              <td class="whitespace-nowrap p-2">{{ row.environment }}</td>
-              <td class="whitespace-nowrap p-2">{{ row.version || t('states.none') }}</td>
-              <td class="whitespace-nowrap p-2">
-                <span class="commit-ref" data-testid="release-commit" :title="row.commit">{{
-                  shortCommit(row.commit)
-                }}</span>
-              </td>
-              <td class="whitespace-nowrap p-2">
-                <ActorName
-                  :name="row.actorName ?? ''"
-                  :kind="row.actorKind"
-                  :owner="row.actorOwner"
-                />
-              </td>
-              <td class="whitespace-nowrap p-2">{{ named('results', row.result) }}</td>
-              <td class="p-2">
-                <RouterLink
-                  v-for="item in row.requirements"
-                  :key="item.code"
-                  class="mr-2 whitespace-nowrap underline"
-                  :to="`/projects/${project}/requirements/${item.code}`"
-                  >{{ item.code }}</RouterLink
+        <div v-else class="mt-2 overflow-x-auto rounded-lg border border-line bg-white">
+          <table class="list-table w-full text-sm">
+            <thead>
+              <tr class="border-b text-left text-muted">
+                <SortHeader
+                  class="fit font-medium"
+                  :order="headerSort('time')"
+                  @sort="toggleSort('time')"
                 >
-              </td>
-            </tr>
-          </tbody>
-        </table>
+                  {{ t('environments.time') }}
+                </SortHeader>
+                <SortHeader
+                  class="font-medium"
+                  :order="headerSort('environment')"
+                  @sort="toggleSort('environment')"
+                >
+                  {{ t('environments.environment') }}
+                </SortHeader>
+                <th class="fit p-2 font-medium">{{ t('environments.version') }}</th>
+                <th class="fit p-2 font-medium">{{ t('environments.commit') }}</th>
+                <th class="fit p-2 font-medium">{{ t('environments.actor') }}</th>
+                <th class="fit p-2 font-medium">{{ t('environments.result') }}</th>
+                <th class="p-2 font-medium">{{ t('environments.requirements') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="row in releases" :key="row.id" class="border-b">
+                <td class="fit p-2">
+                  {{ showWhen(row.deployedAt, new Date(), t('time.yesterday')) }}
+                </td>
+                <td class="clip p-2">
+                  <span class="cell-clip" :title="row.environment">{{ row.environment }}</span>
+                </td>
+                <td class="fit p-2">{{ row.version || t('states.none') }}</td>
+                <td class="fit p-2">
+                  <span class="commit-ref" data-testid="release-commit" :title="row.commit">{{
+                    shortCommit(row.commit)
+                  }}</span>
+                </td>
+                <td class="fit p-2">
+                  <ActorName
+                    :name="row.actorName ?? ''"
+                    :kind="row.actorKind"
+                    :owner="row.actorOwner"
+                  />
+                </td>
+                <td class="fit p-2">{{ named('results', row.result) }}</td>
+                <td class="p-2">
+                  <RouterLink
+                    v-for="item in row.requirements"
+                    :key="item.code"
+                    class="mr-2 whitespace-nowrap underline"
+                    :to="`/projects/${project}/requirements/${item.code}`"
+                    >{{ item.code }}</RouterLink
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <ListPager
           v-if="releasePager.visible"
           class="mt-3"

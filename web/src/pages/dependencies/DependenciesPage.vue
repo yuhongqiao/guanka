@@ -282,20 +282,20 @@ async function createDependency() {
         }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="dependency-list">
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
               <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
                 {{ t('dependencies.name') }}
               </SortHeader>
-              <th class="p-2">{{ t('dependencies.party') }}</th>
-              <th class="p-2">{{ t('dependencies.kind') }}</th>
-              <th class="p-2">{{ t('dependencies.status') }}</th>
-              <th class="p-2">{{ t('dependencies.agreed') }}</th>
-              <th class="p-2">{{ t('dependencies.needed') }}</th>
-              <th class="p-2">{{ t('dependencies.requirements') }}</th>
-              <th class="p-2">{{ t('dependencies.owner') }}</th>
-              <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+              <th class="clip-min p-2">{{ t('dependencies.party') }}</th>
+              <th class="fit p-2">{{ t('dependencies.kind') }}</th>
+              <th class="fit p-2">{{ t('dependencies.status') }}</th>
+              <th class="fit p-2">{{ t('dependencies.agreed') }}</th>
+              <th class="clip-wide head-wrap p-2">{{ t('dependencies.needed') }}</th>
+              <th class="fit p-2">{{ t('dependencies.requirements') }}</th>
+              <th class="fit p-2">{{ t('dependencies.owner') }}</th>
+              <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('dependencies.updated') }}
               </SortHeader>
             </tr>
@@ -307,7 +307,7 @@ async function createDependency() {
               class="border-b"
               :class="{ 'text-danger': item.overdue }"
             >
-              <td class="p-2">
+              <td class="clip p-2">
                 <RouterLink
                   :class="item.overdue ? 'text-danger' : 'text-primary'"
                   :to="`/projects/${project}/dependencies/${item.id}`"
@@ -315,38 +315,46 @@ async function createDependency() {
                   <span class="cell-clip" :title="item.name">{{ item.name }}</span>
                 </RouterLink>
               </td>
-              <td class="p-2">
+              <td class="clip clip-min p-2">
                 <span class="cell-clip" :title="item.party">{{ item.party }}</span>
               </td>
-              <td class="p-2">{{ kindLabel(item.kind) }}</td>
-              <td class="p-2">
+              <td class="fit p-2">{{ kindLabel(item.kind) }}</td>
+              <td class="fit p-2">
                 <span class="status" :data-status="item.status">
                   <StatusIcon :status="item.status" />
                   {{ statusLabel(item.status) }}
                 </span>
               </td>
-              <td class="p-2">
-                <span v-if="openGap(item.status) && !item.agreedOn" class="text-warning">{{
+              <td class="fit p-2">
+                <span v-if="openGap(item.status) && !item.agreedOn" class="cell-fit text-warning">{{
                   t('dependencies.unagreed')
                 }}</span>
                 <template v-else>
-                  {{ item.agreedOn || '—' }}
-                  <span v-if="item.overdue" class="text-danger" data-testid="dep-overdue">
+                  <span class="cell-fit">{{ item.agreedOn || '—' }}</span>
+                  <span v-if="item.overdue" class="cell-fit text-danger" data-testid="dep-overdue">
                     {{ t('dependencies.overdue', { count: item.overdueDays }) }}
                   </span>
                 </template>
               </td>
-              <td class="p-2">
+              <td class="clip clip-wide p-2">
                 <span class="cell-clip" :title="item.needed">{{ item.needed }}</span>
               </td>
-              <td class="p-2">{{ item.requirements.map((link) => link.code).join(' ') }}</td>
-              <td class="p-2">
-                <span v-if="openGap(item.status) && !item.ownerName" class="text-warning">{{
-                  t('dependencies.unassigned')
-                }}</span>
+              <td class="fit p-2">
+                <span v-for="link in item.requirements" :key="link.code" class="cell-fit"
+                  >{{ link.code }}
+                </span>
+              </td>
+              <td class="fit p-2">
+                <span
+                  v-if="openGap(item.status) && !item.ownerName"
+                  class="cell-fit text-warning"
+                  >{{ t('dependencies.unassigned') }}</span
+                >
                 <template v-else>{{ item.ownerName }}</template>
               </td>
-              <td class="p-2">{{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}</td>
+              <td class="fit p-2">
+                {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
+              </td>
             </tr>
           </tbody>
         </table>

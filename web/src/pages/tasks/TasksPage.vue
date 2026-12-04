@@ -595,27 +595,31 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         <Button v-if="worker" @click="openCreate">{{ t('tasks.create') }}</Button>
       </EmptyState>
       <div v-else-if="view === 'list'" class="overflow-x-auto rounded-lg border bg-white">
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
               <SortHeader :order="headerSort('ref')" @sort="toggleSort('ref')">
                 {{ t('tasks.name') }}
               </SortHeader>
-              <th class="p-2">{{ t('tasks.requirement') }}</th>
-              <th class="p-2">{{ t('tasks.phase') }}</th>
-              <th class="p-2">{{ t('tasks.assignee') }}</th>
-              <SortHeader :order="headerSort('status')" @sort="toggleSort('status')">
+              <th class="fit p-2">{{ t('tasks.requirement') }}</th>
+              <th class="fit p-2">{{ t('tasks.phase') }}</th>
+              <th class="fit p-2">{{ t('tasks.assignee') }}</th>
+              <SortHeader class="fit" :order="headerSort('status')" @sort="toggleSort('status')">
                 {{ t('tasks.status') }}
               </SortHeader>
-              <SortHeader :order="headerSort('priority')" @sort="toggleSort('priority')">
+              <SortHeader
+                class="fit"
+                :order="headerSort('priority')"
+                @sort="toggleSort('priority')"
+              >
                 {{ t('tasks.priority') }}
               </SortHeader>
-              <SortHeader :order="headerSort('due')" @sort="toggleSort('due')">
+              <SortHeader class="fit" :order="headerSort('due')" @sort="toggleSort('due')">
                 {{ t('tasks.due') }}
               </SortHeader>
-              <th class="p-2">{{ t('tasks.estimate') }}</th>
-              <th class="p-2">{{ t('tasks.spent') }}</th>
-              <th class="p-2">{{ t('tasks.remaining') }}</th>
+              <th class="fit p-2">{{ t('tasks.estimate') }}</th>
+              <th class="fit p-2">{{ t('tasks.spent') }}</th>
+              <th class="fit p-2">{{ t('tasks.remaining') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -625,19 +629,23 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
               class="border-b"
               :class="{ 'row-fresh': task.id === freshId }"
             >
-              <td class="p-2">
-                <RouterLink
-                  class="cell-clip underline"
-                  :title="`${task.code} ${task.name}`"
-                  :to="`/projects/${project}/tasks/${task.id}`"
-                >
-                  {{ task.code }} {{ task.name }}
-                </RouterLink>
-                <span v-if="task.overdue" class="ml-2 text-danger">{{ t('tasks.overdue') }}</span>
+              <td class="clip p-2">
+                <span class="flex min-w-0 items-center gap-2">
+                  <RouterLink
+                    class="cell-clip min-w-0 underline"
+                    :title="`${task.code} ${task.name}`"
+                    :to="`/projects/${project}/tasks/${task.id}`"
+                  >
+                    <span class="cell-fit">{{ task.code }}</span>{{ ` ${task.name}` }}
+                  </RouterLink>
+                  <span v-if="task.overdue" class="cell-fit shrink-0 text-danger">{{
+                    t('tasks.overdue')
+                  }}</span>
+                </span>
               </td>
-              <td class="p-2">{{ task.requirement || task.version }}</td>
-              <td class="p-2">{{ t(`phase.${task.phase}`) }}</td>
-              <td class="p-2">
+              <td class="fit p-2">{{ task.requirement || task.version }}</td>
+              <td class="fit p-2">{{ t(`phase.${task.phase}`) }}</td>
+              <td class="fit p-2">
                 <ActorName
                   v-if="task.assigneeName"
                   :name="task.assigneeName"
@@ -646,17 +654,17 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
                 />
                 <template v-else>{{ t('tasks.unassigned') }}</template>
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <span class="status" :data-status="task.status">
                   <StatusIcon :status="task.status" />
                   {{ t(`taskStatus.${task.status}`) }}
                 </span>
               </td>
-              <td class="p-2">{{ task.priority }}</td>
-              <td class="p-2">{{ task.dueOn || '—' }}</td>
-              <td class="p-2">{{ hours(task.estimateHours) }}</td>
-              <td class="p-2">{{ hours(task.spentHours) }}</td>
-              <td class="p-2">{{ hours(task.remainingHours) }}</td>
+              <td class="fit p-2">{{ task.priority }}</td>
+              <td class="fit p-2">{{ task.dueOn || '—' }}</td>
+              <td class="fit p-2">{{ hours(task.estimateHours) }}</td>
+              <td class="fit p-2">{{ hours(task.spentHours) }}</td>
+              <td class="fit p-2">{{ hours(task.remainingHours) }}</td>
             </tr>
           </tbody>
         </table>

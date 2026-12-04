@@ -563,25 +563,33 @@ async function runResolve() {
         <Button v-if="canCreate && !filtered" @click="openCreate">{{ t('bugs.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2"></th>
-              <SortHeader :order="headerSort('number')" @sort="toggleSort('number')">
+              <th class="fit p-2"></th>
+              <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                 {{ t('bugs.code') }}
               </SortHeader>
               <th class="p-2">{{ t('bugs.name') }}</th>
-              <SortHeader :order="headerSort('severity')" @sort="toggleSort('severity')">
+              <SortHeader
+                class="fit"
+                :order="headerSort('severity')"
+                @sort="toggleSort('severity')"
+              >
                 {{ t('bugs.severity') }}
               </SortHeader>
-              <SortHeader :order="headerSort('priority')" @sort="toggleSort('priority')">
+              <SortHeader
+                class="fit"
+                :order="headerSort('priority')"
+                @sort="toggleSort('priority')"
+              >
                 {{ t('bugs.priority') }}
               </SortHeader>
-              <th class="p-2">{{ t('bugs.status') }}</th>
-              <th class="p-2">{{ t('bugs.assignee') }}</th>
-              <th class="p-2">{{ t('bugs.reporter') }}</th>
-              <th class="p-2">{{ t('bugs.requirement') }}</th>
-              <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+              <th class="fit p-2">{{ t('bugs.status') }}</th>
+              <th class="fit p-2">{{ t('bugs.assignee') }}</th>
+              <th class="fit p-2">{{ t('bugs.reporter') }}</th>
+              <th class="fit p-2">{{ t('bugs.requirement') }}</th>
+              <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('bugs.updated') }}
               </SortHeader>
             </tr>
@@ -593,7 +601,7 @@ async function runResolve() {
               class="border-b"
               :class="{ 'row-fresh': item.id === created?.id }"
             >
-              <td class="p-2">
+              <td class="fit p-2">
                 <input
                   type="checkbox"
                   :checked="pickedCodes.includes(item.code)"
@@ -601,26 +609,28 @@ async function runResolve() {
                   @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
                 />
               </td>
-              <td class="whitespace-nowrap p-2">
-                <RouterLink class="underline" :to="`/projects/${project}/bugs/${item.code}`">{{
-                  item.code
-                }}</RouterLink>
+              <td class="fit p-2">
+                <RouterLink
+                  class="cell-fit underline"
+                  :to="`/projects/${project}/bugs/${item.code}`"
+                  >{{ item.code }}</RouterLink
+                >
               </td>
-              <td class="p-2">
+              <td class="clip p-2">
                 <span class="cell-clip" :title="item.title">{{ item.title }}</span>
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
                 {{ t(`bugs.severityLevel.${item.severity}`) }}
               </td>
-              <td class="p-2">{{ item.priority }}</td>
-              <td class="p-2">
+              <td class="fit p-2">{{ item.priority }}</td>
+              <td class="fit p-2">
                 <span class="status" :data-status="item.status">
                   <StatusIcon :status="item.status" />
                   {{ t(`bugs.statusValue.${item.status}`) }}
                 </span>
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <ActorName
                   v-if="item.assigneeName"
                   :name="item.assigneeName"
@@ -628,7 +638,7 @@ async function runResolve() {
                   :owner="item.assigneeOwner"
                 />
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <ActorName
                   v-if="item.reporterName"
                   :name="item.reporterName"
@@ -636,16 +646,16 @@ async function runResolve() {
                   :owner="item.reporterOwner"
                 />
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <RouterLink
                   v-if="item.requirement"
-                  class="underline"
+                  class="cell-fit underline"
                   :to="`/projects/${project}/requirements/${item.requirement}`"
                 >
                   {{ item.requirement }}
                 </RouterLink>
               </td>
-              <td class="p-2 whitespace-nowrap">
+              <td class="fit p-2">
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
               </td>
             </tr>

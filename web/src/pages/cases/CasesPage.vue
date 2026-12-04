@@ -324,43 +324,49 @@ function retry() {
           <Button v-if="worker && !filtered" @click="openCreate">{{ t('cases.create') }}</Button>
         </EmptyState>
         <div v-else class="overflow-x-auto" data-testid="case-list">
-          <table class="w-full text-sm">
+          <table class="list-table w-full text-sm">
             <thead>
               <tr class="border-b text-left">
-                <SortHeader :order="headerSort('number')" @sort="toggleSort('number')">
+                <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                   {{ t('cases.code') }}
                 </SortHeader>
                 <th class="p-2">{{ t('cases.name') }}</th>
-                <th class="p-2">{{ t('cases.requirement') }}</th>
-                <th class="p-2">{{ t('cases.kind') }}</th>
-                <th class="p-2">{{ t('cases.priority') }}</th>
-                <th class="p-2">{{ t('cases.latest') }}</th>
-                <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+                <th class="fit p-2">{{ t('cases.requirement') }}</th>
+                <th class="fit p-2">{{ t('cases.kind') }}</th>
+                <th class="fit p-2">{{ t('cases.priority') }}</th>
+                <th class="fit p-2">{{ t('cases.latest') }}</th>
+                <SortHeader
+                  class="fit"
+                  :order="headerSort('updated')"
+                  @sort="toggleSort('updated')"
+                >
                   {{ t('cases.updated') }}
                 </SortHeader>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in rows" :key="item.id" class="border-b">
-                <td class="p-2">
+                <td class="fit p-2">
                   <RouterLink
-                    class="text-primary"
+                    class="cell-fit text-primary"
                     :to="`/projects/${project}/cases/${item.code}`"
                     >{{ item.code }}</RouterLink
                   >
                 </td>
-                <td class="p-2">
+                <td class="clip p-2">
                   <span class="cell-clip" :title="item.title">{{ item.title }}</span>
                 </td>
-                <td class="p-2">{{ item.requirement }}</td>
-                <td class="p-2">{{ t(`cases.kindValue.${item.kind}`) }}</td>
-                <td class="p-2">{{ item.priority }}</td>
-                <td class="p-2">
+                <td class="fit p-2">{{ item.requirement }}</td>
+                <td class="fit p-2">{{ t(`cases.kindValue.${item.kind}`) }}</td>
+                <td class="fit p-2">{{ item.priority }}</td>
+                <td class="fit p-2">
                   <span class="pill" :data-tone="item.latestResult || 'pending'">{{
                     resultLabel(item.latestResult)
                   }}</span>
                 </td>
-                <td class="p-2">{{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}</td>
+                <td class="fit p-2">
+                  {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
+                </td>
               </tr>
             </tbody>
           </table>
@@ -371,34 +377,34 @@ function retry() {
           <p>{{ t('cases.coverageEmpty') }}</p>
         </EmptyState>
         <div v-else class="overflow-x-auto" data-testid="coverage-list">
-          <table class="w-full text-sm">
+          <table class="list-table w-full text-sm">
             <thead>
               <tr class="border-b text-left">
-                <th class="p-2">{{ t('cases.requirement') }}</th>
+                <th class="fit p-2">{{ t('cases.requirement') }}</th>
                 <th class="p-2">{{ t('cases.name') }}</th>
-                <th class="p-2">{{ t('cases.title') }}</th>
-                <th class="p-2">{{ t('cases.passed') }}</th>
-                <th class="p-2">{{ t('cases.failed') }}</th>
-                <th class="p-2">{{ t('cases.blocked') }}</th>
-                <th class="p-2">{{ t('cases.skipped') }}</th>
-                <th class="p-2">{{ t('cases.notRun') }}</th>
+                <th class="fit p-2">{{ t('cases.title') }}</th>
+                <th class="fit p-2">{{ t('cases.passed') }}</th>
+                <th class="fit p-2">{{ t('cases.failed') }}</th>
+                <th class="fit p-2">{{ t('cases.blocked') }}</th>
+                <th class="fit p-2">{{ t('cases.skipped') }}</th>
+                <th class="fit p-2">{{ t('cases.notRun') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in coverageRows" :key="item.requirement" class="border-b">
-                <td class="p-2">{{ item.requirement }}</td>
-                <td class="p-2">
+                <td class="fit p-2">{{ item.requirement }}</td>
+                <td class="clip p-2">
                   <span class="cell-clip" :title="item.name">{{ item.name }}</span>
                 </td>
-                <td class="p-2">
+                <td class="fit p-2">
                   <span v-if="item.caseCount === 0" class="pill">{{ t('cases.noCases') }}</span>
                   <span v-else>{{ item.caseCount }}</span>
                 </td>
-                <td class="p-2">{{ item.passed }}</td>
-                <td class="p-2">{{ item.failed }}</td>
-                <td class="p-2">{{ item.blocked }}</td>
-                <td class="p-2">{{ item.skipped }}</td>
-                <td class="p-2">{{ item.notRun }}</td>
+                <td class="fit p-2">{{ item.passed }}</td>
+                <td class="fit p-2">{{ item.failed }}</td>
+                <td class="fit p-2">{{ item.blocked }}</td>
+                <td class="fit p-2">{{ item.skipped }}</td>
+                <td class="fit p-2">{{ item.notRun }}</td>
               </tr>
             </tbody>
           </table>

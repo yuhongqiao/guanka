@@ -195,6 +195,9 @@ describe('delivery page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/delivery')
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    expect(wrapper.get('a[href="/projects/shop/requirements/REQ-001"]').text()).toContain(
+      'REQ-001 结账',
+    )
     expect(wrapper.text()).toContain('2026-11-20')
     expect(wrapper.text()).toContain('结账')
     expect(wrapper.text()).toContain('完成的任务 1')
@@ -277,6 +280,9 @@ describe('delivery page', () => {
     expect(wrapper.get('[data-testid="delivery-baseline"]').text()).not.toMatch(
       /需求说明|原型|开发方案|测试方案/,
     )
+    expect(wrapper.text()).toContain(
+      'Requirements: Planned 2026-12-08 · Actual — (baseline 2026-12-01)',
+    )
     wrapper.unmount()
   })
 
@@ -344,6 +350,46 @@ describe('delivery page', () => {
     i18n.global.locale.value = 'en'
     await vi.waitFor(() => expect(leftovers.text()).toContain('(Prototype Blocked)'))
     expect(leftovers.text()).not.toContain('（')
+    wrapper.unmount()
+  })
+})
+
+describe('delivery boundary language', () => {
+  it('writes the boundary in the interface language', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/delivery') && !url.searchParams.get('format')) {
+        return json({
+          ...list,
+          items: [
+            {
+              ...list.items[0],
+              boundaries: [
+                {
+                  kind: 'dependency',
+                  text: '收款接口（北境银行，资料已到）。需要对方提供：测试商户号',
+                  status: 'received',
+                  name: '收款接口',
+                  party: '北境银行',
+                  needed: '测试商户号',
+                  deadline: '2026-12-31',
+                },
+              ],
+            },
+          ],
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/delivery')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('需要对方提供：测试商户号'))
+    i18n.global.locale.value = 'en'
+    await vi.waitFor(() =>
+      expect(wrapper.text()).toContain(
+        '收款接口 (北境银行, Materials received). They need to provide: 测试商户号',
+      ),
+    )
+    expect(wrapper.text()).not.toContain('需要对方提供')
+    expect(wrapper.text()).not.toContain('资料已到')
     wrapper.unmount()
   })
 })

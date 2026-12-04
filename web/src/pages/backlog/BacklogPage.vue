@@ -227,18 +227,18 @@ async function savePoints(item: Requirement, raw: string) {
         <Button v-if="worker" @click="showCreate = true">{{ t('board.register') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto rounded-lg border bg-white">
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="p-2"></th>
-              <th class="p-2">{{ t('backlog.sort') }}</th>
-              <th class="p-2">{{ t('board.requirement') }}</th>
+              <th class="fit p-2"></th>
+              <th class="fit p-2">{{ t('backlog.sort') }}</th>
+              <th class="fit p-2">{{ t('board.requirement') }}</th>
               <th class="p-2">{{ t('board.name') }}</th>
-              <th class="p-2">{{ t('priority.label') }}</th>
-              <th class="p-2">{{ t('requirement.points') }}</th>
-              <th class="p-2">{{ t('backlog.phase') }}</th>
-              <th class="p-2">{{ t('requirement.owner') }}</th>
-              <th class="p-2">{{ t('backlog.registered') }}</th>
+              <th class="fit p-2">{{ t('priority.label') }}</th>
+              <th class="fit p-2">{{ t('requirement.points') }}</th>
+              <th class="head-wrap p-2">{{ t('backlog.phase') }}</th>
+              <th class="fit p-2">{{ t('requirement.owner') }}</th>
+              <th class="fit p-2">{{ t('backlog.registered') }}</th>
               <th v-if="worker" class="p-2"></th>
             </tr>
           </thead>
@@ -253,7 +253,7 @@ async function savePoints(item: Requirement, raw: string) {
               @dragover.prevent
               @drop="drop(index)"
             >
-              <td class="p-2">
+              <td class="fit p-2">
                 <input
                   type="checkbox"
                   :aria-label="item.code"
@@ -261,20 +261,20 @@ async function savePoints(item: Requirement, raw: string) {
                   @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
                 />
               </td>
-              <td class="p-2">{{ index + 1 }}</td>
-              <td class="p-2 whitespace-nowrap">
+              <td class="fit p-2">{{ index + 1 }}</td>
+              <td class="fit p-2">
                 <RouterLink
-                  class="underline"
+                  class="cell-fit underline"
                   :to="`/projects/${project}/requirements/${item.code}`"
                 >
                   {{ item.code }}
                 </RouterLink>
               </td>
-              <td class="p-2">
+              <td class="clip p-2">
                 <span class="cell-clip" :title="item.name">{{ item.name }}</span>
               </td>
-              <td class="p-2">{{ t(`priority.${item.priority}`) }}</td>
-              <td class="p-2">
+              <td class="fit p-2">{{ t(`priority.${item.priority}`) }}</td>
+              <td class="fit p-2">
                 <Input
                   v-if="worker"
                   class="w-20"
@@ -287,21 +287,27 @@ async function savePoints(item: Requirement, raw: string) {
                 />
                 <span v-else>{{ item.storyPoints ?? t('states.none') }}</span>
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <StatusMark
                   :status="requirementPhase(item)"
                   :label="t(`status.${requirementPhase(item)}`)"
                 />
               </td>
-              <td class="p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
-              <td class="p-2 whitespace-nowrap">
+              <td class="fit p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
+              <td class="fit p-2">
                 {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
               </td>
               <td v-if="worker" class="p-2">
-                <Button variant="ghost" :disabled="index === 0" @click="rank(item.code, index - 1)">
+                <Button
+                  class="cell-fit"
+                  variant="ghost"
+                  :disabled="index === 0"
+                  @click="rank(item.code, index - 1)"
+                >
                   {{ t('backlog.rankUp') }}
                 </Button>
                 <Button
+                  class="cell-fit"
                   variant="ghost"
                   :disabled="index === items.length - 1"
                   @click="rank(item.code, index + 1)"

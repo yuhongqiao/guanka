@@ -226,53 +226,56 @@ async function createRun() {
         <Button v-if="worker && !filtered" @click="openCreate">{{ t('test-runs.create') }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="run-list">
-        <table class="w-full text-sm">
+        <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <SortHeader :order="headerSort('number')" @sort="toggleSort('number')">
+              <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                 {{ t('test-runs.code') }}
               </SortHeader>
               <SortHeader :order="headerSort('name')" @sort="toggleSort('name')">
                 {{ t('test-runs.name') }}
               </SortHeader>
-              <th class="p-2">{{ t('test-runs.version') }}</th>
-              <th class="p-2">{{ t('test-runs.owner') }}</th>
-              <th class="p-2">{{ t('test-runs.dates') }}</th>
-              <th class="p-2">{{ t('test-runs.status') }}</th>
-              <th class="p-2">{{ t('test-runs.progress') }}</th>
+              <th class="fit p-2">{{ t('test-runs.version') }}</th>
+              <th class="fit p-2">{{ t('test-runs.owner') }}</th>
+              <th class="fit p-2">{{ t('test-runs.dates') }}</th>
+              <th class="fit p-2">{{ t('test-runs.status') }}</th>
+              <th class="fit p-2">{{ t('test-runs.progress') }}</th>
               <th class="p-2">{{ t('test-runs.passRate') }}</th>
-              <SortHeader :order="headerSort('updated')" @sort="toggleSort('updated')">
+              <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('test-runs.updated') }}
               </SortHeader>
             </tr>
           </thead>
           <tbody>
             <tr v-for="item in rows" :key="item.id" class="border-b">
-              <td class="p-2">
+              <td class="fit p-2">
                 <RouterLink
-                  class="text-primary"
+                  class="cell-fit text-primary"
                   :to="`/projects/${project}/test-runs/${item.code}`"
                   >{{ item.code }}</RouterLink
                 >
               </td>
-              <td class="p-2">
+              <td class="clip p-2">
                 <span class="cell-clip" :title="item.name">{{ item.name }}</span>
               </td>
-              <td class="p-2">{{ item.version }}</td>
-              <td class="p-2">{{ item.ownerName }}</td>
-              <td class="p-2">
-                {{ item.startsOn || t('test-runs.noRate') }} –
-                {{ item.endsOn || t('test-runs.noRate') }}
+              <td class="fit p-2">{{ item.version }}</td>
+              <td class="fit p-2">{{ item.ownerName }}</td>
+              <td class="fit p-2">
+                <template v-if="item.startsOn || item.endsOn">
+                  {{ item.startsOn || t('test-runs.noRate') }} –
+                  {{ item.endsOn || t('test-runs.noRate') }}
+                </template>
+                <template v-else>{{ t('test-runs.noRate') }}</template>
               </td>
-              <td class="p-2">
+              <td class="fit p-2">
                 <span class="status" :data-status="item.status">
                   <StatusIcon :status="item.status" />
                   {{ t(`test-runs.statusValue.${item.status}`) }}
                 </span>
               </td>
-              <td class="p-2">{{ item.executed }}/{{ item.total }}</td>
+              <td class="fit p-2">{{ item.executed }}/{{ item.total }}</td>
               <td class="p-2">{{ rateText(item) }}</td>
-              <td class="p-2 whitespace-nowrap">
+              <td class="fit p-2">
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
               </td>
             </tr>

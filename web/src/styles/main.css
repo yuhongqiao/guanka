@@ -628,6 +628,88 @@ summary::-webkit-details-marker {
   white-space: nowrap;
 }
 
+/* Codes, status, dates, and names stay on one line in every list.
+   Below 1280 the list scroller takes the extra width. */
+.cell-fit,
+.app-main table.list-table th.fit,
+.app-main table.list-table td.fit {
+  white-space: nowrap;
+}
+
+/* Selected segmented controls: project cards/table and the burndown metric. */
+.pressable[aria-pressed='true'] {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+/* The case being run, same treatment as the current side link. */
+.case-current {
+  background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+/* From 1280 a list fills the main pane. Long columns give up width and
+   ellipsize; short columns stay as wide as their text. The head can stick
+   because the table no longer needs its own horizontal scroller. */
+@media (min-width: 1280px) {
+  .app-main table.list-table {
+    width: 100%;
+  }
+
+  .app-main table.list-table th,
+  .app-main table.list-table td {
+    padding-right: 0.35rem;
+    padding-left: 0.35rem;
+  }
+
+  .app-main table.list-table th.clip,
+  .app-main table.list-table td.clip {
+    max-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .app-main table.list-table th.clip-min,
+  .app-main table.list-table td.clip-min {
+    min-width: 8rem;
+  }
+
+  /* Eight Chinese characters, or a wrapped English header, stay readable. */
+  .app-main table.list-table th.clip-wide,
+  .app-main table.list-table td.clip-wide {
+    min-width: 11rem;
+  }
+
+  .app-main table.list-table td.wrap-min {
+    min-width: 12rem;
+  }
+
+  /* Longest status badge (icon plus "Pending review") stays on one line. */
+  .app-main table.list-table td.badge-col {
+    min-width: 11rem;
+  }
+
+  .app-main table.list-table .cell-clip {
+    display: block;
+    max-width: 100%;
+  }
+
+  .app-main table.list-table th.fit,
+  .app-main table.list-table td.fit {
+    width: 1%;
+  }
+
+  /* Headers longer than twelve characters wrap at spaces. Chinese has no
+     spaces, so keep-all leaves a short header on one line. */
+  .app-main table.list-table th.head-wrap,
+  .app-main table.list-table th.head-wrap .sort-button {
+    white-space: normal;
+    word-break: keep-all;
+  }
+}
+
 .commit-ref {
   display: inline-block;
   width: 7ch;
@@ -767,6 +849,18 @@ th,
   padding: 0;
   background: transparent;
   font-size: var(--text-body);
+}
+
+/* A phase badge can break between the phase, the status, and the date.
+   The pieces themselves do not shrink, so a status stays one line. */
+.status.status-wrap {
+  max-width: 100%;
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.status.status-wrap > .cell-fit {
+  flex: none;
 }
 
 .gate {

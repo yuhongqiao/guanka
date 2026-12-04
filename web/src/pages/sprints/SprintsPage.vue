@@ -175,19 +175,19 @@ async function create() {
       <div v-for="[versionCode, items] in groups" :key="versionCode" class="space-y-2">
         <h2 class="text-sm font-medium text-muted">{{ versionCode }}</h2>
         <div class="overflow-x-auto rounded-lg border border-line bg-white">
-          <table class="w-full text-sm">
+          <table class="list-table w-full text-sm">
             <thead>
               <tr class="border-b text-left">
-                <th class="p-2">{{ t('sprints.colName') }}</th>
-                <th class="p-2">{{ t('sprints.dates') }}</th>
-                <th class="p-2">{{ t('sprints.status') }}</th>
-                <th class="p-2">{{ t('sprints.colProgress') }}</th>
-                <th class="p-2">{{ t('sprints.colHours') }}</th>
+                <th class="head-wrap p-2">{{ t('sprints.colName') }}</th>
+                <th class="fit p-2">{{ t('sprints.dates') }}</th>
+                <th class="fit p-2">{{ t('sprints.status') }}</th>
+                <th class="fit p-2">{{ t('sprints.colProgress') }}</th>
+                <th class="head-wrap p-2">{{ t('sprints.colHours') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="item in items" :key="item.id" class="border-b">
-                <td class="p-2">
+                <td class="clip p-2">
                   <RouterLink
                     class="cell-clip font-medium text-primary"
                     :title="sprintCodeAndName(item.code, item.name)"
@@ -199,16 +199,22 @@ async function create() {
                     {{ item.goal }}
                   </p>
                 </td>
-                <td class="p-2">{{ item.startsOn }} – {{ item.endsOn }}</td>
-                <td class="p-2">
+                <td class="fit p-2">
+                  <span class="cell-fit">{{ item.startsOn }} – {{ item.endsOn }}</span>
+                </td>
+                <td class="fit p-2">
                   <span class="status" :data-status="item.status">{{
                     t(`sprints.${item.status}`)
                   }}</span>
                 </td>
-                <td class="p-2">
+                <td class="fit p-2">
                   {{ t('sprints.progress', { done: item.done, total: item.total }) }}
                 </td>
-                <td class="p-2">{{ t('sprints.hours', { hours: item.estimateHours }) }}</td>
+                <td class="fit p-2">
+                  <span class="cell-fit">{{
+                    t('sprints.hours', { hours: item.estimateHours })
+                  }}</span>
+                </td>
               </tr>
             </tbody>
           </table>
