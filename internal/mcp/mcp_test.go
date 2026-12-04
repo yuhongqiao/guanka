@@ -156,6 +156,55 @@ func TestCreateTaskNamesTheBlockingPhase(t *testing.T) {
 	}
 }
 
+func TestCreateTaskBatchReturnsAnObject(t *testing.T) {
+	pool := storetest.Pool(t)
+	svc := app.New(pool)
+	ctx := context.Background()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := app.Human(logged.User.ID, app.SourceWeb)
+	if _, err := svc.CreateProject(ctx, who, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, who, "shop", app.VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, who, "shop", app.RequirementInput{Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, who, "shop", app.AgentInput{Name: "助手", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
+	t.Cleanup(server.Close)
+	client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test", Version: "0"}, nil)
+	session, err := client.Connect(ctx, &sdkmcp.StreamableClientTransport{
+		Endpoint: server.URL, HTTPClient: &http.Client{Transport: bearerTrip{base: http.DefaultTransport, token: created.Token}},
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	batch := toolValue[struct {
+		Tasks []app.Task `json:"tasks"`
+	}](t, ctx, session, "create_task", map[string]any{
+		"phase": "requirement", "name": "批量",
+		"tasks": []map[string]any{
+			{"requirement": "REQ-001", "phase": "requirement", "name": "甲", "doneWhen": "好"},
+			{"requirement": "REQ-001", "phase": "requirement", "name": "乙", "doneWhen": "好"},
+		},
+	})
+	if len(batch.Tasks) != 2 || batch.Tasks[0].Ref != "REQ-001/T1" || batch.Tasks[1].Ref != "REQ-001/T2" {
+		t.Fatalf("batch %+v", batch.Tasks)
+	}
+}
+
 func TestAgentCanReadTheBoard(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)

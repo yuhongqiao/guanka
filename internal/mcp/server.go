@@ -101,7 +101,7 @@ func session(ctx context.Context) (caller, error) {
 
 func done(ctx context.Context, who caller, err error) error {
 	if err != nil {
-		slog.Error("mcp tool", "project", who.project, "error", err)
+		slog.Error("mcp tool", "project", who.project, "error", explain(err), "cause", err)
 		return explain(err)
 	}
 	if noteErr := who.svc.NoteAgentUse(ctx, who.actor.AgentID); noteErr != nil {

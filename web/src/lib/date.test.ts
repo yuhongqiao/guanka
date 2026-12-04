@@ -13,12 +13,20 @@ describe('showWhen', () => {
     expect(showWhen(at(29, 8, 0), now, '昨天')).toBe('昨天')
     expect(showWhen(at(28, 9, 2), now, '昨天')).toBe('2026-11-28')
     expect(showWhen('2026-11-28', now, '昨天')).toBe('2026-11-28')
-    expect(showDate('2026-11-28T01:02:00Z')).toBe('2026-11-28')
     expect(showWhen(undefined, now)).toBe('')
   })
 
   it('uses the caller’s word for yesterday', () => {
     expect(showWhen(at(29, 8, 0), now, 'Yesterday')).toBe('Yesterday')
+  })
+})
+
+describe('showDate', () => {
+  it('keeps a date and uses the local calendar for a timestamp', () => {
+    expect(showDate('2026-11-28')).toBe('2026-11-28')
+    expect(showDate(undefined)).toBe('')
+    expect(showDate(new Date(2026, 11, 4, 7, 49, 0).toISOString())).toBe('2026-12-04')
+    expect(showDate('not-a-date')).toBe('not-a-date')
   })
 })
 

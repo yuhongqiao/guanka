@@ -15,16 +15,36 @@ function asResult(value: unknown): ToolResult {
   return value as ToolResult
 }
 
-export async function callAgentTool(
-  token: string,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<ToolResult> {
+// One session per token. Opening a Streamable HTTP session costs several
+// requests before the tool call, and the server allows 120 a minute.
+const sessions = new Map<string, Promise<Client>>()
+
+function sessionFor(token: string): Promise<Client> {
+  const existing = sessions.get(token)
+  if (existing) return existing
+  const pending = openSession(token).catch((error: unknown) => {
+    sessions.delete(token)
+    throw error
+  })
+  sessions.set(token, pending)
+  return pending
+}
+
+async function openSession(token: string): Promise<Client> {
   const client = new Client({ name: 'guanka-e2e', version: '0.0.0' })
   const transport = new StreamableHTTPClientTransport(new URL(`${baseURL}/mcp`), {
     requestInit: { headers: { Authorization: `Bearer ${token}` } },
   })
   await client.connect(transport)
+  return client
+}
+
+export async function callAgentTool(
+  token: string,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<ToolResult> {
+  const client = await sessionFor(token)
   try {
     const result = asResult(await client.callTool({ name, arguments: args }))
     if (result.isError) {
@@ -32,9 +52,26 @@ export async function callAgentTool(
       throw new Error(`${name} failed: ${detail}`)
     }
     return result
-  } finally {
-    await client.close()
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith(`${name} failed:`)) throw error
+    sessions.delete(token)
+    await client.close().catch(() => undefined)
+    throw error
   }
+}
+
+/** Prefer the text JSON. A list cannot ride in structuredContent. */
+export function toolData(result: ToolResult): unknown {
+  for (const item of result.content ?? []) {
+    if (item.type !== 'text' || !item.text) continue
+    try {
+      return JSON.parse(item.text) as unknown
+    } catch {
+      continue
+    }
+  }
+  if (result.structuredContent !== undefined) return result.structuredContent
+  throw new Error('MCP tool result has no JSON')
 }
 
 export function toolCode(result: ToolResult): string {

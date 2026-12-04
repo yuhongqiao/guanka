@@ -7,9 +7,13 @@ export function showDateTime(value: string | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+/** Calendar date, YYYY-MM-DD. A value without a time stays as written. A timestamp uses the local calendar. */
 export function showDate(value: string | undefined): string {
   if (!value) return ''
-  return value.slice(0, 10)
+  if (!value.includes('T')) return value.slice(0, 10)
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value.slice(0, 10)
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 /** Month and day, MM-DD. A date with no time is sliced. A timestamp uses the local calendar. */

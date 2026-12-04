@@ -365,6 +365,24 @@ describe('review ballot', () => {
     wrapper.unmount()
   })
 
+  it('enables the vote after each criterion and the verdict are pass', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json(ballot)
+        : shell(url),
+    )
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('提交验收意见'))
+    await wrapper.get('input[name="criterion-0"][value="pass"]').setValue(true)
+    await wrapper.get('input[name="criterion-1"][value="pass"]').setValue(true)
+    await wrapper.get('input[name="conclusion"][value="pass"]').setValue(true)
+    expect(
+      (wrapper.get('input[name="criterion-0"][value="pass"]').element as HTMLInputElement).checked,
+    ).toBe(true)
+    expect((wrapper.get('button[type="submit"]').element as HTMLButtonElement).disabled).toBe(false)
+    wrapper.unmount()
+  })
+
   it('lists this phase’s tasks, an AI assignee, and a dash when evidence is empty', async () => {
     const withTasks = {
       ...review,
