@@ -36,21 +36,21 @@ type createDependencyIn struct {
 	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes in this project"`
 }
 
-func createDependency(ctx context.Context, _ *sdkmcp.CallToolRequest, in createDependencyIn) (*sdkmcp.CallToolResult, any, error) {
+func createDependency(ctx context.Context, req *sdkmcp.CallToolRequest, in createDependencyIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Dependency{}, err
 	}
 	owner, err := parseOwner(in.OwnerID)
 	if err != nil {
-		return nil, app.Dependency{}, done(ctx, who, err)
+		return nil, app.Dependency{}, done(ctx, req, who, err)
 	}
 	row, err := who.svc.CreateDependency(ctx, who.actor, who.project, app.DependencyInput{
 		Name: in.Name, Party: in.Party, Contact: in.Contact, Kind: in.Kind, Status: in.Status,
 		OwnerID: owner, Needed: in.Needed, Progress: in.Progress, VerifyNote: in.VerifyNote,
 		SkipReason: in.SkipReason, AgreedOn: in.AgreedOn, Requirements: in.Requirements,
 	})
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, req, who, err)
 }
 
 type updateDependencyIn struct {
@@ -69,14 +69,14 @@ type updateDependencyIn struct {
 	Requirements *[]string `json:"requirements,omitempty" jsonschema:"replaces the linked requirements"`
 }
 
-func updateDependency(ctx context.Context, _ *sdkmcp.CallToolRequest, in updateDependencyIn) (*sdkmcp.CallToolResult, any, error) {
+func updateDependency(ctx context.Context, req *sdkmcp.CallToolRequest, in updateDependencyIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Dependency{}, err
 	}
 	id, err := uuid.Parse(strings.TrimSpace(in.ID))
 	if err != nil {
-		return nil, app.Dependency{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{
+		return nil, app.Dependency{}, done(ctx, req, who, &app.ValidationError{Fields: []app.FieldError{{
 			Location: "body.id", Message: "invalid id",
 		}}})
 	}
@@ -90,12 +90,12 @@ func updateDependency(ctx context.Context, _ *sdkmcp.CallToolRequest, in updateD
 	} else {
 		owner, ownerErr := parseOwner(deref(in.OwnerID))
 		if ownerErr != nil {
-			return nil, app.Dependency{}, done(ctx, who, ownerErr)
+			return nil, app.Dependency{}, done(ctx, req, who, ownerErr)
 		}
 		patch.OwnerID = owner
 	}
 	row, err := who.svc.UpdateDependency(ctx, who.actor, who.project, id, patch)
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, req, who, err)
 }
 
 func parseOwner(value string) (*uuid.UUID, error) {

@@ -21,7 +21,7 @@ func registerTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "update_requirement", Description: "Change a requirement's name, body, acceptance criteria, or document path."}, updateRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "move_requirement", Description: "Move a requirement to a version, or to the backlog when version is empty. After the requirement gate, only a project manager can move a requirement into or out of that version, and a reason is required. An agent is refused."}, moveRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "start_phase", Description: "Start a requirement phase that is not started."}, startPhase)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction; that call returns {tasks: [...]}."}, createTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction; that call returns {tasks: [...]}. When tasks is set, omit phase and name."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document or a repository document by its path. Returns Markdown or text, not HTML."}, getDoc)
@@ -44,13 +44,13 @@ type versionIn struct {
 	Version string `json:"version,omitempty" jsonschema:"version code; empty uses the latest open version"`
 }
 
-func getBoard(ctx context.Context, _ *sdkmcp.CallToolRequest, in versionIn) (*sdkmcp.CallToolResult, any, error) {
+func getBoard(ctx context.Context, req *sdkmcp.CallToolRequest, in versionIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Board{}, err
 	}
 	board, err := who.svc.Board(ctx, who.actor, who.project, in.Version, false)
-	return nil, board, done(ctx, who, err)
+	return nil, board, done(ctx, req, who, err)
 }
 
 type requirementIn struct {
@@ -63,24 +63,24 @@ type requirementOut struct {
 	Comments    []app.Comment   `json:"comments"`
 }
 
-func getRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in requirementIn) (*sdkmcp.CallToolResult, any, error) {
+func getRequirement(ctx context.Context, req *sdkmcp.CallToolRequest, in requirementIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, requirementOut{}, err
 	}
 	row, err := who.svc.GetRequirement(ctx, who.actor, who.project, in.Requirement)
 	if err != nil {
-		return nil, requirementOut{}, done(ctx, who, err)
+		return nil, requirementOut{}, done(ctx, req, who, err)
 	}
 	tasks, err := who.svc.ListTasks(ctx, who.actor, who.project, app.TaskFilter{Requirement: in.Requirement, Limit: 200})
 	if err != nil {
-		return nil, requirementOut{}, done(ctx, who, err)
+		return nil, requirementOut{}, done(ctx, req, who, err)
 	}
 	comments, err := who.svc.ListComments(ctx, who.actor, who.project, "requirement:"+in.Requirement, 20, 0)
 	if err != nil {
-		return nil, requirementOut{}, done(ctx, who, err)
+		return nil, requirementOut{}, done(ctx, req, who, err)
 	}
-	return nil, requirementOut{Requirement: row, Tasks: tasks.Items, Comments: comments.Items}, done(ctx, who, nil)
+	return nil, requirementOut{Requirement: row, Tasks: tasks.Items, Comments: comments.Items}, done(ctx, req, who, nil)
 }
 
 type taskFilterIn struct {
@@ -92,7 +92,7 @@ type taskFilterIn struct {
 	Sprint      string `json:"sprint,omitempty" jsonschema:"current for the sprint in progress, none for unscheduled work, or a sprint code such as S1"`
 }
 
-func listTasks(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskFilterIn) (*sdkmcp.CallToolResult, any, error) {
+func listTasks(ctx context.Context, req *sdkmcp.CallToolRequest, in taskFilterIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Page[app.Task]{}, err
@@ -100,7 +100,7 @@ func listTasks(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskFilterIn) 
 	page, err := who.svc.ListTasks(ctx, who.actor, who.project, app.TaskFilter{
 		Requirement: in.Requirement, Version: in.Version, Phase: in.Phase, Assignee: in.Assignee, Status: in.Status, Sprint: in.Sprint, Limit: 200,
 	})
-	return nil, page, done(ctx, who, err)
+	return nil, page, done(ctx, req, who, err)
 }
 
 type rulesOut struct {
@@ -108,14 +108,14 @@ type rulesOut struct {
 	Phases    []app.PhaseConfig `json:"phases"`
 }
 
-func getRules(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
+func getRules(ctx context.Context, req *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, rulesOut{}, err
 	}
 	phases, err := who.svc.ListPhaseConfigs(ctx, who.actor, who.project)
 	if err != nil {
-		return nil, rulesOut{}, done(ctx, who, err)
+		return nil, rulesOut{}, done(ctx, req, who, err)
 	}
 	return nil, rulesOut{FileRules: []string{
 		"需求放在 docs/1_需求，文件名以 REQ-编号 开头",
@@ -124,7 +124,7 @@ func getRules(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkm
 		"开发记录放在 docs/4_开发",
 		"测试放在 docs/5_测试",
 		"上线放在 docs/6_上线",
-	}, Phases: phases}, done(ctx, who, nil)
+	}, Phases: phases}, done(ctx, req, who, nil)
 }
 
 type createRequirementIn struct {
@@ -142,7 +142,7 @@ type createRequirementIn struct {
 	Reason       string   `json:"reason,omitempty"`
 }
 
-func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRequirementIn) (*sdkmcp.CallToolResult, any, error) {
+func createRequirement(ctx context.Context, req *sdkmcp.CallToolRequest, in createRequirementIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Requirement{}, err
@@ -170,7 +170,7 @@ func createRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in create
 		input.AffectedDocsSet = true
 	}
 	row, err := who.svc.RegisterRequirement(ctx, who.actor, who.project, input)
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, req, who, err)
 }
 
 type moveRequirementIn struct {
@@ -179,19 +179,19 @@ type moveRequirementIn struct {
 	Reason      string `json:"reason,omitempty" jsonschema:"required after the requirement gate; an agent cannot make that move"`
 }
 
-func moveRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in moveRequirementIn) (*sdkmcp.CallToolResult, any, error) {
+func moveRequirement(ctx context.Context, req *sdkmcp.CallToolRequest, in moveRequirementIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Requirement{}, err
 	}
 	page, err := who.svc.MoveRequirements(ctx, who.actor, who.project, []string{in.Requirement}, in.Version, in.Reason)
 	if err != nil {
-		return nil, app.Requirement{}, done(ctx, who, err)
+		return nil, app.Requirement{}, done(ctx, req, who, err)
 	}
 	if len(page.Items) == 0 {
-		return nil, app.Requirement{}, done(ctx, who, app.ErrNotFound)
+		return nil, app.Requirement{}, done(ctx, req, who, app.ErrNotFound)
 	}
-	return nil, page.Items[0], done(ctx, who, nil)
+	return nil, page.Items[0], done(ctx, req, who, nil)
 }
 
 type updateRequirementIn struct {
@@ -202,7 +202,7 @@ type updateRequirementIn struct {
 	Acceptance  *string `json:"acceptance,omitempty"`
 }
 
-func updateRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in updateRequirementIn) (*sdkmcp.CallToolResult, any, error) {
+func updateRequirement(ctx context.Context, req *sdkmcp.CallToolRequest, in updateRequirementIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Requirement{}, err
@@ -213,7 +213,7 @@ func updateRequirement(ctx context.Context, _ *sdkmcp.CallToolRequest, in update
 		input.DocPathSet = true
 	}
 	row, err := who.svc.UpdateRequirement(ctx, who.actor, who.project, in.Requirement, input)
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, req, who, err)
 }
 
 type startPhaseIn struct {
@@ -221,13 +221,13 @@ type startPhaseIn struct {
 	Phase       string `json:"phase"`
 }
 
-func startPhase(ctx context.Context, _ *sdkmcp.CallToolRequest, in startPhaseIn) (*sdkmcp.CallToolResult, any, error) {
+func startPhase(ctx context.Context, req *sdkmcp.CallToolRequest, in startPhaseIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Requirement{}, err
 	}
 	row, err := who.svc.StartPhase(ctx, who.actor, who.project, in.Requirement, in.Phase, app.PhaseChange{})
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, req, who, err)
 }
 
 type createTaskItem struct {
@@ -241,18 +241,24 @@ type createTaskItem struct {
 type createTaskIn struct {
 	Requirement string           `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
 	Version     string           `json:"version,omitempty" jsonschema:"required for a version-level task"`
-	Phase       string           `json:"phase"`
-	Name        string           `json:"name"`
+	Phase       string           `json:"phase,omitempty" jsonschema:"建一条时必填；用 tasks 时不填"`
+	Name        string           `json:"name,omitempty" jsonschema:"建一条时必填；用 tasks 时不填"`
 	DoneWhen    string           `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
 	Tasks       []createTaskItem `json:"tasks,omitempty" jsonschema:"create all of these in one transaction; a failure creates none"`
 }
 
-func createTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in createTaskIn) (*sdkmcp.CallToolResult, any, error) {
+func createTask(ctx context.Context, req *sdkmcp.CallToolRequest, in createTaskIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Task{}, err
 	}
+	outer := strings.TrimSpace(in.Phase) != "" || strings.TrimSpace(in.Name) != ""
 	if len(in.Tasks) > 0 {
+		if outer {
+			return nil, struct {
+				Tasks []app.Task `json:"tasks"`
+			}{}, done(ctx, req, who, taskShapeError(true))
+		}
 		drafts := make([]app.TaskDraft, 0, len(in.Tasks))
 		for _, item := range in.Tasks {
 			drafts = append(drafts, app.TaskDraft{
@@ -267,7 +273,10 @@ func createTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in createTaskIn)
 		}
 		return nil, struct {
 			Tasks []app.Task `json:"tasks"`
-		}{Tasks: tasks}, done(ctx, who, err)
+		}{Tasks: tasks}, done(ctx, req, who, err)
+	}
+	if strings.TrimSpace(in.Phase) == "" || strings.TrimSpace(in.Name) == "" {
+		return nil, app.Task{}, done(ctx, req, who, taskShapeError(false))
 	}
 	input := app.TaskInput{Phase: in.Phase, Name: in.Name, DoneWhen: in.DoneWhen}
 	var task app.Task
@@ -276,7 +285,22 @@ func createTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in createTaskIn)
 	} else {
 		task, err = who.svc.CreateRequirementTask(ctx, who.actor, who.project, in.Requirement, input)
 	}
-	return nil, task, done(ctx, who, err)
+	return nil, task, done(ctx, req, who, err)
+}
+
+// taskShapeError tells the caller which fields create one task and which create several.
+// mixed is tasks together with the outer phase or name. That pair would look like an extra task.
+func taskShapeError(mixed bool) *app.ValidationError {
+	if mixed {
+		return &app.ValidationError{Fields: []app.FieldError{{
+			Location: "tasks",
+			Message:  "用 tasks 时不要再给最外层的 phase 或 name，免得调用方以为会多建一条",
+		}}}
+	}
+	return &app.ValidationError{Fields: []app.FieldError{{
+		Location: "tasks",
+		Message:  "建一条时给 phase 和 name；一次建多条时只给 tasks",
+	}}}
 }
 
 type logEffortIn struct {
@@ -287,7 +311,7 @@ type logEffortIn struct {
 	Note           string   `json:"note,omitempty"`
 }
 
-func logEffort(ctx context.Context, _ *sdkmcp.CallToolRequest, in logEffortIn) (*sdkmcp.CallToolResult, any, error) {
+func logEffort(ctx context.Context, req *sdkmcp.CallToolRequest, in logEffortIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Task{}, err
@@ -295,20 +319,20 @@ func logEffort(ctx context.Context, _ *sdkmcp.CallToolRequest, in logEffortIn) (
 	task, err := who.svc.LogEffort(ctx, who.actor, who.project, in.Task, app.EffortInput{
 		Hours: in.Hours, SpentOn: in.SpentOn, Remaining: in.RemainingHours, Note: in.Note,
 	})
-	return nil, task, done(ctx, who, err)
+	return nil, task, done(ctx, req, who, err)
 }
 
 type taskRefIn struct {
 	Task string `json:"task" jsonschema:"uuid, REQ-012/T3, or v1.0/T1"`
 }
 
-func claimTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (*sdkmcp.CallToolResult, any, error) {
+func claimTask(ctx context.Context, req *sdkmcp.CallToolRequest, in taskRefIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Task{}, err
 	}
 	task, err := who.svc.ClaimTask(ctx, who.actor, who.project, in.Task)
-	return nil, task, done(ctx, who, err)
+	return nil, task, done(ctx, req, who, err)
 }
 
 type completeIn struct {
@@ -316,22 +340,22 @@ type completeIn struct {
 	Evidence string `json:"evidence" jsonschema:"测试命令和结果、提交号"`
 }
 
-func completeTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in completeIn) (*sdkmcp.CallToolResult, any, error) {
+func completeTask(ctx context.Context, req *sdkmcp.CallToolRequest, in completeIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Task{}, err
 	}
 	task, err := who.svc.CompleteTask(ctx, who.actor, who.project, in.Task, in.Evidence)
-	return nil, task, done(ctx, who, err)
+	return nil, task, done(ctx, req, who, err)
 }
 
-func releaseTask(ctx context.Context, _ *sdkmcp.CallToolRequest, in taskRefIn) (*sdkmcp.CallToolResult, any, error) {
+func releaseTask(ctx context.Context, req *sdkmcp.CallToolRequest, in taskRefIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Task{}, err
 	}
 	task, err := who.svc.ReleaseTask(ctx, who.actor, who.project, in.Task)
-	return nil, task, done(ctx, who, err)
+	return nil, task, done(ctx, req, who, err)
 }
 
 type reviewItemIn struct {
@@ -346,7 +370,7 @@ type reviewIn struct {
 	Items     []reviewItemIn `json:"items"`
 }
 
-func requestReview(ctx context.Context, _ *sdkmcp.CallToolRequest, in reviewIn) (*sdkmcp.CallToolResult, any, error) {
+func requestReview(ctx context.Context, req *sdkmcp.CallToolRequest, in reviewIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Review{}, err
@@ -358,7 +382,7 @@ func requestReview(ctx context.Context, _ *sdkmcp.CallToolRequest, in reviewIn) 
 	review, err := who.svc.RequestReview(ctx, who.actor, who.project, app.ReviewRequest{
 		Version: in.Version, Phase: in.Phase, SelfCheck: in.SelfCheck, Items: items,
 	})
-	return nil, review, done(ctx, who, err)
+	return nil, review, done(ctx, req, who, err)
 }
 
 type commentIn struct {
@@ -366,13 +390,13 @@ type commentIn struct {
 	Body   string `json:"body"`
 }
 
-func addComment(ctx context.Context, _ *sdkmcp.CallToolRequest, in commentIn) (*sdkmcp.CallToolResult, any, error) {
+func addComment(ctx context.Context, req *sdkmcp.CallToolRequest, in commentIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Comment{}, err
 	}
 	comment, err := who.svc.AddComment(ctx, who.actor, who.project, app.CommentInput{Target: in.Target, Body: in.Body})
-	return nil, comment, done(ctx, who, err)
+	return nil, comment, done(ctx, req, who, err)
 }
 
 type blockerIn struct {
@@ -382,7 +406,7 @@ type blockerIn struct {
 	DependencyID string   `json:"dependencyId,omitempty" jsonschema:"optional external dependency this blocker is waiting on"`
 }
 
-func reportBlocker(ctx context.Context, _ *sdkmcp.CallToolRequest, in blockerIn) (*sdkmcp.CallToolResult, any, error) {
+func reportBlocker(ctx context.Context, req *sdkmcp.CallToolRequest, in blockerIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Blocker{}, err
@@ -391,12 +415,12 @@ func reportBlocker(ctx context.Context, _ *sdkmcp.CallToolRequest, in blockerIn)
 	if in.DependencyID != "" {
 		id, err := uuid.Parse(in.DependencyID)
 		if err != nil {
-			return nil, app.Blocker{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{Location: "dependencyId", Message: "invalid id"}}})
+			return nil, app.Blocker{}, done(ctx, req, who, &app.ValidationError{Fields: []app.FieldError{{Location: "dependencyId", Message: "invalid id"}}})
 		}
 		input.DependencyID = &id
 	}
 	blocker, err := who.svc.ReportBlocker(ctx, who.actor, who.project, input)
-	return nil, blocker, done(ctx, who, err)
+	return nil, blocker, done(ctx, req, who, err)
 }
 
 type docPathIn struct {
@@ -411,27 +435,27 @@ type docOut struct {
 	Requirements []app.DocRef `json:"requirements"`
 }
 
-func getDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in docPathIn) (*sdkmcp.CallToolResult, any, error) {
+func getDoc(ctx context.Context, req *sdkmcp.CallToolRequest, in docPathIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, docOut{}, err
 	}
 	doc, err := who.svc.GetReadableDoc(ctx, who.actor, who.project, in.Path)
 	if err != nil {
-		return nil, docOut{}, done(ctx, who, err)
+		return nil, docOut{}, done(ctx, req, who, err)
 	}
 	return nil, docOut{
 		Path: doc.Path, Title: doc.Title, Body: doc.Body, RowVersion: doc.RowVersion, Requirements: doc.Requirements,
-	}, done(ctx, who, nil)
+	}, done(ctx, req, who, nil)
 }
 
-func syncRepo(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
+func syncRepo(ctx context.Context, req *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.RepoSync{}, err
 	}
 	out, err := who.svc.SyncRepo(ctx, who.actor, who.project, true)
-	return nil, out, done(ctx, who, err)
+	return nil, out, done(ctx, req, who, err)
 }
 
 type saveDocIn struct {
@@ -441,7 +465,7 @@ type saveDocIn struct {
 	RowVersion int    `json:"rowVersion,omitempty" jsonschema:"0 creates the document"`
 }
 
-func saveDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in saveDocIn) (*sdkmcp.CallToolResult, any, error) {
+func saveDoc(ctx context.Context, req *sdkmcp.CallToolRequest, in saveDocIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, docOut{}, err
@@ -450,11 +474,11 @@ func saveDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in saveDocIn) (*sdk
 		Path: in.Path, Title: in.Title, Body: in.Body, RowVersion: in.RowVersion,
 	})
 	if err != nil {
-		return nil, docOut{}, done(ctx, who, err)
+		return nil, docOut{}, done(ctx, req, who, err)
 	}
 	return nil, docOut{
 		Path: doc.Path, Title: doc.Title, Body: doc.Body, RowVersion: doc.RowVersion, Requirements: doc.Requirements,
-	}, done(ctx, who, nil)
+	}, done(ctx, req, who, nil)
 }
 
 type uploadIn struct {
@@ -465,13 +489,13 @@ type uploadIn struct {
 	Content    string `json:"content" jsonschema:"base64 file bytes"`
 }
 
-func uploadAttachment(ctx context.Context, _ *sdkmcp.CallToolRequest, in uploadIn) (*sdkmcp.CallToolResult, any, error) {
+func uploadAttachment(ctx context.Context, req *sdkmcp.CallToolRequest, in uploadIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Attachment{}, err
 	}
 	fail := func(err error) (*sdkmcp.CallToolResult, any, error) {
-		return nil, app.Attachment{}, done(ctx, who, err)
+		return nil, app.Attachment{}, done(ctx, req, who, err)
 	}
 	switch in.ObjectType {
 	case "requirement", "task", "bug", "dependency":
@@ -490,5 +514,5 @@ func uploadAttachment(ctx context.Context, _ *sdkmcp.CallToolRequest, in uploadI
 		return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "content", Message: "content must be base64"}}})
 	}
 	file, err := who.svc.UploadAttachment(ctx, who.actor, who.project, in.ObjectType, id, in.Filename, in.Media, bytes.NewReader(raw))
-	return nil, file, done(ctx, who, err)
+	return nil, file, done(ctx, req, who, err)
 }

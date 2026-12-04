@@ -99,15 +99,62 @@ func session(ctx context.Context) (caller, error) {
 	return value, nil
 }
 
-func done(ctx context.Context, who caller, err error) error {
+func done(ctx context.Context, req *sdkmcp.CallToolRequest, who caller, err error) error {
 	if err != nil {
-		slog.Error("mcp tool", "project", who.project, "error", explain(err), "cause", err)
-		return explain(err)
+		explained := explain(err)
+		logToolError(req, who, err, explained)
+		return explained
 	}
 	if noteErr := who.svc.NoteAgentUse(ctx, who.actor.AgentID); noteErr != nil {
 		slog.Error("mcp last used", "error", noteErr)
 	}
 	return nil
+}
+
+// logToolError matches HTTP: a 5xx is ERROR with the cause, and a refusal the
+// caller can fix (bad input, a rule, a missing row, a conflict) is INFO.
+// explained is the text returned to the AI. Token authentication stays in writeAuth.
+func logToolError(req *sdkmcp.CallToolRequest, who caller, err, explained error) {
+	name := ""
+	if req != nil && req.Params != nil {
+		name = req.Params.Name
+	}
+	text := explained.Error()
+	if serverError(err) {
+		slog.Error("mcp tool", "tool", name, "project", who.project, "error", text, "cause", err)
+		return
+	}
+	slog.Info("mcp tool", "tool", name, "project", who.project, "error", text)
+}
+
+// serverError reports an error HTTP would answer with 5xx. The cases match fail in httpapi.
+func serverError(err error) bool {
+	var violation *domain.Violation
+	if errors.As(err, &violation) {
+		return false
+	}
+	var exists *app.AlreadyExistsError
+	if errors.As(err, &exists) {
+		return false
+	}
+	var invalid *app.ValidationError
+	if errors.As(err, &invalid) {
+		return false
+	}
+	switch {
+	case errors.Is(err, app.ErrNotFound),
+		errors.Is(err, app.ErrConflict),
+		errors.Is(err, app.ErrUnauthenticated),
+		errors.Is(err, app.ErrInvalidCredentials),
+		errors.Is(err, app.ErrAccountLocked),
+		errors.Is(err, app.ErrRateLimited),
+		errors.Is(err, app.ErrTooLarge),
+		errors.Is(err, app.ErrInvalidSignature),
+		errors.Is(err, app.ErrSyncFailed):
+		return false
+	default:
+		return true
+	}
 }
 
 func explain(err error) error {

@@ -32,20 +32,20 @@ type recordDeploymentIn struct {
 	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes; omit for the default: testing-passed on production, development-passed otherwise"`
 }
 
-func recordDeployment(ctx context.Context, _ *sdkmcp.CallToolRequest, in recordDeploymentIn) (*sdkmcp.CallToolResult, any, error) {
+func recordDeployment(ctx context.Context, req *sdkmcp.CallToolRequest, in recordDeploymentIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Deployment{}, err
 	}
 	id, err := uuid.Parse(strings.TrimSpace(in.Environment))
 	if err != nil {
-		return nil, app.Deployment{}, done(ctx, who, environmentParamError())
+		return nil, app.Deployment{}, done(ctx, req, who, environmentParamError())
 	}
 	row, err := who.svc.RecordDeployment(ctx, who.actor, who.project, app.DeploymentInput{
 		EnvironmentID: id, Version: in.Version, Commit: in.Commit, Result: in.Result, Note: in.Note,
 		DeployedAt: in.DeployedAt, Requirements: in.Requirements,
 	})
-	return nil, row, done(ctx, who, environmentParam(err))
+	return nil, row, done(ctx, req, who, environmentParam(err))
 }
 
 func environmentParamError() error {
@@ -71,17 +71,17 @@ type getTestCredentialIn struct {
 	ID string `json:"id" jsonschema:"credential uuid"`
 }
 
-func getTestCredential(ctx context.Context, _ *sdkmcp.CallToolRequest, in getTestCredentialIn) (*sdkmcp.CallToolResult, any, error) {
+func getTestCredential(ctx context.Context, req *sdkmcp.CallToolRequest, in getTestCredentialIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.RevealedCredential{}, err
 	}
 	id, err := uuid.Parse(strings.TrimSpace(in.ID))
 	if err != nil {
-		return nil, app.RevealedCredential{}, done(ctx, who, &app.ValidationError{Fields: []app.FieldError{{
+		return nil, app.RevealedCredential{}, done(ctx, req, who, &app.ValidationError{Fields: []app.FieldError{{
 			Location: "body.id", Message: "invalid id",
 		}}})
 	}
 	row, err := who.svc.ReadTestCredential(ctx, who.actor, who.project, id)
-	return nil, row, done(ctx, who, err)
+	return nil, row, done(ctx, req, who, err)
 }

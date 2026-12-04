@@ -191,10 +191,39 @@ func TestCreateTaskBatchReturnsAnObject(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
+	assertCreateTaskSchema(t, ctx, session)
+	for _, call := range []struct {
+		name string
+		args map[string]any
+		want string
+	}{
+		{name: "neither", args: map[string]any{}, want: "建一条时给 phase 和 name；一次建多条时只给 tasks"},
+		{
+			name: "both",
+			args: map[string]any{
+				"phase": "requirement", "name": "批量",
+				"tasks": []map[string]any{{"requirement": "REQ-001", "phase": "requirement", "name": "多"}},
+			},
+			want: "用 tasks 时不要再给最外层的 phase 或 name",
+		},
+		{
+			name: "phase with tasks",
+			args: map[string]any{
+				"phase": "requirement",
+				"tasks": []map[string]any{{"requirement": "REQ-001", "phase": "requirement", "name": "多"}},
+			},
+			want: "用 tasks 时不要再给最外层的 phase 或 name",
+		},
+	} {
+		refused, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "create_task", Arguments: call.args})
+		text := toolText(refused)
+		if err != nil || !refused.IsError || !strings.Contains(text, "VALIDATION_FAILED") || !strings.Contains(text, call.want) {
+			t.Fatalf("%s: %v %s", call.name, err, text)
+		}
+	}
 	batch := toolValue[struct {
 		Tasks []app.Task `json:"tasks"`
 	}](t, ctx, session, "create_task", map[string]any{
-		"phase": "requirement", "name": "批量",
 		"tasks": []map[string]any{
 			{"requirement": "REQ-001", "phase": "requirement", "name": "甲", "doneWhen": "好"},
 			{"requirement": "REQ-001", "phase": "requirement", "name": "乙", "doneWhen": "好"},
@@ -202,6 +231,53 @@ func TestCreateTaskBatchReturnsAnObject(t *testing.T) {
 	})
 	if len(batch.Tasks) != 2 || batch.Tasks[0].Ref != "REQ-001/T1" || batch.Tasks[1].Ref != "REQ-001/T2" {
 		t.Fatalf("batch %+v", batch.Tasks)
+	}
+}
+
+func assertCreateTaskSchema(t *testing.T, ctx context.Context, session *sdkmcp.ClientSession) {
+	t.Helper()
+	listed, err := session.ListTools(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var schema any
+	for _, tool := range listed.Tools {
+		if tool.Name == "create_task" {
+			schema = tool.InputSchema
+		}
+	}
+	if schema == nil {
+		t.Fatal("create_task is not listed")
+	}
+	raw, err := json.Marshal(schema)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var parsed struct {
+		Required   []string `json:"required"`
+		Properties map[string]struct {
+			Description string          `json:"description"`
+			Items       json.RawMessage `json:"items"`
+		} `json:"properties"`
+	}
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatal(err)
+	}
+	if slices.Contains(parsed.Required, "phase") || slices.Contains(parsed.Required, "name") {
+		t.Fatalf("required = %v", parsed.Required)
+	}
+	const want = "建一条时必填；用 tasks 时不填"
+	if parsed.Properties["phase"].Description != want || parsed.Properties["name"].Description != want {
+		t.Fatalf("descriptions phase %q name %q", parsed.Properties["phase"].Description, parsed.Properties["name"].Description)
+	}
+	var items struct {
+		Required []string `json:"required"`
+	}
+	if err := json.Unmarshal(parsed.Properties["tasks"].Items, &items); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(items.Required, "phase") || !slices.Contains(items.Required, "name") {
+		t.Fatalf("task item required = %v", items.Required)
 	}
 }
 

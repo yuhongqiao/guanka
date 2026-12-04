@@ -22,7 +22,7 @@ type caseListIn struct {
 	Pending     bool   `json:"pending,omitempty"`
 }
 
-func listTestCases(ctx context.Context, _ *sdkmcp.CallToolRequest, in caseListIn) (*sdkmcp.CallToolResult, any, error) {
+func listTestCases(ctx context.Context, req *sdkmcp.CallToolRequest, in caseListIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Page[app.TestCase]{}, err
@@ -30,7 +30,7 @@ func listTestCases(ctx context.Context, _ *sdkmcp.CallToolRequest, in caseListIn
 	page, err := who.svc.ListCases(ctx, who.actor, who.project, app.CaseFilter{
 		Requirement: in.Requirement, Run: in.Run, Pending: in.Pending, Limit: 50,
 	})
-	return nil, page, done(ctx, who, err)
+	return nil, page, done(ctx, req, who, err)
 }
 
 type resultIn struct {
@@ -60,7 +60,7 @@ type createCaseIn struct {
 	Steps        []caseStepIn `json:"steps"`
 }
 
-func createTestCase(ctx context.Context, _ *sdkmcp.CallToolRequest, in createCaseIn) (*sdkmcp.CallToolResult, any, error) {
+func createTestCase(ctx context.Context, req *sdkmcp.CallToolRequest, in createCaseIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.TestCase{}, err
@@ -73,7 +73,7 @@ func createTestCase(ctx context.Context, _ *sdkmcp.CallToolRequest, in createCas
 		Title: in.Title, Requirement: in.Requirement, Kind: in.Kind, Priority: in.Priority,
 		Precondition: in.Precondition, Steps: steps,
 	})
-	return nil, created, done(ctx, who, err)
+	return nil, created, done(ctx, req, who, err)
 }
 
 type createRunIn struct {
@@ -84,7 +84,7 @@ type createRunIn struct {
 	Requirements []string `json:"requirements,omitempty" jsonschema:"Requirement codes. Every active case of each one is added."`
 }
 
-func createTestRun(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRunIn) (*sdkmcp.CallToolResult, any, error) {
+func createTestRun(ctx context.Context, req *sdkmcp.CallToolRequest, in createRunIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.TestRun{}, err
@@ -92,7 +92,7 @@ func createTestRun(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRunI
 	add := app.AddCasesInput{Cases: in.Cases, Requirements: in.Requirements}
 	if in.Run != "" {
 		run, err := who.svc.AddCases(ctx, who.actor, who.project, in.Run, add)
-		return nil, run, done(ctx, who, err)
+		return nil, run, done(ctx, req, who, err)
 	}
 	owner := ""
 	if who.actor.OwnerID != uuid.Nil {
@@ -101,10 +101,10 @@ func createTestRun(ctx context.Context, _ *sdkmcp.CallToolRequest, in createRunI
 	run, err := who.svc.CreateRunWithCases(ctx, who.actor, who.project, app.RunInput{
 		Name: in.Name, Version: in.Version, OwnerID: owner,
 	}, add)
-	return nil, run, done(ctx, who, err)
+	return nil, run, done(ctx, req, who, err)
 }
 
-func recordTestResults(ctx context.Context, _ *sdkmcp.CallToolRequest, in recordResultsIn) (*sdkmcp.CallToolResult, any, error) {
+func recordTestResults(ctx context.Context, req *sdkmcp.CallToolRequest, in recordResultsIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.TestRun{}, err
@@ -114,5 +114,5 @@ func recordTestResults(ctx context.Context, _ *sdkmcp.CallToolRequest, in record
 		items = append(items, app.ResultInput{Case: item.Case, Result: item.Result, Actual: item.Actual, FileBug: item.FileBug, Severity: item.Severity})
 	}
 	run, err := who.svc.RecordResults(ctx, who.actor, who.project, in.Run, items)
-	return nil, run, done(ctx, who, err)
+	return nil, run, done(ctx, req, who, err)
 }

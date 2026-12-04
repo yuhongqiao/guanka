@@ -33,20 +33,20 @@ type getMasterDocIn struct {
 	Baseline string `json:"baseline,omitempty" jsonschema:"baseline name; omit with version for the current version"`
 }
 
-func getMasterDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in getMasterDocIn) (*sdkmcp.CallToolResult, any, error) {
+func getMasterDoc(ctx context.Context, req *sdkmcp.CallToolRequest, in getMasterDocIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.MasterDocView{}, err
 	}
 	view, err := who.svc.ReadMasterDoc(ctx, who.actor, who.project, in.Kind, in.Version, in.Baseline)
 	if err != nil {
-		return nil, app.MasterDocView{}, done(ctx, who, err)
+		return nil, app.MasterDocView{}, done(ctx, req, who, err)
 	}
 	view.HTML = ""
 	if view.Format != domain.FormatMarkdown {
 		view.Body = ""
 	}
-	return nil, view, done(ctx, who, nil)
+	return nil, view, done(ctx, req, who, nil)
 }
 
 type submitMasterDocIn struct {
@@ -58,13 +58,13 @@ type submitMasterDocIn struct {
 	FileName     string   `json:"fileName,omitempty" jsonschema:"file name, required with file"`
 }
 
-func submitMasterDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in submitMasterDocIn) (*sdkmcp.CallToolResult, any, error) {
+func submitMasterDoc(ctx context.Context, req *sdkmcp.CallToolRequest, in submitMasterDocIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.MasterDocView{}, err
 	}
 	fail := func(err error) (*sdkmcp.CallToolResult, any, error) {
-		return nil, app.MasterDocView{}, done(ctx, who, err)
+		return nil, app.MasterDocView{}, done(ctx, req, who, err)
 	}
 	hasBody := strings.TrimSpace(in.Body) != ""
 	hasFile := strings.TrimSpace(in.File) != ""
@@ -90,17 +90,17 @@ func submitMasterDoc(ctx context.Context, _ *sdkmcp.CallToolRequest, in submitMa
 	}
 	view, err := who.svc.SubmitMasterDoc(ctx, who.actor, who.project, submit)
 	if err != nil {
-		return nil, app.MasterDocView{}, done(ctx, who, err)
+		return nil, app.MasterDocView{}, done(ctx, req, who, err)
 	}
 	view.HTML = ""
-	return nil, view, done(ctx, who, nil)
+	return nil, view, done(ctx, req, who, nil)
 }
 
-func listBaselines(ctx context.Context, _ *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
+func listBaselines(ctx context.Context, req *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, []app.BaselineView{}, err
 	}
 	rows, err := who.svc.ListBaselines(ctx, who.actor, who.project)
-	return nil, rows, done(ctx, who, err)
+	return nil, rows, done(ctx, req, who, err)
 }

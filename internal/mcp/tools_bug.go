@@ -24,7 +24,7 @@ type bugListIn struct {
 	Open        bool   `json:"open,omitempty"`
 }
 
-func listBugs(ctx context.Context, _ *sdkmcp.CallToolRequest, in bugListIn) (*sdkmcp.CallToolResult, any, error) {
+func listBugs(ctx context.Context, req *sdkmcp.CallToolRequest, in bugListIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Page[app.Bug]{}, err
@@ -33,7 +33,7 @@ func listBugs(ctx context.Context, _ *sdkmcp.CallToolRequest, in bugListIn) (*sd
 		Search: in.Search, Status: in.Status, Severity: in.Severity, Assignee: in.Assignee,
 		Reporter: in.Reporter, Requirement: in.Requirement, Open: in.Open, Limit: 50,
 	})
-	return nil, page, done(ctx, who, err)
+	return nil, page, done(ctx, req, who, err)
 }
 
 type reportBugIn struct {
@@ -47,7 +47,7 @@ type reportBugIn struct {
 	Task        string `json:"task,omitempty"`
 }
 
-func reportBug(ctx context.Context, _ *sdkmcp.CallToolRequest, in reportBugIn) (*sdkmcp.CallToolResult, any, error) {
+func reportBug(ctx context.Context, req *sdkmcp.CallToolRequest, in reportBugIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Bug{}, err
@@ -56,7 +56,7 @@ func reportBug(ctx context.Context, _ *sdkmcp.CallToolRequest, in reportBugIn) (
 		Title: in.Title, Steps: in.Steps, Severity: in.Severity, Priority: in.Priority, Kind: in.Kind,
 		Version: in.Version, Requirement: in.Requirement, Task: in.Task,
 	})
-	return nil, bug, done(ctx, who, err)
+	return nil, bug, done(ctx, req, who, err)
 }
 
 type resolveBugIn struct {
@@ -66,11 +66,11 @@ type resolveBugIn struct {
 	RowVersion  int    `json:"rowVersion"`
 }
 
-func resolveBug(ctx context.Context, _ *sdkmcp.CallToolRequest, in resolveBugIn) (*sdkmcp.CallToolResult, any, error) {
+func resolveBug(ctx context.Context, req *sdkmcp.CallToolRequest, in resolveBugIn) (*sdkmcp.CallToolResult, any, error) {
 	who, err := session(ctx)
 	if err != nil {
 		return nil, app.Bug{}, err
 	}
 	bug, err := who.svc.ResolveBug(ctx, who.actor, who.project, in.Bug, in.Resolution, in.DuplicateOf, in.RowVersion)
-	return nil, bug, done(ctx, who, err)
+	return nil, bug, done(ctx, req, who, err)
 }
