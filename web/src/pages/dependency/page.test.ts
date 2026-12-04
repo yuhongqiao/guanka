@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -51,6 +52,8 @@ function page(url: URL, init: RequestInit | undefined) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  localStorage.removeItem('guanka.locale')
+  i18n.global.locale.value = 'zh-CN'
 })
 
 describe('dependency page', () => {
@@ -67,7 +70,7 @@ describe('dependency page', () => {
     )
     await vi.waitFor(() => expect(wrapper.text()).toContain('测试商户号和报文样例'))
     await vi.waitFor(() =>
-      expect(wrapper.get('[data-testid="comments-empty"]').text()).toBe('还没有评论。'),
+      expect(wrapper.get('[data-testid="comments-empty"]').text()).toBe('还没有联调记录。'),
     )
     expect(wrapper.text()).toContain('报文样例已到')
     expect(wrapper.text()).toContain('测试商户')
@@ -124,10 +127,18 @@ describe('dependency page', () => {
       '/projects/shop/dependencies/00000000-0000-0000-0000-000000000070',
     )
     await vi.waitFor(() =>
-      expect(closed.get('[data-testid="comments-empty"]').text()).toBe('还没有评论。'),
+      expect(closed.get('[data-testid="comments-empty"]').text()).toBe('还没有联调记录。'),
     )
     expect(closed.find('[data-testid="dep-comment"]').exists()).toBe(false)
     expect(closed.findAll('button').some((button) => button.text() === '发送')).toBe(false)
+    i18n.global.locale.value = 'en'
+    await vi.waitFor(() =>
+      expect(closed.get('[data-testid="comments-empty"]').text()).toBe('No integration notes yet.'),
+    )
+    expect(closed.text()).toContain('Integration notes')
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    localStorage.removeItem('guanka.locale')
     closed.unmount()
   })
 

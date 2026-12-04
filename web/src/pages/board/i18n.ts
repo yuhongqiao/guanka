@@ -79,7 +79,7 @@ const messages: LocaleMessages = {
     openTasks: 'Open tasks',
     severe: 'Open severe bugs',
     blocks: 'Blockers and dependencies',
-    blockNote: 'Blockers {blockers} · other dependencies {dependencies}',
+    blockNote: 'Blockers {blockers} · Other dependencies {dependencies}',
     dependencies: 'Dependencies',
     emptyBlockers: 'No open blockers',
     emptyDependencies: 'No external dependencies',

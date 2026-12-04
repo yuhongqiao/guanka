@@ -45,7 +45,7 @@ const messages: LocaleMessages = {
     progress: 'Progress',
     passRate: 'Pass rate',
     noRate: '—',
-    rateDetail: '{rate} · skipped {skipped} · not run {pending}',
+    rateDetail: '{rate} · Skipped {skipped} · Not run {pending}',
     any: 'Any',
     allVersion: 'All versions',
     allStatus: 'All statuses',

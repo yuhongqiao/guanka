@@ -131,6 +131,8 @@ function posted(init?: RequestInit) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  localStorage.removeItem('guanka.locale')
+  i18n.global.locale.value = 'zh-CN'
 })
 
 describe('board page', () => {
@@ -173,6 +175,11 @@ describe('board page', () => {
     expect(data.text()).toContain('规范问题 2')
     expect(data.find('a[href="/projects/shop/docs"]').exists()).toBe(true)
     expect(data.text()).toContain('阻塞 0 · 另有外部依赖 1')
+    i18n.global.locale.value = 'en'
+    await vi.waitFor(() => expect(data.text()).toContain('Blockers 0 · Other dependencies 1'))
+    i18n.global.locale.value = 'zh-CN'
+    await flushPromises()
+    localStorage.removeItem('guanka.locale')
     expect(data.find('a[href="/projects/shop/dependencies?open=1"]').exists()).toBe(true)
     expect(data.get('[data-testid="gate-requirement"]').find('[data-stamp="pass"]').exists()).toBe(
       false,

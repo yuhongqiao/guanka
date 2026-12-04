@@ -1,5 +1,6 @@
 import { DOMWrapper } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { showDateTime } from '@/lib/date'
 import { clearToasts, toasts } from '@/lib/toast'
 import { confirmButton, json, me, mountApp, stubFetch } from '@/test/mount'
@@ -47,6 +48,8 @@ function shell(url: URL) {
 afterEach(() => {
   clearToasts()
   vi.unstubAllGlobals()
+  localStorage.removeItem('guanka.locale')
+  i18n.global.locale.value = 'zh-CN'
 })
 
 describe('review status', () => {
@@ -506,5 +509,41 @@ describe('release deployments', () => {
     )
     expect(empty.get('[data-testid="review-release"]').find('th').exists()).toBe(false)
     empty.unmount()
+  })
+
+  it('capitalizes the testing counts in English', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/reviews/00000000-0000-0000-0000-000000000030')
+        ? json({
+            ...review,
+            phase: 'testing',
+            testing: [
+              {
+                requirement: 'REQ-001',
+                name: '退货',
+                caseCount: 2,
+                passed: 1,
+                failed: 0,
+                skipped: 0,
+                pending: 1,
+                passRate: 100,
+                openBugs: 0,
+              },
+            ],
+          })
+        : shell(url),
+    )
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    const wrapper = await mountApp('/projects/shop/reviews/00000000-0000-0000-0000-000000000030')
+    try {
+      await vi.waitFor(() => expect(wrapper.text()).toContain('Skipped 0'))
+      expect(wrapper.text()).toContain('Not run 1')
+      expect(wrapper.text()).not.toContain('skipped 0')
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem('guanka.locale')
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 })
