@@ -27,9 +27,18 @@ async function useLocale(page: Page, locale: 'en' | 'zh-CN') {
   await expect(page.locator('details.menu[open]')).toHaveCount(0)
 }
 
-async function fit(page: Page, path: string) {
+// The shared fixture writes zh-CN before every document. A script added later
+// runs later, so this round's language wins on the next page.goto.
+async function pinLocale(page: Page, locale: 'en' | 'zh-CN') {
+  await page.addInitScript((value) => {
+    localStorage.setItem('guanka.locale', value)
+  }, locale)
+}
+
+async function fit(page: Page, path: string, locale: 'en' | 'zh-CN') {
   await page.goto(path)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('lang', locale)
   // The kind filter's options are in the page text before the rows arrive.
   // Wait out the request, then the real loading label (it ends with an ellipsis).
   await page.waitForLoadState('networkidle')
@@ -62,7 +71,8 @@ async function fit(page: Page, path: string) {
         const parent = node.parentElement
         if (text.length >= 1 && text.length <= 12 && parent && !parent.closest('.sr-only')) {
           const rects = lineRects(node)
-          if (rects.length > 1) problems.push(`wrap ${text}`)
+          // Overview headers may break at a space. A short value still may not.
+          if (rects.length > 1 && !parent.closest('th.head-wrap')) problems.push(`wrap ${text}`)
           const rect = rects[0]
           if (rect && (rect.right > window.innerWidth + 1 || rect.left < -1)) {
             problems.push(`off ${text}`)
@@ -90,24 +100,28 @@ async function fit(page: Page, path: string) {
     for (const phrase of phrases) {
       if (!body.includes(phrase)) continue
       const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
-      let found = false
+      let exact = false
+      let insideLonger = false
       let node = walker.nextNode()
       while (node) {
         const text = (node.textContent ?? '').replace(/\s+/g, ' ').trim()
         if (text === phrase) {
           const rects = lineRects(node)
           if (rects.length > 0) {
-            found = true
+            exact = true
             if (rects.length > 1) problems.push(`phrase ${phrase}`)
             const rect = rects[0]
             if (rect && (rect.right > window.innerWidth + 1 || rect.left < -1)) {
               problems.push(`phrase-off ${phrase}`)
             }
           }
+        } else if (text.includes(phrase)) {
+          // A boundary sentence quotes the status. That is not a short value.
+          insideLonger = true
         }
         node = walker.nextNode()
       }
-      if (!found) problems.push(`missing-node ${phrase}`)
+      if (!exact && !insideLonger) problems.push(`missing-node ${phrase}`)
     }
     if (body.includes('— – —')) problems.push('empty range')
     function contentWidth(cell: Element) {
@@ -210,6 +224,15 @@ async function fit(page: Page, path: string) {
           }
         }
       }
+      const tokens = table.querySelectorAll('td.codes .code-token')
+      for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens.item(i)
+        if (!token) continue
+        if (lineRects(token).length !== 1) {
+          const text = (token.textContent ?? '').replace(/\s+/g, ' ').trim()
+          problems.push(`code-line ${text}`)
+        }
+      }
       if (table.classList.contains('delivery-table')) {
         const badges = table.querySelectorAll('td.phase .status')
         for (let i = 0; i < badges.length; i += 1) {
@@ -267,6 +290,16 @@ test('list tables fit 1280 and 1440 in both languages', async ({ page }, info) =
     name: requirementName,
     version: 'v1.0',
   })
+  const versionCodes = ['REQ-001']
+  for (let n = 2; n <= 12; n += 1) {
+    const created = (await (
+      await post(page, `/api/projects/${code}/requirements`, {
+        name: `需求${n}`,
+        version: 'v1.0',
+      })
+    ).json()) as { code: string }
+    versionCodes.push(created.code)
+  }
   await post(page, `/api/projects/${code}/requirements`, { name: poolName })
   await post(page, `/api/projects/${code}/requirements/REQ-001/tasks`, {
     phase: 'requirement',
@@ -300,7 +333,7 @@ test('list tables fit 1280 and 1440 in both languages', async ({ page }, info) =
     party: '对岸清算',
     kind: 'payment',
     needed: '报文样例',
-    requirements: ['REQ-001'],
+    requirements: versionCodes.slice(0, 8),
   })
   await post(page, `/api/projects/${code}/blockers`, {
     summary: '等对岸清算报文',
@@ -324,7 +357,7 @@ test('list tables fit 1280 and 1440 in both languages', async ({ page }, info) =
     version: 'v1.0',
     commit: 'cafebabe',
     result: 'rolled_back',
-    requirements: ['REQ-001'],
+    requirements: versionCodes,
   })
 
   const paths = [
@@ -349,8 +382,9 @@ test('list tables fit 1280 and 1440 in both languages', async ({ page }, info) =
   for (const width of [1280, 1440]) {
     await page.setViewportSize({ width, height: 900 })
     for (const locale of ['zh-CN', 'en'] as const) {
+      await pinLocale(page, locale)
       await useLocale(page, locale)
-      for (const path of paths) await fit(page, path)
+      for (const path of paths) await fit(page, path, locale)
     }
   }
 })
