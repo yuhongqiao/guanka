@@ -40,12 +40,16 @@ type Request struct {
 }
 
 // Result is the work tree after a fetch.
+// Blobs maps a path from the repository root to its git object id.
+// An empty map means the tree has no files. A nil map means the caller
+// did not ask git, so the indexer must not treat every file as unchanged.
 type Result struct {
 	Dir     string
 	Commit  string
 	Changed int
 	Author  string
 	When    time.Time
+	Blobs   map[string]string
 }
 
 // Fetch clones or updates Branch and checks that commit out. A failed first
@@ -91,12 +95,17 @@ func Fetch(ctx context.Context, req Request) (Result, error) {
 		return Result{}, err
 	}
 	author, when := headAuthor(ctx, req.Dir, env)
+	blobs, err := fileBlobs(ctx, req.Dir, env)
+	if err != nil {
+		return Result{}, err
+	}
 	return Result{
 		Dir:     req.Dir,
 		Commit:  strings.TrimSpace(string(commitOut)),
 		Changed: changed,
 		Author:  author,
 		When:    when,
+		Blobs:   blobs,
 	}, nil
 }
 
@@ -283,6 +292,32 @@ func changedCount(ctx context.Context, dir string, env []string, previous string
 		return 0, err
 	}
 	return countLines(out), nil
+}
+
+// fileBlobs reads `git ls-files -s`. quotepath is off so a Chinese path is
+// the raw bytes, not an octal escape. The object id is the blob; the file
+// itself is not hashed again.
+func fileBlobs(ctx context.Context, dir string, env []string) (map[string]string, error) {
+	out, err := runGitOutput(ctx, dir, env, "-c", "safe.directory=*", "-c", "core.quotepath=false", "ls-files", "-s")
+	if err != nil {
+		return nil, err
+	}
+	blobs := map[string]string{}
+	for _, line := range strings.Split(string(out), "\n") {
+		if line == "" {
+			continue
+		}
+		meta, rel, ok := strings.Cut(line, "\t")
+		if !ok {
+			continue
+		}
+		fields := strings.Fields(meta)
+		if len(fields) < 3 || fields[2] != "0" {
+			continue
+		}
+		blobs[rel] = fields[1]
+	}
+	return blobs, nil
 }
 
 func countLines(raw []byte) int {

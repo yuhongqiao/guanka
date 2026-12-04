@@ -47,6 +47,47 @@ func TestFetchReadsOnlyTheBranch(t *testing.T) {
 	}
 }
 
+func TestBlobsFollowFileContent(t *testing.T) {
+	src := gitRepo(t)
+	write(t, src, "docs/1_需求/REQ-001.md", "# 收银\n")
+	write(t, src, "docs/keep.txt", "same\n")
+	gitCommit(t, src, "first")
+
+	mirror := filepath.Join(t.TempDir(), uuid.NewString())
+	first, err := Fetch(context.Background(), Request{URL: src, Branch: "main", Dir: mirror})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reqBlob := first.Blobs["docs/1_需求/REQ-001.md"]
+	keepBlob := first.Blobs["docs/keep.txt"]
+	if len(reqBlob) != 40 || len(keepBlob) != 40 || reqBlob == keepBlob {
+		t.Fatalf("blobs %+v", first.Blobs)
+	}
+
+	write(t, src, "docs/keep.txt", "changed\n")
+	gitCommit(t, src, "second")
+	second, err := Fetch(context.Background(), Request{URL: src, Branch: "main", Dir: mirror, Previous: first.Commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Blobs["docs/1_需求/REQ-001.md"] != reqBlob {
+		t.Fatalf("untouched file changed object id: %s", second.Blobs["docs/1_需求/REQ-001.md"])
+	}
+	if second.Blobs["docs/keep.txt"] == keepBlob || len(second.Blobs["docs/keep.txt"]) != 40 {
+		t.Fatalf("edited file kept object id %s", second.Blobs["docs/keep.txt"])
+	}
+
+	write(t, src, "docs/keep.txt", "same\n")
+	gitCommit(t, src, "restored")
+	third, err := Fetch(context.Background(), Request{URL: src, Branch: "main", Dir: mirror, Previous: second.Commit})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Blobs["docs/keep.txt"] != keepBlob || third.Blobs["docs/1_需求/REQ-001.md"] != reqBlob {
+		t.Fatalf("restored blobs %+v, want %s and %s", third.Blobs, reqBlob, keepBlob)
+	}
+}
+
 func TestFailedCloneScrubsTheCredential(t *testing.T) {
 	token := "shop-token-not-real"
 	dir := filepath.Join(t.TempDir(), uuid.NewString())
