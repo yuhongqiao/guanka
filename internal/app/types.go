@@ -351,12 +351,21 @@ type DeliveryDeploy struct {
 
 // DeliveryBoundary is something that still cannot be accepted as done.
 // Kind is leftover, blocker, dependency, or skipped.
+// Text stays the Chinese sentence used by print and CSV.
+// Name, party, summary, waitingOn, phase, and note are the parts the page
+// translates for the signed-in language.
 type DeliveryBoundary struct {
-	Kind     string `json:"kind"`
-	Text     string `json:"text"`
-	Status   string `json:"status,omitempty"`
-	Deadline string `json:"deadline,omitempty"`
-	Needed   string `json:"needed,omitempty"`
+	Kind      string `json:"kind"`
+	Text      string `json:"text"`
+	Status    string `json:"status,omitempty"`
+	Deadline  string `json:"deadline,omitempty"`
+	Needed    string `json:"needed,omitempty"`
+	Name      string `json:"name,omitempty"`
+	Party     string `json:"party,omitempty"`
+	Summary   string `json:"summary,omitempty"`
+	WaitingOn string `json:"waitingOn,omitempty"`
+	Phase     string `json:"phase,omitempty"`
+	Note      string `json:"note,omitempty"`
 }
 
 // PlanChange is one later change to a phase's planned date.

@@ -1406,11 +1406,23 @@ components:
           type: string
         kind:
           type: string
+        name:
+          type: string
         needed:
+          type: string
+        note:
+          type: string
+        party:
+          type: string
+        phase:
           type: string
         status:
           type: string
+        summary:
+          type: string
         text:
+          type: string
+        waitingOn:
           type: string
       required:
         - kind

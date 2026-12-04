@@ -2835,9 +2835,15 @@ export interface components {
         DeliveryBoundary: {
             deadline?: string;
             kind: string;
+            name?: string;
             needed?: string;
+            note?: string;
+            party?: string;
+            phase?: string;
             status?: string;
+            summary?: string;
             text: string;
+            waitingOn?: string;
         };
         DeliveryDeploy: {
             at: string;

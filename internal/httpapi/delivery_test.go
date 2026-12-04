@@ -157,12 +157,24 @@ func TestDeliveryFlow(t *testing.T) {
 	if !hasBoundary(first, "leftover", "小票抬头以后再改") || !hasBoundary(first, "dependency", "测试商户号") {
 		t.Fatalf("boundaries %+v", first.Boundaries)
 	}
+	depBound := boundaryOf(first, "dependency")
+	if depBound.Name != "收款接口" || depBound.Party != "北境银行" || depBound.Status != "waiting" || depBound.Needed != "测试商户号" {
+		t.Fatalf("dependency boundary %+v", depBound)
+	}
 	if len(first.Deployments) != 1 || first.Deployments[0].Environment != "测试环境" || first.Deployments[0].At != "2026-11-27 16:40" || first.Backfill != "" {
 		t.Fatalf("deploy %+v backfill %q", first.Deployments, first.Backfill)
 	}
 	second := list.Items[1]
 	if second.Code != "REQ-002" || !hasBoundary(second, "skipped", "这版不做原型") || !hasBoundary(second, "blocker", "等对方接口") {
 		t.Fatalf("REQ-002 %+v", second)
+	}
+	skipBound := boundaryOf(second, "skipped")
+	if skipBound.Phase != "prototype" || skipBound.Note != "这版不做原型" {
+		t.Fatalf("skipped boundary %+v", skipBound)
+	}
+	blockBound := boundaryOf(second, "blocker")
+	if blockBound.Summary != "等对方接口" || blockBound.WaitingOn != "对方" {
+		t.Fatalf("blocker boundary %+v", blockBound)
 	}
 	if phaseStatus(first, "requirement") != "passed" || phaseStatus(second, "prototype") != "skipped" {
 		t.Fatalf("phases %+v %+v", first.Phases, second.Phases)
@@ -356,6 +368,26 @@ func hasBoundary(item deliveryBodyItem, kind, text string) bool {
 	return false
 }
 
+func boundaryOf(item deliveryBodyItem, kind string) (out struct {
+	Kind      string `json:"kind"`
+	Text      string `json:"text"`
+	Status    string `json:"status"`
+	Name      string `json:"name"`
+	Party     string `json:"party"`
+	Needed    string `json:"needed"`
+	Summary   string `json:"summary"`
+	WaitingOn string `json:"waitingOn"`
+	Phase     string `json:"phase"`
+	Note      string `json:"note"`
+}) {
+	for _, bound := range item.Boundaries {
+		if bound.Kind == kind {
+			return bound
+		}
+	}
+	return out
+}
+
 func phaseStatus(item deliveryBodyItem, phase string) string {
 	for _, row := range item.Phases {
 		if row.Phase == phase {
@@ -384,8 +416,16 @@ type deliveryBodyItem = struct {
 		At          string `json:"at"`
 	} `json:"deployments"`
 	Boundaries []struct {
-		Kind string `json:"kind"`
-		Text string `json:"text"`
+		Kind      string `json:"kind"`
+		Text      string `json:"text"`
+		Status    string `json:"status"`
+		Name      string `json:"name"`
+		Party     string `json:"party"`
+		Needed    string `json:"needed"`
+		Summary   string `json:"summary"`
+		WaitingOn string `json:"waitingOn"`
+		Phase     string `json:"phase"`
+		Note      string `json:"note"`
 	} `json:"boundaries"`
 }
 

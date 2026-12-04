@@ -297,21 +297,24 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 		})
 	}
 	for _, blocker := range blockers {
+		waiting := trim(blocker.WaitingOn)
 		text := blocker.Summary
-		if waiting := trim(blocker.WaitingOn); waiting != "" {
+		if waiting != "" {
 			text += "（等：" + waiting + "）"
 		}
 		boundaries[blocker.RequirementID] = append(boundaries[blocker.RequirementID], DeliveryBoundary{
-			Kind: "blocker", Text: text, Status: "open",
+			Kind: "blocker", Text: text, Status: "open", Summary: blocker.Summary, WaitingOn: waiting,
 		})
 	}
 	for _, dep := range deps {
+		needed := trim(dep.Needed)
 		text := dep.Name + "（" + dep.Party + "，" + dependencyStatusName(dep.Status) + "）"
-		if needed := trim(dep.Needed); needed != "" {
+		if needed != "" {
 			text += "。需要对方提供：" + needed
 		}
 		boundaries[dep.RequirementID] = append(boundaries[dep.RequirementID], DeliveryBoundary{
-			Kind: "dependency", Text: text, Status: dep.Status, Needed: trim(dep.Needed),
+			Kind: "dependency", Text: text, Status: dep.Status, Needed: needed,
+			Name: dep.Name, Party: dep.Party,
 		})
 	}
 	deployed := map[uuid.UUID][]DeliveryDeploy{}
@@ -343,11 +346,15 @@ func (s *Service) assembleDelivery(ctx context.Context, q *storedb.Queries, m me
 			}
 			phaseRows = append(phaseRows, DeliveryPhase{Phase: string(phase), Status: string(status), PassedOn: req.passedOn[phase]})
 			if status == domain.StatusSkipped {
+				note := trim(req.notes[phase])
 				text := phaseLabel(phase)
-				if note := trim(req.notes[phase]); note != "" {
+				if note != "" {
 					text += "：" + note
 				}
-				bounds = append(bounds, DeliveryBoundary{Kind: "skipped", Text: text, Status: string(status)})
+				bounds = append(bounds, DeliveryBoundary{
+					Kind: "skipped", Text: text, Status: string(status),
+					Phase: string(phase), Note: note,
+				})
 			}
 		}
 		passed, failed, cases := requirementResults(graph, row.ID, id)
