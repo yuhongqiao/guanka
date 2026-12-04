@@ -20,6 +20,10 @@ const messages: LocaleMessages = {
     cancel: '取消任务',
     cancelled: '已取消任务',
     reason: '理由',
+    discussion: '讨论',
+    history: '历史',
+    noComments: '还没有讨论。',
+    sprint: '所属迭代',
   },
   en: {
     back: 'Back to tasks',
@@ -40,6 +44,10 @@ const messages: LocaleMessages = {
     cancel: 'Cancel task',
     cancelled: 'Task cancelled',
     reason: 'Reason',
+    discussion: 'Discussion',
+    history: 'History',
+    noComments: 'No discussion yet.',
+    sprint: 'Sprint',
   },
 }
 

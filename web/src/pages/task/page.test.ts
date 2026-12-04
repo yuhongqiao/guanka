@@ -173,4 +173,88 @@ describe('task page', () => {
     expect(page.text()).not.toContain('has the business role')
     page.unmount()
   })
+
+  it('shows discussion, history, and the facts without edit permission', async () => {
+    const calls: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole: 'guest' })
+      if (url.pathname.endsWith('/comments') && init?.method === 'POST') {
+        calls.push(String(init.body))
+        return json({ id: 'c1' })
+      }
+      if (url.pathname.endsWith('/comments')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/activity')) {
+        return json({
+          items: [
+            {
+              id: 'a1',
+              action: 'task.claimed',
+              actorName: '开发助手',
+              actorKind: 'agent',
+              ownerName: '林夏',
+              label: 'T1 结账',
+              createdAt: '2026-12-01T00:00:00Z',
+              objectType: 'task',
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/')) {
+        return json({ ...task, allowedActions: ['cancel'] })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() => expect(page.text()).toContain('结账'))
+    expect(page.text()).toContain('讨论')
+    expect(page.get('[data-testid="comments-empty"]').text()).toBe('还没有讨论。')
+    expect(page.find('[data-testid="comment-body"]').exists()).toBe(false)
+    expect(page.get('[data-testid="task-history"]').text()).toContain('AI（开发助手·林夏）')
+    expect(page.get('[data-testid="task-history"]').text()).toContain('认领了 T1 结账')
+    const facts = page.get('[data-testid="task-facts"]')
+    expect(facts.text()).toContain('优先级')
+    expect(facts.text()).toContain('1')
+    expect(facts.text()).toContain('截止日期')
+    expect(facts.text()).toContain('2000-01-01')
+    expect(page.find('#plan-priority').exists()).toBe(false)
+    const cancel = page.findAll('button').find((item) => item.text() === '取消任务')
+    expect(cancel).toBeTruthy()
+    page.unmount()
+  })
+
+  it('posts a comment on the task', async () => {
+    const calls: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/comments') && init?.method === 'POST') {
+        calls.push(String(init.body))
+        return json({ id: 'c1' })
+      }
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/comments')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/activity')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/')) return json(task)
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() => expect(page.find('[data-testid="comment-body"]').exists()).toBe(true))
+    await page.get('[data-testid="comment-body"]').setValue('先看结账')
+    page
+      .get('[data-testid="comment-body"]')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() => expect(calls.length).toBeGreaterThan(0))
+    expect(JSON.parse(calls[0] ?? '{}')).toMatchObject({
+      target: 'task:00000000-0000-0000-0000-000000000021',
+      body: '先看结账',
+    })
+    page.unmount()
+  })
 })

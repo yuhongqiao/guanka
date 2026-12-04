@@ -7,6 +7,7 @@ import { api, call, postKeepalive } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import CommentBox from '@/components/CommentBox.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import Alert from '@/components/ui/alert.vue'
@@ -16,17 +17,21 @@ import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { activityPhrase, type ActivityNote } from '@/lib/activity'
+import { showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
+import { projectWritable } from '@/lib/phases'
 import { defer, succeeded } from '@/lib/toast'
 
 const route = useRoute()
 const queryClient = useQueryClient()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const taskId = computed(() => String(route.params.taskId))
 const error = ref<unknown>(null)
 const evidence = ref('')
+const comment = ref('')
 const showAssign = ref(false)
 const showCancel = ref(false)
 const assignee = ref('')
@@ -58,6 +63,37 @@ const { data: efforts } = useQuery({
       }),
     ),
 })
+const { data: projectInfo } = useQuery({
+  queryKey: computed(() => ['projects', project.value]),
+  queryFn: () =>
+    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
+})
+const { data: comments } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'comments', 'task', taskId.value]),
+  enabled: computed(() => Boolean(task.value?.id)),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/comments', {
+        params: {
+          path: { project: project.value },
+          query: { target: `task:${task.value?.id ?? ''}` },
+        },
+      }),
+    ),
+})
+const { data: history } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'activity', 'task', task.value?.id]),
+  enabled: computed(() => Boolean(task.value?.id)),
+  queryFn: () =>
+    call(
+      api.GET('/api/projects/{project}/activity', {
+        params: {
+          path: { project: project.value },
+          query: { objectType: 'task', objectId: task.value?.id, limit: '50' },
+        },
+      }),
+    ),
+})
 const { data: members } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'members']),
   queryFn: () =>
@@ -84,6 +120,28 @@ watch(
 
 function allows(action: string) {
   return task.value?.allowedActions.includes(action) ?? false
+}
+
+function phrase(action: string, label: string, note?: ActivityNote | null) {
+  return activityPhrase(action, label, translate, te, note)
+}
+
+async function sendComment() {
+  if (!task.value) return
+  error.value = null
+  try {
+    await call(
+      api.POST('/api/projects/{project}/comments', {
+        params: { path: { project: project.value } },
+        body: { target: `task:${task.value.id}`, body: comment.value },
+      }),
+    )
+    comment.value = ''
+    succeeded(translate('done.commented'))
+    await refresh()
+  } catch (err) {
+    error.value = err
+  }
 }
 
 async function refresh() {
@@ -262,7 +320,7 @@ async function cancel() {
           v-if="allows('cancel') && optimistic !== 'cancelled'"
           variant="ghost"
           @click="showCancel = true"
-          >{{ t('actions.cancel') }}</Button
+          >{{ t('task.cancel') }}</Button
         >
       </template>
       <div class="space-y-4">
@@ -306,52 +364,135 @@ async function cancel() {
             </tr>
           </tbody>
         </table>
-        <form v-if="allows('log_effort')" class="grid gap-2" @submit.prevent="logEffort">
+        <form
+          v-if="allows('log_effort')"
+          class="flex flex-col items-start gap-2"
+          @submit.prevent="logEffort"
+        >
           <h3 class="font-medium">{{ t('task.log') }}</h3>
-          <Label for="effort-hours">{{ t('task.hours') }}</Label>
-          <Input id="effort-hours" v-model="effort.hours" required />
-          <Label for="effort-date">{{ t('task.date') }}</Label>
-          <Input id="effort-date" v-model="effort.spentOn" type="date" />
-          <Label for="effort-left">{{ t('task.remaining') }}</Label>
-          <Input id="effort-left" v-model="effort.remaining" />
-          <Label for="effort-note">{{ t('task.note') }}</Label>
-          <Input id="effort-note" v-model="effort.note" />
+          <div class="flex flex-wrap items-end gap-2">
+            <div class="w-24">
+              <Label for="effort-hours">{{ t('task.hours') }}</Label>
+              <Input id="effort-hours" v-model="effort.hours" required />
+            </div>
+            <div class="w-40">
+              <Label for="effort-date">{{ t('task.date') }}</Label>
+              <Input id="effort-date" v-model="effort.spentOn" type="date" />
+            </div>
+            <div class="w-36">
+              <Label for="effort-left">{{ t('task.remaining') }}</Label>
+              <Input id="effort-left" v-model="effort.remaining" />
+            </div>
+          </div>
+          <div class="w-full">
+            <Label for="effort-note">{{ t('task.note') }}</Label>
+            <Input id="effort-note" v-model="effort.note" />
+          </div>
           <Button type="submit">{{ t('task.log') }}</Button>
         </form>
         <AttachmentList :project="project" object-type="task" :object-id="task.id" />
+        <h2 class="text-base font-semibold">{{ t('task.discussion') }}</h2>
+        <ul class="space-y-2">
+          <li
+            v-for="item in comments?.items ?? []"
+            :key="item.id"
+            class="rounded-lg border border-line p-3"
+          >
+            <p class="text-sm font-medium">
+              <ActorName :name="item.authorName" :kind="item.authorKind" :owner="item.ownerName" />
+            </p>
+            <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
+          </li>
+        </ul>
+        <p
+          v-if="comments && comments.items.length === 0"
+          class="text-sm text-muted"
+          data-testid="comments-empty"
+        >
+          {{ t('task.noComments') }}
+        </p>
+        <CommentBox
+          v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
+          v-model="comment"
+          :label="t('task.discussion')"
+          input-id="task-comment"
+          testid="comment-body"
+          @send="sendComment"
+        />
+        <h2 class="text-base font-semibold">{{ t('task.history') }}</h2>
+        <ul class="space-y-1 text-sm" data-testid="task-history">
+          <li v-for="item in history?.items ?? []" :key="item.id">
+            {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
+            <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
+            {{ phrase(item.action, item.label, item.note) }}
+          </li>
+        </ul>
       </div>
       <template #aside>
         <div class="space-y-3 py-3 text-sm">
-          <p>
-            <span class="status" :data-status="optimistic || task.status">
-              <StatusIcon :status="optimistic || task.status" />
-              {{ t(`taskStatus.${optimistic || task.status}`) }}
-            </span>
-            <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
-          </p>
-          <p>{{ task.requirement || task.version }} · {{ t(`phase.${task.phase}`) }}</p>
-          <p v-if="task.sprint" data-testid="task-sprint">
-            {{ t('tasks.sprint') }} {{ task.version }} {{ task.sprint }}
-          </p>
-          <p>
-            <ActorName
-              v-if="task.assigneeName"
-              :name="task.assigneeName"
-              :kind="task.assigneeKind"
-              :owner="task.assigneeOwner"
-            />
-            <template v-else>{{ t('tasks.unassigned') }}</template>
-          </p>
-          <p>
-            {{ t('tasks.estimate') }} {{ task.estimateHours ?? '—' }} · {{ t('tasks.spent') }}
-            {{ task.spentHours ?? '—' }} · {{ t('tasks.remaining') }}
-            {{ task.remainingHours ?? '—' }}
-          </p>
+          <dl class="space-y-2" data-testid="task-facts">
+            <div>
+              <dt class="text-muted">{{ t('tasks.status') }}</dt>
+              <dd>
+                <span class="status" :data-status="optimistic || task.status">
+                  <StatusIcon :status="optimistic || task.status" />
+                  {{ t(`taskStatus.${optimistic || task.status}`) }}
+                </span>
+                <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.requirement') }}</dt>
+              <dd>{{ task.requirement || task.version || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.phase') }}</dt>
+              <dd>{{ t(`phase.${task.phase}`) }}</dd>
+            </div>
+            <div v-if="task.sprint">
+              <dt class="text-muted">{{ t('task.sprint') }}</dt>
+              <dd data-testid="task-sprint">
+                {{ [task.version, task.sprint].filter(Boolean).join(' ') }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.assignee') }}</dt>
+              <dd>
+                <ActorName
+                  v-if="task.assigneeName"
+                  :name="task.assigneeName"
+                  :kind="task.assigneeKind"
+                  :owner="task.assigneeOwner"
+                />
+                <span v-else>—</span>
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.priority') }}</dt>
+              <dd>{{ task.priority ?? '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.due') }}</dt>
+              <dd>{{ task.dueOn || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.estimate') }}</dt>
+              <dd>{{ task.estimateHours ?? '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.spent') }}</dt>
+              <dd>{{ task.spentHours ?? '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.remaining') }}</dt>
+              <dd>{{ task.remainingHours ?? '—' }}</dd>
+            </div>
+          </dl>
           <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
           <form v-if="allows('complete')" class="grid gap-2" @submit.prevent="act('complete')">
             <Label for="task-evidence">{{ t('task.evidence') }}</Label>
             <Textarea id="task-evidence" v-model="evidence" />
-            <Button type="submit">{{ t('actions.complete') }}</Button>
+            <Button class="justify-self-start" type="submit">{{ t('actions.complete') }}</Button>
           </form>
           <form v-if="allows('edit')" class="grid gap-2" @submit.prevent="savePlan">
             <h2 class="font-medium">{{ t('task.plan') }}</h2>
@@ -363,7 +504,7 @@ async function cancel() {
             <Input id="plan-due" v-model="plan.due" type="date" />
             <Label for="plan-estimate">{{ t('tasks.estimate') }}</Label>
             <Input id="plan-estimate" v-model="plan.estimate" />
-            <Button type="submit">{{ t('actions.save') }}</Button>
+            <Button class="justify-self-start" type="submit">{{ t('actions.save') }}</Button>
           </form>
         </div>
       </template>
