@@ -244,6 +244,10 @@ describe('task page', () => {
     })
     const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
     await vi.waitFor(() => expect(page.find('[data-testid="comment-body"]').exists()).toBe(true))
+    const label = page.get('label[for="task-comment"]')
+    expect(label.classes()).toContain('sr-only')
+    expect(label.attributes('for')).toBe('task-comment')
+    expect(label.text()).toBe('讨论')
     await page.get('[data-testid="comment-body"]').setValue('先看结账')
     page
       .get('[data-testid="comment-body"]')
@@ -255,6 +259,30 @@ describe('task page', () => {
       target: 'task:00000000-0000-0000-0000-000000000021',
       body: '先看结账',
     })
+    page.unmount()
+  })
+
+  it('labels a version task with the version, not the requirement', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/comments')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/activity')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/')) {
+        return json({ ...task, requirement: '', sprint: '', ref: 'v1.0/T1' })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() => expect(page.get('[data-testid="task-facts"]').text()).toContain('版本'))
+    const facts = page.get('[data-testid="task-facts"]')
+    const labels = facts.findAll('dt').map((item) => item.text())
+    expect(labels).toContain('版本')
+    expect(labels).not.toContain('需求')
+    const row = facts.findAll('div').find((item) => item.get('dt').text() === '版本')
+    expect(row?.get('dd').text()).toBe('v1.0')
     page.unmount()
   })
 })

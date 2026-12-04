@@ -162,6 +162,10 @@ describe('bug page', () => {
     await wrapper.get('[data-testid="reactivate-reason"]').setValue('又出现了')
     await clickFoot(wrapper, '重新激活')
 
+    const label = wrapper.get('label[for="bug-comment"]')
+    expect(label.classes()).toContain('sr-only')
+    expect(label.attributes('for')).toBe('bug-comment')
+    expect(label.text()).toBe('评论')
     await wrapper.get('[data-testid="comment-body"]').setValue('看过了')
     expect(
       wrapper

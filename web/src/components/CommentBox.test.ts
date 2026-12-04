@@ -13,6 +13,7 @@ describe('comment box', () => {
     expect(button.text()).toBe('发送')
     expect((button.element as HTMLButtonElement).disabled).toBe(true)
     expect(box.get('label').text()).toBe('评论')
+    expect(box.get('label').classes()).not.toContain('sr-only')
     expect(box.get('textarea').attributes('id')).toBe('comment')
 
     await box.get('textarea').setValue('   ')
@@ -24,5 +25,20 @@ describe('comment box', () => {
     expect((box.get('button').element as HTMLButtonElement).disabled).toBe(false)
     await box.get('form').trigger('submit')
     expect(box.emitted('send')).toHaveLength(1)
+  })
+
+  it('keeps the label for the input when the heading already says it', () => {
+    const box = mount(CommentBox, {
+      props: { label: '讨论', inputId: 'task-comment', hideLabel: true },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    })
+    const label = box.get('label')
+    expect(label.classes()).toContain('sr-only')
+    expect(label.text()).toBe('讨论')
+    const input = document.querySelector('#task-comment')
+    expect(input).toBeInstanceOf(HTMLTextAreaElement)
+    expect((input as HTMLTextAreaElement).labels?.[0]?.textContent).toBe('讨论')
+    box.unmount()
   })
 })

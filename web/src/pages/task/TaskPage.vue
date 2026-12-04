@@ -414,6 +414,7 @@ async function cancel() {
         <CommentBox
           v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
           v-model="comment"
+          hide-label
           :label="t('task.discussion')"
           input-id="task-comment"
           testid="comment-body"
@@ -441,9 +442,17 @@ async function cancel() {
                 <span v-if="task.overdue" class="text-danger"> · {{ t('tasks.overdue') }}</span>
               </dd>
             </div>
-            <div>
+            <div v-if="task.requirement">
               <dt class="text-muted">{{ t('tasks.requirement') }}</dt>
-              <dd>{{ task.requirement || task.version || '—' }}</dd>
+              <dd>{{ task.requirement }}</dd>
+            </div>
+            <div v-else-if="task.version">
+              <dt class="text-muted">{{ t('tasks.version') }}</dt>
+              <dd>{{ task.version }}</dd>
+            </div>
+            <div v-else>
+              <dt class="text-muted">{{ t('tasks.requirement') }}</dt>
+              <dd>—</dd>
             </div>
             <div>
               <dt class="text-muted">{{ t('tasks.phase') }}</dt>

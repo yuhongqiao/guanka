@@ -362,6 +362,7 @@ async function sendComment() {
         <CommentBox
           v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
           v-model="comment"
+          hide-label
           :label="t('bug.comment')"
           input-id="bug-comment"
           testid="comment-body"

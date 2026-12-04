@@ -11,6 +11,7 @@ defineProps<{
   label: string
   inputId: string
   testid?: string
+  hideLabel?: boolean
 }>()
 
 const emit = defineEmits<{ send: [] }>()
@@ -25,7 +26,7 @@ function submit() {
 
 <template>
   <form class="flex flex-col items-start gap-2" @submit.prevent="submit">
-    <Label :for="inputId">{{ label }}</Label>
+    <Label :for="inputId" :class="hideLabel ? 'sr-only' : ''">{{ label }}</Label>
     <Textarea :id="inputId" v-model="model" rows="3" class="self-stretch" :data-testid="testid" />
     <Button type="submit" :disabled="empty">{{ t('actions.send') }}</Button>
   </form>
