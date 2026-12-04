@@ -96,7 +96,11 @@ describe('sprint page', () => {
 
     const board = wrapper.findAll('button').find((button) => button.text() === '看板')
     await board?.trigger('click')
-    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001/T1 做完了'))
+    await vi.waitFor(() => {
+      expect(wrapper.get('a[href*="view=board"]').attributes('href')).toContain(
+        'sprint=00000000-0000-0000-0000-0000000000s1',
+      )
+    })
     const review = wrapper.findAll('button').find((button) => button.text() === '评审')
     await review?.trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001/T1 做完了'))

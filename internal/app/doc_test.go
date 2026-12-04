@@ -91,8 +91,33 @@ func TestDocsVersionsLinksAndAttachments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if file.Filename != "shot.png" || file.ContentType != "image/png" || file.UploaderName == "" {
+	if file.Filename != "shot.png" || file.ContentType != "image/png" || file.UploaderName == "" || file.ObjectType != "requirement" {
 		t.Fatalf("upload: %+v", file)
+	}
+	task, err := svc.CreateRequirementTask(ctx, admin, "shop", req.Code, TaskInput{Phase: "requirement", Name: "写退货说明", DoneWhen: "能验收"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskFile, err := svc.UploadAttachment(ctx, admin, "shop", "task", task.ID, "task.txt", "text/plain", bytes.NewReader([]byte("task")))
+	if err != nil || taskFile.ObjectType != "task" {
+		t.Fatalf("task upload: %+v %v", taskFile, err)
+	}
+	caseRow, err := svc.CreateCase(ctx, admin, "shop", CaseInput{
+		Title: "能退货", Requirement: req.Code, Steps: []CaseStep{{Action: "点退货", Expected: "出现表单"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	caseFile, err := svc.UploadAttachment(ctx, admin, "shop", "test_case", caseRow.ID, "case.txt", "text/plain", bytes.NewReader([]byte("case")))
+	if err != nil || caseFile.ObjectType != "test_case" {
+		t.Fatalf("case upload: %+v %v", caseFile, err)
+	}
+	outsider, err := svc.CreateUser(ctx, admin, "out@example.com", "外人", otherPass, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := svc.OpenAttachment(ctx, Human(outsider.ID, SourceWeb), "shop", file.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("outsider download: %v", err)
 	}
 	if _, err := svc.UploadAttachment(ctx, guest, "shop", "requirement", req.ID, "a.txt", "text/plain", bytes.NewReader([]byte("no"))); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("guest upload: %v", err)
@@ -134,5 +159,18 @@ func TestDocsVersionsLinksAndAttachments(t *testing.T) {
 	}
 	if _, err := svc.UploadAttachment(ctx, agent, "shop", "task", uuid.New(), "x.txt", "text/plain", bytes.NewReader([]byte("x"))); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("missing task: %v", err)
+	}
+	var docActions string
+	if err := svc.pool.QueryRow(ctx, `
+		SELECT coalesce(string_agg(DISTINCT action, ','), '') FROM activity
+		WHERE project_id = (SELECT id FROM project WHERE code = 'shop')
+		  AND action IN ('doc.created', 'doc.updated', 'attachment.uploaded', 'attachment.deleted')
+	`).Scan(&docActions); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"doc.created", "doc.updated", "attachment.uploaded", "attachment.deleted"} {
+		if !strings.Contains(docActions, action) {
+			t.Fatalf("missing %s in %s", action, docActions)
+		}
 	}
 }

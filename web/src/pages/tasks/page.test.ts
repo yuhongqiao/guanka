@@ -221,6 +221,25 @@ describe('tasks page', () => {
     const options = wrapper.get('select[name="sprint"]').text()
     expect(options).toContain('v1.1 S3')
     expect(options).not.toContain('S3 S3')
+    await wrapper.get('select[name="sprint"]').setValue('current')
+    await vi.waitFor(() => {
+      const hit = vi.mocked(fetch).mock.calls.some((call) => {
+        const url = String(call[0] instanceof Request ? call[0].url : call[0])
+        return url.includes('/tasks?') && url.includes('sprint=current')
+      })
+      expect(hit).toBe(true)
+    })
+    const board = wrapper.findAll('button').find((button) => button.text() === '看板')
+    await board?.trigger('click')
+    await vi.waitFor(() => {
+      const hit = vi.mocked(fetch).mock.calls.some((call) => {
+        const url = String(call[0] instanceof Request ? call[0].url : call[0])
+        return (
+          url.includes('/tasks?') && url.includes('sprint=current') && url.includes('limit=200')
+        )
+      })
+      expect(hit).toBe(true)
+    })
     wrapper.unmount()
   })
 

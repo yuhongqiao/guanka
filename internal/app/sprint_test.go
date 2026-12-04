@@ -182,6 +182,22 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	if err := svc.RecordBurndown(ctx, time.Date(2026, 11, 29, 15, 0, 0, 0, time.Local)); err != nil {
 		t.Fatal(err)
 	}
+	var versionRows int
+	var v1Tasks int32
+	if err := svc.pool.QueryRow(ctx, `
+		SELECT count(*) FROM burndown_snapshot b
+		JOIN version v ON v.id = b.version_id
+		WHERE v.project_id = (SELECT id FROM project WHERE code = 'shop') AND b.sprint_id IS NULL
+	`).Scan(&versionRows); err != nil || versionRows != 2 {
+		t.Fatalf("version burndown rows %d %v", versionRows, err)
+	}
+	if err := svc.pool.QueryRow(ctx, `
+		SELECT b.remaining_tasks FROM burndown_snapshot b
+		JOIN version v ON v.id = b.version_id
+		WHERE v.code = 'v1.0' AND b.sprint_id IS NULL
+	`).Scan(&v1Tasks); err != nil || v1Tasks < 1 {
+		t.Fatalf("v1 remaining %d %v", v1Tasks, err)
+	}
 	points, err := svc.SprintBurndown(ctx, admin, "shop", started.ID.String())
 	if err != nil || len(points) != 1 || points[0].Day != "2026-11-29" || points[0].RemainingTasks < 1 {
 		t.Fatalf("burndown = %+v %v", points, err)
@@ -192,6 +208,13 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	points, err = svc.SprintBurndown(ctx, admin, "shop", started.ID.String())
 	if err != nil || len(points) != 1 {
 		t.Fatalf("second snapshot = %+v %v", points, err)
+	}
+	if err := svc.pool.QueryRow(ctx, `
+		SELECT count(*) FROM burndown_snapshot b
+		JOIN version v ON v.id = b.version_id
+		WHERE v.project_id = (SELECT id FROM project WHERE code = 'shop') AND b.sprint_id IS NULL
+	`).Scan(&versionRows); err != nil || versionRows != 2 {
+		t.Fatalf("same-day version rows %d %v", versionRows, err)
 	}
 
 	notes := "这周把退货讲清楚了"
@@ -299,6 +322,19 @@ func TestSprintsMethodologyAndBurndown(t *testing.T) {
 	}
 	if _, err := svc.CreateSprint(ctx, admin, "shop", SprintInput{Version: "v2.0", Name: "关掉的版本"}); !isCode(err, domain.CodeVersionClosed) {
 		t.Fatalf("closed version: %v", err)
+	}
+	var sprintActions string
+	if err := svc.pool.QueryRow(ctx, `
+		SELECT coalesce(string_agg(DISTINCT action, ','), '')
+		FROM activity
+		WHERE project_id = (SELECT id FROM project WHERE code = 'shop') AND action LIKE 'sprint.%'
+	`).Scan(&sprintActions); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"sprint.created", "sprint.planned", "sprint.started", "sprint.closed", "sprint.updated", "sprint.action", "sprint.settings"} {
+		if !strings.Contains(sprintActions, action) {
+			t.Fatalf("missing %s in %s", action, sprintActions)
+		}
 	}
 }
 

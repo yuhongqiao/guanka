@@ -156,8 +156,10 @@ func TestBugWorkflow(t *testing.T) {
 		t.Fatalf("comments: %+v %v", comments, err)
 	}
 	feed, err := svc.ListActivity(ctx, admin, "shop", ActivityFilter{ObjectType: "bug", ObjectID: &opened.ID})
-	if err != nil || !hasAction(feed.Items, "bug.reported") || !hasAction(feed.Items, "bug.reactivated") {
-		t.Fatalf("activity: %+v %v", feed.Items, err)
+	for _, action := range []string{"bug.reported", "bug.assigned", "bug.updated", "bug.resolved", "bug.closed", "bug.reactivated"} {
+		if err != nil || !hasAction(feed.Items, action) {
+			t.Fatalf("activity %s: %+v %v", action, feed.Items, err)
+		}
 	}
 	file, err := svc.UploadAttachment(ctx, business, "shop", "bug", opened.ID, "shot.png", "image/png", bytes.NewReader([]byte("png")))
 	if err != nil || file.ObjectType != "bug" {
@@ -174,6 +176,10 @@ func TestBugWorkflow(t *testing.T) {
 	open, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Open: true, Severity: "1"})
 	if err != nil || open.Total != 1 || open.Items[0].Code != opened.Code {
 		t.Fatalf("open severe: %+v %v", open, err)
+	}
+	filtered, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Version: "v1.0", Requirement: "REQ-001", Kind: "code", Priority: "1"})
+	if err != nil || filtered.Total != 1 || filtered.Items[0].Code != opened.Code {
+		t.Fatalf("version requirement kind priority: %+v %v", filtered, err)
 	}
 	csv, err := svc.ExportBugs(ctx, admin, "shop", BugFilter{Search: "收银台"})
 	if err != nil || !strings.Contains(csv, opened.Code) || !strings.HasPrefix(csv, "code,title,") {

@@ -186,8 +186,13 @@ func TestEnvironmentHTTP(t *testing.T) {
 
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/activity?limit=200", "", cookie))
 	activity := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(activity, "credential.revealed") || strings.Contains(activity, testSecret) || strings.Contains(activity, "north-cert") {
-		t.Fatalf("activity %d %s", rec.Code, activity)
+	for _, action := range []string{"environment.created", "deployment.recorded", "credential.created", "credential.revealed"} {
+		if rec.Code != http.StatusOK || !strings.Contains(activity, action) {
+			t.Fatalf("activity %s %d %s", action, rec.Code, activity)
+		}
+	}
+	if strings.Contains(activity, testSecret) || strings.Contains(activity, "north-cert") {
+		t.Fatalf("activity kept a secret %s", activity)
 	}
 }
 

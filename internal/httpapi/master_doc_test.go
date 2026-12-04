@@ -179,6 +179,14 @@ func TestMasterDocFlow(t *testing.T) {
 	if third.Version != 3 || third.HTML != "" || !strings.Contains(third.Body, "AI 补了一句") {
 		t.Fatalf("mcp submit %+v", third)
 	}
+	current := masterTool[app.MasterDocView](t, session, "get_master_doc", map[string]any{"kind": "design"})
+	if current.Version != 3 || current.HTML != "" || !strings.Contains(current.Body, "AI 补了一句") {
+		t.Fatalf("get current %+v", current)
+	}
+	listedBaselines := masterTool[[]app.BaselineView](t, session, "list_baselines", nil)
+	if baselineNamed(t, listedBaselines, "v1.1").Name != "v1.1" {
+		t.Fatal("list_baselines missed v1.1")
+	}
 	refused, err := session.CallTool(t.Context(), &sdkmcp.CallToolParams{
 		Name: "submit_master_doc", Arguments: map[string]any{"kind": "design", "note": "", "body": "# 没说明"},
 	})
@@ -193,6 +201,10 @@ func TestMasterDocFlow(t *testing.T) {
 	var violation *domain.Violation
 	if !errors.As(err, &violation) || violation.Code != domain.CodeForbidden {
 		t.Fatalf("agent baseline %v", err)
+	}
+	feed := string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/activity?limit=200", ""))
+	if !strings.Contains(feed, "master_doc.submitted") || !strings.Contains(feed, "baseline.created") {
+		t.Fatalf("activity %s", feed)
 	}
 }
 

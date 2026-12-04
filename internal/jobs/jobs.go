@@ -28,6 +28,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	return err
 }
 
+// repoSyncEvery is the fallback fetch. Webhooks are the usual path.
+const repoSyncEvery = 5 * time.Minute
+
 // Start migrates, then runs workers until ctx is cancelled. The caller Stops the client.
 // record writes the daily burndown. It runs once at startup and again at each local midnight.
 // syncRepos fetches every bound repository every five minutes. It does not run at startup.
@@ -43,7 +46,7 @@ func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, record 
 	if syncRepos != nil {
 		river.AddWorker(workers, &repoSyncWorker{sync: syncRepos})
 		periodic = append(periodic, river.NewPeriodicJob(
-			river.PeriodicInterval(5*time.Minute),
+			river.PeriodicInterval(repoSyncEvery),
 			func() (river.JobArgs, *river.InsertOpts) { return RepoSyncArgs{}, nil },
 			&river.PeriodicJobOpts{RunOnStart: false},
 		))

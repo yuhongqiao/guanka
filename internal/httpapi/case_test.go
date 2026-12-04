@@ -102,6 +102,10 @@ func TestCaseAndRunHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":"TR-1"`) || !strings.Contains(rec.Body.String(), `"status":"not_started"`) {
 		t.Fatalf("create run %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodPatch, "/api/projects/shop/test-runs/TR-1", `{"name":"第一轮退货","startsOn":"2026-12-01","endsOn":"2026-12-02"}`, cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"name":"第一轮退货"`) {
+		t.Fatalf("rename run %d %s", rec.Code, rec.Body.String())
+	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/lookup?code=tr-1", "", cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"kind":"run"`) {
 		t.Fatalf("lookup run %d %s", rec.Code, rec.Body.String())
@@ -185,8 +189,10 @@ func TestCaseAndRunHTTP(t *testing.T) {
 	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/activity?limit=200", "", cookie))
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, "test_case.created") || !strings.Contains(body, "test_run.executed") || !strings.Contains(body, "test_run.bug_filed") || !strings.Contains(body, "test_run.completed") {
-		t.Fatalf("activity %d %s", rec.Code, body)
+	for _, action := range []string{"test_case.created", "test_case.updated", "test_run.created", "test_run.updated", "test_run.cases_added", "test_run.executed", "test_run.bug_filed", "test_run.completed"} {
+		if rec.Code != http.StatusOK || !strings.Contains(body, action) {
+			t.Fatalf("activity %s %d %s", action, rec.Code, body)
+		}
 	}
 
 	guest := memberCookie(t, handler, cookie, "guest@example.com", "访客", "guest", "192.0.2.91")

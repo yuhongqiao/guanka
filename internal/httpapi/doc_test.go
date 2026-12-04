@@ -68,6 +68,10 @@ func TestDocAndAttachmentHTTP(t *testing.T) {
 	if !strings.Contains(rec.Header().Get("Content-Disposition"), "note.txt") || rec.Body.String() != "hello" {
 		t.Fatalf("file %q %s", rec.Header().Get("Content-Disposition"), rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/attachments/"+file.ID, "", nil))
+	if rec.Code != http.StatusUnauthorized || decodeError(t, rec).Code != "UNAUTHENTICATED" {
+		t.Fatalf("anonymous download %d %s", rec.Code, rec.Body.String())
+	}
 }
 
 func attachmentRequest(t *testing.T, docID string, cookie *http.Cookie, header bool) *http.Request {
