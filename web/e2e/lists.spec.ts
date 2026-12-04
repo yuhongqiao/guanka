@@ -44,7 +44,7 @@ async function fit(page: Page, path: string, locale: 'en' | 'zh-CN') {
   await page.waitForLoadState('networkidle')
   await expect(page.getByText('加载中…', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0)
-  const report = await page.evaluate(() => {
+  const report = await page.evaluate((currentPath: string) => {
     const problems: string[] = []
     if (document.documentElement.scrollWidth > window.innerWidth) {
       problems.push(`width ${document.documentElement.scrollWidth}`)
@@ -59,6 +59,26 @@ async function fit(page: Page, path: string, locale: 'en' | 'zh-CN') {
         if (rect) rects.push(rect)
       }
       return rects
+    }
+    function lineCount(el: Element) {
+      const tops: number[] = []
+      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+      let node = walker.nextNode()
+      while (node) {
+        const parent = node.parentElement
+        if (!parent || parent.closest('.sr-only') || !(node.textContent || '').trim()) {
+          node = walker.nextNode()
+          continue
+        }
+        const rects = lineRects(node)
+        for (let i = 0; i < rects.length; i += 1) {
+          const rect = rects[i]
+          if (!rect || rect.height < 1 || rect.width < 0.5) continue
+          if (!tops.some((top) => Math.abs(top - rect.top) < 3)) tops.push(rect.top)
+        }
+        node = walker.nextNode()
+      }
+      return tops.length
     }
     const nodes = document.querySelectorAll('td, th')
     for (let i = 0; i < nodes.length; i += 1) {
@@ -224,13 +244,37 @@ async function fit(page: Page, path: string, locale: 'en' | 'zh-CN') {
           }
         }
       }
-      const tokens = table.querySelectorAll('td.codes .code-token')
+      const tokens = table.querySelectorAll('.code-token')
       for (let i = 0; i < tokens.length; i += 1) {
         const token = tokens.item(i)
         if (!token) continue
         if (lineRects(token).length !== 1) {
           const text = (token.textContent ?? '').replace(/\s+/g, ' ').trim()
           problems.push(`code-line ${text}`)
+        }
+      }
+      if (currentPath.endsWith('/environments')) {
+        let dozen = false
+        const cells = table.querySelectorAll('td.primary')
+        for (let i = 0; i < cells.length; i += 1) {
+          const cell = cells.item(i)
+          if (!cell || cell.querySelectorAll('.code-token').length !== 12) continue
+          dozen = true
+          const lines = lineCount(cell)
+          if (lines > 2) problems.push(`release-lines ${lines}`)
+          if (cell.scrollHeight > cell.clientHeight + 1) problems.push('release-clip')
+        }
+        if (!dozen) problems.push('release-codes-missing')
+      }
+      if (currentPath.endsWith('/dependencies')) {
+        const cells = table.querySelectorAll('td.codes')
+        if (cells.length === 0) problems.push('dep-codes-missing')
+        for (let i = 0; i < cells.length; i += 1) {
+          const cell = cells.item(i)
+          if (!cell) continue
+          const lines = lineCount(cell)
+          if (lines > 2) problems.push(`dep-lines ${lines}`)
+          if (cell.scrollHeight > cell.clientHeight + 1) problems.push('dep-clip')
         }
       }
       if (table.classList.contains('delivery-table')) {
@@ -266,7 +310,7 @@ async function fit(page: Page, path: string, locale: 'en' | 'zh-CN') {
       }
     }
     return problems.slice(0, 12).join('\n')
-  })
+  }, path)
   expect(report, path).toBe('')
 }
 
