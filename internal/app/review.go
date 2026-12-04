@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"sort"
 	"strings"
 	"time"
 
@@ -96,6 +97,7 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 			return v
 		}
 		ids := make([]uuid.UUID, 0, len(in.Items))
+		codes := make([]string, 0, len(in.Items))
 		phaseRows := make([]storedb.RequirementPhase, 0, len(in.Items))
 		var details []domain.Detail
 		for _, item := range in.Items {
@@ -125,6 +127,7 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 				details = append(details, v.Details...)
 			}
 			ids = append(ids, req.ID)
+			codes = append(codes, req.Code)
 			phaseRows = append(phaseRows, row)
 		}
 		versionRows, err := q.ListVersionReviewTasks(ctx, storedb.ListVersionReviewTasksParams{VersionID: locked.ID, Phase: in.Phase})
@@ -152,14 +155,22 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 		if err != nil {
 			return err
 		}
+		snaps, err := s.reviewSnapshots(ctx, q, m.Project.ID, codes)
+		if err != nil {
+			return err
+		}
 		for i, id := range ids {
 			links := cleaned[i]
 			raw, err := json.Marshal(links)
 			if err != nil {
 				return err
 			}
+			var snapshot []byte
+			if snaps != nil {
+				snapshot = snaps[i]
+			}
 			if err := q.InsertReviewItem(ctx, storedb.InsertReviewItemParams{
-				ReviewID: review.ID, RequirementID: id, ArtifactLinks: raw,
+				ReviewID: review.ID, RequirementID: id, ArtifactLinks: raw, Snapshot: snapshot,
 			}); err != nil {
 				return err
 			}
@@ -646,6 +657,9 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		}
 		viewItems = append(viewItems, viewItem)
 	}
+	if err := s.attachReviewFiles(ctx, q, m.Project.ID, items, viewItems); err != nil {
+		return Review{}, err
+	}
 	if err := s.attachResolvedBugs(ctx, q, m.Project.ID, row.Phase, items, viewItems); err != nil {
 		return Review{}, err
 	}
@@ -785,6 +799,150 @@ func (s *Service) reviewView(ctx context.Context, q *storedb.Queries, actor Acto
 		view.ProductionDeployments = deployed
 	}
 	return view, nil
+}
+
+const (
+	reviewFileUnchanged = "unchanged"
+	reviewFileChanged   = "changed"
+	reviewFileDeleted   = "deleted"
+	reviewFileAdded     = "added"
+)
+
+// storedFile is one repository file saved on review_item.snapshot.
+type storedFile struct {
+	Path   string `json:"path"`
+	Kind   string `json:"kind"`
+	Title  string `json:"title"`
+	Blob   string `json:"blob"`
+	Commit string `json:"commit"`
+}
+
+// reviewSnapshots stores the files linked to each requirement. A project with
+// no repository returns nil, and the column stays NULL. A requirement with no
+// linked files stores an empty list, so a file linked later counts as added.
+func (s *Service) reviewSnapshots(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, codes []string) ([][]byte, error) {
+	repo, err := q.GetRepoByProject(ctx, projectID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.ListArtifacts(ctx, repo.ID)
+	if err != nil {
+		return nil, err
+	}
+	grouped := map[string][]storedFile{}
+	for _, row := range rows {
+		file := storedFile{Path: row.Path, Kind: row.Kind, Title: row.Title, Blob: row.BlobID, Commit: row.CommitID}
+		for _, code := range domain.SplitCodes(row.RequirementCode) {
+			grouped[code] = append(grouped[code], file)
+		}
+	}
+	out := make([][]byte, len(codes))
+	for i, code := range codes {
+		files := grouped[code]
+		if files == nil {
+			files = []storedFile{}
+		}
+		sort.Slice(files, func(a, b int) bool { return files[a].Path < files[b].Path })
+		raw, err := json.Marshal(files)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = raw
+	}
+	return out, nil
+}
+
+// attachReviewFiles compares each stored snapshot with the files from the
+// latest sync. A NULL snapshot is left out and is not treated as "added".
+func (s *Service) attachReviewFiles(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, items []storedb.ListReviewItemsRow, view []ReviewItem) error {
+	if !anySnapshot(items) {
+		return nil
+	}
+	byPath := map[string]storedb.ListArtifactsRow{}
+	byCode := map[string][]storedb.ListArtifactsRow{}
+	repo, err := q.GetRepoByProject(ctx, projectID)
+	if err == nil {
+		rows, err := q.ListArtifacts(ctx, repo.ID)
+		if err != nil {
+			return err
+		}
+		for _, row := range rows {
+			byPath[row.Path] = row
+			for _, code := range domain.SplitCodes(row.RequirementCode) {
+				byCode[code] = append(byCode[code], row)
+			}
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	var syncedAt *time.Time
+	last, err := s.lastSync(ctx, q, projectID)
+	if err != nil {
+		return err
+	}
+	if last != nil {
+		syncedAt = &last.SyncedAt
+	}
+	for i, item := range items {
+		if !snapshotStored(item.Snapshot) {
+			continue
+		}
+		var stored []storedFile
+		if err := json.Unmarshal(item.Snapshot, &stored); err != nil {
+			return err
+		}
+		view[i].Files = compareSnapshot(stored, byPath, byCode[item.Code])
+		view[i].SyncedAt = syncedAt
+	}
+	return nil
+}
+
+func anySnapshot(items []storedb.ListReviewItemsRow) bool {
+	for _, item := range items {
+		if snapshotStored(item.Snapshot) {
+			return true
+		}
+	}
+	return false
+}
+
+func snapshotStored(raw []byte) bool {
+	text := strings.TrimSpace(string(raw))
+	return text != "" && text != "null"
+}
+
+func compareSnapshot(stored []storedFile, byPath map[string]storedb.ListArtifactsRow, current []storedb.ListArtifactsRow) []ReviewFile {
+	seen := map[string]struct{}{}
+	out := make([]ReviewFile, 0, len(stored)+len(current))
+	for _, file := range stored {
+		seen[file.Path] = struct{}{}
+		status := reviewFileUnchanged
+		currentCommit := ""
+		now, ok := byPath[file.Path]
+		if !ok {
+			status = reviewFileDeleted
+		} else if now.BlobID != file.Blob {
+			status = reviewFileChanged
+			currentCommit = now.CommitID
+		}
+		out = append(out, ReviewFile{
+			Path: file.Path, Kind: file.Kind, Title: file.Title,
+			Commit: file.Commit, Status: status, CurrentCommit: currentCommit,
+		})
+	}
+	for _, row := range current {
+		if _, ok := seen[row.Path]; ok {
+			continue
+		}
+		out = append(out, ReviewFile{
+			Path: row.Path, Kind: row.Kind, Title: row.Title, Status: reviewFileAdded,
+		})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
 }
 
 // attachResolvedBugs reminds, on a testing or release review, which covered

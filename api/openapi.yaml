@@ -4444,9 +4444,34 @@ components:
         - allowedActions
         - createdAt
       type: object
+    ReviewFile:
+      additionalProperties: false
+      properties:
+        commit:
+          type: string
+        currentCommit:
+          type: string
+        kind:
+          type: string
+        path:
+          type: string
+        status:
+          type: string
+        title:
+          type: string
+      required:
+        - path
+        - kind
+        - title
+        - status
+      type: object
     ReviewItem:
       additionalProperties: false
       properties:
+        files:
+          items:
+            $ref: "#/components/schemas/ReviewFile"
+          type: array
         links:
           items:
             type: string
@@ -4463,6 +4488,9 @@ components:
           items:
             type: string
           type: array
+        syncedAt:
+          format: date-time
+          type: string
         tasks:
           items:
             $ref: "#/components/schemas/ReviewTask"

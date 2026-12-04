@@ -600,6 +600,38 @@ func deliveryDocument(view Delivery) render.DeliveryDoc {
 	}
 }
 
+func reviewFileDocs(files []ReviewFile) []render.ReviewFileDoc {
+	if len(files) == 0 {
+		return nil
+	}
+	out := make([]render.ReviewFileDoc, 0, len(files))
+	for _, file := range files {
+		label := strings.TrimSpace(file.Title)
+		if label == "" {
+			label = file.Path
+		}
+		out = append(out, render.ReviewFileDoc{Label: label, Commit: file.Commit, Note: reviewFileNote(file)})
+	}
+	return out
+}
+
+func reviewFileNote(file ReviewFile) string {
+	switch file.Status {
+	case reviewFileChanged:
+		note := "申请后又改过 / Changed after the request"
+		if file.CurrentCommit != "" {
+			note += "（现在 / now " + file.CurrentCommit + "）"
+		}
+		return note
+	case reviewFileDeleted:
+		return "已删除 / Deleted"
+	case reviewFileAdded:
+		return "申请后新增 / Added after the request"
+	default:
+		return ""
+	}
+}
+
 func leftoverLines(left DeliveryLeftover) []string {
 	lines := make([]string, 0, len(left.Bugs)+len(left.Dependencies)+len(left.Removed)+len(left.OpenRequirements))
 	for _, bug := range left.Bugs {
@@ -627,7 +659,9 @@ func leftoverLines(left DeliveryLeftover) []string {
 func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLeftover) render.ReviewDoc {
 	items := make([]render.ReviewItemDoc, 0, len(view.Items))
 	for _, item := range view.Items {
-		items = append(items, render.ReviewItemDoc{Code: item.Requirement, Name: item.Name, Links: item.Links})
+		items = append(items, render.ReviewItemDoc{
+			Code: item.Requirement, Name: item.Name, Links: item.Links, Files: reviewFileDocs(item.Files),
+		})
 	}
 	votes := make([]render.ReviewVoteDoc, 0, len(view.Approvers))
 	for _, vote := range view.Approvers {

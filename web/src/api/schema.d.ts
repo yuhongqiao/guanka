@@ -4005,13 +4005,24 @@ export interface components {
             testing: components["schemas"]["TestingFact"][];
             version: string;
         };
+        ReviewFile: {
+            commit?: string;
+            currentCommit?: string;
+            kind: string;
+            path: string;
+            status: string;
+            title: string;
+        };
         ReviewItem: {
+            files?: components["schemas"]["ReviewFile"][];
             links: string[];
             masterDocHint?: components["schemas"]["MasterHint"];
             name: string;
             noAcceptance?: boolean;
             requirement: string;
             resolvedBugs?: string[];
+            /** Format: date-time */
+            syncedAt?: string;
             tasks: components["schemas"]["ReviewTask"][];
         };
         ReviewNeighbor: {

@@ -618,7 +618,7 @@ func (s *Service) replaceArtifacts(ctx context.Context, q *storedb.Queries, targ
 		if err := q.UpsertArtifact(ctx, storedb.UpsertArtifactParams{
 			RepoID: target.ID, Path: file.Path, Kind: domain.Classify(target.Convention, file.Path),
 			Title: title, RequirementCode: domain.JoinCodes(domain.RequirementCodes(path.Base(file.Path), file.Body)),
-			CommitID: result.Commit, Author: author, CommittedAt: when,
+			BlobID: blobOf(result.Blobs, target.DocDir, file.Path), CommitID: result.Commit, Author: author, CommittedAt: when,
 		}); err != nil {
 			return err
 		}
@@ -632,6 +632,23 @@ func (s *Service) replaceArtifacts(ctx context.Context, q *storedb.Queries, targ
 		}
 	}
 	return nil
+}
+
+// blobOf looks up the git object id. Paths in the index are relative to the
+// document directory; ls-files paths are relative to the repository root.
+// A missing map, or a directory entry git does not list, returns "" so the
+// upsert still records this sync's commit.
+func blobOf(blobs map[string]string, docDir, rel string) string {
+	if len(blobs) == 0 {
+		return ""
+	}
+	rel = strings.TrimPrefix(filepath.ToSlash(rel), "/")
+	dir := strings.Trim(filepath.ToSlash(strings.TrimSpace(docDir)), "/")
+	key := rel
+	if dir != "" && dir != "." {
+		key = dir + "/" + rel
+	}
+	return blobs[key]
 }
 
 func (s *Service) reconcileLint(ctx context.Context, q *storedb.Queries, repoID uuid.UUID, issues []domain.LintIssue) error {

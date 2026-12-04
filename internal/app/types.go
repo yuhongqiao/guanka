@@ -567,14 +567,32 @@ type Rejection struct {
 }
 
 // ReviewItem is one requirement covered by a review, with the links typed at request time.
+// Files is omitted when no snapshot was stored. SyncedAt is the latest sync those
+// statuses were compared with.
 type ReviewItem struct {
 	Requirement   string       `json:"requirement"`
 	Name          string       `json:"name"`
 	Links         []string     `json:"links"`
+	Files         []ReviewFile `json:"files,omitempty"`
+	SyncedAt      *time.Time   `json:"syncedAt,omitempty"`
 	MasterDocHint *MasterHint  `json:"masterDocHint,omitempty"`
 	ResolvedBugs  []string     `json:"resolvedBugs,omitempty"`
 	NoAcceptance  bool         `json:"noAcceptance,omitempty"`
 	Tasks         []ReviewTask `json:"tasks"`
+}
+
+// ReviewFile is one repository file associated with a covered requirement.
+// Commit is the commit stored when the review was requested. It is empty for a
+// file that became associated only after the request.
+// Status is unchanged, changed, deleted, or added.
+// CurrentCommit is set when Status is changed.
+type ReviewFile struct {
+	Path          string `json:"path"`
+	Kind          string `json:"kind"`
+	Title         string `json:"title"`
+	Commit        string `json:"commit,omitempty"`
+	Status        string `json:"status"`
+	CurrentCommit string `json:"currentCommit,omitempty"`
 }
 
 // ReviewTask is one task of a covered requirement in the review's phase.
