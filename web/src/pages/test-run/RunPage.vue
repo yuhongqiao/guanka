@@ -509,7 +509,9 @@ async function saveRun() {
             </fieldset>
             <Label for="actual">
               {{ t('test-run.actual') }}
-              <span v-if="draft === 'fail'">{{ t('test-run.required') }}</span>
+              <span v-if="draft === 'fail'" class="field-required">{{
+                t('test-run.required')
+              }}</span>
             </Label>
             <Textarea id="actual" v-model="actual" data-testid="actual" />
             <p v-if="draft === 'fail'" class="text-sm" data-testid="fail-actual">

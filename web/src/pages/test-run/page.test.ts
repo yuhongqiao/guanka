@@ -312,7 +312,9 @@ describe('test run page', () => {
     expect(wrapper.get('[data-testid="fail-actual"]').text()).toContain(
       '失败要写实际结果，开发才知道哪里不对。',
     )
-    expect(wrapper.text()).toContain('必填')
+    const mark = wrapper.get('label[for="actual"] .field-required')
+    expect(mark.text()).toBe('必填')
+    expect(mark.classes()).toContain('field-required')
     expect(wrapper.get('[data-testid="save-result"]').attributes('disabled')).toBeDefined()
     await wrapper.get('[data-testid="actual"]').setValue('按钮没反应')
     await wrapper.get('[data-testid="file-bug"]').setValue(true)

@@ -612,12 +612,14 @@ async function withdraw() {
             </thead>
             <tbody>
               <tr v-for="item in review.productionDeployments" :key="item.id" class="border-b">
-                <td class="p-2">{{ item.environment }}</td>
-                <td class="p-2">
+                <td class="whitespace-nowrap p-2">{{ item.environment }}</td>
+                <td class="whitespace-nowrap p-2">
                   {{ showDateTime(item.deployedAt) }}
                 </td>
-                <td class="p-2">{{ t(`environments.results.${item.result}`) }}</td>
-                <td class="p-2">
+                <td class="whitespace-nowrap p-2">
+                  {{ t(`environments.results.${item.result}`) }}
+                </td>
+                <td class="whitespace-nowrap p-2">
                   <template v-if="item.version || item.commit">
                     <span v-if="item.version">{{ item.version }}</span>{{
                       item.version && item.commit ? ' ' : ''
@@ -631,7 +633,7 @@ async function withdraw() {
                   </template>
                   <template v-else>—</template>
                 </td>
-                <td class="p-2">
+                <td class="whitespace-nowrap p-2">
                   <ActorName
                     v-if="item.actorName"
                     :name="item.actorName"
@@ -711,7 +713,7 @@ async function withdraw() {
           </template>
           <Label for="vote-comment">
             {{ t('review.comment') }}
-            <span v-if="conclusion === 'reject'" class="text-danger">{{
+            <span v-if="conclusion === 'reject'" class="field-required">{{
               t('review.required')
             }}</span>
           </Label>

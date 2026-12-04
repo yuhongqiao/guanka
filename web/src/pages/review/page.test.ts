@@ -380,6 +380,10 @@ describe('review ballot', () => {
       (wrapper.get('input[name="criterion-0"][value="pass"]').element as HTMLInputElement).checked,
     ).toBe(true)
     expect((wrapper.get('button[type="submit"]').element as HTMLButtonElement).disabled).toBe(false)
+    await wrapper.get('input[name="conclusion"][value="reject"]').setValue(true)
+    const mark = wrapper.get('label[for="vote-comment"] .field-required')
+    expect(mark.text()).toBe('必填')
+    expect(mark.classes()).toContain('field-required')
     wrapper.unmount()
   })
 
@@ -485,6 +489,8 @@ describe('release deployments', () => {
     expect(table.get('td.whitespace-pre-wrap').element.textContent).toContain(
       '已发到生产\n回滚点 abc',
     )
+    expect(table.findAll('tbody td')[2]?.classes()).toContain('whitespace-nowrap')
+    expect(table.findAll('tbody td')[0]?.classes()).toContain('whitespace-nowrap')
     page.unmount()
 
     stubFetch((url) =>

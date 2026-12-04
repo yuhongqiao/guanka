@@ -467,27 +467,29 @@ async function recordDeployment() {
           </thead>
           <tbody>
             <tr v-for="row in releases" :key="row.id" class="border-b">
-              <td class="p-2">{{ showWhen(row.deployedAt, new Date(), t('time.yesterday')) }}</td>
-              <td class="p-2">{{ row.environment }}</td>
-              <td class="p-2">{{ row.version || t('states.none') }}</td>
-              <td class="p-2">
+              <td class="whitespace-nowrap p-2">
+                {{ showWhen(row.deployedAt, new Date(), t('time.yesterday')) }}
+              </td>
+              <td class="whitespace-nowrap p-2">{{ row.environment }}</td>
+              <td class="whitespace-nowrap p-2">{{ row.version || t('states.none') }}</td>
+              <td class="whitespace-nowrap p-2">
                 <span class="commit-ref" data-testid="release-commit" :title="row.commit">{{
                   shortCommit(row.commit)
                 }}</span>
               </td>
-              <td class="p-2">
+              <td class="whitespace-nowrap p-2">
                 <ActorName
                   :name="row.actorName ?? ''"
                   :kind="row.actorKind"
                   :owner="row.actorOwner"
                 />
               </td>
-              <td class="p-2">{{ named('results', row.result) }}</td>
+              <td class="whitespace-nowrap p-2">{{ named('results', row.result) }}</td>
               <td class="p-2">
                 <RouterLink
                   v-for="item in row.requirements"
                   :key="item.code"
-                  class="mr-2 underline"
+                  class="mr-2 whitespace-nowrap underline"
                   :to="`/projects/${project}/requirements/${item.code}`"
                   >{{ item.code }}</RouterLink
                 >

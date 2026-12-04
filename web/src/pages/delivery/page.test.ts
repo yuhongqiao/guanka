@@ -201,7 +201,20 @@ describe('delivery page', () => {
     expect(wrapper.text()).toContain('补录：2026-11-22，代码已在仓库')
     expect(wrapper.text()).toContain('需求：计划 2026-12-08 · 实际 —（基线 2026-12-01）')
     expect(wrapper.text()).toContain('原型：计划 — · 实际 —')
-    expect(wrapper.get('[data-testid="delivery-baseline"]').text()).toContain('先打基线')
+    const baseline = wrapper.get('[data-testid="delivery-baseline"]')
+    expect(baseline.text()).toContain('先打基线')
+    expect(baseline.text()).toContain('需求说明 — · 原型 — · 开发方案 — · 测试方案 —')
+    expect(
+      wrapper
+        .findAll('p')
+        .find((item) => item.text() === '未关闭缺陷 1')
+        ?.classes(),
+    ).toContain('whitespace-nowrap')
+    const deploy = wrapper.findAll('td').find((cell) => cell.text().includes('测试环境'))
+    expect(deploy?.findAll('span').map((item) => item.classes())).toEqual([
+      ['whitespace-nowrap'],
+      ['whitespace-nowrap'],
+    ])
     expect(wrapper.text()).toContain('100%')
     expect(wrapper.text()).toContain('测试环境')
     expect(wrapper.text()).toContain('测试商户号')
@@ -236,7 +249,11 @@ describe('delivery page', () => {
             id: 'b2',
             name: 'v1.1',
             at: '2026-12-05T00:00:00Z',
-            docs: [{ kind: 'design', version: 2 }],
+            docs: [
+              { kind: 'requirements', version: 0 },
+              { kind: 'prototype', version: 1 },
+              { kind: 'design', version: 1 },
+            ],
           },
         })
       }
@@ -248,6 +265,18 @@ describe('delivery page', () => {
         '交付基线：v1.1（2026-12-05）',
       ),
     )
+    expect(wrapper.get('[data-testid="delivery-baseline"]').text()).toContain(
+      '需求说明 — · 原型 v1 · 开发方案 v1 · 测试方案 —',
+    )
+    i18n.global.locale.value = 'en'
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="delivery-baseline"]').text()).toContain(
+        'Requirements — · Prototype v1 · Design v1 · Test plan —',
+      ),
+    )
+    expect(wrapper.get('[data-testid="delivery-baseline"]').text()).not.toMatch(
+      /需求说明|原型|开发方案|测试方案/,
+    )
     wrapper.unmount()
   })
 
@@ -256,7 +285,6 @@ describe('delivery page', () => {
       if (url.pathname.endsWith('/delivery') && !url.searchParams.get('format')) {
         return json({
           ...list,
-          baselineLine: '需求说明 v1 · 原型 v1 · 开发方案 v2 · 测试方案 v1',
           items: [
             {
               ...list.items[0],
@@ -292,7 +320,7 @@ describe('delivery page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
     const baseline = wrapper.get('[data-testid="delivery-baseline"]')
     expect(baseline.text()).toContain('先打基线')
-    expect(baseline.text()).toContain('需求说明 v1 · 原型 v1 · 开发方案 v2 · 测试方案 v1')
+    expect(baseline.text()).toContain('需求说明 — · 原型 — · 开发方案 — · 测试方案 —')
     expect(wrapper.text()).toContain('追加')
     expect(wrapper.text()).toContain('客户临时加的')
     const removed = wrapper.get('[data-testid="delivery-removed"]')

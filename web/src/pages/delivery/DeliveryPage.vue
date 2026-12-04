@@ -10,6 +10,7 @@ import ListPage from '@/components/templates/ListPage.vue'
 import ArtifactLink from '@/components/ArtifactLink.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
+import { baselineDocsLine } from '@/lib/baseline'
 import { showDate } from '@/lib/date'
 import { plainError } from '@/lib/errors'
 import { PHASES, projectWritable } from '@/lib/phases'
@@ -73,6 +74,9 @@ const noVersion = computed(
     !explicit.value && !versions.isLoading.value && !versions.error.value && chosen.value === '',
 )
 const list = computed(() => delivery.data.value)
+const baselineText = computed(() =>
+  baselineDocsLine(list.value?.baseline?.docs, (kind) => translate(`master-docs.kind.${kind}`)),
+)
 
 function phasePlan(row: Delivery, phase: string) {
   return row.phases.find((item) => item.phase === phase)
@@ -175,11 +179,11 @@ function retry() {
               name: list.baseline.name,
               date: showDate(list.baseline.at),
             })
-          }}<template v-if="list.baselineLine"> · {{ list.baselineLine }}</template>
+          }}
+          · {{ baselineText }}
         </p>
         <p v-else data-testid="delivery-baseline" class="text-sm text-muted">
-          {{ t('delivery.needBaseline')
-          }}<template v-if="list.baselineLine"> · {{ list.baselineLine }}</template>
+          {{ t('delivery.needBaseline') }} · {{ baselineText }}
         </p>
         <div class="flex flex-wrap gap-6">
           <p>
@@ -236,7 +240,7 @@ function retry() {
                     class="text-primary"
                     :to="`/projects/${project}/requirements/${item.code}`"
                   >
-                    {{ item.code }}
+                    <span class="whitespace-nowrap">{{ item.code }}</span>
                     <span class="cell-clip" :title="item.name">{{ item.name }}</span>
                   </RouterLink>
                   <p v-if="item.appended" class="text-xs" :title="item.appendReason">
@@ -247,7 +251,7 @@ function retry() {
                 </td>
                 <td class="p-3">
                   <p v-for="phase in PHASES" :key="phase">
-                    <span class="status" :data-status="phaseStatus(item, phase)">
+                    <span class="status whitespace-nowrap" :data-status="phaseStatus(item, phase)">
                       <StatusIcon :status="phaseStatus(item, phase)" />
                       {{ t(`phase.${phase}`) }}
                       {{ t(`status.${phaseStatus(item, phase)}`) }}
@@ -270,21 +274,29 @@ function retry() {
                   </p>
                 </td>
                 <td class="p-3">
-                  <p>{{ t('delivery.cases', { count: item.caseCount }) }}</p>
-                  <p>{{ rate(item) }}</p>
-                  <p>{{ t('delivery.bugs', { count: item.openBugs }) }}</p>
+                  <p class="whitespace-nowrap">
+                    {{ t('delivery.cases', { count: item.caseCount }) }}
+                  </p>
+                  <p class="whitespace-nowrap">{{ rate(item) }}</p>
+                  <p class="whitespace-nowrap">
+                    {{ t('delivery.bugs', { count: item.openBugs }) }}
+                  </p>
                 </td>
                 <td class="p-3">
                   <p v-if="item.deployments.length === 0">{{ t('states.none') }}</p>
                   <p v-for="deploy in item.deployments" :key="`${deploy.environment}-${deploy.at}`">
-                    {{ deploy.environment }} {{ deploy.at }}
+                    <span class="whitespace-nowrap">{{ deploy.environment }}</span>
+                    {{ ' ' }}
+                    <span class="whitespace-nowrap">{{ deploy.at }}</span>
                   </p>
                 </td>
                 <td class="p-3">
                   <p v-if="item.boundaries.length === 0">{{ t('states.none') }}</p>
                   <p v-for="(bound, index) in item.boundaries" :key="index">
                     {{ bound.text }}
-                    <template v-if="bound.deadline"> {{ bound.deadline }}</template>
+                    <span v-if="bound.deadline" class="whitespace-nowrap">{{
+                      bound.deadline
+                    }}</span>
                   </p>
                 </td>
               </tr>
