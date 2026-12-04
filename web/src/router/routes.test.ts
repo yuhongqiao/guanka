@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from 'vue-router'
-import { routes } from './index'
+import { queryClient } from '@/api/query'
+import { router, routes } from './index'
 
 const modules = import.meta.glob<{ default?: RouteRecordRaw | RouteRecordRaw[] }>(
   '../pages/*/route.ts',
@@ -20,6 +21,27 @@ describe('page routes', () => {
         expect(route?.path.length, path).toBeGreaterThan(0)
         expect(route?.component ?? route?.redirect, path).toBeTruthy()
       }
+    }
+  })
+
+  it('sends a signed-out visit to the login page and keeps the path', async () => {
+    queryClient.clear()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        return new Response(JSON.stringify({ error: { code: 'UNAUTHENTICATED', message: 'no' } }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        })
+      }),
+    )
+    try {
+      await router.push('/projects/shop')
+      expect(router.currentRoute.value.name).toBe('login')
+      expect(router.currentRoute.value.query.redirect).toBe('/projects/shop')
+    } finally {
+      queryClient.clear()
+      vi.unstubAllGlobals()
     }
   })
 

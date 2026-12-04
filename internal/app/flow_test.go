@@ -39,6 +39,9 @@ func TestBootstrapAndLogin(t *testing.T) {
 	if _, err := svc.Login(ctx, adminEmail, "wrong-password-1", "10.0.0.1"); !errors.Is(err, ErrInvalidCredentials) {
 		t.Fatalf("bad password: %v", err)
 	}
+	if _, err := svc.Login(ctx, "missing@example.com", adminPass, "10.0.0.9"); !errors.Is(err, ErrInvalidCredentials) {
+		t.Fatalf("missing account: %v", err)
+	}
 	disabled, err := svc.CreateUser(ctx, mustLogin(t, svc, adminEmail, adminPass, "10.0.0.2").UserActor(), "bea@example.com", "Bea", otherPass, false)
 	if err != nil {
 		t.Fatal(err)

@@ -114,6 +114,83 @@ describe('tasks page', () => {
     expect(data.text()).toContain('需求不存在')
   })
 
+  it('drags a card to claim, release, and complete, and leaves it when the drop is refused', async () => {
+    const waiting = {
+      ...task,
+      status: 'not_started',
+      overdue: false,
+      dueOn: '',
+      assigneeName: '',
+    }
+    const doing = {
+      ...task,
+      id: '00000000-0000-0000-0000-000000000022',
+      code: 'T2',
+      ref: 'REQ-001/T2',
+      name: '对账',
+      status: 'in_progress',
+      overdue: false,
+      dueOn: '2026-12-01',
+    }
+    const posted: string[] = []
+    stubFetch((url, init) => {
+      const path = url.pathname
+      if (path.endsWith('/claim')) {
+        return json({ error: { code: 'TASK_ALREADY_CLAIMED', message: 'taken' } }, 409)
+      }
+      if (path.endsWith('/release') || path.endsWith('/complete')) {
+        posted.push(`${path} ${String(init?.body ?? '')}`)
+        return json(doing)
+      }
+      if (path.endsWith('/tasks')) return json({ items: [waiting, doing], total: 2 })
+      return page(url, 'empty')
+    })
+    const wrapper = await mountApp('/projects/shop/tasks?view=board')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('结账'))
+
+    const column = (name: string) => {
+      const found = wrapper.findAll('section').find((section) => {
+        return section.element.querySelector(':scope > h2')?.textContent?.trim() === name
+      })
+      expect(found, name).toBeTruthy()
+      return found!
+    }
+    const drag = async (from: string, name: string, to: string) => {
+      const card = column(from)
+        .findAll('article')
+        .find((item) => item.text().includes(name))
+      expect(card, name).toBeTruthy()
+      await card!.trigger('dragstart')
+      await column(to).trigger('drop')
+    }
+
+    await drag('待认领', '结账', '已验收')
+    expect(wrapper.text()).toContain('不能拖到已验收。验收通过后任务才会到这一列。')
+    expect(column('待认领').text()).toContain('结账')
+    expect(posted).toEqual([])
+
+    await drag('待认领', '结账', '进行中')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('任务已经被别人认领'))
+    expect(column('待认领').text()).toContain('结账')
+
+    await drag('进行中', '对账', '待认领')
+    await flushPromises()
+    expect(posted.some((line) => line.includes('/release'))).toBe(true)
+
+    await drag('进行中', '对账', '已完成')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('完成依据'))
+    await wrapper.get('textarea').setValue('写完了对账')
+    const finish = wrapper.findAll('button').find((button) => button.text() === '完成')
+    expect(finish).toBeTruthy()
+    await finish!.trigger('click')
+    await flushPromises()
+    expect(posted.some((line) => line.includes('/complete') && line.includes('写完了对账'))).toBe(
+      true,
+    )
+    wrapper.unmount()
+  })
+
   it('writes a sprint once in the filter when its name matches its code', async () => {
     stubFetch((url) => {
       if (url.pathname.endsWith('/sprints')) {

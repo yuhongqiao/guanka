@@ -125,6 +125,27 @@ describe('shell', () => {
     expect(wrapper.text()).not.toContain('后台')
   })
 
+  it('collapses the menu to icons and keeps a menu button for a narrow screen', async () => {
+    localStorage.removeItem('guanka.nav')
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop')
+    try {
+      await vi.waitFor(() => expect(wrapper.text()).toContain('工作台'))
+      expect(wrapper.get('[aria-label="打开菜单"]').classes()).toContain('md:hidden')
+      await wrapper.get('[aria-label="收起菜单"]').trigger('click')
+      expect(wrapper.get('.app-grid').attributes('data-collapsed')).toBe('true')
+      expect(wrapper.text()).not.toContain('工作台')
+      expect(localStorage.getItem('guanka.nav')).toBe('icons')
+    } finally {
+      wrapper.unmount()
+      localStorage.removeItem('guanka.nav')
+    }
+  })
+
   it('exposes the account menu as a button', async () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)

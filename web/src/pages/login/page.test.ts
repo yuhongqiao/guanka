@@ -40,6 +40,49 @@ describe('login page', () => {
     wrapper.unmount()
   })
 
+  it('shows a bad password above the fields and returns to the requested page', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(String(input), init)
+        const url = new URL(request.url)
+        if (url.pathname === '/api/auth/login') {
+          return json({ error: { code: 'INVALID_CREDENTIALS', message: 'no' } }, 401)
+        }
+        if (url.pathname === '/api/auth/options') return json({ allowSignup: false })
+        return json({ error: { code: 'UNAUTHENTICATED', message: 'no' } }, 401)
+      }),
+    )
+    const failed = await mountApp('/login')
+    await failed.get('#email').setValue('ada@example.com')
+    await failed.get('#password').setValue('wrong-password')
+    await failed.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(failed.text()).toContain('邮箱或密码不正确'))
+    const html = failed.html()
+    expect(html.indexOf('邮箱或密码不正确')).toBeLessThan(html.indexOf('id="email"'))
+    failed.unmount()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const request = input instanceof Request ? input : new Request(String(input), init)
+        const url = new URL(request.url)
+        if (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/me') return json(me)
+        if (url.pathname === '/api/auth/options') return json({ allowSignup: false })
+        if (url.pathname === '/api/projects') return json({ items: [], total: 0 })
+        return json({ items: [], total: 0 })
+      }),
+    )
+    const back = await mountApp('/login?redirect=/projects')
+    await back.get('#email').setValue('ada@example.com')
+    await back.get('#password').setValue('correct-horse-1')
+    await back.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(back.text()).toContain('你还没有参与任何项目'))
+    back.unmount()
+  })
+
   it('shows the locked-account message', async () => {
     vi.stubGlobal(
       'fetch',

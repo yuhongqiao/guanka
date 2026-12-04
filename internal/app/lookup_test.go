@@ -32,6 +32,9 @@ func TestLookupCodes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if project.MyRole != "manager" {
+		t.Fatalf("my role = %q", project.MyRole)
+	}
 	versions, err := svc.ListVersions(ctx, admin, "shop")
 	if err != nil || len(versions.Items) == 0 {
 		t.Fatal(err)

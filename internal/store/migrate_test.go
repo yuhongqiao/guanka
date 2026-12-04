@@ -55,6 +55,48 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 	}
 }
 
+func TestEveryUpdatedAtColumnHasTheTrigger(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.Pool(t)
+	rows, err := pool.Query(ctx, `
+		SELECT c.relname
+		FROM pg_class AS c
+		JOIN pg_namespace AS n ON n.oid = c.relnamespace
+		WHERE n.nspname = current_schema()
+		  AND c.relkind = 'r'
+		  AND c.relname NOT LIKE 'river_%'
+		  AND c.relname <> 'goose_db_version'
+		  AND EXISTS (
+		    SELECT 1 FROM information_schema.columns AS col
+		    WHERE col.table_schema = current_schema()
+		      AND col.table_name = c.relname
+		      AND col.column_name = 'updated_at'
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM pg_trigger AS trg
+		    WHERE trg.tgrelid = c.oid AND NOT trg.tgisinternal AND trg.tgname = 'set_updated_at'
+		  )
+		ORDER BY c.relname`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var missing []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		missing = append(missing, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(missing) > 0 {
+		t.Fatalf("updated_at without set_updated_at: %v", missing)
+	}
+}
+
 func TestEachTestSchemaKeepsItsOwnRows(t *testing.T) {
 	ctx := context.Background()
 	a := storetest.Pool(t)

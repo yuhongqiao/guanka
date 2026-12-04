@@ -45,8 +45,11 @@ func TestLoginCookieAndCurrentUser(t *testing.T) {
 		t.Fatalf("login status = %d body = %s", rec.Code, rec.Body.String())
 	}
 	cookie := rec.Result().Cookies()
-	if len(cookie) != 1 || cookie[0].Name != "guanka_session" || !cookie[0].HttpOnly || cookie[0].Secure {
+	if len(cookie) != 1 || cookie[0].Name != "guanka_session" || !cookie[0].HttpOnly || cookie[0].Secure || cookie[0].SameSite != http.SameSiteLaxMode {
 		t.Fatalf("cookie = %+v", cookie)
+	}
+	if rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Fatalf("cors = %q", rec.Header().Get("Access-Control-Allow-Origin"))
 	}
 	var user app.User
 	if err := json.Unmarshal(rec.Body.Bytes(), &user); err != nil {

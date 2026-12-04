@@ -63,4 +63,29 @@ describe('reviews page', () => {
     expect(requested).toBe(true)
     wrapper.unmount()
   })
+
+  it('asks the server for reviews waiting for me', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname.endsWith('/versions')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/reviews')) return json({ items: [pending], total: 1 })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/reviews')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('v1.0'))
+    const tab = wrapper.findAll('button').find((button) => button.text() === '只看待我验收')
+    expect(tab).toBeTruthy()
+    await tab!.trigger('click')
+    await flushPromises()
+    await vi.waitFor(() => {
+      const requested = vi.mocked(fetch).mock.calls.some((call) => {
+        const url = String(call[0] instanceof Request ? call[0].url : call[0])
+        return url.includes('mine=true')
+      })
+      expect(requested).toBe(true)
+    })
+    wrapper.unmount()
+  })
 })
