@@ -89,7 +89,15 @@ async function submit() {
       <p v-if="mismatch" class="text-sm text-danger">{{ t('register.mismatch') }}</p>
       <div>
         <Label for="name">{{ t('register.name') }}</Label>
-        <Input id="name" v-model="name" name="name" autocomplete="name" class="mt-1" required />
+        <Input
+          id="name"
+          v-model="name"
+          name="name"
+          autocomplete="name"
+          class="mt-1"
+          required
+          :aria-invalid="fieldMessage(translate, error, 'body.name') ? 'true' : undefined"
+        />
         <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
       </div>
       <div>
@@ -102,6 +110,7 @@ async function submit() {
           autocomplete="username"
           class="mt-1"
           required
+          :aria-invalid="fieldMessage(translate, error, 'body.email') ? 'true' : undefined"
         />
         <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.email') }}</p>
       </div>
@@ -115,6 +124,7 @@ async function submit() {
           autocomplete="new-password"
           class="mt-1"
           required
+          :aria-invalid="fieldMessage(translate, error, 'body.password') ? 'true' : undefined"
         />
         <p class="mt-1 text-sm text-muted">{{ t('register.passwordHint') }}</p>
         <p class="mt-1 text-sm text-danger">

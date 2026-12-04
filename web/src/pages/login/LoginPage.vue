@@ -84,6 +84,7 @@ async function submit() {
           autocomplete="username"
           class="mt-1"
           required
+          :aria-invalid="fieldMessage(translate, error, 'body.email') ? 'true' : undefined"
         />
         <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.email') }}</p>
       </div>
@@ -96,6 +97,7 @@ async function submit() {
           autocomplete="current-password"
           class="mt-1"
           required
+          :aria-invalid="fieldMessage(translate, error, 'body.password') ? 'true' : undefined"
         />
         <p class="mt-1 text-sm text-danger">
           {{ fieldMessage(translate, error, 'body.password') }}

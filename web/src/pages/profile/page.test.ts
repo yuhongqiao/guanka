@@ -96,6 +96,7 @@ describe('profile page', () => {
     })
     const wrapper = await mountApp('/profile')
     await vi.waitFor(() => expect(wrapper.text()).toContain('修改密码'))
+    expect(wrapper.get('label[for="old-password"]').text()).toBe('当前密码')
     expect(wrapper.get('label[for="old-password"]').attributes('for')).toBe('old-password')
     expect(wrapper.get('#old-password').attributes('autocomplete')).toBe('current-password')
     expect(wrapper.get('#new-password').attributes('autocomplete')).toBe('new-password')

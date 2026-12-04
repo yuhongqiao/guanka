@@ -743,7 +743,7 @@ function whenText(value: string | undefined) {
       </div>
       <ul v-else class="grid gap-3 sm:grid-cols-2">
         <li v-for="item in projects.data.value?.items ?? []" :key="item.id">
-          <RouterLink class="metric h-full" :to="`/projects/${item.code}`">
+          <RouterLink class="metric project-card h-full" :to="`/projects/${item.code}`">
             <span class="flex items-start justify-between gap-2">
               <span class="flex items-center gap-2">
                 <span class="block font-medium text-ink">{{ item.name }}</span>
@@ -765,15 +765,19 @@ function whenText(value: string | undefined) {
             <span class="mt-1 block text-sm text-muted">{{ item.code }}</span>
             <span class="mt-3 block text-sm">
               <span class="text-muted">{{ t('projects.owner') }}</span>
-              {{ item.ownerName || t('states.none') }}
+              <span class="text-ink" data-testid="project-card-owner">{{
+                item.ownerName || t('states.none')
+              }}</span>
             </span>
             <span class="block text-sm">
               <span class="text-muted">{{ t('projects.version') }}</span>
-              {{ item.currentVersion || t('states.none') }}
+              <span class="text-ink">{{ item.currentVersion || t('states.none') }}</span>
             </span>
             <span class="block text-sm">
               <span class="text-muted">{{ t('projects.phase') }}</span>
-              {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+              <span class="text-ink">{{
+                item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none')
+              }}</span>
             </span>
             <span
               class="mt-1 flex items-center gap-2 text-sm"
@@ -785,14 +789,15 @@ function whenText(value: string | undefined) {
                 :class="healthDot(item.health)"
               />
               <span class="text-muted">{{ t('projects.health') }}</span>
-              {{ healthText(item.health) }}
+              <span class="text-ink">{{ healthText(item.health) }}</span>
             </span>
             <span class="block text-sm">
               <span class="text-muted">{{ t('projects.todos') }}</span>
-              {{ item.myTodoCount ?? 0 }}
+              <span class="text-ink">{{ item.myTodoCount ?? 0 }}</span>
             </span>
-            <span v-if="item.myRole" class="mt-1 block text-xs text-muted">
-              {{ t(`role.${item.myRole}`) }}
+            <span v-if="item.myRole" class="block text-sm">
+              <span class="text-muted">{{ t('projects.role') }}</span>
+              <span class="text-ink">{{ t(`role.${item.myRole}`) }}</span>
             </span>
           </RouterLink>
         </li>
@@ -830,7 +835,9 @@ function whenText(value: string | undefined) {
             class="mt-1"
             required
             aria-describedby="project-code-hint"
-            :aria-invalid="codeHintBad ? 'true' : undefined"
+            :aria-invalid="
+              codeHintBad || fieldMessage(translate, error, 'body.code') ? 'true' : undefined
+            "
           />
           <p
             id="project-code-hint"
@@ -846,12 +853,23 @@ function whenText(value: string | undefined) {
         </div>
         <div>
           <Label for="project-name">{{ t('projects.name') }}</Label>
-          <Input id="project-name" v-model="name" class="mt-1" required />
+          <Input
+            id="project-name"
+            v-model="name"
+            class="mt-1"
+            required
+            :aria-invalid="fieldMessage(translate, error, 'body.name') ? 'true' : undefined"
+          />
           <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
         </div>
         <div>
           <Label for="project-owner">{{ t('projects.owner') }}</Label>
-          <Select id="project-owner" v-model="ownerId" class="mt-1">
+          <Select
+            id="project-owner"
+            v-model="ownerId"
+            class="mt-1"
+            :aria-invalid="fieldMessage(translate, error, 'body.ownerId') ? 'true' : undefined"
+          >
             <option v-for="item in createOwners" :key="item.id" :value="item.id">
               {{ item.name }}
             </option>
@@ -886,12 +904,24 @@ function whenText(value: string | undefined) {
         </div>
         <div>
           <Label for="project-start">{{ t('projects.startsOn') }}</Label>
-          <Input id="project-start" v-model="startsOn" type="date" class="mt-1" />
+          <Input
+            id="project-start"
+            v-model="startsOn"
+            type="date"
+            class="mt-1"
+            :aria-invalid="fieldMessage(translate, error, 'body.startsOn') ? 'true' : undefined"
+          />
           <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.startsOn') }}</p>
         </div>
         <div>
           <Label for="project-end">{{ t('projects.endsOn') }}</Label>
-          <Input id="project-end" v-model="endsOn" type="date" class="mt-1" />
+          <Input
+            id="project-end"
+            v-model="endsOn"
+            type="date"
+            class="mt-1"
+            :aria-invalid="fieldMessage(translate, error, 'body.endsOn') ? 'true' : undefined"
+          />
           <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.endsOn') }}</p>
         </div>
         <div>

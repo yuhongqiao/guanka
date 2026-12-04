@@ -917,22 +917,43 @@ async function revoke(agent: { id: string; name: string }) {
             @submit.prevent="saveRepo"
           >
             <Label for="repo-url">{{ t('project-settings.address') }}</Label>
-            <Input id="repo-url" v-model="repoUrl" :disabled="!canEditRepo" required />
+            <Input
+              id="repo-url"
+              v-model="repoUrl"
+              :disabled="!canEditRepo"
+              required
+              :aria-invalid="fieldMessage(translate, error, 'body.url') ? 'true' : undefined"
+            />
             <p v-if="fieldMessage(translate, error, 'body.url')" class="text-sm text-danger">
               {{ fieldMessage(translate, error, 'body.url') }}
             </p>
             <Label for="repo-branch">{{ t('project-settings.branch') }}</Label>
-            <Input id="repo-branch" v-model="repoBranch" :disabled="!canEditRepo" />
+            <Input
+              id="repo-branch"
+              v-model="repoBranch"
+              :disabled="!canEditRepo"
+              :aria-invalid="fieldMessage(translate, error, 'body.branch') ? 'true' : undefined"
+            />
             <p v-if="fieldMessage(translate, error, 'body.branch')" class="text-sm text-danger">
               {{ fieldMessage(translate, error, 'body.branch') }}
             </p>
             <Label for="repo-dir">{{ t('project-settings.docDir') }}</Label>
-            <Input id="repo-dir" v-model="repoDir" :disabled="!canEditRepo" />
+            <Input
+              id="repo-dir"
+              v-model="repoDir"
+              :disabled="!canEditRepo"
+              :aria-invalid="fieldMessage(translate, error, 'body.docDir') ? 'true' : undefined"
+            />
             <p v-if="fieldMessage(translate, error, 'body.docDir')" class="text-sm text-danger">
               {{ fieldMessage(translate, error, 'body.docDir') }}
             </p>
             <Label for="repo-convention">{{ t('project-settings.convention') }}</Label>
-            <Select id="repo-convention" v-model="repoConvention" :disabled="!canEditRepo">
+            <Select
+              id="repo-convention"
+              v-model="repoConvention"
+              :disabled="!canEditRepo"
+              :aria-invalid="fieldMessage(translate, error, 'body.convention') ? 'true' : undefined"
+            >
               <option value="zh">{{ t('project-settings.conventionZh') }}</option>
               <option value="en">{{ t('project-settings.conventionEn') }}</option>
             </Select>
@@ -946,6 +967,7 @@ async function revoke(agent: { id: string; name: string }) {
               type="password"
               autocomplete="new-password"
               :disabled="!canEditRepo"
+              :aria-invalid="fieldMessage(translate, error, 'body.credential') ? 'true' : undefined"
             />
             <p class="text-xs text-muted">
               {{

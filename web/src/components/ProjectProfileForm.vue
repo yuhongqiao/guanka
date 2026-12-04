@@ -143,7 +143,14 @@ function askSave() {
     </div>
     <div>
       <Label for="project-name">{{ t('projects.name') }}</Label>
-      <Input id="project-name" v-model="draft.name" class="mt-1" required :disabled="!editable" />
+      <Input
+        id="project-name"
+        v-model="draft.name"
+        class="mt-1"
+        required
+        :disabled="!editable"
+        :aria-invalid="fieldMessage(translate, error, 'body.name') ? 'true' : undefined"
+      />
       <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
     </div>
     <div>
@@ -168,7 +175,13 @@ function askSave() {
     </div>
     <div>
       <Label for="project-owner">{{ t('projects.owner') }}</Label>
-      <Select id="project-owner" v-model="draft.ownerId" class="mt-1" :disabled="!editable">
+      <Select
+        id="project-owner"
+        v-model="draft.ownerId"
+        class="mt-1"
+        :disabled="!editable"
+        :aria-invalid="fieldMessage(translate, error, 'body.ownerId') ? 'true' : undefined"
+      >
         <option v-if="!draft.ownerId" value="">{{ t('states.notSet') }}</option>
         <option v-for="item in ownerOptions" :key="item.id" :value="item.id">
           {{ item.name }}
@@ -184,6 +197,7 @@ function askSave() {
         type="date"
         class="mt-1"
         :disabled="!editable"
+        :aria-invalid="fieldMessage(translate, error, 'body.startsOn') ? 'true' : undefined"
       />
       <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.startsOn') }}</p>
     </div>
@@ -195,6 +209,7 @@ function askSave() {
         type="date"
         class="mt-1"
         :disabled="!editable"
+        :aria-invalid="fieldMessage(translate, error, 'body.endsOn') ? 'true' : undefined"
       />
       <p class="text-sm text-danger">{{ fieldMessage(translate, error, 'body.endsOn') }}</p>
     </div>

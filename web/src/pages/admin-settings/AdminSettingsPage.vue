@@ -266,10 +266,20 @@ function saveSignup() {
           {{ t('admin-settings.unsaved') }}
         </p>
         <Label for="system-name">{{ t('admin-settings.systemName') }}</Label>
-        <Input id="system-name" v-model="systemName" name="systemName" />
+        <Input
+          id="system-name"
+          v-model="systemName"
+          name="systemName"
+          :aria-invalid="field('body.systemName') ? 'true' : undefined"
+        />
         <p class="text-sm text-danger">{{ field('body.systemName') }}</p>
         <Label for="company-name">{{ t('admin-settings.companyName') }}</Label>
-        <Input id="company-name" v-model="companyName" name="companyName" />
+        <Input
+          id="company-name"
+          v-model="companyName"
+          name="companyName"
+          :aria-invalid="field('body.companyName') ? 'true' : undefined"
+        />
         <p class="text-sm text-danger">{{ field('body.companyName') }}</p>
         <div class="flex justify-end">
           <Button type="submit" :pending="pending === 'general'">{{ t('actions.save') }}</Button>
@@ -306,6 +316,7 @@ function saveSignup() {
             :id="`criteria-${phase}`"
             v-model="criteria[phase]"
             :name="`criteria-${phase}`"
+            :aria-invalid="field('body.phases') ? 'true' : undefined"
           />
         </div>
         <p class="text-sm text-danger">{{ field('body.phases') }}</p>
@@ -322,10 +333,21 @@ function saveSignup() {
             {{ t('admin-settings.mailUnsaved') }}
           </p>
           <Label for="mail-host">{{ t('admin-settings.host') }}</Label>
-          <Input id="mail-host" v-model="host" name="host" />
+          <Input
+            id="mail-host"
+            v-model="host"
+            name="host"
+            :aria-invalid="field('body.host') ? 'true' : undefined"
+          />
           <p class="text-sm text-danger">{{ field('body.host') }}</p>
           <Label for="mail-port">{{ t('admin-settings.port') }}</Label>
-          <Input id="mail-port" v-model="port" name="port" inputmode="numeric" />
+          <Input
+            id="mail-port"
+            v-model="port"
+            name="port"
+            inputmode="numeric"
+            :aria-invalid="field('body.port') ? 'true' : undefined"
+          />
           <p class="text-sm text-danger">{{ field('body.port') }}</p>
           <Label for="mail-encryption">{{ t('admin-settings.encryption') }}</Label>
           <Select id="mail-encryption" v-model="encryption" name="encryption">
@@ -347,7 +369,13 @@ function saveSignup() {
             {{ t('admin-settings.passwordSet') }}
           </p>
           <Label for="mail-from">{{ t('admin-settings.from') }}</Label>
-          <Input id="mail-from" v-model="from" name="from" type="email" />
+          <Input
+            id="mail-from"
+            v-model="from"
+            name="from"
+            type="email"
+            :aria-invalid="field('body.from') ? 'true' : undefined"
+          />
           <p class="text-sm text-danger">{{ field('body.from') }}</p>
           <div class="flex justify-end">
             <Button type="submit" :pending="pending === 'mail'">{{ t('actions.save') }}</Button>
@@ -378,7 +406,12 @@ function saveSignup() {
           {{ t('admin-settings.enabled') }}
         </label>
         <Label for="oidc-issuer">{{ t('admin-settings.issuer') }}</Label>
-        <Input id="oidc-issuer" v-model="issuer" name="issuer" />
+        <Input
+          id="oidc-issuer"
+          v-model="issuer"
+          name="issuer"
+          :aria-invalid="field('body.issuer') ? 'true' : undefined"
+        />
         <p class="text-sm text-danger">{{ field('body.issuer') }}</p>
         <Label for="oidc-client">{{ t('admin-settings.clientId') }}</Label>
         <Input id="oidc-client" v-model="clientId" name="clientId" />

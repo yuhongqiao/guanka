@@ -12,7 +12,7 @@ const messages: LocaleMessages = {
     mail: '接收邮件通知',
     save: '保存',
     saved: '已保存',
-    old: '旧密码',
+    old: '当前密码',
     next: '新密码',
     confirm: '确认新密码',
     change: '修改密码',
