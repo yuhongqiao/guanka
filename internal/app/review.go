@@ -856,7 +856,9 @@ func (s *Service) reviewSnapshots(ctx context.Context, q *storedb.Queries, proje
 }
 
 // attachReviewFiles compares each stored snapshot with the files from the
-// latest sync. A NULL snapshot is left out and is not treated as "added".
+// latest successful sync. A NULL snapshot is left out and is not treated as
+// "added". SyncedAt is that success. SyncFailedAt is set when the newest sync
+// failed after it; the file rows still come from the success.
 func (s *Service) attachReviewFiles(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, items []storedb.ListReviewItemsRow, view []ReviewItem) error {
 	if !anySnapshot(items) {
 		return nil
@@ -878,13 +880,24 @@ func (s *Service) attachReviewFiles(ctx context.Context, q *storedb.Queries, pro
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	var syncedAt *time.Time
+	okSync, err := s.lastSuccessfulSync(ctx, q, projectID)
+	if err != nil {
+		return err
+	}
 	last, err := s.lastSync(ctx, q, projectID)
 	if err != nil {
 		return err
 	}
-	if last != nil {
-		syncedAt = &last.SyncedAt
+	var syncedAt *time.Time
+	if okSync != nil {
+		at := okSync.SyncedAt
+		syncedAt = &at
+	}
+	// The newest repo.synced row is a failure, and an earlier one succeeded.
+	var syncFailedAt *time.Time
+	if last != nil && !last.OK && okSync != nil {
+		at := last.SyncedAt
+		syncFailedAt = &at
 	}
 	for i, item := range items {
 		if !snapshotStored(item.Snapshot) {
@@ -896,6 +909,7 @@ func (s *Service) attachReviewFiles(ctx context.Context, q *storedb.Queries, pro
 		}
 		view[i].Files = compareSnapshot(stored, byPath, byCode[item.Code])
 		view[i].SyncedAt = syncedAt
+		view[i].SyncFailedAt = syncFailedAt
 	}
 	return nil
 }

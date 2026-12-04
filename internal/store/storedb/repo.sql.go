@@ -237,6 +237,28 @@ func (q *Queries) LatestRepoSync(ctx context.Context, projectID *uuid.UUID) (Lat
 	return i, err
 }
 
+const latestSuccessfulRepoSync = `-- name: LatestSuccessfulRepoSync :one
+SELECT created_at, detail
+FROM activity
+WHERE project_id = $1 AND action = 'repo.synced' AND detail->>'ok' = 'true'
+ORDER BY created_at DESC, id DESC
+LIMIT 1
+`
+
+type LatestSuccessfulRepoSyncRow struct {
+	CreatedAt time.Time
+	Detail    []byte
+}
+
+// Latest repo.synced whose detail says the fetch worked. A failed sync writes
+// the same action with ok false, and must not move a review's comparison time.
+func (q *Queries) LatestSuccessfulRepoSync(ctx context.Context, projectID *uuid.UUID) (LatestSuccessfulRepoSyncRow, error) {
+	row := q.db.QueryRow(ctx, latestSuccessfulRepoSync, projectID)
+	var i LatestSuccessfulRepoSyncRow
+	err := row.Scan(&i.CreatedAt, &i.Detail)
+	return i, err
+}
+
 const listArtifacts = `-- name: ListArtifacts :many
 SELECT path, kind, title, requirement_code, blob_id, commit_id
 FROM artifact

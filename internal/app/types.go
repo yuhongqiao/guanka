@@ -567,14 +567,16 @@ type Rejection struct {
 }
 
 // ReviewItem is one requirement covered by a review, with the links typed at request time.
-// Files is omitted when no snapshot was stored. SyncedAt is the latest sync those
-// statuses were compared with.
+// Files is omitted when no snapshot was stored. SyncedAt is the latest successful
+// sync those statuses were compared with. SyncFailedAt is set when a later sync
+// failed; the file statuses still come from SyncedAt.
 type ReviewItem struct {
 	Requirement   string       `json:"requirement"`
 	Name          string       `json:"name"`
 	Links         []string     `json:"links"`
 	Files         []ReviewFile `json:"files,omitempty"`
 	SyncedAt      *time.Time   `json:"syncedAt,omitempty"`
+	SyncFailedAt  *time.Time   `json:"syncFailedAt,omitempty"`
 	MasterDocHint *MasterHint  `json:"masterDocHint,omitempty"`
 	ResolvedBugs  []string     `json:"resolvedBugs,omitempty"`
 	NoAcceptance  bool         `json:"noAcceptance,omitempty"`

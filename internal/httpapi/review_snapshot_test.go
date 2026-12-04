@@ -2,10 +2,12 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"guanka/internal/gitsync"
 )
@@ -48,9 +50,10 @@ func TestReviewDetailIncludesSnapshotFiles(t *testing.T) {
 		`{"version":"v1.0","phase":"requirement","selfCheck":"已对照仓库","items":[{"requirement":"REQ-001","links":["https://example.com/cashier"]}]}`), &created)
 	var detail struct {
 		Items []struct {
-			Links    []string `json:"links"`
-			SyncedAt string   `json:"syncedAt"`
-			Files    []struct {
+			Links        []string `json:"links"`
+			SyncedAt     string   `json:"syncedAt"`
+			SyncFailedAt string   `json:"syncFailedAt"`
+			Files        []struct {
 				Path   string `json:"path"`
 				Kind   string `json:"kind"`
 				Title  string `json:"title"`
@@ -59,7 +62,8 @@ func TestReviewDetailIncludesSnapshotFiles(t *testing.T) {
 			} `json:"files"`
 		} `json:"items"`
 	}
-	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/reviews/"+created.ID, ""), &detail)
+	raw := callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/reviews/"+created.ID, "")
+	mustJSON(t, raw, &detail)
 	if len(detail.Items) != 1 || len(detail.Items[0].Links) != 1 || detail.Items[0].Links[0] != "https://example.com/cashier" {
 		t.Fatalf("links %+v", detail.Items)
 	}
@@ -70,8 +74,42 @@ func TestReviewDetailIncludesSnapshotFiles(t *testing.T) {
 	if file.Path != "1_需求/REQ-001-收银.md" || file.Kind != "doc" || file.Title != "收银" || file.Status != "unchanged" || len(file.Commit) != 40 {
 		t.Fatalf("file %+v", file)
 	}
-	if strings.Contains(string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/reviews/"+created.ID, "")), `"blob"`) {
-		t.Fatal("the review detail published the git object id")
+	if strings.Contains(string(raw), `"blob"`) || strings.Contains(string(raw), `"syncFailedAt"`) {
+		t.Fatalf("review detail before a failed sync: %s", raw)
+	}
+	syncedAt := detail.Items[0].SyncedAt
+
+	svc.SetRepoFetcher(func(context.Context, gitsync.Request) (gitsync.Result, error) {
+		return gitsync.Result{}, errors.New("repository is unreachable")
+	})
+	expectCode(t, handler, admin, http.MethodPost, "/api/projects/shop/repo/sync", `{}`, http.StatusConflict, "SYNC_FAILED")
+	raw = callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/reviews/"+created.ID, "")
+	mustJSON(t, raw, &detail)
+	if !strings.Contains(string(raw), `"syncFailedAt"`) || detail.Items[0].SyncFailedAt == "" || detail.Items[0].SyncedAt != syncedAt {
+		t.Fatalf("after the failed sync: %s", raw)
+	}
+	success, err := time.Parse(time.RFC3339Nano, detail.Items[0].SyncedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	failedAt, err := time.Parse(time.RFC3339Nano, detail.Items[0].SyncFailedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !failedAt.After(success) || detail.Items[0].Files[0].Status != "unchanged" {
+		t.Fatalf("failed sync moved the comparison: %s", raw)
+	}
+
+	svc.SetRepoFetcher(func(ctx context.Context, req gitsync.Request) (gitsync.Result, error) {
+		req.URL = src
+		req.Credential = ""
+		return gitsync.Fetch(ctx, req)
+	})
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/repo/sync", `{}`)
+	raw = callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/reviews/"+created.ID, "")
+	mustJSON(t, raw, &detail)
+	if strings.Contains(string(raw), `"syncFailedAt"`) || detail.Items[0].SyncedAt == syncedAt {
+		t.Fatalf("after the later success: %s", raw)
 	}
 }
 

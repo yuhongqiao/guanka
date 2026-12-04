@@ -830,14 +830,33 @@ func (s *Service) lastSync(ctx context.Context, q *storedb.Queries, projectID uu
 	if err != nil {
 		return nil, err
 	}
+	return repoSyncFromDetail(row.CreatedAt, row.Detail), nil
+}
+
+// lastSuccessfulSync is the latest repo.synced row with ok true. Reviews compare
+// file status with this time. The repository page still uses lastSync, which
+// includes a failure.
+func (s *Service) lastSuccessfulSync(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) (*RepoSync, error) {
+	id := projectID
+	row, err := q.LatestSuccessfulRepoSync(ctx, &id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return repoSyncFromDetail(row.CreatedAt, row.Detail), nil
+}
+
+func repoSyncFromDetail(at time.Time, raw []byte) *RepoSync {
 	var detail struct {
 		OK      bool   `json:"ok"`
 		Commit  string `json:"commit"`
 		Changed int    `json:"changed"`
 		Issues  int    `json:"issues"`
 	}
-	_ = json.Unmarshal(row.Detail, &detail)
-	return &RepoSync{OK: detail.OK, Commit: detail.Commit, Changed: detail.Changed, Issues: detail.Issues, SyncedAt: row.CreatedAt}, nil
+	_ = json.Unmarshal(raw, &detail)
+	return &RepoSync{OK: detail.OK, Commit: detail.Commit, Changed: detail.Changed, Issues: detail.Issues, SyncedAt: at}
 }
 
 func (s *Service) hooks(id uuid.UUID) RepoHooks {

@@ -4488,6 +4488,9 @@ components:
           items:
             type: string
           type: array
+        syncFailedAt:
+          format: date-time
+          type: string
         syncedAt:
           format: date-time
           type: string

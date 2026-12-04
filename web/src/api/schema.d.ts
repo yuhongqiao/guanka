@@ -4022,6 +4022,8 @@ export interface components {
             requirement: string;
             resolvedBugs?: string[];
             /** Format: date-time */
+            syncFailedAt?: string;
+            /** Format: date-time */
             syncedAt?: string;
             tasks: components["schemas"]["ReviewTask"][];
         };

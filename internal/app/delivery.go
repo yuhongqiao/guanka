@@ -615,6 +615,27 @@ func reviewFileDocs(files []ReviewFile) []render.ReviewFileDoc {
 	return out
 }
 
+// reviewSyncNote is the comparison line under the covered requirements.
+// The clock matches the other times on the acceptance form. A later failed
+// sync adds a second line. No listed file means neither line.
+func reviewSyncNote(items []ReviewItem) (show bool, at, failed string) {
+	for _, item := range items {
+		if len(item.Files) == 0 {
+			continue
+		}
+		show = true
+		at = "—"
+		if item.SyncedAt != nil && !item.SyncedAt.IsZero() {
+			at = item.SyncedAt.Format("2006-01-02 15:04")
+		}
+		if item.SyncFailedAt != nil && !item.SyncFailedAt.IsZero() {
+			failed = item.SyncFailedAt.Format("2006-01-02 15:04")
+		}
+		return show, at, failed
+	}
+	return false, "", ""
+}
+
 func reviewFileNote(file ReviewFile) string {
 	switch file.Status {
 	case reviewFileChanged:
@@ -699,12 +720,14 @@ func reviewDocument(project storedb.Project, view Review, leftovers *DeliveryLef
 	if !view.CreatedAt.IsZero() {
 		requested = view.CreatedAt.Format("2006-01-02 15:04")
 	}
+	showSync, syncAt, syncFailed := reviewSyncNote(view.Items)
 	doc := render.ReviewDoc{
 		Project: project.Code, ProjectName: project.Name, Version: view.Version, Phase: phaseLabel(domain.Phase(view.Phase)),
 		Status: reviewOutcomeLabel(view.Status), Applicant: applicant, RequestedAt: requested,
 		SelfCheck: view.SelfCheck, Issues: view.Issues, Deadline: view.Deadline,
 		ShowLeftovers: trim(view.Issues) != "" || trim(view.Deadline) != "",
 		Items:         items, Criteria: rows, Votes: votes,
+		ShowFileSync: showSync, FileSyncAt: syncAt, SyncFailedAt: syncFailed,
 	}
 	if view.Phase == string(domain.PhaseTesting) || view.Phase == string(domain.PhaseRelease) {
 		doc.ShowTesting = true

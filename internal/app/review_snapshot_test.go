@@ -3,11 +3,13 @@ package app
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -127,8 +129,8 @@ func TestReviewSnapshotNoticesFilesChangedAfterTheRequest(t *testing.T) {
 	if len(got.Items) != 1 || len(got.Items[0].Links) != 1 || got.Items[0].Links[0] != "https://example.com/cashier" {
 		t.Fatalf("links %+v", got.Items)
 	}
-	if got.Items[0].SyncedAt == nil {
-		t.Fatal("missing sync time")
+	if got.Items[0].SyncedAt == nil || got.Items[0].SyncFailedAt != nil {
+		t.Fatalf("sync times %+v", got.Items[0].SyncedAt)
 	}
 	status := map[string]ReviewFile{}
 	for _, file := range got.Items[0].Files {
@@ -171,6 +173,9 @@ func TestReviewSnapshotNoticesFilesChangedAfterTheRequest(t *testing.T) {
 			t.Fatalf("missing %s in %s", want, html)
 		}
 	}
+	if !strings.Contains(html, snapshotSyncLine(*got.Items[0].SyncedAt)) || strings.Contains(html, "的同步失败") {
+		t.Fatalf("sync line in %s", html)
+	}
 	checks := make([]Check, len(got.Criteria))
 	for i, text := range got.Criteria {
 		checks[i] = Check{Text: text, Result: "pass"}
@@ -207,7 +212,7 @@ func TestReviewWithoutARepositoryKeepsOnlyLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(review.Items) != 1 || review.Items[0].Files != nil || review.Items[0].SyncedAt != nil || len(review.Items[0].Links) != 1 {
+	if len(review.Items) != 1 || review.Items[0].Files != nil || review.Items[0].SyncedAt != nil || review.Items[0].SyncFailedAt != nil || len(review.Items[0].Links) != 1 {
 		t.Fatalf("item %+v", review.Items)
 	}
 	var missing bool
@@ -221,6 +226,134 @@ func TestReviewWithoutARepositoryKeepsOnlyLinks(t *testing.T) {
 	`).Scan(&missing); err != nil || !missing {
 		t.Fatalf("snapshot null %v %v", missing, err)
 	}
+}
+
+func TestReviewKeepsTheLastSuccessfulSyncWhenALaterSyncFails(t *testing.T) {
+	svc := newTestService(t)
+	box, err := secret.New(strings.Repeat("k", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc.SetBox(box)
+	svc.SetFiles(t.TempDir(), 1<<20)
+	src := snapshotGit(t)
+	fail := false
+	svc.SetRepoFetcher(func(ctx context.Context, req gitsync.Request) (gitsync.Result, error) {
+		if fail {
+			return gitsync.Result{}, errors.New("repository is unreachable")
+		}
+		req.URL = src
+		req.Credential = ""
+		return gitsync.Fetch(ctx, req)
+	})
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Version: "v1.0", Name: "收银"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.UpdatePhaseConfig(ctx, admin, "shop", "requirement", "all", []string{"能结账"}, []uuid.UUID{admin.UserID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.SaveRepo(ctx, admin, "shop", RepoInput{
+		URL: "https://example.com/shop.git", Branch: "main", DocDir: "docs", Convention: "zh", Credential: "shop-token-not-real",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	writeSnapshot(t, src, "docs/1_需求/REQ-001-收银.md", "# 收银\n\n第一版\n")
+	snapshotCommit(t, src, "first")
+	if _, err := svc.SyncRepo(ctx, admin, "shop", false); err != nil {
+		t.Fatal(err)
+	}
+	review, err := svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "requirement", SelfCheck: "已对照仓库",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001", Links: []string{"https://example.com/cashier"}}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.GetReview(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].SyncedAt == nil || got.Items[0].SyncFailedAt != nil || len(got.Items[0].Files) != 1 {
+		t.Fatalf("before the failure %+v", got.Items)
+	}
+	successAt := *got.Items[0].SyncedAt
+	before := got.Items[0].Files[0]
+	if before.Status != reviewFileUnchanged || before.Commit == "" {
+		t.Fatalf("file before the failure %+v", before)
+	}
+
+	writeSnapshot(t, src, "docs/1_需求/REQ-001-收银.md", "# 收银\n\n申请后又改了\n")
+	snapshotCommit(t, src, "after the request")
+	fail = true
+	if _, err := svc.SyncRepo(ctx, admin, "shop", false); !errors.Is(err, ErrSyncFailed) {
+		t.Fatalf("failed sync: %v", err)
+	}
+	got, err = svc.GetReview(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].SyncedAt == nil || !got.Items[0].SyncedAt.Equal(successAt) {
+		t.Fatalf("syncedAt moved after the failure: before %s after %+v", successAt, got.Items[0].SyncedAt)
+	}
+	if got.Items[0].SyncFailedAt == nil || !got.Items[0].SyncFailedAt.After(successAt) {
+		t.Fatalf("syncFailedAt %+v success %s", got.Items[0].SyncFailedAt, successAt)
+	}
+	if len(got.Items[0].Files) != 1 || got.Items[0].Files[0] != before {
+		t.Fatalf("file status changed on a failed sync: before %+v after %+v", before, got.Items[0].Files)
+	}
+	if !containsAction(got.AllowedActions, "vote") {
+		t.Fatalf("vote hidden after a failed sync: %+v", got.AllowedActions)
+	}
+	report, err := svc.ReviewReport(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(report.Body)
+	if !strings.Contains(html, snapshotSyncLine(successAt)) || !strings.Contains(html, snapshotSyncFailedLine(*got.Items[0].SyncFailedAt)) {
+		t.Fatalf("acceptance form after the failure: %s", html)
+	}
+
+	fail = false
+	if _, err := svc.SyncRepo(ctx, admin, "shop", false); err != nil {
+		t.Fatal(err)
+	}
+	got, err = svc.GetReview(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].SyncFailedAt != nil || got.Items[0].SyncedAt == nil || !got.Items[0].SyncedAt.After(successAt) {
+		t.Fatalf("after the later success %+v", got.Items[0])
+	}
+	changed := got.Items[0].Files[0]
+	if changed.Status != reviewFileChanged || changed.Commit != before.Commit || changed.CurrentCommit == "" || changed.CurrentCommit == before.Commit {
+		t.Fatalf("file after the later success %+v", changed)
+	}
+	report, err = svc.ReviewReport(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	html = string(report.Body)
+	if !strings.Contains(html, snapshotSyncLine(*got.Items[0].SyncedAt)) || strings.Contains(html, "的同步失败") {
+		t.Fatalf("acceptance form after the later success: %s", html)
+	}
+}
+
+func snapshotSyncLine(at time.Time) string {
+	text := at.Format("2006-01-02 15:04")
+	return "文件状态按（" + text + "）的同步比较 / File status compared with the sync at (" + text + ")"
+}
+
+func snapshotSyncFailedLine(at time.Time) string {
+	text := at.Format("2006-01-02 15:04")
+	return "之后（" + text + "）的同步失败 / A later sync at (" + text + ") failed"
 }
 
 type snapshotArtifact struct {

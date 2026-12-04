@@ -50,6 +50,15 @@ WHERE project_id = $1 AND action = 'repo.synced'
 ORDER BY created_at DESC, id DESC
 LIMIT 1;
 
+-- name: LatestSuccessfulRepoSync :one
+-- Latest repo.synced whose detail says the fetch worked. A failed sync writes
+-- the same action with ok false, and must not move a review's comparison time.
+SELECT created_at, detail
+FROM activity
+WHERE project_id = $1 AND action = 'repo.synced' AND detail->>'ok' = 'true'
+ORDER BY created_at DESC, id DESC
+LIMIT 1;
+
 -- name: CountOpenLintByProject :one
 SELECT count(*)::int AS count
 FROM lint_issue i
