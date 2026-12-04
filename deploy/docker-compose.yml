@@ -1,4 +1,12 @@
-# Production-style setup: docker compose -f deploy/docker-compose.yml up -d
+# 未实测，暂不支持。不要用这份文件启动 Guanka。
+# guanka 服务是应用镜像，维护者定了先不做。下面的内容保持原样，只为以后留着。
+# Not tested, and not supported yet. Do not start Guanka with this file.
+# The guanka service is the app image. It stays as it was; do not treat it as a supported install.
+#
+# db 只给上面这个未启用的编排当依赖，只给开发时对照，不要拿它当正式库。
+# 开发机要的数据库在仓库根目录的 compose.dev.yml，不在这个文件里。
+# The db service is only a dependency of the unused app service above. It is not a production database.
+# For development, start the database with compose.dev.yml at the repository root.
 services:
   guanka:
     build:
