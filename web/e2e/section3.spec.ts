@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readdir, readFile, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { deflateSync } from 'node:zlib'
@@ -163,12 +163,48 @@ async function useLocale(page: Page, name: string, locale: 'en' | 'zh-CN') {
   await expect(page.locator('details.menu[open]')).toHaveCount(0)
 }
 
-/** Writes a viewport JPEG only when E2E_SCREENSHOTS=1. A normal run leaves the tree clean. */
-async function shoot(page: Page, title: string, person?: string) {
+/** Names and mtimes under the screenshot directory. Missing directory is an empty stamp. */
+async function shotStamp(): Promise<string> {
+  try {
+    const names = (await readdir(shotDir)).sort()
+    const parts = await Promise.all(
+      names.map(async (name) => {
+        const info = await stat(resolve(shotDir, name))
+        return `${name}:${info.size}:${info.mtimeMs}`
+      }),
+    )
+    return parts.join('\n')
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return ''
+    throw error
+  }
+}
+
+/**
+ * Writes a viewport JPEG only when E2E_SCREENSHOTS=1. A normal run leaves the tree clean.
+ * Waits until requests are idle and the page fade has left only the current page,
+ * scrolls to the top, and finishes CSS transitions in the shot.
+ * Pass `below` only when the picture is content under the fold, and say so at the call.
+ * An English picture switches the UI language and leaves the browser locale on zh-CN.
+ */
+async function shoot(page: Page, title: string, person?: string, below = false) {
   if (process.env.E2E_SCREENSHOTS !== '1') return
   if (person) await useLocale(page, person, 'en')
   // Notices stay in the language they were opened in and sit on top of the header buttons.
   await expect(page.locator('.toast')).toHaveCount(0)
+  await page.waitForLoadState('networkidle')
+  // Reduced motion still sets a 120ms opacity transition on every element, so Vue
+  // keeps the leaving page in the document until that finishes. A fixed sleep is
+  // not used: this returns as soon as one fully shown page remains.
+  await page.waitForFunction(() => {
+    const frames = document.querySelectorAll('.page-frame')
+    const frame = frames[0]
+    return frames.length === 1 && !!frame && getComputedStyle(frame).opacity === '1'
+  })
+  await page.evaluate((keep) => {
+    if (!keep) window.scrollTo(0, 0)
+    document.querySelector('.app-side')?.scrollTo(0, 0)
+  }, below)
   shot += 1
   if (shot === 1) await mkdir(shotDir, { recursive: true })
   const name = `${String(shot).padStart(2, '0')}-${title}.jpg`
@@ -176,12 +212,17 @@ async function shoot(page: Page, title: string, person?: string) {
     path: resolve(shotDir, name),
     type: 'jpeg',
     quality: 80,
+    animations: 'disabled',
   })
   if (person) await useLocale(page, person, 'zh-CN')
 }
 
 async function openPerson(browser: Browser, bag: BrowserContext[], email: string) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    locale: 'zh-CN',
+    ...(process.env.E2E_SCREENSHOTS === '1' ? { reducedMotion: 'reduce' as const } : {}),
+  })
   bag.push(context)
   await context.addInitScript(() => {
     localStorage.setItem('guanka.locale', 'zh-CN')
@@ -339,6 +380,8 @@ async function createEnvironment(
 
 test('a project goes from kickoff to delivery', async ({ page, browser }, info) => {
   test.setTimeout(600_000)
+  const shots = process.env.E2E_SCREENSHOTS === '1'
+  const beforeShots = shots ? '' : await shotStamp()
   const id = runId(info.config.metadata)
   const project = projectCode('f', id)
   const emails = {
@@ -661,8 +704,6 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       const created = recordsOf(
         asRecord(
           await agentData(devToken, 'create_task', {
-            phase: 'development',
-            name: '批量',
             tasks: [
               {
                 requirement: 'REQ-001',
@@ -755,7 +796,6 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       const evidenceBlock = pm.getByTestId('task-evidence')
       await expect(evidenceBlock).toContainText('完成依据')
       await expect(evidenceBlock).toContainText(queryEvidence)
-      await evidenceBlock.scrollIntoViewIfNeeded()
       await shoot(pm, '任务详情')
 
       const dependency = asRecord(
@@ -867,7 +907,6 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       await expect(pm.getByTestId('env-note').filter({ hasText: 'M1001' })).toBeVisible()
       await expect(pm.getByTestId('env-releases')).toContainText('a1b2c3d')
       await expect(pm.getByText(testSecret)).toHaveCount(0)
-      await pm.getByTestId('env-releases').scrollIntoViewIfNeeded()
       await shoot(pm, '环境与发布')
 
       await tester.goto('/my')
@@ -938,7 +977,6 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       await expect(tester.locator('.bug-steps')).toContainText('预期')
       await expect(tester.locator('.bug-steps')).toContainText('券没有发出去')
       await expect(tester.locator('.bug-steps')).not.toContainText('expected:')
-      await resolver.scrollIntoViewIfNeeded()
       await shoot(tester, '缺陷详情')
       await tester.getByRole('button', { name: '关闭', exact: true }).click()
       const closeBug = dialog(tester, '关闭')
@@ -1085,6 +1123,7 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       const baselines = pm.getByTestId('baseline-select')
       await expect(baselines).toContainText('v1.0 方案签字')
       await expect(baselines).toContainText('v1.0 关闭')
+      if (!shots) expect(await shotStamp()).toBe(beforeShots)
     })
   } finally {
     await Promise.all(contexts.map((context) => context.close()))

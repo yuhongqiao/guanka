@@ -7,6 +7,7 @@ const root = dirname(fileURLToPath(import.meta.url))
 const database = databaseURL()
 assertE2EDatabase(database)
 const run = ensureRun()
+const screenshots = process.env.E2E_SCREENSHOTS === '1'
 
 export default defineConfig({
   testDir: './e2e',
@@ -22,6 +23,10 @@ export default defineConfig({
   use: {
     baseURL,
     viewport: { width: 1440, height: 900 },
+    locale: 'zh-CN',
+    // CountText reads this and jumps to the new number. The page fade still
+    // lasts 120ms under reduced motion; the screenshot finishes that.
+    ...(screenshots ? { reducedMotion: 'reduce' as const } : {}),
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },
