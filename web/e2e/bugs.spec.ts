@@ -42,3 +42,55 @@ test('bug moves from report through assign, resolve, and close', async ({ page }
   await expect(detail(page, '状态')).toContainText('已关闭')
   await expect(detail(page, '关闭人')).toContainText(adminName)
 })
+
+test('the toolbar and table head stay put while a long list scrolls', async ({ page }, info) => {
+  const code = `${projectCode('b', runId(info.config.metadata))}s`
+  await login(page, adminEmail, adminPassword)
+  await createProject(page, code, '滚动市集')
+  for (let index = 0; index < 24; index += 1) {
+    const response = await page.request.post(`/api/projects/${code}/bugs`, {
+      data: {
+        title: `结账少了一分 ${index + 1}`,
+        steps: '商品标价和结账金额对不上。',
+        severity: 2,
+        priority: 1,
+        kind: 'code',
+      },
+    })
+    expect(response.ok(), await response.text()).toBeTruthy()
+  }
+
+  await side(page).getByRole('link', { name: '缺陷', exact: true }).click()
+  const list = page.getByTestId('bug-list')
+  await expect(list.locator('tbody tr')).toHaveCount(20)
+  expect(
+    await page.evaluate(() => document.documentElement.scrollHeight > window.innerHeight),
+  ).toBe(true)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+  const menu = page.locator('.app-side')
+  const menuBox = await menu.boundingBox()
+  expect(menuBox).not.toBeNull()
+  await menu.hover({ position: { x: 30, y: 120 } })
+  await page.mouse.wheel(0, 600)
+  await expect.poll(async () => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+  await menu.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  expect(await menu.evaluate((el) => el.scrollHeight > el.clientHeight && el.scrollTop > 0)).toBe(
+    true,
+  )
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect(side(page).getByRole('link', { name: '系统信息', exact: true })).toBeInViewport()
+  await page.mouse.wheel(0, 400)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  const bar = await page.locator('.app-toolbar').boundingBox()
+  const head = await list.locator('thead').boundingBox()
+  expect(bar?.y).toBe(0)
+  expect(head).not.toBeNull()
+  expect(Math.abs((head?.y ?? 0) - (bar?.height ?? 0))).toBeLessThanOrEqual(2)
+})

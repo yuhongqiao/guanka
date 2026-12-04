@@ -85,7 +85,7 @@ test('requirement gate from an agent request to a business approval', async ({ p
   await logout(page, adminName)
   await login(page, email, initialPassword)
   await expect(page).toHaveURL(/\/profile/)
-  await page.getByLabel('旧密码', { exact: true }).fill(initialPassword)
+  await page.getByLabel('当前密码', { exact: true }).fill(initialPassword)
   await page.getByLabel('新密码', { exact: true }).fill(nextPassword)
   await page.getByLabel('确认新密码', { exact: true }).fill(nextPassword)
   await page.getByRole('button', { name: '修改密码' }).click()
