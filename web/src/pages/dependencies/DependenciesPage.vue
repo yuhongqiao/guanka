@@ -118,6 +118,10 @@ function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
 }
 
+function requirementCodes(links: { code: string }[]) {
+  return links.map((link) => link.code).join(' ')
+}
+
 function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
   const next: Record<string, string> = {}
   for (const [key, value] of Object.entries(route.query)) {
@@ -344,7 +348,20 @@ async function createDependency() {
                 </template>
               </td>
               <td class="codes p-2">
-                <div class="code-list">
+                <div
+                  v-if="item.requirements.length > 2"
+                  class="code-list"
+                  :title="requirementCodes(item.requirements)"
+                >
+                  <span class="sr-only">{{ requirementCodes(item.requirements) }}</span>
+                  <span class="code-token" aria-hidden="true">{{
+                    item.requirements[0]?.code
+                  }}</span>
+                  <span class="code-more" aria-hidden="true"
+                    >+{{ item.requirements.length - 1 }}</span
+                  >
+                </div>
+                <div v-else class="code-list">
                   <span v-for="link in item.requirements" :key="link.code" class="code-token">{{
                     link.code
                   }}</span>

@@ -182,9 +182,19 @@ describe('environments page', () => {
     const search = wrapper.get('[data-testid="release-search"]')
     const releaseRow = wrapper.get('[data-testid="env-releases"]').findAll('tbody tr')[0]
     expect(releaseRow?.findAll('td')[0]?.classes()).toContain('fit')
-    expect(releaseRow?.findAll('td')[1]?.classes()).toContain('primary')
-    expect(releaseRow?.findAll('td')[1]?.find('.cell-clip').exists()).toBe(true)
+    const environmentCell = releaseRow?.findAll('td')[1]
+    expect(environmentCell?.classes()).toContain('cap')
+    expect(environmentCell?.classes()).not.toContain('primary')
+    expect(environmentCell?.get('.cell-clip').attributes('title')).toBe('测试环境')
     expect(releaseRow?.findAll('td')[5]?.classes()).toContain('fit')
+    const requirementsCell = releaseRow?.findAll('td')[6]
+    expect(requirementsCell?.classes()).toContain('primary')
+    expect(requirementsCell?.get('a.code-token').attributes('href')).toBe(
+      '/projects/shop/requirements/REQ-001',
+    )
+    const primaryHead = wrapper.get('[data-testid="env-releases"]').get('th[data-primary]')
+    expect(primaryHead.classes()).toContain('primary')
+    expect(primaryHead.text()).toContain('包含的需求')
     expect(search.attributes('placeholder')).toBe('搜索环境、版本、提交号或说明')
     expect(search.attributes('aria-label')).toBe('搜索环境、版本、提交号或说明')
     await search.setValue('abc')
@@ -378,5 +388,20 @@ describe('environments page', () => {
     await vi.waitFor(() => expect(empty.text()).toContain('还没有发布记录'))
     expect(empty.text()).not.toContain('没有符合条件的发布记录。')
     empty.unmount()
+  })
+
+  it('writes a dash when a release includes no requirements', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/deployments') && init?.method !== 'POST') {
+        return json({ items: [{ ...deployment, requirements: [] }], total: 1 })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/environments')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('测试环境'))
+    const cell = wrapper.get('[data-testid="env-releases"]').findAll('tbody td.primary')[0]
+    expect(cell?.text()).toBe('—')
+    expect(cell?.find('.code-token').exists()).toBe(false)
+    wrapper.unmount()
   })
 })

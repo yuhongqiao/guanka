@@ -166,4 +166,60 @@ describe('dependencies page', () => {
     expect(closed.findAll('button').some((button) => button.text() === '新建外部依赖')).toBe(false)
     closed.unmount()
   })
+
+  it('shows two codes in full and collapses three or more to the first plus a count', async () => {
+    const codes = [
+      'REQ-001',
+      'REQ-002',
+      'REQ-003',
+      'REQ-004',
+      'REQ-005',
+      'REQ-006',
+      'REQ-007',
+      'REQ-008',
+    ]
+    const many = {
+      ...item,
+      id: '00000000-0000-0000-0000-000000000081',
+      name: '多需求',
+      requirements: codes.map((code) => ({ code, name: code })),
+    }
+    const pair = {
+      ...item,
+      id: '00000000-0000-0000-0000-000000000082',
+      name: '两个需求',
+      requirements: [
+        { code: 'REQ-001', name: '银行卡收款' },
+        { code: 'REQ-002', name: '会员积分' },
+      ],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/dependencies') && init?.method !== 'POST') {
+        return json({ items: [many, pair], total: 2 })
+      }
+      return page(url, init, 'empty')
+    })
+    const wrapper = await mountApp('/projects/shop/dependencies')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('多需求'))
+    const manyCell = wrapper.findAll('tbody tr')[0]?.find('td.codes')
+    expect(manyCell?.findAll('.code-token').map((node) => node.text())).toEqual(['REQ-001'])
+    expect(manyCell?.get('.code-more').text()).toBe('+7')
+    const listed = codes.join(' ')
+    expect(manyCell?.get('.sr-only').text()).toBe(listed)
+    expect(manyCell?.get('.code-list').attributes('title')).toBe(listed)
+    expect(manyCell?.get('.code-token').attributes('aria-hidden')).toBe('true')
+    expect(manyCell?.get('.code-more').attributes('aria-hidden')).toBe('true')
+    const pairCell = wrapper.findAll('tbody tr')[1]?.find('td.codes')
+    expect(pairCell?.findAll('.code-token').map((node) => node.text())).toEqual([
+      'REQ-001',
+      'REQ-002',
+    ])
+    expect(pairCell?.find('.code-more').exists()).toBe(false)
+    expect(pairCell?.find('.sr-only').exists()).toBe(false)
+    expect(pairCell?.text()).not.toContain('+')
+    for (const token of pairCell?.findAll('.code-token') ?? []) {
+      expect(token.attributes('aria-hidden')).toBeUndefined()
+    }
+    wrapper.unmount()
+  })
 })

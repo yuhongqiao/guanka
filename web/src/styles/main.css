@@ -638,10 +638,16 @@ summary::-webkit-details-marker {
   white-space: nowrap;
 }
 
-/* Several codes in one cell wrap between codes. A code itself stays intact. */
+/* Several codes in one cell wrap between codes. A code itself stays intact.
+   A remainder count sits on the next line, so three or more codes stay two lines. */
 .app-main table.list-table .code-token {
   display: inline-block;
   margin-right: 0.35rem;
+  white-space: nowrap;
+}
+
+.app-main table.list-table .code-more {
+  display: block;
   white-space: nowrap;
 }
 
@@ -707,14 +713,17 @@ summary::-webkit-details-marker {
     white-space: nowrap;
   }
 
-  /* About ten Chinese characters. Shorter text shrinks under the ceiling. */
+  /* About ten Chinese characters. The environment name uses the same ceiling.
+     Shorter text shrinks under it. */
   .app-main table.list-table th.cap-party,
-  .app-main table.list-table td.cap-party {
+  .app-main table.list-table td.cap-party,
+  .app-main table.list-table th.cap-env,
+  .app-main table.list-table td.cap-env {
     max-width: 10rem;
   }
 
-  /* Cap is about two codes, for example REQ-001 and REQ-002. Further codes wrap.
-     width 1% lets the column sit on its text instead of taking a fixed 11rem. */
+  /* Dependency requirements stay on their text. width 1% keeps the column from
+     growing, and the list stops at about two codes. */
   .app-main table.list-table th.codes,
   .app-main table.list-table td.codes {
     width: 1%;
@@ -723,6 +732,12 @@ summary::-webkit-details-marker {
 
   .app-main table.list-table td.codes .code-list {
     max-width: 11rem;
+  }
+
+  /* Release requirements are the primary column. Codes share that width and
+     wrap between codes; a code itself does not break. */
+  .app-main table.list-table td.primary .code-list {
+    white-space: normal;
   }
 
   .app-main table.list-table td.primary {

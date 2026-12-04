@@ -453,8 +453,7 @@ async function recordDeployment() {
                   {{ t('environments.time') }}
                 </SortHeader>
                 <SortHeader
-                  data-primary
-                  class="primary font-medium"
+                  class="cap cap-env font-medium"
                   :order="headerSort('environment')"
                   @sort="toggleSort('environment')"
                 >
@@ -464,7 +463,9 @@ async function recordDeployment() {
                 <th class="fit p-2 font-medium">{{ t('environments.commit') }}</th>
                 <th class="fit p-2 font-medium">{{ t('environments.actor') }}</th>
                 <th class="fit p-2 font-medium">{{ t('environments.result') }}</th>
-                <th class="codes p-2 font-medium">{{ t('environments.requirements') }}</th>
+                <th data-primary class="primary p-2 font-medium">
+                  {{ t('environments.requirements') }}
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -472,7 +473,7 @@ async function recordDeployment() {
                 <td class="fit p-2">
                   {{ showWhen(row.deployedAt, new Date(), t('time.yesterday')) }}
                 </td>
-                <td class="primary p-2">
+                <td class="cap cap-env p-2">
                   <span class="cell-clip" :title="row.environment">{{ row.environment }}</span>
                 </td>
                 <td class="fit p-2">{{ row.version || t('states.none') }}</td>
@@ -489,8 +490,9 @@ async function recordDeployment() {
                   />
                 </td>
                 <td class="fit p-2">{{ named('results', row.result) }}</td>
-                <td class="codes p-2">
-                  <div class="code-list">
+                <td class="primary p-2">
+                  <span v-if="row.requirements.length === 0">{{ t('states.none') }}</span>
+                  <div v-else class="code-list">
                     <RouterLink
                       v-for="item in row.requirements"
                       :key="item.code"
