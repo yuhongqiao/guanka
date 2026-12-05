@@ -148,8 +148,10 @@ func Scrub(text, secret string) string {
 
 // Quoted text, raw URLs, and git@host:path are addresses. A repository name
 // such as openssl must not decide the category, so they are removed first.
+// A quote starts only at the beginning or after a non-letter, non-digit, and
+// does not cross a line. An apostrophe in don't or couldn't is not a quote.
 var (
-	quotedAddress = regexp.MustCompile(`'[^']*'`)
+	quotedAddress = regexp.MustCompile(`(^|[^\pL\pN])'[^'\n]*'`)
 	urlAddress    = regexp.MustCompile(`(?i)\b(?:https?|ssh)://\S+`)
 	scpAddress    = regexp.MustCompile(`\bgit@[^:\s]+:\S+`)
 	extraSpace    = regexp.MustCompile(`\s+`)
@@ -203,7 +205,7 @@ func FailureReason(text string) string {
 }
 
 func stripAddresses(text string) string {
-	text = quotedAddress.ReplaceAllString(text, " ")
+	text = quotedAddress.ReplaceAllString(text, "${1} ")
 	text = urlAddress.ReplaceAllString(text, " ")
 	text = scpAddress.ReplaceAllString(text, " ")
 	return strings.TrimSpace(extraSpace.ReplaceAllString(text, " "))
