@@ -180,11 +180,25 @@ func explain(err error) error {
 	case errors.Is(err, app.ErrRateLimited):
 		return errors.New("RATE_LIMITED: this repository was synced less than a minute ago. Next: wait and call sync_repo again")
 	case errors.Is(err, app.ErrSyncFailed):
-		return errors.New("SYNC_FAILED: the repository could not be fetched. Next: check the address, branch, and credential")
+		reason := app.SyncFailureReason(err)
+		return errors.New("SYNC_FAILED: the repository could not be fetched (" + reason + "). Next: " + syncFailureNext(reason))
 	case errors.Is(err, app.ErrInvalidSignature):
 		return errors.New("INVALID_SIGNATURE: the webhook signature does not match. Next: check the secret configured on the git host")
 	default:
 		return errors.New("INTERNAL: the call failed. Next: tell the user and do not retry unchanged")
+	}
+}
+
+func syncFailureNext(reason string) string {
+	switch reason {
+	case "auth":
+		return "check the credential and that it can read the repository"
+	case "not_found":
+		return "check the address and the branch"
+	case "network":
+		return "check the address, the network, or the certificate"
+	default:
+		return "the server log has the details"
 	}
 }
 

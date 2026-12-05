@@ -2,6 +2,7 @@ package mcp_test
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -92,6 +93,15 @@ func TestSyncRepoIsLimitedAndGuestCannot(t *testing.T) {
 	}](t, ctx, devSession, "get_doc", map[string]any{"path": "1_需求/REQ-001-收银.md"})
 	if !strings.Contains(doc.Body, "验收标准") {
 		t.Fatalf("get_doc %q", doc.Body)
+	}
+	svc.SetRepoFetcher(func(context.Context, gitsync.Request) (gitsync.Result, error) {
+		return gitsync.Result{}, fmt.Errorf("fatal: Authentication failed for 'https://example.com/shop.git'")
+	})
+	now = now.Add(time.Minute)
+	failed, err := devSession.CallTool(ctx, &sdkmcp.CallToolParams{Name: "sync_repo", Arguments: map[string]any{}})
+	text := toolText(failed)
+	if err != nil || failed == nil || !failed.IsError || !strings.Contains(text, "SYNC_FAILED") || !strings.Contains(text, "(auth)") || !strings.Contains(text, "Next: check the credential and that it can read the repository") || strings.Contains(text, "Authentication failed") {
+		t.Fatalf("failed sync: %v %s", err, text)
 	}
 }
 
