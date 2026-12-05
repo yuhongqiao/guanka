@@ -171,7 +171,7 @@ func TestRepoBindSyncAndHooks(t *testing.T) {
 		return gitsync.Result{}, fmt.Errorf("authentication failed for shop-token-not-real")
 	})
 	failed := serve(handler, apiJSON(http.MethodPost, "/api/projects/shop/repo/sync", `{}`, admin))
-	if failed.Code != http.StatusConflict || decodeError(t, failed).Code != "SYNC_FAILED" || strings.Contains(failed.Body.String(), "shop-token-not-real") || strings.Contains(failed.Body.String(), "authentication failed") {
+	if failed.Code != http.StatusConflict || decodeError(t, failed).Code != "SYNC_FAILED" || !strings.Contains(failed.Body.String(), "the repository could not be fetched (auth)") || strings.Contains(failed.Body.String(), "shop-token-not-real") || strings.Contains(failed.Body.String(), "authentication failed") {
 		t.Fatalf("failure %d %s", failed.Code, failed.Body.String())
 	}
 

@@ -104,3 +104,48 @@ func TestPreviewRejectsABadTokenWithANote(t *testing.T) {
 		t.Fatal(rec.Header().Get("Content-Security-Policy"))
 	}
 }
+
+func TestExpiredPreviewUsesTheSystemName(t *testing.T) {
+	svc := app.New(storetest.Pool(t))
+	ctx := t.Context()
+	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
+		t.Fatal(err)
+	}
+	logged, err := svc.Login(ctx, "ada@example.com", "correct-horse-1", "127.0.0.1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	who := app.Human(logged.User.ID, app.SourceWeb)
+	handler := PrototypeHandler(svc, "https://guanka.example", "https://preview.example", "secret")
+	ask := func() string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/p/not-a-token/index.html", nil)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("status %d %s", rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	unset := ask()
+	if !strings.Contains(unset, "预览已过期。回到关卡重新打开原型。") || !strings.Contains(unset, "This preview has expired. Go back to Guanka and open the prototype again.") {
+		t.Fatalf("unset %s", unset)
+	}
+	if err := svc.SaveGeneral(ctx, who, app.GeneralInput{SystemName: "南&<栈", CompanyName: "南栈"}); err != nil {
+		t.Fatal(err)
+	}
+	named := ask()
+	if !strings.Contains(named, "预览已过期。回到南&amp;&lt;栈重新打开原型。") || !strings.Contains(named, "This preview has expired. Go back to 南&amp;&lt;栈 and open the prototype again.") {
+		t.Fatalf("named %s", named)
+	}
+	if strings.Contains(named, "南&<栈") || strings.Contains(named, "<script") {
+		t.Fatalf("name was not escaped: %s", named)
+	}
+	if err := svc.SaveGeneral(ctx, who, app.GeneralInput{SystemName: "  ", CompanyName: "南栈"}); err != nil {
+		t.Fatal(err)
+	}
+	blank := ask()
+	if !strings.Contains(blank, "预览已过期。回到关卡重新打开原型。") || !strings.Contains(blank, "Go back to Guanka") {
+		t.Fatalf("blank %s", blank)
+	}
+}

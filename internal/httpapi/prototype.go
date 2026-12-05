@@ -1,10 +1,12 @@
 package httpapi
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
+	"html"
 	"net/http"
 	"net/url"
 	"path"
@@ -33,7 +35,8 @@ func PrototypeHandler(svc *app.Service, publicURL, prototypeURL, appSecret strin
 		}
 		project, ok := openPreviewToken(appSecret, r.PathValue("token"), svc.Now())
 		if !ok {
-			writePreviewNote(w, http.StatusUnauthorized, "预览已过期", "预览已过期。回到关卡重新打开原型。", "This preview has expired. Go back to Guanka and open the prototype again.")
+			zh, en := previewProductName(r.Context(), svc)
+			writePreviewNote(w, http.StatusUnauthorized, "预览已过期", "预览已过期。回到"+zh+"重新打开原型。", "This preview has expired. Go back to "+en+" and open the prototype again.")
 			return
 		}
 		data, err := svc.OpenPrototype(r.Context(), project, r.PathValue("path"))
@@ -54,7 +57,22 @@ func PrototypeHandler(svc *app.Service, publicURL, prototypeURL, appSecret strin
 func writePreviewNote(w http.ResponseWriter, status int, title, zh, en string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>%s</title></head><body style=\"font-family:sans-serif;margin:2rem\"><p>%s</p><p>%s</p></body></html>", title, zh, en)
+	_, _ = fmt.Fprintf(w, "<!DOCTYPE html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\"><title>%s</title></head><body style=\"font-family:sans-serif;margin:2rem\"><p>%s</p><p>%s</p></body></html>", html.EscapeString(title), html.EscapeString(zh), html.EscapeString(en))
+}
+
+// previewProductName uses the saved system name on both sentences. An empty
+// name, or a lookup that fails, keeps 关卡 and Guanka.
+func previewProductName(ctx context.Context, svc *app.Service) (string, string) {
+	const zh, en = "关卡", "Guanka"
+	if svc == nil {
+		return zh, en
+	}
+	name, err := svc.SystemName(ctx)
+	name = strings.TrimSpace(name)
+	if err != nil || name == "" {
+		return zh, en
+	}
+	return name, name
 }
 
 func prototypeCSP(publicURL, prototypeURL string) string {
