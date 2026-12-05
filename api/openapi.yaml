@@ -132,6 +132,8 @@ components:
         count:
           format: int64
           type: integer
+        ok:
+          type: boolean
         phase:
           type: string
         reason:

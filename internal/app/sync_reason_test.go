@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -34,8 +36,13 @@ func TestFailedSyncRecordsOnlyTheReason(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.SyncRepo(ctx, admin, "shop", false); err == nil {
+	syncErr := error(nil)
+	if _, syncErr = svc.SyncRepo(ctx, admin, "shop", false); syncErr == nil {
 		t.Fatal("sync succeeded")
+	}
+	var failed *SyncFailedError
+	if !errors.Is(syncErr, ErrSyncFailed) || !errors.As(syncErr, &failed) || failed.Reason != "auth" || strings.Contains(syncErr.Error(), "Authentication") || strings.Contains(syncErr.Error(), token) {
+		t.Fatalf("sync error %v", syncErr)
 	}
 	if saw != token {
 		t.Fatalf("fetcher saw credential %q", saw)
@@ -57,5 +64,41 @@ func TestFailedSyncRecordsOnlyTheReason(t *testing.T) {
 	}
 	if !strings.Contains(detail, `"reason": "auth"`) || strings.Contains(detail, "Authentication failed") || strings.Contains(detail, token) {
 		t.Fatalf("detail %s", detail)
+	}
+	feed, err := svc.ListActivity(ctx, admin, "shop", ActivityFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var note *ActivityNote
+	for _, item := range feed.Items {
+		if item.Action == "repo.synced" {
+			note = item.Note
+		}
+	}
+	if note == nil || note.OK == nil || *note.OK || note.Reason != "auth" {
+		t.Fatalf("note %+v", note)
+	}
+}
+
+func TestSyncActivityNoteKeepsAFailedFlag(t *testing.T) {
+	_, success := activityLabelNote([]byte(`{"label":"shop","ok":true,"changed":3}`))
+	if success != nil && success.OK != nil {
+		t.Fatalf("success %+v", success)
+	}
+	_, failed := activityLabelNote([]byte(`{"label":"shop","ok":false,"reason":"not_found"}`))
+	if failed == nil || failed.OK == nil || *failed.OK || failed.Reason != "not_found" {
+		t.Fatalf("failed %+v", failed)
+	}
+	raw, err := json.Marshal(failed)
+	if err != nil || !strings.Contains(string(raw), `"ok":false`) {
+		t.Fatalf("encoded %s %v", raw, err)
+	}
+	_, plain := activityLabelNote([]byte(`{"label":"shop","ok":false}`))
+	if plain == nil || plain.OK == nil || *plain.OK || plain.Reason != "" {
+		t.Fatalf("plain %+v", plain)
+	}
+	_, skipped := activityLabelNote([]byte(`{"label":"REQ-021","phase":"prototype","reason":"先不做"}`))
+	if skipped == nil || skipped.OK != nil || skipped.Reason != "先不做" {
+		t.Fatalf("skip %+v", skipped)
 	}
 }

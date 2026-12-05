@@ -38,9 +38,37 @@ var ErrTooLarge = errors.New("payload too large")
 // ErrInvalidSignature is a webhook whose signature does not match. HTTP maps it to 401.
 var ErrInvalidSignature = errors.New("invalid signature")
 
-// ErrSyncFailed is a fetch that did not complete. The cause is logged, not returned.
-// HTTP maps it to 409.
+// ErrSyncFailed is a fetch that did not complete. The git text is logged, not returned.
+// SyncFailedError carries the category. HTTP maps it to 409.
 var ErrSyncFailed = errors.New("sync failed")
+
+// SyncFailedError is a fetch that did not complete. Reason is auth, not_found,
+// network, or other. Unwrap returns ErrSyncFailed.
+type SyncFailedError struct {
+	Reason string
+}
+
+func (e *SyncFailedError) Error() string {
+	if e == nil || e.Reason == "" {
+		return ErrSyncFailed.Error()
+	}
+	return ErrSyncFailed.Error() + ": " + e.Reason
+}
+
+func (e *SyncFailedError) Unwrap() error { return ErrSyncFailed }
+
+// SyncFailureReason is the category on a sync failure. Anything else is other,
+// so a response never repeats git's own text.
+func SyncFailureReason(err error) string {
+	var failed *SyncFailedError
+	if errors.As(err, &failed) {
+		switch failed.Reason {
+		case "auth", "not_found", "network", "other":
+			return failed.Reason
+		}
+	}
+	return "other"
+}
 
 // AlreadyExistsError is a unique-constraint violation. Location is the
 // request field the client should see, such as "body.email". An empty

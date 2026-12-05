@@ -528,12 +528,12 @@ func (s *Service) syncRepo(ctx context.Context, actor Actor, id uuid.UUID) (Repo
 	result, fetchErr := s.fetchRepo(ctx, target)
 	if fetchErr != nil {
 		s.failSync(ctx, actor, target, fetchErr)
-		return RepoSync{}, syncError(fetchErr)
+		return RepoSync{}, syncError(fetchErr, target.Credential)
 	}
 	files, err := lint.Scan(result.Dir, target.DocDir, lint.DefaultLimits())
 	if err != nil {
 		s.failSync(ctx, actor, target, err)
-		return RepoSync{}, syncError(err)
+		return RepoSync{}, syncError(err, target.Credential)
 	}
 	return s.indexRepo(ctx, actor, target, result, files)
 }
@@ -550,7 +550,7 @@ func (s *Service) loadSyncTarget(ctx context.Context, id uuid.UUID) (syncTarget,
 		}
 		credential, err := s.openSeal(row.Credential)
 		if err != nil {
-			return ErrSyncFailed
+			return &SyncFailedError{Reason: "other"}
 		}
 		out = syncTarget{
 			ID: row.ID, ProjectID: row.ProjectID, Code: row.ProjectCode, Status: row.ProjectStatus,
@@ -1091,14 +1091,18 @@ func textExt(rel string) bool {
 	}
 }
 
-func syncError(err error) error {
+func syncError(err error, credential string) error {
 	if errors.Is(err, lint.ErrTooLarge) || errors.Is(err, gitsync.ErrTooLarge) || errors.Is(err, ErrTooLarge) {
 		return ErrTooLarge
 	}
-	if errors.Is(err, ErrSyncFailed) {
-		return ErrSyncFailed
+	var failed *SyncFailedError
+	if errors.As(err, &failed) {
+		return failed
 	}
-	return ErrSyncFailed
+	if errors.Is(err, ErrSyncFailed) {
+		return &SyncFailedError{Reason: "other"}
+	}
+	return &SyncFailedError{Reason: gitsync.FailureReason(gitsync.Scrub(err.Error(), credential))}
 }
 
 func clip(value string, n int) string {

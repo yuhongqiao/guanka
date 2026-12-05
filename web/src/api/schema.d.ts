@@ -2314,6 +2314,7 @@ export interface components {
             conclusion?: string;
             /** Format: int64 */
             count?: number;
+            ok?: boolean;
             phase?: string;
             reason?: string;
             status?: string;

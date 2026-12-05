@@ -400,6 +400,21 @@ type generalStored struct {
 	CompanyName string `json:"companyName"`
 }
 
+// SystemName is the product name on a page that has no session, such as an expired preview.
+// An empty string means that page keeps its own default.
+func (s *Service) SystemName(ctx context.Context) (string, error) {
+	var name string
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		var stored generalStored
+		if _, err := readSetting(ctx, q, SettingGeneral, &stored); err != nil {
+			return err
+		}
+		name = strings.TrimSpace(stored.SystemName)
+		return nil
+	})
+	return name, err
+}
+
 func readCompanyName(ctx context.Context, q *storedb.Queries) (string, error) {
 	var stored generalStored
 	if _, err := readSetting(ctx, q, SettingGeneral, &stored); err != nil {

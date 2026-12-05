@@ -87,6 +87,8 @@ type ActivityNote struct {
 	Status     string `json:"status,omitempty"`
 	Phase      string `json:"phase,omitempty"`
 	Reason     string `json:"reason,omitempty"`
+	// OK is set only when a sync failed, so the feed can say so. Success leaves it out.
+	OK *bool `json:"ok,omitempty"`
 }
 
 func activityLabelNote(raw []byte) (string, *ActivityNote) {
@@ -129,6 +131,10 @@ func noteFromDetail(detail map[string]any) *ActivityNote {
 	}
 	if text, ok := detailString(detail, "reason"); ok {
 		note.Reason = text
+		set = true
+	}
+	if flag, ok := detail["ok"].(bool); ok && !flag {
+		note.OK = &flag
 		set = true
 	}
 	if !set {
