@@ -102,13 +102,14 @@ describe('activityPhrase', () => {
     )
     const failed = activityPhrase('repo.synced', 'points-mini', t, te, {
       ok: false,
-      reason: 'auth',
+      reason: 'not_found',
     })
-    expect(failed).toBe(
-      '同步仓库 points-mini 失败：认证失败：检查凭据，或者确认它对这个仓库有读权限',
-    )
+    expect(failed).toBe('同步仓库 points-mini 失败，找不到仓库或分支：检查地址和分支名')
     expect(failed).not.toContain('auth')
     expect(failed).not.toContain('not_found')
+    expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: false, reason: 'auth' })).toBe(
+      '同步仓库 points-mini 失败，认证失败：检查凭据，或者确认它对这个仓库有读权限',
+    )
     expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: false })).toBe(
       '同步仓库 points-mini 失败',
     )
@@ -125,12 +126,17 @@ describe('activityPhrase', () => {
       reason: 'network',
     })
     expect(network).toBe(
-      'Repository points-mini failed to sync: Could not connect. Check the address, the network, or the certificate.',
+      'could not sync the repository points-mini: Could not connect. Check the address, the network, or the certificate.',
     )
     expect(network).not.toContain('not_found')
     expect(network).not.toContain('(network)')
+    expect(
+      activityPhrase('repo.synced', 'points-mini', t, te, { ok: false, reason: 'not_found' }),
+    ).toBe(
+      'could not sync the repository points-mini: The repository or branch was not found. Check the address and the branch name.',
+    )
     expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: false })).toBe(
-      'Repository points-mini failed to sync',
+      'could not sync the repository points-mini',
     )
   })
 })
