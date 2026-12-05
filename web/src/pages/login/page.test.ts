@@ -154,4 +154,40 @@ describe('login page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('Sign in with your company account'))
     wrapper.unmount()
   })
+
+  it('uses the system name, and the product name when that is empty', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({
+          allowSignup: false,
+          oidcEnabled: false,
+          oidcButtonText: '',
+          systemName: '  南栈  ',
+        }),
+      ),
+    )
+    const named = await mountApp('/login')
+    await vi.waitFor(() => expect(document.title).toBe('南栈'))
+    expect(named.text()).toContain('南栈')
+    expect(named.text()).not.toContain('关卡')
+    named.unmount()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        json({ allowSignup: false, oidcEnabled: false, oidcButtonText: '', systemName: '' }),
+      ),
+    )
+    const plain = await mountApp('/login')
+    await vi.waitFor(() => expect(plain.text()).toContain('关卡'))
+    expect(document.title).toBe('关卡')
+    plain.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/login')
+    await vi.waitFor(() => expect(english.text()).toContain('Guanka'))
+    expect(document.title).toBe('Guanka')
+    english.unmount()
+  })
 })

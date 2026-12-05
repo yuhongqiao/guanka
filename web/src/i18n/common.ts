@@ -55,7 +55,8 @@ export const common = {
       allProjects: '全部项目',
       noProject: '没有匹配的项目',
       help: '帮助',
-      helpBody: '使用手册还在整理。先从项目页建一个项目，再打开看板。',
+      helpBody:
+        '使用手册随源码发布，在 docs/6_上线/使用手册.md。先从项目页建一个项目，再打开看板。',
       language: '语言',
       collapse: '收起菜单',
       expand: '展开菜单',
@@ -389,6 +390,12 @@ export const common = {
       none: '—',
       notSet: '不指定',
     },
+    syncReason: {
+      auth: '认证失败：检查凭据，或者确认它对这个仓库有读权限',
+      not_found: '找不到仓库或分支：检查地址和分支名',
+      network: '连不上仓库：检查地址、网络或证书',
+      other: '详细原因在服务器日志里',
+    },
   },
   en: {
     app: { name: 'Guanka', mark: '关', switchLanguage: '中文' },
@@ -448,7 +455,7 @@ export const common = {
       noProject: 'No matching project',
       help: 'Help',
       helpBody:
-        'The manual is not ready yet. Create a project, then register a requirement from the board.',
+        'The manual ships with the source, at docs/6_上线/使用手册.md. Create a project from the projects page, then open the board.',
       language: 'Language',
       collapse: 'Collapse menu',
       expand: 'Expand menu',
@@ -781,6 +788,12 @@ export const common = {
       onlyFirst: 'Showing the first {limit} items',
       none: '—',
       notSet: 'Not set',
+    },
+    syncReason: {
+      auth: 'Authentication failed. Check the credential, or confirm it can read this repository.',
+      not_found: 'The repository or branch was not found. Check the address and the branch name.',
+      network: 'Could not connect. Check the address, the network, or the certificate.',
+      other: 'The server log has the details.',
     },
   },
 }

@@ -190,7 +190,7 @@ describe('review repository files', () => {
     const note = failed.get('[data-testid="review-file-sync-failed"]')
     expect(note.classes()).toContain('text-warning')
     expect(note.text()).toBe(
-      `最近一次同步失败（${showDateTime(syncFailedAt)}），文件状态停在（${showDateTime(syncedAt)}）`,
+      `最近一次同步失败（${showDateTime(syncFailedAt)}），文件状态停在 ${showDateTime(syncedAt)} 那次同步`,
     )
     failed.unmount()
   })
@@ -218,7 +218,7 @@ describe('review repository files', () => {
       const note = wrapper.get('[data-testid="review-file-sync-failed"]')
       expect(note.classes()).toContain('text-warning')
       expect(note.text()).toBe(
-        `The latest sync failed (${showDateTime(syncFailedAt)}). File status is from (${showDateTime(syncedAt)}).`,
+        `The latest sync failed (${showDateTime(syncFailedAt)}). File status is from the sync at ${showDateTime(syncedAt)}.`,
       )
     } finally {
       wrapper.unmount()

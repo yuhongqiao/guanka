@@ -16,6 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { syncFailureText } from '@/lib/syncReason'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canEditDoc, projectWritable } from '@/lib/phases'
@@ -150,9 +151,12 @@ function ruleText(rule: string): string {
 function syncLine(): string {
   const page = repoDocs.value
   if (!page?.syncedAt) return translate('docs.neverSynced')
+  const result = page.syncOk
+    ? translate('docs.syncOk')
+    : syncFailureText(page.syncReason, translate('docs.syncFailed'), translate, te)
   return translate('docs.synced', {
     time: showWhen(page.syncedAt, new Date(), translate('time.yesterday')),
-    result: page.syncOk ? translate('docs.syncOk') : translate('docs.syncFailed'),
+    result,
     count: page.changed,
   })
 }

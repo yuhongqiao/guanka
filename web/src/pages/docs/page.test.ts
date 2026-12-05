@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = {
@@ -266,5 +267,56 @@ describe('docs page', () => {
     expect(markdown.text()).not.toContain('alert(1)')
     markdown.unmount()
     page.unmount()
+  })
+
+  it('shows why the repository sync failed', async () => {
+    const repo = (syncReason?: string) => ({
+      bound: true,
+      items: [],
+      total: 0,
+      issues: [],
+      syncedAt: '2026-11-30T01:00:00Z',
+      syncOk: false,
+      changed: 0,
+      ...(syncReason ? { syncReason } : {}),
+    })
+    const fetchRepo = (syncReason?: string) => {
+      stubFetch((url) => {
+        if (url.pathname === '/api/auth/me') return json(me)
+        if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+        if (url.pathname === '/api/projects/shop') return json(project)
+        if (url.pathname.endsWith('/repo-docs')) return json(repo(syncReason))
+        if (url.pathname.endsWith('/docs')) return json({ items: [], total: 0 })
+        return json({ items: [], total: 0 })
+      })
+    }
+    fetchRepo('auth')
+    const page = await mountApp('/projects/shop/docs')
+    await vi.waitFor(() =>
+      expect(page.text()).toContain('认证失败：检查凭据，或者确认它对这个仓库有读权限'),
+    )
+    page.unmount()
+
+    fetchRepo()
+    const old = await mountApp('/projects/shop/docs')
+    await vi.waitFor(() => expect(old.text()).toContain('· 失败 ·'))
+    expect(old.text()).not.toContain('认证失败')
+    old.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    fetchRepo('network')
+    const english = await mountApp('/projects/shop/docs')
+    try {
+      await vi.waitFor(() =>
+        expect(english.text()).toContain(
+          'Could not connect. Check the address, the network, or the certificate.',
+        ),
+      )
+    } finally {
+      english.unmount()
+      localStorage.removeItem('guanka.locale')
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 })

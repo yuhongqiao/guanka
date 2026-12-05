@@ -7,6 +7,7 @@ import { api, call } from '@/api/client'
 import ConfirmHost from '@/components/ConfirmHost.vue'
 import AppShell from '@/components/layout/AppShell.vue'
 import ToastHost from '@/components/ToastHost.vue'
+import { productName } from '@/lib/brand'
 import { onAppKey } from '@/lib/keys'
 import { succeeded } from '@/lib/toast'
 import { prefersReducedMotion } from '@/lib/motion'
@@ -43,6 +44,20 @@ const { data: me } = useQuery({
   enabled: computed(() => route.meta.public !== true),
 })
 
+const { data: authOptions } = useQuery({
+  queryKey: ['auth-options'],
+  queryFn: () => call(api.GET('/api/auth/options')),
+  retry: false,
+})
+const brand = computed(() => productName(authOptions.value?.systemName, String(t('app.name'))))
+watch(
+  brand,
+  (name) => {
+    document.title = name
+  },
+  { immediate: true },
+)
+
 async function logout() {
   await call(api.POST('/api/auth/logout'))
   succeeded(String(t('done.loggedOut')))
@@ -72,7 +87,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <AppShell v-if="showShell" :me="me" @logout="logout">
+  <AppShell v-if="showShell" :me="me" :brand="brand" @logout="logout">
     <RouterView v-slot="{ Component }">
       <Transition name="page">
         <div :key="route.path" class="page-frame">

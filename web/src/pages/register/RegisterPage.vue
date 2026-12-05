@@ -8,6 +8,7 @@ import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import { productName } from '@/lib/brand'
 import { errorText, fieldMessage } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
@@ -24,6 +25,7 @@ const {
   retry: false,
 })
 const allowSignup = computed(() => options.value?.allowSignup === true)
+const brand = computed(() => productName(options.value?.systemName, String(t('app.name'))))
 const name = ref('')
 const email = ref('')
 const password = ref('')
@@ -81,7 +83,7 @@ async function submit() {
     >
       <p class="flex items-center gap-2 text-base font-semibold text-ink">
         <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
-        {{ t('app.name') }}
+        {{ brand }}
       </p>
       <h1 class="text-xl font-semibold text-ink">{{ t('register.title') }}</h1>
       <p class="text-sm text-muted">{{ t('register.lead') }}</p>

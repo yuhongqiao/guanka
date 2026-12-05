@@ -9,6 +9,7 @@ import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import { productName } from '@/lib/brand'
 import { errorText, fieldMessage } from '@/lib/errors'
 
 const { t } = useI18n()
@@ -21,6 +22,7 @@ const { data: options } = useQuery({
   retry: false,
 })
 const allowSignup = computed(() => options.value?.allowSignup === true)
+const brand = computed(() => productName(options.value?.systemName, String(t('app.name'))))
 const oidcEnabled = computed(() => options.value?.oidcEnabled === true)
 const oidcLabel = computed(() => options.value?.oidcButtonText || t('login.sso'))
 const oidcNotice = computed(() => {
@@ -67,7 +69,7 @@ async function submit() {
     >
       <p class="flex items-center gap-2 text-base font-semibold text-ink">
         <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
-        {{ t('app.name') }}
+        {{ brand }}
       </p>
       <h1 class="text-xl font-semibold text-ink">{{ t('login.title') }}</h1>
       <p class="text-sm text-muted">{{ t('login.lead') }}</p>

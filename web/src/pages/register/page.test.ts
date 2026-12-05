@@ -1,5 +1,6 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { me, mountApp, requestURL } from '@/test/mount'
 
 function json(body: unknown, status = 200) {
@@ -10,6 +11,8 @@ function json(body: unknown, status = 200) {
 }
 
 afterEach(() => {
+  localStorage.clear()
+  i18n.global.locale.value = 'zh-CN'
   vi.unstubAllGlobals()
 })
 
@@ -109,5 +112,32 @@ describe('register page', () => {
     await flushPromises()
     await vi.waitFor(() => expect(calls).toContain('POST /api/auth/register'))
     wrapper.unmount()
+  })
+
+  it('uses the system name on the form, and the product name when that is empty', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: true, systemName: '南栈' })),
+    )
+    const named = await mountApp('/register')
+    await vi.waitFor(() => expect(named.text()).toContain('南栈'))
+    expect(named.text()).not.toContain('关卡')
+    expect(document.title).toBe('南栈')
+    named.unmount()
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: true, systemName: '' })),
+    )
+    const plain = await mountApp('/register')
+    await vi.waitFor(() => expect(plain.get('form').text()).toContain('关卡'))
+    expect(document.title).toBe('关卡')
+    plain.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/register')
+    await vi.waitFor(() => expect(english.get('form').text()).toContain('Guanka'))
+    expect(document.title).toBe('Guanka')
+    english.unmount()
   })
 })

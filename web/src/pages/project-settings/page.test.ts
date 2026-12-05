@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/vue-query'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { confirmButton, json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
 import settingsText from './i18n'
 
@@ -694,6 +695,79 @@ describe('repository settings', () => {
     expect(reader.get('#repo-url').attributes('disabled')).toBeDefined()
     expect(reader.findAll('button').some((button) => button.text() === '保存')).toBe(false)
     reader.unmount()
+  })
+
+  it('names why the last sync failed', async () => {
+    const reasons = [
+      ['auth', '认证失败：检查凭据，或者确认它对这个仓库有读权限'],
+      ['not_found', '找不到仓库或分支：检查地址和分支名'],
+      ['network', '连不上仓库：检查地址、网络或证书'],
+      ['other', '详细原因在服务器日志里'],
+    ] as const
+    for (const [reason, sentence] of reasons) {
+      stubFetch((url, init) => {
+        if (url.pathname.endsWith('/repo') && (init?.method ?? 'GET') === 'GET') {
+          return json({
+            ...boundRepo,
+            lastSync: {
+              ok: false,
+              changed: 0,
+              issues: 1,
+              syncedAt: '2026-11-30T01:00:00Z',
+              reason,
+            },
+          })
+        }
+        return repoSettings(url, init, 'data')
+      })
+      const page = await mountApp('/projects/shop/settings?tab=repo')
+      await vi.waitFor(() => expect(page.text()).toContain(sentence))
+      page.unmount()
+    }
+
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/repo') && (init?.method ?? 'GET') === 'GET') {
+        return json({
+          ...boundRepo,
+          lastSync: { ok: false, changed: 0, issues: 0, syncedAt: '2026-11-30T01:00:00Z' },
+        })
+      }
+      return repoSettings(url, init, 'data')
+    })
+    const old = await mountApp('/projects/shop/settings?tab=repo')
+    await vi.waitFor(() => expect(old.text()).toContain('· 失败 ·'))
+    expect(old.text()).not.toContain('详细原因在服务器日志里')
+    old.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/repo') && (init?.method ?? 'GET') === 'GET') {
+        return json({
+          ...boundRepo,
+          lastSync: {
+            ok: false,
+            changed: 0,
+            issues: 0,
+            syncedAt: '2026-11-30T01:00:00Z',
+            reason: 'auth',
+          },
+        })
+      }
+      return repoSettings(url, init, 'data')
+    })
+    const english = await mountApp('/projects/shop/settings?tab=repo')
+    try {
+      await vi.waitFor(() =>
+        expect(english.text()).toContain(
+          'Authentication failed. Check the credential, or confirm it can read this repository.',
+        ),
+      )
+    } finally {
+      english.unmount()
+      localStorage.removeItem('guanka.locale')
+      i18n.global.locale.value = 'zh-CN'
+    }
   })
 
   it('saves the binding, shows the webhook secret once, and syncs', async () => {

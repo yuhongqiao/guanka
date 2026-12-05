@@ -17,6 +17,7 @@ import Select from '@/components/ui/select.vue'
 import Tabs from '@/components/ui/tabs.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
+import { syncFailureText } from '@/lib/syncReason'
 import { downloadRepoTemplate } from '@/lib/template-download'
 import { confirm } from '@/lib/confirm'
 import { errorText, fieldMessage } from '@/lib/errors'
@@ -25,8 +26,13 @@ import { PHASES, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, te } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+
+function lastSyncResult(ok: boolean, reason?: string): string {
+  if (ok) return translate('project-settings.syncOk')
+  return syncFailureText(reason, translate('project-settings.syncFailed'), translate, te)
+}
 const project = computed(() => String(route.params.project))
 const tab = computed(() => (typeof route.query.tab === 'string' ? route.query.tab : 'general'))
 const error = ref<unknown>(null)
@@ -993,9 +999,7 @@ async function revoke(agent: { id: string; name: string }) {
             <p v-else class="mt-2 text-sm">
               {{ showWhen(repo.lastSync.syncedAt, new Date(), t('time.yesterday')) }}
               ·
-              {{
-                repo.lastSync.ok ? t('project-settings.syncOk') : t('project-settings.syncFailed')
-              }}
+              {{ lastSyncResult(repo.lastSync.ok, repo.lastSync.reason) }}
               · {{ t('project-settings.changed', { count: repo.lastSync.changed }) }} ·
               {{ t('project-settings.lintCount', { count: repo.lastSync.issues }) }}
             </p>

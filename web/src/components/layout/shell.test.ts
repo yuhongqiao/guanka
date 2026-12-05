@@ -1,8 +1,14 @@
 import { flushPromises } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { i18n } from '@/i18n'
 import { json, me, mountApp, stubFetch } from '@/test/mount'
 
 const project = { id: '1', code: 'shop', name: '门店收银', myRole: 'manager' }
+
+afterEach(() => {
+  localStorage.clear()
+  i18n.global.locale.value = 'zh-CN'
+})
 
 describe('shell', () => {
   it('shows the menu, hides organization for a non-admin, and jumps to a requirement code', async () => {
@@ -161,5 +167,42 @@ describe('shell', () => {
     const account = menus.find((item) => item.text().includes('Ada'))
     expect(account?.attributes('role')).toBe('button')
     expect(account?.text()).toContain('Ada')
+  })
+
+  it('uses the system name in the top bar and points help at the manual', async () => {
+    const options = (systemName: string) =>
+      json({ allowSignup: false, oidcEnabled: false, oidcButtonText: '', systemName })
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/auth/options') return options('南栈')
+      return json({ items: [], total: 0 })
+    })
+    const named = await mountApp('/my')
+    await vi.waitFor(() => expect(named.get('a.brand').text()).toContain('南栈'))
+    expect(document.title).toBe('南栈')
+    expect(named.text()).toContain(
+      '使用手册随源码发布，在 docs/6_上线/使用手册.md。先从项目页建一个项目，再打开看板。',
+    )
+    expect(named.text()).not.toContain('关卡')
+    named.unmount()
+
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/auth/options') return options('')
+      return json({ items: [], total: 0 })
+    })
+    const plain = await mountApp('/my')
+    await vi.waitFor(() => expect(plain.get('a.brand').text()).toContain('关卡'))
+    expect(document.title).toBe('关卡')
+    plain.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/my')
+    await vi.waitFor(() => expect(english.get('a.brand').text()).toContain('Guanka'))
+    expect(document.title).toBe('Guanka')
+    expect(english.text()).toContain(
+      'The manual ships with the source, at docs/6_上线/使用手册.md. Create a project from the projects page, then open the board.',
+    )
+    english.unmount()
   })
 })

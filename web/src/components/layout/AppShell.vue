@@ -4,12 +4,15 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
+import { productName } from '@/lib/brand'
 import EmptyState from '@/components/EmptyState.vue'
 import LineIcon from '@/components/LineIcon.vue'
 
 const props = defineProps<{
   me?: { name: string; isAdmin: boolean; globalRole?: string } | null
+  brand?: string
 }>()
+const brandName = computed(() => productName(props.brand, String(t('app.name'))))
 const emit = defineEmits<{ logout: [] }>()
 const { t, locale } = useI18n()
 const route = useRoute()
@@ -343,7 +346,7 @@ async function jump() {
       </button>
       <RouterLink class="brand" to="/my">
         <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
-        <span>{{ t('app.name') }}</span>
+        <span>{{ brandName }}</span>
       </RouterLink>
       <details ref="switcher" class="menu" @toggle="onMenuToggle">
         <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
