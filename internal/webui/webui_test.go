@@ -52,9 +52,12 @@ func assertStaticRules(t *testing.T, h http.Handler) {
 	}{
 		{"root is the web app", http.MethodGet, "/", 200, "<title>app</title>", "text/html", "no-cache", ""},
 		{"deep link is the web app", http.MethodGet, "/projects/1/board", 200, "<title>app</title>", "text/html", "no-cache", ""},
+		{"repository markdown refreshes as the web app", http.MethodGet, "/projects/beilu/repo-docs/1_需求/REQ-001-会员积分.md", 200, "<title>app</title>", "text/html", "no-cache", ""},
+		{"repository prototype refreshes as the web app", http.MethodGet, "/projects/beilu/repo-docs/2_原型/会员首页.html", 200, "<title>app</title>", "text/html", "no-cache", ""},
 		{"index itself is not cached", http.MethodGet, "/index.html", 200, "<title>app</title>", "text/html", "no-cache", ""},
 		{"hashed asset is immutable", http.MethodGet, "/assets/app.js", 200, "console.log", "javascript", "public, max-age=31536000, immutable", ""},
 		{"missing asset is not the web app", http.MethodGet, "/assets/missing.js", 404, "", "", "", ""},
+		{"missing asset with a non-ascii name is not the web app", http.MethodGet, "/assets/不存在.js", 404, "", "", "", ""},
 		{"only GET and HEAD", http.MethodPost, "/", 405, "METHOD_NOT_ALLOWED", "application/json", "", "GET, HEAD"},
 	}
 	for _, tt := range tests {

@@ -31,10 +31,11 @@ func Files(dir string) fs.FS {
 	return files
 }
 
-// Handler serves real files and falls back to index.html for extensionless paths,
-// so the web app's own router handles deep links such as /projects/1/board.
-// A missing path that has an extension is a 404: after a deploy, an old page must
-// not treat index.html as the JavaScript file it asked for.
+// Handler serves real files and falls back to index.html for every other path,
+// so the web app's own router handles deep links. Repository documents end in
+// .md or .html; refreshing one of those addresses is still the web app.
+// A missing file under assets/ is a 404: after a deploy, an old page must not
+// treat index.html as the script it asked for.
 func Handler(files fs.FS) http.Handler {
 	fileServer := http.FileServerFS(files)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +68,8 @@ func Handler(files fs.FS) http.Handler {
 			fileServer.ServeHTTP(w, r)
 			return
 		}
-		if path.Ext(name) != "" {
+		// Only hashed assets stay a hard 404. Every other missing path is the app.
+		if strings.HasPrefix(name, "assets/") {
 			http.NotFound(w, r)
 			return
 		}

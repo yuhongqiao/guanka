@@ -142,9 +142,51 @@ func TestValidationErrorsUseTheSameShape(t *testing.T) {
 
 func TestOtherPathsServeTheWebApp(t *testing.T) {
 	mux, _ := newTestServer(t)
-	rec := get(t, mux, "/projects/1/board")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Guanka</title>") {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	for _, path := range []string{
+		"/projects/1/board",
+		"/projects/beilu/repo-docs/1_需求/REQ-001-会员积分.md",
+		"/projects/beilu/repo-docs/2_原型/会员首页.html",
+	} {
+		rec := get(t, mux, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Guanka</title>") {
+			t.Fatalf("%s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("%s Cache-Control = %q", path, rec.Header().Get("Cache-Control"))
+		}
+	}
+	asset := get(t, mux, "/assets/app.js")
+	if asset.Code != http.StatusOK || asset.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Fatalf("asset status = %d, cache = %q", asset.Code, asset.Header().Get("Cache-Control"))
+	}
+	missing := get(t, mux, "/assets/不存在.js")
+	if missing.Code != http.StatusNotFound || strings.Contains(missing.Body.String(), "<title>Guanka</title>") {
+		t.Fatalf("missing asset status = %d, body = %s", missing.Code, missing.Body.String())
+	}
+}
+
+func TestServicePrefixesDoNotServeTheWebApp(t *testing.T) {
+	mux, _ := newTestServer(t)
+	for _, path := range []string{
+		"/api/nope",
+		"/api/nope.js",
+		"/mcp/foo",
+		"/mcp/foo.js",
+		"/mcp/",
+		"/hooks/foo",
+		"/hooks/foo.html",
+		"/hooks/github/11111111-1111-1111-1111-111111111111",
+	} {
+		rec := get(t, mux, path)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "<title>Guanka</title>") {
+			t.Fatalf("%s returned index.html: %s", path, rec.Body.String())
+		}
+		if got := decodeError(t, rec); got.Code != "NOT_FOUND" {
+			t.Fatalf("%s code = %q, want NOT_FOUND", path, got.Code)
+		}
 	}
 }
 
