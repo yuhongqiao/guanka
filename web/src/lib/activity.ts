@@ -1,3 +1,5 @@
+import { syncFailureText } from '@/lib/syncReason'
+
 type Translate = (key: string, values?: Record<string, unknown>) => string
 type HasKey = (key: string) => boolean
 
@@ -8,6 +10,7 @@ export type ActivityNote = {
   status?: string
   phase?: string
   reason?: string
+  ok?: boolean
 }
 
 /** "完成了 REQ-012/T3". Unknown actions stay as a sentence, never a message key. */
@@ -41,6 +44,13 @@ export function activityPhrase(
     if (note?.reason && te(base)) return t(base, values)
     if (phaseName && te(`${base}_phase`)) return t(`${base}_phase`, values)
     if (te(`${base}_only`)) return t(`${base}_only`, values)
+  }
+  if (action === 'repo.synced' && note?.ok === false) {
+    const sentence = syncFailureText(note.reason, '', t, te)
+    if (sentence) {
+      return t('activity.verbs.repo_synced_failed', { label: values.label, reason: sentence })
+    }
+    return t('activity.verbs.repo_synced_plain', { label: values.label })
   }
   if (te(base)) return t(base, values)
   if (label) return t('activity.verbs.fallback', { label })

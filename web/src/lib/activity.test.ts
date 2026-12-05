@@ -94,4 +94,43 @@ describe('activityPhrase', () => {
     expect(activityPhrase('setting.updated', 'mail', t, te)).toBe('updated settings Mail')
     expect(activityPhrase('member.updated', 'tester', t, te)).toBe('updated member Tester')
   })
+
+  it('says a repository sync failed with the same sentence as the settings page', () => {
+    expect(activityPhrase('repo.synced', 'points-mini', t, te)).toBe('同步了仓库 points-mini')
+    expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: true })).toBe(
+      '同步了仓库 points-mini',
+    )
+    const failed = activityPhrase('repo.synced', 'points-mini', t, te, {
+      ok: false,
+      reason: 'auth',
+    })
+    expect(failed).toBe(
+      '同步仓库 points-mini 失败：认证失败：检查凭据，或者确认它对这个仓库有读权限',
+    )
+    expect(failed).not.toContain('auth')
+    expect(failed).not.toContain('not_found')
+    expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: false })).toBe(
+      '同步仓库 points-mini 失败',
+    )
+    expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: false, reason: 'nope' })).toBe(
+      '同步仓库 points-mini 失败',
+    )
+
+    i18n.global.locale.value = 'en'
+    expect(activityPhrase('repo.synced', 'points-mini', t, te)).toBe(
+      'synced the repository points-mini',
+    )
+    const network = activityPhrase('repo.synced', 'points-mini', t, te, {
+      ok: false,
+      reason: 'network',
+    })
+    expect(network).toBe(
+      'Repository points-mini failed to sync: Could not connect. Check the address, the network, or the certificate.',
+    )
+    expect(network).not.toContain('not_found')
+    expect(network).not.toContain('(network)')
+    expect(activityPhrase('repo.synced', 'points-mini', t, te, { ok: false })).toBe(
+      'Repository points-mini failed to sync',
+    )
+  })
 })

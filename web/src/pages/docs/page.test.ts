@@ -295,11 +295,15 @@ describe('docs page', () => {
     await vi.waitFor(() =>
       expect(page.text()).toContain('认证失败：检查凭据，或者确认它对这个仓库有读权限'),
     )
+    expect(page.text()).not.toContain('变更')
+    expect(page.text()).not.toContain('规范问题')
     page.unmount()
 
     fetchRepo()
     const old = await mountApp('/projects/shop/docs')
-    await vi.waitFor(() => expect(old.text()).toContain('· 失败 ·'))
+    await vi.waitFor(() => expect(old.text()).toContain('· 失败'))
+    expect(old.text()).not.toContain('· 失败 ·')
+    expect(old.text()).not.toContain('变更')
     expect(old.text()).not.toContain('认证失败')
     old.unmount()
 
@@ -313,6 +317,8 @@ describe('docs page', () => {
           'Could not connect. Check the address, the network, or the certificate.',
         ),
       )
+      expect(english.text()).not.toContain('files changed')
+      expect(english.text()).not.toContain('spec issues')
     } finally {
       english.unmount()
       localStorage.removeItem('guanka.locale')

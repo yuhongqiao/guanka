@@ -1,6 +1,7 @@
 import { QueryClient } from '@tanstack/vue-query'
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { queryClient } from '@/api/query'
 import { i18n } from '@/i18n'
 import { confirmButton, json, me, mountApp, overlayPanel, stubFetch } from '@/test/mount'
 import settingsText from './i18n'
@@ -592,6 +593,13 @@ async function expectGuardedClose(
   })
 }
 
+function lastSyncLine(page: Awaited<ReturnType<typeof mountApp>>) {
+  const heading = page
+    .findAll('h2')
+    .find((item) => item.text() === '最近一次同步' || item.text() === 'Last sync')
+  return heading?.element.nextElementSibling?.textContent ?? ''
+}
+
 const boundRepo = {
   bound: true,
   url: 'https://example.com/shop.git',
@@ -722,6 +730,11 @@ describe('repository settings', () => {
       })
       const page = await mountApp('/projects/shop/settings?tab=repo')
       await vi.waitFor(() => expect(page.text()).toContain(sentence))
+      const line = lastSyncLine(page)
+      expect(line).toContain(sentence)
+      expect(line).not.toContain('变更')
+      expect(line).not.toContain('规范问题')
+      expect(line).not.toContain(reason)
       page.unmount()
     }
 
@@ -735,7 +748,10 @@ describe('repository settings', () => {
       return repoSettings(url, init, 'data')
     })
     const old = await mountApp('/projects/shop/settings?tab=repo')
-    await vi.waitFor(() => expect(old.text()).toContain('· 失败 ·'))
+    await vi.waitFor(() => expect(lastSyncLine(old)).toContain('· 失败'))
+    expect(lastSyncLine(old)).not.toContain('· 失败 ·')
+    expect(lastSyncLine(old)).not.toContain('变更')
+    expect(lastSyncLine(old)).not.toContain('规范问题')
     expect(old.text()).not.toContain('详细原因在服务器日志里')
     old.unmount()
 
@@ -759,14 +775,66 @@ describe('repository settings', () => {
     const english = await mountApp('/projects/shop/settings?tab=repo')
     try {
       await vi.waitFor(() =>
-        expect(english.text()).toContain(
+        expect(lastSyncLine(english)).toContain(
           'Authentication failed. Check the credential, or confirm it can read this repository.',
         ),
       )
+      expect(lastSyncLine(english)).not.toContain('files changed')
+      expect(lastSyncLine(english)).not.toContain('spec issues')
     } finally {
       english.unmount()
       localStorage.removeItem('guanka.locale')
       i18n.global.locale.value = 'zh-CN'
+    }
+  })
+
+  it('writes the new reason as soon as a manual sync fails', async () => {
+    queryClient.clear()
+    let failed = false
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/repo/sync')) {
+        failed = true
+        return json(
+          {
+            error: {
+              code: 'SYNC_FAILED',
+              message: 'the repository could not be fetched (not_found)',
+            },
+          },
+          409,
+        )
+      }
+      if (failed && url.pathname.endsWith('/repo') && (init?.method ?? 'GET') === 'GET') {
+        return json({
+          ...boundRepo,
+          lastSync: {
+            ok: false,
+            changed: 0,
+            issues: 0,
+            syncedAt: '2026-12-01T01:00:00Z',
+            reason: 'not_found',
+          },
+        })
+      }
+      return repoSettings(url, init, 'data')
+    })
+    const page = await mountApp('/projects/shop/settings?tab=repo', queryClient)
+    try {
+      await vi.waitFor(() => expect(lastSyncLine(page)).toContain('2026-11-30'))
+      expect(lastSyncLine(page)).toContain('变更 6 个文件')
+      const button = page.findAll('button').find((item) => item.text() === '立即同步')
+      await button?.trigger('click')
+      await flushPromises()
+      await vi.waitFor(() => expect(lastSyncLine(page)).toContain('2026-12-01'))
+      const line = lastSyncLine(page)
+      expect(line).toContain('找不到仓库或分支：检查地址和分支名')
+      expect(line).not.toContain('变更')
+      expect(line).not.toContain('规范问题')
+      expect(line).not.toContain('not_found')
+      expect(page.text()).toContain('仓库没有拉取成功')
+    } finally {
+      page.unmount()
+      queryClient.clear()
     }
   })
 

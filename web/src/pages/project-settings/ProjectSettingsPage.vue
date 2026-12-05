@@ -385,10 +385,10 @@ async function syncNow() {
       }),
     )
     succeeded(translate('project-settings.synced'))
-    await invalidateProject(project.value)
   } catch (err) {
     error.value = err
   }
+  await invalidateProject(project.value)
 }
 
 function toggleSkip(phase: string, on: boolean) {
@@ -1000,8 +1000,10 @@ async function revoke(agent: { id: string; name: string }) {
               {{ showWhen(repo.lastSync.syncedAt, new Date(), t('time.yesterday')) }}
               ·
               {{ lastSyncResult(repo.lastSync.ok, repo.lastSync.reason) }}
-              · {{ t('project-settings.changed', { count: repo.lastSync.changed }) }} ·
-              {{ t('project-settings.lintCount', { count: repo.lastSync.issues }) }}
+              <template v-if="repo.lastSync.ok">
+                · {{ t('project-settings.changed', { count: repo.lastSync.changed }) }} ·
+                {{ t('project-settings.lintCount', { count: repo.lastSync.issues }) }}
+              </template>
             </p>
             <Button v-if="canSyncRepo" class="mt-3" type="button" @click="syncNow">{{
               t('project-settings.syncNow')

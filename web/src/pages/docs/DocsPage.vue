@@ -151,14 +151,12 @@ function ruleText(rule: string): string {
 function syncLine(): string {
   const page = repoDocs.value
   if (!page?.syncedAt) return translate('docs.neverSynced')
+  const time = showWhen(page.syncedAt, new Date(), translate('time.yesterday'))
   const result = page.syncOk
     ? translate('docs.syncOk')
     : syncFailureText(page.syncReason, translate('docs.syncFailed'), translate, te)
-  return translate('docs.synced', {
-    time: showWhen(page.syncedAt, new Date(), translate('time.yesterday')),
-    result,
-    count: page.changed,
-  })
+  if (!page.syncOk) return translate('docs.syncedFailed', { time, result })
+  return translate('docs.synced', { time, result, count: page.changed })
 }
 
 async function create() {
