@@ -10,7 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/google/uuid"
@@ -70,20 +72,8 @@ func Fetch(ctx context.Context, req Request) (Result, error) {
 	if err := os.MkdirAll(req.Dir, 0o750); err != nil {
 		return Result{}, scrubErr(err, req.Credential)
 	}
-	gitDir := filepath.Join(req.Dir, ".git")
-	if _, err := os.Stat(gitDir); err != nil {
-		args := []string{"-c", "safe.directory=*", "clone", "--depth", "1", "--single-branch", "--branch", req.Branch, "--", req.URL, req.Dir}
-		if err := runGit(ctx, "", env, args...); err != nil {
-			removeNewMirror(req.Dir)
-			return Result{}, err
-		}
-	} else {
-		if err := runGit(ctx, req.Dir, env, "-c", "safe.directory=*", "fetch", "--no-tags", "origin", req.Branch); err != nil {
-			return Result{}, err
-		}
-		if err := runGit(ctx, req.Dir, env, "-c", "safe.directory=*", "reset", "--hard", "FETCH_HEAD"); err != nil {
-			return Result{}, err
-		}
+	if err := syncMirror(ctx, req, env); err != nil {
+		return Result{}, err
 	}
 
 	commitOut, err := runGitOutput(ctx, req.Dir, env, "-c", "safe.directory=*", "rev-parse", "HEAD")
@@ -156,20 +146,67 @@ func Scrub(text, secret string) string {
 	return strings.ReplaceAll(text, secret, "[redacted]")
 }
 
+// Quoted text, raw URLs, and git@host:path are addresses. A repository name
+// such as openssl must not decide the category, so they are removed first.
+var (
+	quotedAddress = regexp.MustCompile(`'[^']*'`)
+	urlAddress    = regexp.MustCompile(`(?i)\b(?:https?|ssh)://\S+`)
+	scpAddress    = regexp.MustCompile(`\bgit@[^:\s]+:\S+`)
+	extraSpace    = regexp.MustCompile(`\s+`)
+)
+
 // FailureReason classifies a git error. It returns only auth, not_found,
 // network, or other, never the original text. Call it on scrubbed text.
 func FailureReason(text string) string {
-	lower := strings.ToLower(text)
+	lower := strings.ToLower(stripAddresses(text))
 	switch {
-	case hasAny(lower, "authentication failed", "could not read username", "permission denied", "publickey", "access denied", "terminal prompts disabled"):
+	case hasAny(lower,
+		"authentication failed",
+		"could not read username",
+		"permission denied (publickey",
+		"permission denied, please try again",
+		"publickey",
+		"access denied",
+		"terminal prompts disabled",
+		"returned error: 401",
+		"returned error: 403",
+	):
 		return "auth"
-	case hasAny(lower, "repository not found", "couldn't find remote ref", "could not find remote ref") || (strings.Contains(lower, "remote branch") && strings.Contains(lower, "not found")):
+	case hasAny(lower,
+		"repository not found",
+		"returned error: 404",
+		"does not appear to be a git repository",
+		"couldn't find remote ref",
+		"could not find remote ref",
+	) || (strings.Contains(lower, "remote branch") && strings.Contains(lower, "not found")):
 		return "not_found"
-	case hasAny(lower, "could not resolve host", "connection timed out", "failed to connect", "connection refused", "ssl", "tls", "certificate", "x509"):
+	case hasAny(lower,
+		"could not resolve host",
+		"could not resolve proxy",
+		"couldn't connect to server",
+		"connection timed out",
+		"operation timed out",
+		"timed out",
+		"failed to connect",
+		"connection refused",
+		"connection reset",
+		"the remote end hung up unexpectedly",
+		"ssl",
+		"tls",
+		"certificate",
+		"x509",
+	):
 		return "network"
 	default:
 		return "other"
 	}
+}
+
+func stripAddresses(text string) string {
+	text = quotedAddress.ReplaceAllString(text, " ")
+	text = urlAddress.ReplaceAllString(text, " ")
+	text = scpAddress.ReplaceAllString(text, " ")
+	return strings.TrimSpace(extraSpace.ReplaceAllString(text, " "))
 }
 
 func hasAny(text string, needles ...string) bool {
@@ -281,12 +318,68 @@ func runGitOutput(ctx context.Context, dir string, env []string, args ...string)
 		cmd.Dir = dir
 	}
 	cmd.Env = env
+	// git clone starts git-remote-http. Killing only the parent leaves that
+	// child holding the pipes, so a timeout would never return.
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	cmd.Cancel = func() error {
+		if cmd.Process == nil {
+			return nil
+		}
+		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
+	cmd.WaitDelay = 2 * time.Second
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		text := Scrub(string(out), credentialFrom(env))
-		return nil, fmt.Errorf("git: %s", strings.TrimSpace(text))
+		text := strings.TrimSpace(Scrub(string(out), credentialFrom(env)))
+		// A deadline is the fetch timeout. A cancelled context, such as shutdown, is not.
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("git: timed out: %s", text)
+		}
+		return nil, fmt.Errorf("git: %s", text)
 	}
 	return out, nil
+}
+
+// syncMirror clones when the directory is new. An existing mirror is fetched
+// only when origin is still this address. A different address is another
+// repository, so the mirror is deleted and cloned again. removeNewMirror
+// deletes only a directory named with a repository id.
+func syncMirror(ctx context.Context, req Request, env []string) error {
+	gitDir := filepath.Join(req.Dir, ".git")
+	if _, err := os.Stat(gitDir); err != nil {
+		return cloneMirror(ctx, req, env)
+	}
+	origin, err := runGitOutput(ctx, req.Dir, env, "-c", "safe.directory=*", "remote", "get-url", "origin")
+	if err != nil {
+		return err
+	}
+	if sameAddress(string(origin), req.URL) {
+		if err := runGit(ctx, req.Dir, env, "-c", "safe.directory=*", "fetch", "--no-tags", "origin", req.Branch); err != nil {
+			return err
+		}
+		return runGit(ctx, req.Dir, env, "-c", "safe.directory=*", "reset", "--hard", "FETCH_HEAD")
+	}
+	removeNewMirror(req.Dir)
+	if _, statErr := os.Stat(req.Dir); !os.IsNotExist(statErr) {
+		return errors.New("refusing to replace a mirror whose name is not a repository id")
+	}
+	if err := os.MkdirAll(req.Dir, 0o750); err != nil {
+		return scrubErr(err, req.Credential)
+	}
+	return cloneMirror(ctx, req, env)
+}
+
+func cloneMirror(ctx context.Context, req Request, env []string) error {
+	args := []string{"-c", "safe.directory=*", "clone", "--depth", "1", "--single-branch", "--branch", req.Branch, "--", req.URL, req.Dir}
+	if err := runGit(ctx, "", env, args...); err != nil {
+		removeNewMirror(req.Dir)
+		return err
+	}
+	return nil
+}
+
+func sameAddress(origin, want string) bool {
+	return strings.TrimSpace(origin) == strings.TrimSpace(want)
 }
 
 func credentialFrom(env []string) string {
