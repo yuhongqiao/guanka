@@ -59,11 +59,13 @@ type RepoHooks struct {
 }
 
 // RepoSync is the latest fetch. OK is false when the fetch failed.
+// Reason is a category (auth, not_found, network, other), never the git text.
 type RepoSync struct {
 	OK       bool      `json:"ok"`
 	Commit   string    `json:"commit,omitempty"`
 	Changed  int       `json:"changed"`
 	Issues   int       `json:"issues"`
+	Reason   string    `json:"reason,omitempty"`
 	SyncedAt time.Time `json:"syncedAt"`
 }
 
@@ -95,13 +97,14 @@ type RepoDocItem struct {
 
 // RepoDocList is the repository document tree and the findings that are not on a file.
 type RepoDocList struct {
-	Bound    bool          `json:"bound"`
-	Items    []RepoDocItem `json:"items"`
-	Total    int           `json:"total"`
-	Issues   []RepoIssue   `json:"issues"`
-	SyncedAt *time.Time    `json:"syncedAt,omitempty"`
-	SyncOK   bool          `json:"syncOk"`
-	Changed  int           `json:"changed"`
+	Bound      bool          `json:"bound"`
+	Items      []RepoDocItem `json:"items"`
+	Total      int           `json:"total"`
+	Issues     []RepoIssue   `json:"issues"`
+	SyncedAt   *time.Time    `json:"syncedAt,omitempty"`
+	SyncOK     bool          `json:"syncOk"`
+	SyncReason string        `json:"syncReason,omitempty"`
+	Changed    int           `json:"changed"`
 }
 
 // RepoDoc is one repository file. HTML is sanitized Markdown. A prototype's
@@ -688,9 +691,10 @@ func (s *Service) reconcileLint(ctx context.Context, q *storedb.Queries, repoID 
 }
 
 func (s *Service) failSync(ctx context.Context, actor Actor, target syncTarget, cause error) {
-	slog.Default().Error("repo sync", "project", target.Code, "error", gitsync.Scrub(cause.Error(), target.Credential))
+	scrubbed := gitsync.Scrub(cause.Error(), target.Credential)
+	slog.Default().Error("repo sync", "project", target.Code, "error", scrubbed)
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		return s.recordSync(ctx, q, actor, target, RepoSync{OK: false, SyncedAt: s.now()})
+		return s.recordSync(ctx, q, actor, target, RepoSync{OK: false, Reason: gitsync.FailureReason(scrubbed), SyncedAt: s.now()})
 	})
 	if err != nil {
 		slog.Default().Error("repo sync activity", "project", target.Code, "error", err.Error())
@@ -698,9 +702,13 @@ func (s *Service) failSync(ctx context.Context, actor Actor, target syncTarget, 
 }
 
 func (s *Service) recordSync(ctx context.Context, q *storedb.Queries, actor Actor, target syncTarget, sync RepoSync) error {
+	detail := map[string]any{"ok": sync.OK, "commit": sync.Commit, "changed": sync.Changed, "issues": sync.Issues}
+	if !sync.OK && sync.Reason != "" {
+		detail["reason"] = sync.Reason
+	}
 	return s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &target.ProjectID, Action: "repo.synced", ObjectType: "repo", ObjectID: &target.ID, Label: target.Code,
-		Detail: map[string]any{"ok": sync.OK, "commit": sync.Commit, "changed": sync.Changed, "issues": sync.Issues},
+		Detail: detail,
 	})
 }
 
@@ -737,6 +745,7 @@ func (s *Service) repoDocs(ctx context.Context, q *storedb.Queries, projectID, r
 	if last != nil {
 		out.SyncedAt = &last.SyncedAt
 		out.SyncOK = last.OK
+		out.SyncReason = last.Reason
 		out.Changed = last.Changed
 	}
 	return out, nil
@@ -854,9 +863,10 @@ func repoSyncFromDetail(at time.Time, raw []byte) *RepoSync {
 		Commit  string `json:"commit"`
 		Changed int    `json:"changed"`
 		Issues  int    `json:"issues"`
+		Reason  string `json:"reason"`
 	}
 	_ = json.Unmarshal(raw, &detail)
-	return &RepoSync{OK: detail.OK, Commit: detail.Commit, Changed: detail.Changed, Issues: detail.Issues, SyncedAt: at}
+	return &RepoSync{OK: detail.OK, Commit: detail.Commit, Changed: detail.Changed, Issues: detail.Issues, Reason: detail.Reason, SyncedAt: at}
 }
 
 func (s *Service) hooks(id uuid.UUID) RepoHooks {
