@@ -36,8 +36,8 @@ func TestDefaults(t *testing.T) {
 	if cfg.PublicURL != "http://localhost:3000" {
 		t.Fatalf("PublicURL = %q", cfg.PublicURL)
 	}
-	if cfg.PrototypeURL != "" {
-		t.Fatalf("PrototypeURL = %q", cfg.PrototypeURL)
+	if cfg.PrototypeURL != "" || cfg.PrototypeListen != "" {
+		t.Fatalf("PrototypeURL = %q listen = %q", cfg.PrototypeURL, cfg.PrototypeListen)
 	}
 	if cfg.DatabaseURL != testDatabaseURL {
 		t.Fatalf("DatabaseURL = %q", cfg.DatabaseURL)
@@ -58,6 +58,80 @@ func TestPrototypeURL(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "PROTOTYPE_URL") {
 			t.Fatalf("PROTOTYPE_URL %q error = %v", raw, err)
 		}
+	}
+}
+
+func TestPrototypeListen(t *testing.T) {
+	base := func(extra map[string]string) func(string) string {
+		values := map[string]string{
+			"DATABASE_URL": testDatabaseURL,
+			"PUBLIC_URL":   "http://localhost:3000",
+		}
+		for key, value := range extra {
+			values[key] = value
+		}
+		return env(values)
+	}
+	ok, err := Load(base(map[string]string{
+		"PROTOTYPE_URL":    "https://preview.guanka.example.com",
+		"PROTOTYPE_LISTEN": "127.0.0.1:3001",
+	}))
+	if err != nil || ok.PrototypeURL != "https://preview.guanka.example.com" || ok.PrototypeListen != "127.0.0.1:3001" {
+		t.Fatalf("https behind a proxy: %v url=%q listen=%q", err, ok.PrototypeURL, ok.PrototypeListen)
+	}
+	ok, err = Load(base(map[string]string{
+		"HOST":             "::1",
+		"PORT":             "3000",
+		"PROTOTYPE_URL":    "https://preview.guanka.example.com",
+		"PROTOTYPE_LISTEN": "[::1]:3001",
+	}))
+	if err != nil || ok.PrototypeListen != "[::1]:3001" {
+		t.Fatalf("ipv6 listen: %v %q", err, ok.PrototypeListen)
+	}
+	// A name and a numeric address are not the same. Nothing here looks them up.
+	if _, err := Load(base(map[string]string{
+		"HOST":             "127.0.0.1",
+		"PORT":             "3000",
+		"PROTOTYPE_URL":    "http://localhost:3999",
+		"PROTOTYPE_LISTEN": "localhost:3000",
+	})); err != nil {
+		t.Fatal(err)
+	}
+
+	cases := []struct {
+		name string
+		env  map[string]string
+		want string
+	}{
+		{"listen without a url", map[string]string{"PROTOTYPE_LISTEN": "127.0.0.1:3001"}, "PROTOTYPE_URL is required when PROTOTYPE_LISTEN is set"},
+		{"listen is not host:port", map[string]string{"PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": "3001"}, "PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535"},
+		{"listen port is zero", map[string]string{"PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": "127.0.0.1:0"}, "PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535"},
+		{"listen host is empty", map[string]string{"PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": ":3001"}, "PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535"},
+		{"listen port is too high", map[string]string{"PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": "127.0.0.1:65536"}, "PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535"},
+		{"url has no port", map[string]string{"PROTOTYPE_URL": "https://preview.guanka.example.com"}, "PROTOTYPE_URL must include a port when PROTOTYPE_LISTEN is not set"},
+		{"same address as the main server", map[string]string{"PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": "0.0.0.0:3000"}, "PROTOTYPE_LISTEN must not be the same address as HOST:PORT"},
+		{"ipv6 same address", map[string]string{"HOST": "::1", "PORT": "3001", "PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": "[::1]:3001"}, "PROTOTYPE_LISTEN must not be the same address as HOST:PORT"},
+		{"bracketed host matches", map[string]string{"HOST": "[::1]", "PORT": "3001", "PROTOTYPE_URL": "https://preview.guanka.example.com", "PROTOTYPE_LISTEN": "[::1]:3001"}, "PROTOTYPE_LISTEN must not be the same address as HOST:PORT"},
+	}
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := Load(base(tt.env))
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+
+	_, err = Load(base(map[string]string{"PROTOTYPE_LISTEN": "nope"}))
+	if err == nil || !strings.Contains(err.Error(), "PROTOTYPE_URL is required when PROTOTYPE_LISTEN is set") || !strings.Contains(err.Error(), "PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535") {
+		t.Fatal(err)
+	}
+	_, err = Load(base(map[string]string{
+		"PROTOTYPE_URL":    "http://localhost:3000",
+		"PROTOTYPE_LISTEN": "127.0.0.1:3001",
+	}))
+	if err == nil || !strings.Contains(err.Error(), "PROTOTYPE_URL must use a different origin than PUBLIC_URL") {
+		t.Fatal(err)
 	}
 }
 

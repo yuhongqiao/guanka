@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -28,8 +29,12 @@ type Config struct {
 	PublicURL string
 	// PrototypeURL is an optional separate origin that serves HTML prototypes.
 	// Empty means prototypes can be downloaded but not previewed. It must not
-	// share an origin with PublicURL.
+	// share an origin with PublicURL. It is the address browsers open. When
+	// PrototypeListen is set it may be a portless https URL.
 	PrototypeURL string
+	// PrototypeListen is an optional host:port the preview server binds.
+	// Empty means it listens on the host and port of PrototypeURL.
+	PrototypeListen string
 	// DatabaseURL is the PostgreSQL the server migrates and then uses. Required.
 	// Any string pgconn.ParseConfig accepts is valid, including a Unix socket and
 	// keyword/value form.
@@ -59,17 +64,18 @@ type Config struct {
 // Load reads the configuration through getenv: os.Getenv in production, a map in tests.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Host:           envOr(getenv, "HOST", "0.0.0.0"),
-		PublicURL:      strings.TrimSpace(getenv("PUBLIC_URL")),
-		PrototypeURL:   strings.TrimSpace(getenv("PROTOTYPE_URL")),
-		DatabaseURL:    strings.TrimSpace(getenv("DATABASE_URL")),
-		AppSecret:      strings.TrimSpace(getenv("APP_SECRET")),
-		DataDir:        envOr(getenv, "DATA_DIR", "./data"),
-		WebDir:         strings.TrimSpace(getenv("WEB_DIR")),
-		AdminEmail:     strings.TrimSpace(getenv("ADMIN_EMAIL")),
-		AdminPassword:  getenv("ADMIN_PASSWORD"),
-		TrustedProxies: getenv("TRUSTED_PROXIES"),
-		AllowSignup:    strings.EqualFold(strings.TrimSpace(getenv("ALLOW_SIGNUP")), "true"),
+		Host:            envOr(getenv, "HOST", "0.0.0.0"),
+		PublicURL:       strings.TrimSpace(getenv("PUBLIC_URL")),
+		PrototypeURL:    strings.TrimSpace(getenv("PROTOTYPE_URL")),
+		PrototypeListen: strings.TrimSpace(getenv("PROTOTYPE_LISTEN")),
+		DatabaseURL:     strings.TrimSpace(getenv("DATABASE_URL")),
+		AppSecret:       strings.TrimSpace(getenv("APP_SECRET")),
+		DataDir:         envOr(getenv, "DATA_DIR", "./data"),
+		WebDir:          strings.TrimSpace(getenv("WEB_DIR")),
+		AdminEmail:      strings.TrimSpace(getenv("ADMIN_EMAIL")),
+		AdminPassword:   getenv("ADMIN_PASSWORD"),
+		TrustedProxies:  getenv("TRUSTED_PROXIES"),
+		AllowSignup:     strings.EqualFold(strings.TrimSpace(getenv("ALLOW_SIGNUP")), "true"),
 	}
 
 	var problems []error
@@ -90,9 +96,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if err := checkPublicURL(cfg.PublicURL); err != nil {
 		problems = append(problems, err)
 	}
-	if err := checkPrototypeURL(cfg.PrototypeURL, cfg.PublicURL); err != nil {
-		problems = append(problems, err)
-	}
+	problems = append(problems, checkPrototype(cfg)...)
 	if err := checkDatabaseURL(cfg.DatabaseURL); err != nil {
 		problems = append(problems, err)
 	}
@@ -126,19 +130,51 @@ func checkPublicURL(raw string) error {
 	return nil
 }
 
-func checkPrototypeURL(raw, publicURL string) error {
-	if raw == "" {
-		return nil
+func checkPrototype(cfg Config) []error {
+	var problems []error
+	raw := cfg.PrototypeURL
+	listen := cfg.PrototypeListen
+	if listen != "" && raw == "" {
+		problems = append(problems, errors.New("PROTOTYPE_URL is required when PROTOTYPE_LISTEN is set"))
 	}
-	parsed, err := url.Parse(raw)
-	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return errors.New("PROTOTYPE_URL must be an absolute http or https URL")
+	var parsed *url.URL
+	if raw != "" {
+		candidate, err := url.Parse(raw)
+		if err != nil || candidate.Host == "" || (candidate.Scheme != "http" && candidate.Scheme != "https") {
+			problems = append(problems, errors.New("PROTOTYPE_URL must be an absolute http or https URL"))
+		} else {
+			parsed = candidate
+			public, err := url.Parse(cfg.PublicURL)
+			if err == nil && public.Host != "" && strings.EqualFold(candidate.Scheme, public.Scheme) && strings.EqualFold(candidate.Host, public.Host) {
+				problems = append(problems, errors.New("PROTOTYPE_URL must use a different origin than PUBLIC_URL"))
+			}
+		}
 	}
-	public, err := url.Parse(publicURL)
-	if err == nil && public.Host != "" && strings.EqualFold(parsed.Scheme, public.Scheme) && strings.EqualFold(parsed.Host, public.Host) {
-		return errors.New("PROTOTYPE_URL must use a different origin than PUBLIC_URL")
+	if listen != "" {
+		host, port, ok := splitListen(listen)
+		if !ok {
+			problems = append(problems, errors.New("PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535"))
+		} else if strings.EqualFold(host, strings.Trim(cfg.Host, "[]")) && port == cfg.Port {
+			problems = append(problems, errors.New("PROTOTYPE_LISTEN must not be the same address as HOST:PORT"))
+		}
+	} else if parsed != nil && parsed.Port() == "" {
+		problems = append(problems, errors.New("PROTOTYPE_URL must include a port when PROTOTYPE_LISTEN is not set"))
 	}
-	return nil
+	return problems
+}
+
+// splitListen accepts host:port, including [ipv6]:port. The host must not be
+// empty and the port must be 1..65535. It does not resolve names.
+func splitListen(raw string) (string, int, bool) {
+	host, portText, err := net.SplitHostPort(raw)
+	if err != nil || host == "" {
+		return "", 0, false
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, false
+	}
+	return host, port, true
 }
 
 func checkDatabaseURL(raw string) error {

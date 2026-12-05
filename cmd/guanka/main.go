@@ -166,7 +166,11 @@ func serve() error {
 		if err != nil {
 			return err
 		}
-		prototype = newHTTPServer(parsed.Host, httpapi.PrototypeHandler(svc, cfg.PublicURL, cfg.PrototypeURL, cfg.AppSecret))
+		addr := parsed.Host
+		if cfg.PrototypeListen != "" {
+			addr = cfg.PrototypeListen
+		}
+		prototype = newHTTPServer(addr, httpapi.PrototypeHandler(svc, cfg.PublicURL, cfg.PrototypeURL, cfg.AppSecret))
 	}
 	return serveHTTP(ctx, srv, prototype, logger)
 }

@@ -3,6 +3,7 @@ package httpapi
 import (
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -52,6 +53,35 @@ func TestPrototypeCSPRejectsABrokenOrigin(t *testing.T) {
 	}
 	if frame := prototypeCSP("http://guanka.example;x", "https://preview.example"); !strings.Contains(frame, "frame-ancestors 'none'") {
 		t.Fatalf("frame ancestor: %s", frame)
+	}
+}
+
+func TestPreviewUsesThePublicURLBehindAnotherListenAddress(t *testing.T) {
+	svc := app.New(storetest.Pool(t))
+	const secret = "preview-secret"
+	const preview = "https://preview.guanka.example.com"
+	svc.SetPrototype(preview, secret)
+	link := svc.PreviewURL("prototype", "shop", "index.html")
+	if !strings.HasPrefix(link, preview+"/p/") {
+		t.Fatalf("link = %s", link)
+	}
+	parsed, err := url.Parse(link)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The handler does not look at Host. A proxy that forwards the public name
+	// still gets the file check, and the policy names the public origin.
+	handler := PrototypeHandler(svc, "https://guanka.example", preview, secret)
+	req := httptest.NewRequest(http.MethodGet, parsed.RequestURI(), nil)
+	req.Host = "preview.guanka.example.com"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "原型里没有这个文件") {
+		t.Fatalf("status %d body %s", rec.Code, rec.Body.String())
+	}
+	policy := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(policy, "script-src 'unsafe-inline' 'unsafe-eval' https://preview.guanka.example.com") || !strings.Contains(policy, "style-src 'unsafe-inline' https://preview.guanka.example.com") {
+		t.Fatalf("csp %s", policy)
 	}
 }
 
