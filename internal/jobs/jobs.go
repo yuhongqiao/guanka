@@ -59,7 +59,7 @@ func Start(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger, record 
 		))
 	}
 	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Logger: logger,
+		Logger: riverLogger(logger),
 		Queues: map[string]river.QueueConfig{
 			river.QueueDefault: {MaxWorkers: 4},
 		},
@@ -133,6 +133,44 @@ func (s localMidnight) Next(current time.Time) time.Time {
 		next = next.AddDate(0, 0, 1)
 	}
 	return next
+}
+
+// riverLogger keeps River's periodic info (job counts, cleaner, reindexer) out of
+// the process log. Debug logging passes the logger through unchanged. The
+// process logger itself is not wrapped, so its own info lines stay.
+func riverLogger(logger *slog.Logger) *slog.Logger {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if logger.Enabled(context.Background(), slog.LevelDebug) {
+		return logger
+	}
+	return slog.New(&minLevelHandler{level: slog.LevelWarn, inner: logger.Handler()})
+}
+
+// minLevelHandler drops records below level. WithAttrs and WithGroup keep the floor.
+type minLevelHandler struct {
+	level slog.Level
+	inner slog.Handler
+}
+
+func (h *minLevelHandler) Enabled(_ context.Context, level slog.Level) bool {
+	return level >= h.level
+}
+
+func (h *minLevelHandler) Handle(ctx context.Context, record slog.Record) error {
+	if record.Level < h.level {
+		return nil
+	}
+	return h.inner.Handle(ctx, record)
+}
+
+func (h *minLevelHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return &minLevelHandler{level: h.level, inner: h.inner.WithAttrs(attrs)}
+}
+
+func (h *minLevelHandler) WithGroup(name string) slog.Handler {
+	return &minLevelHandler{level: h.level, inner: h.inner.WithGroup(name)}
 }
 
 func clockLocation() *time.Location {

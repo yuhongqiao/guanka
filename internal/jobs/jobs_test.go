@@ -1,8 +1,11 @@
 package jobs_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,3 +82,44 @@ func (flakyWorker) Work(_ context.Context, job *river.Job[flakyArgs]) error {
 
 // Keep the production ping worker referenced so a rename fails this package's build.
 var _ = jobs.PingArgs{}
+
+func TestStartDropsRiverInfoUnlessDebug(t *testing.T) {
+	pool := storetest.Pool(t)
+	ctx := context.Background()
+
+	var info bytes.Buffer
+	logger := slog.New(slog.NewTextHandler(&info, &slog.HandlerOptions{Level: slog.LevelInfo}))
+	client, err := jobs.Start(ctx, pool, logger, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger.Info("database ready")
+	stopClient(t, client)
+	text := info.String()
+	if strings.Contains(text, "River client started") || strings.Contains(text, "Producer job counts") {
+		t.Fatalf("river info leaked: %s", text)
+	}
+	if !strings.Contains(text, "database ready") {
+		t.Fatalf("process info was filtered: %s", text)
+	}
+
+	var debug bytes.Buffer
+	debugLogger := slog.New(slog.NewTextHandler(&debug, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	again, err := jobs.Start(ctx, pool, debugLogger, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopClient(t, again)
+	if !strings.Contains(debug.String(), "River client started") {
+		t.Fatalf("debug mode dropped river info: %s", debug.String())
+	}
+}
+
+func stopClient(t *testing.T, client *jobs.Client) {
+	t.Helper()
+	stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := client.Stop(stopCtx); err != nil {
+		t.Fatal(err)
+	}
+}
