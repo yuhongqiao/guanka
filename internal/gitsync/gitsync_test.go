@@ -11,6 +11,38 @@ import (
 	"github.com/google/uuid"
 )
 
+func TestFailureReason(t *testing.T) {
+	cases := []struct {
+		in, want string
+	}{
+		{"fatal: Authentication failed for 'https://example.com/shop.git'", "auth"},
+		{"AUTHENTICATION FAILED", "auth"},
+		{"could not read Username for 'https://example.com': terminal prompts disabled", "auth"},
+		{"Permission denied (publickey).", "auth"},
+		{"remote: Repository not found.", "not_found"},
+		{"Remote branch main not found", "not_found"},
+		{"fatal: couldn't find remote ref refs/heads/main", "not_found"},
+		{"fatal: could not find remote ref refs/heads/main", "not_found"},
+		{"fatal: Could not resolve host: git.example", "network"},
+		{"Connection timed out", "network"},
+		{"Failed to connect to 10.0.0.1 port 443", "network"},
+		{"Connection refused", "network"},
+		{"SSL certificate problem: unable to get local issuer certificate", "network"},
+		{"tls: failed to verify certificate: x509: certificate signed by unknown authority", "network"},
+		{"fatal: pack file is corrupt", "other"},
+		{"", "other"},
+	}
+	for _, tt := range cases {
+		got := FailureReason(tt.in)
+		if got != tt.want {
+			t.Errorf("%q → %q, want %q", tt.in, got, tt.want)
+		}
+		if tt.in != "" && strings.Contains(got, tt.in) {
+			t.Errorf("echoed %q", tt.in)
+		}
+	}
+}
+
 func TestFetchReadsOnlyTheBranch(t *testing.T) {
 	src := gitRepo(t)
 	write(t, src, "docs/1_需求/REQ-001.md", "# 收银\n")

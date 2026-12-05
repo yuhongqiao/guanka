@@ -156,6 +156,31 @@ func Scrub(text, secret string) string {
 	return strings.ReplaceAll(text, secret, "[redacted]")
 }
 
+// FailureReason classifies a git error. It returns only auth, not_found,
+// network, or other, never the original text. Call it on scrubbed text.
+func FailureReason(text string) string {
+	lower := strings.ToLower(text)
+	switch {
+	case hasAny(lower, "authentication failed", "could not read username", "permission denied", "publickey", "access denied", "terminal prompts disabled"):
+		return "auth"
+	case hasAny(lower, "repository not found", "couldn't find remote ref", "could not find remote ref") || (strings.Contains(lower, "remote branch") && strings.Contains(lower, "not found")):
+		return "not_found"
+	case hasAny(lower, "could not resolve host", "connection timed out", "failed to connect", "connection refused", "ssl", "tls", "certificate", "x509"):
+		return "network"
+	default:
+		return "other"
+	}
+}
+
+func hasAny(text string, needles ...string) bool {
+	for _, needle := range needles {
+		if strings.Contains(text, needle) {
+			return true
+		}
+	}
+	return false
+}
+
 func splitParts(raw string) []string {
 	raw = strings.TrimSpace(raw)
 	if raw == "" || raw == "." {
