@@ -199,6 +199,22 @@ func TestSignupOptions(t *testing.T) {
 	}
 }
 
+func TestAuthOptionsNamesTheProduct(t *testing.T) {
+	handler, _, admin := adminHandler(t)
+	before := serve(handler, httptest.NewRequest(http.MethodGet, "/api/auth/options", nil))
+	if before.Code != http.StatusOK || !strings.Contains(before.Body.String(), `"systemName":""`) || strings.Contains(before.Body.String(), "companyName") || strings.Contains(before.Body.String(), "南栈") {
+		t.Fatalf("before %s", before.Body.String())
+	}
+	if rec := serve(handler, apiJSON(http.MethodPut, "/api/admin/settings/general", `{"systemName":"南栈","companyName":"南栈市集"}`, admin)); rec.Code != http.StatusOK {
+		t.Fatalf("save %d %s", rec.Code, rec.Body.String())
+	}
+	after := serve(handler, httptest.NewRequest(http.MethodGet, "/api/auth/options", nil))
+	body := after.Body.String()
+	if after.Code != http.StatusOK || !strings.Contains(body, `"systemName":"南栈"`) || strings.Contains(body, "companyName") || strings.Contains(body, "南栈市集") {
+		t.Fatalf("after %s", body)
+	}
+}
+
 func TestSignupForcedByEnv(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)

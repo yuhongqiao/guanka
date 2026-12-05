@@ -2361,6 +2361,7 @@ export interface components {
             allowSignup: boolean;
             oidcButtonText: string;
             oidcEnabled: boolean;
+            systemName: string;
         };
         "Backfill-phasesRequest": {
             items: components["schemas"]["Item"][];
@@ -3820,6 +3821,7 @@ export interface components {
             issues: components["schemas"]["RepoIssue"][];
             items: components["schemas"]["RepoDocItem"][];
             syncOk: boolean;
+            syncReason?: string;
             /** Format: date-time */
             syncedAt?: string;
             /** Format: int64 */
@@ -3842,6 +3844,7 @@ export interface components {
             /** Format: int64 */
             issues: number;
             ok: boolean;
+            reason?: string;
             /** Format: date-time */
             syncedAt: string;
         };

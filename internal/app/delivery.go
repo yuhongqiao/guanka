@@ -45,7 +45,12 @@ func (s *Service) ExportDelivery(ctx context.Context, actor Actor, project, code
 	if err != nil {
 		return ExportFile{}, err
 	}
+	company, err := s.savedCompanyName(ctx)
+	if err != nil {
+		return ExportFile{}, err
+	}
 	doc := deliveryDocument(view)
+	doc.CompanyName = company
 	switch format {
 	case "html":
 		body, err := render.DeliveryHTML(doc)
@@ -151,7 +156,13 @@ func (s *Service) ReviewReport(ctx context.Context, actor Actor, project string,
 			}
 			leftovers = &left
 		}
-		body, err := render.ReviewHTML(reviewDocument(m.Project, view, leftovers))
+		company, err := readCompanyName(ctx, q)
+		if err != nil {
+			return err
+		}
+		doc := reviewDocument(m.Project, view, leftovers)
+		doc.CompanyName = company
+		body, err := render.ReviewHTML(doc)
 		if err != nil {
 			return err
 		}

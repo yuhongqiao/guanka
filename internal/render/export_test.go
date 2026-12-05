@@ -202,8 +202,8 @@ func TestReviewHTMLNamesTheSyncItCompared(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := string(page)
-	compared := "文件状态按（2026-12-04 09:15）的同步比较 / File status compared with the sync at (2026-12-04 09:15)"
-	failed := "之后（2026-12-04 09:20）的同步失败 / A later sync at (2026-12-04 09:20) failed"
+	compared := "文件状态按 2026-12-04 09:15 的同步比较 / File status compared with the sync at 2026-12-04 09:15"
+	failed := "之后 2026-12-04 09:20 的同步失败 / A later sync at 2026-12-04 09:20 failed"
 	if strings.Count(html, compared) != 1 || strings.Count(html, failed) != 1 {
 		t.Fatalf("sync lines in %s", html)
 	}
@@ -218,10 +218,52 @@ func TestReviewHTMLNamesTheSyncItCompared(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(quiet)
-	if strings.Count(text, "文件状态按（2026-12-04 09:15）的同步比较 / File status compared with the sync at (2026-12-04 09:15)") != 1 {
+	if strings.Count(text, "文件状态按 2026-12-04 09:15 的同步比较 / File status compared with the sync at 2026-12-04 09:15") != 1 {
 		t.Fatalf("comparison line in %s", text)
 	}
 	if strings.Contains(text, "的同步失败") || strings.Contains(text, "A later sync") {
 		t.Fatalf("a later failure was not recorded: %s", text)
+	}
+}
+
+func TestPrintHeaderPrintsTheCompanyName(t *testing.T) {
+	withName, err := DeliveryHTML(DeliveryDoc{
+		Project: "shop", ProjectName: "门店", Version: "v1.0", CompanyName: "南栈市集",
+		Plan: []string{"需求"}, LeftoverLines: []string{"无"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	html := string(withName)
+	if !strings.Contains(html, "<p>南栈市集</p>") || strings.Index(html, "<p>南栈市集</p>") > strings.Index(html, "<h1>") {
+		t.Fatalf("delivery header %s", html)
+	}
+	plain, err := DeliveryHTML(DeliveryDoc{
+		Project: "shop", ProjectName: "门店", Version: "v1.0",
+		Plan: []string{"需求"}, LeftoverLines: []string{"无"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(plain), "南栈") || strings.Contains(string(plain), "<p></p>") {
+		t.Fatalf("empty company was printed: %s", plain)
+	}
+	escaped, err := ReviewHTML(ReviewDoc{
+		Project: "shop", ProjectName: "门店", Version: "v1.0", Phase: "需求",
+		CompanyName: "<南栈>",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(escaped)
+	if strings.Contains(page, "<南栈>") || !strings.Contains(page, "<p>&lt;南栈&gt;</p>") || strings.Index(page, "<p>&lt;南栈&gt;</p>") > strings.Index(page, "<h1>") {
+		t.Fatalf("review header %s", page)
+	}
+	quiet, err := ReviewHTML(ReviewDoc{Project: "shop", ProjectName: "门店", Version: "v1.0", Phase: "需求"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(quiet), "南栈") {
+		t.Fatalf("empty review header %s", quiet)
 	}
 }

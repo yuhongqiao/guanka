@@ -28,6 +28,7 @@ type DeliveryDoc struct {
 	BaselineLine  string
 	Removed       []DeliveryRemovalDoc
 	LeftoverLines []string
+	CompanyName   string
 }
 
 // DeliveryRemovalDoc is one requirement moved out of the version.
@@ -84,6 +85,7 @@ type ReviewDoc struct {
 	ShowFileSync        bool   // a covered requirement lists repository files
 	FileSyncAt          string // that sync's clock, or — when the time is missing
 	SyncFailedAt        string // a later failed sync; empty when the latest sync worked
+	CompanyName         string
 }
 
 // ReviewCriterionRow is one gate or acceptance line, with one cell per approver.
@@ -231,6 +233,7 @@ a{color:#0f766e} @media print { body{margin:0} }`
 const deliverySrc = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>{{.ProjectName}} {{.Version}} 交付清单 / Delivery</title>
 <style>` + pageCSS + `</style></head><body>
+{{if .CompanyName}}<p>{{.CompanyName}}</p>{{end}}
 <h1>{{.ProjectName}}（{{.Project}}）{{.Version}} 交付清单 / Delivery list</h1>
 <p>交付基线 / Delivery baseline：{{if .HasBaseline}}{{.BaselineName}}{{if .BaselineAt}}（{{.BaselineAt}}）{{end}}{{else}}先打基线 / Take a baseline first{{end}} · {{.BaselineLine}}</p>
 <p class="muted">范围 / Scope：{{.Scope}}</p>
@@ -271,6 +274,7 @@ const deliverySrc = `<!DOCTYPE html>
 const reviewSrc = `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8"><title>{{.ProjectName}} {{.Version}} {{.Phase}} 验收单 / Acceptance</title>
 <style>` + pageCSS + `</style></head><body>
+{{if .CompanyName}}<p>{{.CompanyName}}</p>{{end}}
 <h1>{{.ProjectName}}（{{.Project}}）验收单 / Acceptance form</h1>
 <p>结论 / Conclusion：{{.Status}}</p>
 <p>申请人 / Applicant：{{.Applicant}}{{if .RequestedAt}} · {{.RequestedAt}}{{end}}</p>
@@ -279,8 +283,8 @@ const reviewSrc = `<!DOCTYPE html>
 <p>自查 / Self check：{{.SelfCheck}}</p>
 <h2>覆盖需求 / Requirements</h2>
 <ul>{{range .Items}}<li>{{.Code}} {{.Name}}{{range .Links}} {{if safeURL .}}<a href="{{safeURL .}}">{{.}}</a>{{end}}{{end}}{{if .Files}}<ul>{{range .Files}}<li>{{.Label}}{{if .Commit}} {{.Commit}}{{end}}{{if .Note}} {{.Note}}{{end}}</li>{{end}}</ul>{{end}}</li>{{end}}</ul>
-{{if .ShowFileSync}}<p>文件状态按（{{.FileSyncAt}}）的同步比较 / File status compared with the sync at ({{.FileSyncAt}})</p>{{end}}
-{{if .SyncFailedAt}}<p>之后（{{.SyncFailedAt}}）的同步失败 / A later sync at ({{.SyncFailedAt}}) failed</p>{{end}}
+{{if .ShowFileSync}}<p>文件状态按 {{.FileSyncAt}} 的同步比较 / File status compared with the sync at {{.FileSyncAt}}</p>{{end}}
+{{if .SyncFailedAt}}<p>之后 {{.SyncFailedAt}} 的同步失败 / A later sync at {{.SyncFailedAt}} failed</p>{{end}}
 <h2>过闸标准与验收标准 / Criteria</h2>
 <table><thead><tr>
 <th>标准 / Criterion</th>

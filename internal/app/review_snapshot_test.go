@@ -348,12 +348,12 @@ func TestReviewKeepsTheLastSuccessfulSyncWhenALaterSyncFails(t *testing.T) {
 
 func snapshotSyncLine(at time.Time) string {
 	text := at.Format("2006-01-02 15:04")
-	return "文件状态按（" + text + "）的同步比较 / File status compared with the sync at (" + text + ")"
+	return "文件状态按 " + text + " 的同步比较 / File status compared with the sync at " + text
 }
 
 func snapshotSyncFailedLine(at time.Time) string {
 	text := at.Format("2006-01-02 15:04")
-	return "之后（" + text + "）的同步失败 / A later sync at (" + text + ") failed"
+	return "之后 " + text + " 的同步失败 / A later sync at " + text + " failed"
 }
 
 type snapshotArtifact struct {

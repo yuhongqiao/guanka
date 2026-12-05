@@ -127,6 +127,7 @@ type AuthOptions struct {
 	AllowSignup    bool   `json:"allowSignup"`
 	OIDCEnabled    bool   `json:"oidcEnabled"`
 	OIDCButtonText string `json:"oidcButtonText"`
+	SystemName     string `json:"systemName"`
 }
 
 // PutSettings replaces one group. Sensitive strings are encrypted before they are stored.
@@ -262,6 +263,11 @@ func (s *Service) AuthOptions(ctx context.Context) (AuthOptions, error) {
 		}
 		out.OIDCEnabled = s.oidcLoginEnabled(oidc)
 		out.OIDCButtonText = oidc.ButtonText
+		var general generalStored
+		if _, err := readSetting(ctx, q, SettingGeneral, &general); err != nil {
+			return err
+		}
+		out.SystemName = strings.TrimSpace(general.SystemName)
 		return nil
 	})
 	return out, err
@@ -392,6 +398,24 @@ func sealSecrets(box *secret.Box, value map[string]any) (map[string]any, error) 
 type generalStored struct {
 	SystemName  string `json:"systemName"`
 	CompanyName string `json:"companyName"`
+}
+
+func readCompanyName(ctx context.Context, q *storedb.Queries) (string, error) {
+	var stored generalStored
+	if _, err := readSetting(ctx, q, SettingGeneral, &stored); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(stored.CompanyName), nil
+}
+
+func (s *Service) savedCompanyName(ctx context.Context) (string, error) {
+	var name string
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		var err error
+		name, err = readCompanyName(ctx, q)
+		return err
+	})
+	return name, err
 }
 
 type accessStored struct {
