@@ -1,6 +1,6 @@
 # AGENTS.md
 
-本仓库是 Guanka（关卡，暂定名）：开源、按阶段推进的项目管理系统。AI 干活，人守关。后端 Go，网页 Vue + TypeScript。
+本仓库是 Guanka（关卡）：开源、按阶段推进的项目管理系统。AI 干活，人守关。后端 Go，网页 Vue + TypeScript。
 
 开工前先读三份文档，和本文冲突时以开发规范为准：
 
