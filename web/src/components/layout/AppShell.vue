@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import { productName } from '@/lib/brand'
+import BrandMark from '@/components/BrandMark.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LineIcon from '@/components/LineIcon.vue'
 
@@ -345,7 +346,7 @@ async function jump() {
         <LineIcon name="panel" :size="18" />
       </button>
       <RouterLink class="brand" to="/my">
-        <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
+        <BrandMark />
         <span>{{ brandName }}</span>
       </RouterLink>
       <details ref="switcher" class="menu" @toggle="onMenuToggle">

@@ -171,6 +171,8 @@ describe('login page', () => {
     await vi.waitFor(() => expect(document.title).toBe('南栈'))
     expect(named.text()).toContain('南栈')
     expect(named.text()).not.toContain('关卡')
+    expect(named.get('form svg.brand-mark').attributes('aria-hidden')).toBe('true')
+    expect(named.get('form svg.brand-mark').element.parentElement?.textContent?.trim()).toBe('南栈')
     named.unmount()
 
     vi.stubGlobal(
@@ -182,12 +184,18 @@ describe('login page', () => {
     const plain = await mountApp('/login')
     await vi.waitFor(() => expect(plain.text()).toContain('关卡'))
     expect(document.title).toBe('关卡')
+    expect(plain.get('form svg.brand-mark').attributes('aria-hidden')).toBe('true')
+    expect(plain.get('form svg.brand-mark').element.parentElement?.textContent?.trim()).toBe('关卡')
     plain.unmount()
 
     localStorage.setItem('guanka.locale', 'en')
     const english = await mountApp('/login')
     await vi.waitFor(() => expect(english.text()).toContain('Guanka'))
     expect(document.title).toBe('Guanka')
+    expect(english.get('form svg.brand-mark').attributes('aria-hidden')).toBe('true')
+    expect(english.get('form svg.brand-mark').element.parentElement?.textContent?.trim()).toBe(
+      'Guanka',
+    )
     english.unmount()
   })
 })

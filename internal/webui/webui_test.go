@@ -85,6 +85,32 @@ func assertStaticRules(t *testing.T, h http.Handler) {
 	}
 }
 
+func TestFaviconAtDistRootIsNotImmutable(t *testing.T) {
+	const body = `<svg xmlns="http://www.w3.org/2000/svg" id="favicon"></svg>`
+	memory := fstest.MapFS{
+		"favicon.svg": {Data: []byte(body)},
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "favicon.svg"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range []http.Handler{Handler(memory), Handler(Files(dir))} {
+		rec := serve(t, h, http.MethodGet, "/favicon.svg")
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200, body %s", rec.Code, rec.Body.String())
+		}
+		if !strings.Contains(rec.Body.String(), `id="favicon"`) {
+			t.Errorf("body = %q, want the svg file", rec.Body.String())
+		}
+		if got := rec.Header().Get("Content-Type"); !strings.Contains(got, "image/svg+xml") {
+			t.Errorf("Content-Type = %q, want image/svg+xml", got)
+		}
+		if strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("Cache-Control = %q, want no immutable cache", rec.Header().Get("Cache-Control"))
+		}
+	}
+}
+
 func TestNotBuiltYet(t *testing.T) {
 	rec := serve(t, Handler(fstest.MapFS{}), http.MethodGet, "/")
 	if rec.Code != http.StatusServiceUnavailable {
