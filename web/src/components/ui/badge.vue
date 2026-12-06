@@ -1,6 +1,5 @@
 <template>
-  <span
-    class="inline-flex items-center rounded-full bg-neutral-100 px-2.5 py-0.5 text-xs text-neutral-700"
-    ><slot
-  /></span>
+  <span class="tag inline-flex items-center bg-canvas px-2.5 py-0.5 text-xs text-ink">
+    <slot />
+  </span>
 </template>

@@ -12,27 +12,40 @@ import (
 
 func registerProject(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "list-projects", Method: http.MethodGet, Path: "/api/projects", Tags: []string{"projects"}},
-		func(ctx context.Context, _ *struct{}) (*body[app.Page[app.Project]], error) {
+		func(ctx context.Context, in *struct {
+			Status string `query:"status" doc:"active, paused, or closed. Empty lists every status."`
+		}) (*body[app.ProjectPage], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.ListProjects(ctx, who)
+			value, err := svc.ListProjects(ctx, who, in.Status)
 			return result(ctx, value, err)
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "create-project", Method: http.MethodPost, Path: "/api/projects", Tags: []string{"projects"}},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Code string `json:"code"`
-				Name string `json:"name"`
+				Code         string `json:"code"`
+				Name         string `json:"name"`
+				Summary      string `json:"summary,omitempty"`
+				DepartmentID string `json:"departmentId,omitempty"`
+				OwnerID      string `json:"ownerId,omitempty" doc:"Person responsible for the project. Empty means the caller. Must be an active user."`
+				StartsOn     string `json:"startsOn,omitempty" doc:"YYYY-MM-DD. Empty means none."`
+				EndsOn       string `json:"endsOn,omitempty" doc:"YYYY-MM-DD. Empty means none."`
+				Template     string `json:"template,omitempty" doc:"Project template id. Empty uses zh-CN."`
+				Onboarding   bool   `json:"onboarding,omitempty" doc:"Open the onboarding window so passed phases can be recorded."`
 			}
 		}) (*body[app.Project], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.CreateProject(ctx, who, in.Body.Code, in.Body.Name)
+			value, err := svc.OpenProject(ctx, who, app.ProjectInput{
+				Code: in.Body.Code, Name: in.Body.Name, Summary: in.Body.Summary,
+				DepartmentID: in.Body.DepartmentID, OwnerID: in.Body.OwnerID, StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn,
+				Template: in.Body.Template, Onboarding: in.Body.Onboarding,
+			})
 			return result(ctx, value, err)
 		})
 
@@ -52,14 +65,23 @@ func registerProject(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
 			Body    struct {
-				Name string `json:"name"`
+				Name         *string `json:"name,omitempty"`
+				Summary      *string `json:"summary,omitempty"`
+				DepartmentID *string `json:"departmentId,omitempty" doc:"Empty clears the department."`
+				OwnerID      *string `json:"ownerId,omitempty" doc:"An active human project manager of this project."`
+				StartsOn     *string `json:"startsOn,omitempty" doc:"YYYY-MM-DD. Empty clears the date."`
+				EndsOn       *string `json:"endsOn,omitempty" doc:"YYYY-MM-DD. Empty clears the date."`
+				Status       *string `json:"status,omitempty" doc:"active, paused, or closed."`
 			}
 		}) (*body[app.Project], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.UpdateProject(ctx, who, in.Project, in.Body.Name)
+			value, err := svc.PatchProject(ctx, who, in.Project, app.ProjectPatch{
+				Name: in.Body.Name, Summary: in.Body.Summary, DepartmentID: in.Body.DepartmentID,
+				OwnerID: in.Body.OwnerID, StartsOn: in.Body.StartsOn, EndsOn: in.Body.EndsOn, Status: in.Body.Status,
+			})
 			return result(ctx, value, err)
 		})
 

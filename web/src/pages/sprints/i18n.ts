@@ -1,0 +1,53 @@
+import type { LocaleMessages } from '@/i18n'
+
+const messages: LocaleMessages = {
+  'zh-CN': {
+    title: '迭代',
+    empty: '还没有迭代。不建迭代也可以按阶段闸门走。',
+    emptyQuiet: '还没有迭代。',
+    create: '新建迭代',
+    name: '名称',
+    goal: '目标',
+    start: '开始',
+    end: '结束',
+    datesHint: '空着就从今天起，按项目设置的默认天数（{days} 天）。',
+    version: '版本',
+    progress: '{done} / {total}',
+    hours: '预计 {hours} 小时',
+    colName: '名称和目标',
+    dates: '起止日期',
+    status: '状态',
+    colProgress: '进度',
+    colHours: '预计工时',
+    created: '已新建迭代',
+    planning: '规划中',
+    active: '进行中',
+    closed: '已结束',
+  },
+  en: {
+    title: 'Sprints',
+    empty: 'No sprints yet. A project can still follow the gates without one.',
+    emptyQuiet: 'No sprints yet.',
+    create: 'New sprint',
+    name: 'Name',
+    goal: 'Goal',
+    start: 'Start',
+    end: 'End',
+    datesHint:
+      'Leave the dates empty to start today, for the default length in project settings ({days} days).',
+    version: 'Version',
+    progress: '{done} / {total}',
+    hours: '{hours} hours estimated',
+    colName: 'Name and goal',
+    dates: 'Dates',
+    status: 'Status',
+    colProgress: 'Progress',
+    colHours: 'Estimated hours',
+    created: 'Sprint created',
+    planning: 'Planned',
+    active: 'In progress',
+    closed: 'Closed',
+  },
+}
+
+export default messages

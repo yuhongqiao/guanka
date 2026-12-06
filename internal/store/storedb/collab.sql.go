@@ -13,7 +13,7 @@ import (
 )
 
 const clearBlocker = `-- name: ClearBlocker :one
-UPDATE blocker SET status = 'cleared' WHERE id = $1 AND status = 'open' RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at
+UPDATE blocker SET status = 'cleared' WHERE id = $1 AND status = 'open' RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id
 `
 
 func (q *Queries) ClearBlocker(ctx context.Context, id uuid.UUID) (Blocker, error) {
@@ -28,6 +28,7 @@ func (q *Queries) ClearBlocker(ctx context.Context, id uuid.UUID) (Blocker, erro
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -44,6 +45,8 @@ WHERE a.project_id = $1
   AND ($3::uuid IS NULL OR a.actor_agent_id = $3)
   AND ($4::text IS NULL OR a.object_type = $4)
   AND ($5::uuid IS NULL OR a.object_id = $5)
+  AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR a.created_at < $7::timestamptz)
 `
 
 type CountActivityFilteredParams struct {
@@ -52,6 +55,8 @@ type CountActivityFilteredParams struct {
 	ActorAgentID *uuid.UUID
 	ObjectType   *string
 	ObjectID     *uuid.UUID
+	CreatedFrom  *time.Time
+	CreatedTo    *time.Time
 }
 
 func (q *Queries) CountActivityFiltered(ctx context.Context, arg CountActivityFilteredParams) (int64, error) {
@@ -61,6 +66,8 @@ func (q *Queries) CountActivityFiltered(ctx context.Context, arg CountActivityFi
 		arg.ActorAgentID,
 		arg.ObjectType,
 		arg.ObjectID,
+		arg.CreatedFrom,
+		arg.CreatedTo,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -73,6 +80,8 @@ WHERE c.project_id = $1
   AND ($2::uuid IS NULL OR c.requirement_id = $2)
   AND ($3::uuid IS NULL OR c.task_id = $3)
   AND ($4::uuid IS NULL OR c.review_id = $4)
+  AND ($5::uuid IS NULL OR c.bug_id = $5)
+  AND ($6::uuid IS NULL OR c.dependency_id = $6)
 `
 
 type CountCommentsParams struct {
@@ -80,6 +89,8 @@ type CountCommentsParams struct {
 	RequirementID *uuid.UUID
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
+	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 }
 
 func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (int64, error) {
@@ -88,6 +99,8 @@ func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (i
 		arg.RequirementID,
 		arg.TaskID,
 		arg.ReviewID,
+		arg.BugID,
+		arg.DependencyID,
 	)
 	var column_1 int64
 	err := row.Scan(&column_1)
@@ -95,11 +108,24 @@ func (q *Queries) CountComments(ctx context.Context, arg CountCommentsParams) (i
 }
 
 const countDecisions = `-- name: CountDecisions :one
-SELECT count(*)::bigint FROM decision WHERE project_id = $1
+SELECT count(*)::bigint
+FROM decision d
+WHERE d.project_id = $1
+  AND (
+    $2 = ''
+    OR d.summary ILIKE '%' || $2 || '%'
+    OR d.reason ILIKE '%' || $2 || '%'
+    OR d.impact ILIKE '%' || $2 || '%'
+  )
 `
 
-func (q *Queries) CountDecisions(ctx context.Context, projectID uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDecisions, projectID)
+type CountDecisionsParams struct {
+	ProjectID uuid.UUID
+	Query     interface{}
+}
+
+func (q *Queries) CountDecisions(ctx context.Context, arg CountDecisionsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countDecisions, arg.ProjectID, arg.Query)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -197,7 +223,7 @@ func (q *Queries) GetAgentInProject(ctx context.Context, arg GetAgentInProjectPa
 }
 
 const getBlocker = `-- name: GetBlocker :one
-SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at FROM blocker WHERE id = $1 AND project_id = $2
+SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id FROM blocker WHERE id = $1 AND project_id = $2
 `
 
 type GetBlockerParams struct {
@@ -217,6 +243,7 @@ func (q *Queries) GetBlocker(ctx context.Context, arg GetBlockerParams) (Blocker
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -260,16 +287,17 @@ func (q *Queries) InsertAgentRow(ctx context.Context, arg InsertAgentRowParams) 
 }
 
 const insertBlocker = `-- name: InsertBlocker :one
-INSERT INTO blocker (project_id, summary, waiting_on, started_on, status)
-VALUES ($1, $2, $3, $4, 'open')
-RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at
+INSERT INTO blocker (project_id, summary, waiting_on, started_on, status, dependency_id)
+VALUES ($1, $2, $3, $4, 'open', $5)
+RETURNING id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id
 `
 
 type InsertBlockerParams struct {
-	ProjectID uuid.UUID
-	Summary   string
-	WaitingOn string
-	StartedOn time.Time
+	ProjectID    uuid.UUID
+	Summary      string
+	WaitingOn    string
+	StartedOn    time.Time
+	DependencyID *uuid.UUID
 }
 
 func (q *Queries) InsertBlocker(ctx context.Context, arg InsertBlockerParams) (Blocker, error) {
@@ -278,6 +306,7 @@ func (q *Queries) InsertBlocker(ctx context.Context, arg InsertBlockerParams) (B
 		arg.Summary,
 		arg.WaitingOn,
 		arg.StartedOn,
+		arg.DependencyID,
 	)
 	var i Blocker
 	err := row.Scan(
@@ -289,6 +318,7 @@ func (q *Queries) InsertBlocker(ctx context.Context, arg InsertBlockerParams) (B
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -310,12 +340,12 @@ func (q *Queries) InsertBlockerRequirement(ctx context.Context, arg InsertBlocke
 
 const insertComment = `-- name: InsertComment :one
 INSERT INTO comment (
-    project_id, requirement_id, task_id, review_id,
+    project_id, requirement_id, task_id, review_id, bug_id, dependency_id,
     author_kind, author_user_id, author_agent_id, body
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
-RETURNING id, project_id, requirement_id, task_id, review_id, author_kind, author_user_id, author_agent_id, body, created_at, updated_at
+RETURNING id, project_id, requirement_id, task_id, review_id, author_kind, author_user_id, author_agent_id, body, created_at, updated_at, bug_id, dependency_id
 `
 
 type InsertCommentParams struct {
@@ -323,6 +353,8 @@ type InsertCommentParams struct {
 	RequirementID *uuid.UUID
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
+	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 	AuthorKind    string
 	AuthorUserID  *uuid.UUID
 	AuthorAgentID *uuid.UUID
@@ -335,6 +367,8 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (C
 		arg.RequirementID,
 		arg.TaskID,
 		arg.ReviewID,
+		arg.BugID,
+		arg.DependencyID,
 		arg.AuthorKind,
 		arg.AuthorUserID,
 		arg.AuthorAgentID,
@@ -353,6 +387,8 @@ func (q *Queries) InsertComment(ctx context.Context, arg InsertCommentParams) (C
 		&i.Body,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BugID,
+		&i.DependencyID,
 	)
 	return i, err
 }
@@ -425,8 +461,10 @@ WHERE a.project_id = $1
   AND ($3::uuid IS NULL OR a.actor_agent_id = $3)
   AND ($4::text IS NULL OR a.object_type = $4)
   AND ($5::uuid IS NULL OR a.object_id = $5)
+  AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz)
+  AND ($7::timestamptz IS NULL OR a.created_at < $7::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $9 OFFSET $8
 `
 
 type ListActivityFilteredParams struct {
@@ -435,6 +473,8 @@ type ListActivityFilteredParams struct {
 	ActorAgentID *uuid.UUID
 	ObjectType   *string
 	ObjectID     *uuid.UUID
+	CreatedFrom  *time.Time
+	CreatedTo    *time.Time
 	RowOffset    int32
 	RowLimit     int32
 }
@@ -463,6 +503,8 @@ func (q *Queries) ListActivityFiltered(ctx context.Context, arg ListActivityFilt
 		arg.ActorAgentID,
 		arg.ObjectType,
 		arg.ObjectID,
+		arg.CreatedFrom,
+		arg.CreatedTo,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -555,6 +597,44 @@ func (q *Queries) ListAgents(ctx context.Context, projectID uuid.UUID) ([]ListAg
 	return items, nil
 }
 
+const listBlockerDependencies = `-- name: ListBlockerDependencies :many
+SELECT id, name, status, agreed_on
+FROM dependency
+WHERE id = ANY($1::uuid[])
+`
+
+type ListBlockerDependenciesRow struct {
+	ID       uuid.UUID
+	Name     string
+	Status   string
+	AgreedOn *time.Time
+}
+
+func (q *Queries) ListBlockerDependencies(ctx context.Context, ids []uuid.UUID) ([]ListBlockerDependenciesRow, error) {
+	rows, err := q.db.Query(ctx, listBlockerDependencies, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListBlockerDependenciesRow
+	for rows.Next() {
+		var i ListBlockerDependenciesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Status,
+			&i.AgreedOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listBlockerRequirements = `-- name: ListBlockerRequirements :many
 SELECT br.blocker_id, br.requirement_id, r.code, r.name, r.version_id
 FROM blocker_requirement br
@@ -567,7 +647,7 @@ type ListBlockerRequirementsRow struct {
 	RequirementID uuid.UUID
 	Code          string
 	Name          string
-	VersionID     uuid.UUID
+	VersionID     *uuid.UUID
 }
 
 func (q *Queries) ListBlockerRequirements(ctx context.Context, dollar_1 []uuid.UUID) ([]ListBlockerRequirementsRow, error) {
@@ -597,7 +677,7 @@ func (q *Queries) ListBlockerRequirements(ctx context.Context, dollar_1 []uuid.U
 }
 
 const listComments = `-- name: ListComments :many
-SELECT c.id, c.project_id, c.requirement_id, c.task_id, c.review_id, c.author_kind, c.author_user_id, c.author_agent_id, c.body, c.created_at, c.updated_at,
+SELECT c.id, c.project_id, c.requirement_id, c.task_id, c.review_id, c.author_kind, c.author_user_id, c.author_agent_id, c.body, c.created_at, c.updated_at, c.bug_id, c.dependency_id,
     coalesce(u.name, ag.name, '')::text AS author_name,
     coalesce(owner.name, '')::text AS owner_name
 FROM comment c
@@ -608,8 +688,10 @@ WHERE c.project_id = $1
   AND ($2::uuid IS NULL OR c.requirement_id = $2)
   AND ($3::uuid IS NULL OR c.task_id = $3)
   AND ($4::uuid IS NULL OR c.review_id = $4)
+  AND ($5::uuid IS NULL OR c.bug_id = $5)
+  AND ($6::uuid IS NULL OR c.dependency_id = $6)
 ORDER BY c.created_at DESC, c.id DESC
-LIMIT $6 OFFSET $5
+LIMIT $8 OFFSET $7
 `
 
 type ListCommentsParams struct {
@@ -617,6 +699,8 @@ type ListCommentsParams struct {
 	RequirementID *uuid.UUID
 	TaskID        *uuid.UUID
 	ReviewID      *uuid.UUID
+	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 	RowOffset     int32
 	RowLimit      int32
 }
@@ -633,6 +717,8 @@ type ListCommentsRow struct {
 	Body          string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
 	AuthorName    string
 	OwnerName     string
 }
@@ -643,6 +729,8 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 		arg.RequirementID,
 		arg.TaskID,
 		arg.ReviewID,
+		arg.BugID,
+		arg.DependencyID,
 		arg.RowOffset,
 		arg.RowLimit,
 	)
@@ -665,6 +753,8 @@ func (q *Queries) ListComments(ctx context.Context, arg ListCommentsParams) ([]L
 			&i.Body,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BugID,
+			&i.DependencyID,
 			&i.AuthorName,
 			&i.OwnerName,
 		); err != nil {
@@ -683,14 +773,21 @@ SELECT d.id, d.project_id, d.summary, d.reason, d.impact, d.decided_by, d.decide
 FROM decision d
 JOIN "user" u ON u.id = d.decided_by
 WHERE d.project_id = $1
+  AND (
+    $2 = ''
+    OR d.summary ILIKE '%' || $2 || '%'
+    OR d.reason ILIKE '%' || $2 || '%'
+    OR d.impact ILIKE '%' || $2 || '%'
+  )
 ORDER BY d.decided_on DESC, d.created_at DESC
-LIMIT $2 OFFSET $3
+LIMIT $4 OFFSET $3
 `
 
 type ListDecisionsParams struct {
 	ProjectID uuid.UUID
-	Limit     int32
+	Query     interface{}
 	Offset    int32
+	Limit     int32
 }
 
 type ListDecisionsRow struct {
@@ -707,7 +804,12 @@ type ListDecisionsRow struct {
 }
 
 func (q *Queries) ListDecisions(ctx context.Context, arg ListDecisionsParams) ([]ListDecisionsRow, error) {
-	rows, err := q.db.Query(ctx, listDecisions, arg.ProjectID, arg.Limit, arg.Offset)
+	rows, err := q.db.Query(ctx, listDecisions,
+		arg.ProjectID,
+		arg.Query,
+		arg.Offset,
+		arg.Limit,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -737,8 +839,47 @@ func (q *Queries) ListDecisions(ctx context.Context, arg ListDecisionsParams) ([
 	return items, nil
 }
 
+const listDependencyBlockers = `-- name: ListDependencyBlockers :many
+SELECT id, dependency_id, summary, status
+FROM blocker
+WHERE dependency_id = ANY($1::uuid[])
+ORDER BY started_on, created_at, id
+`
+
+type ListDependencyBlockersRow struct {
+	ID           uuid.UUID
+	DependencyID *uuid.UUID
+	Summary      string
+	Status       string
+}
+
+func (q *Queries) ListDependencyBlockers(ctx context.Context, ids []uuid.UUID) ([]ListDependencyBlockersRow, error) {
+	rows, err := q.db.Query(ctx, listDependencyBlockers, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDependencyBlockersRow
+	for rows.Next() {
+		var i ListDependencyBlockersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DependencyID,
+			&i.Summary,
+			&i.Status,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOpenBlockers = `-- name: ListOpenBlockers :many
-SELECT b.id, b.project_id, b.summary, b.waiting_on, b.started_on, b.status, b.created_at, b.updated_at
+SELECT b.id, b.project_id, b.summary, b.waiting_on, b.started_on, b.status, b.created_at, b.updated_at, b.dependency_id
 FROM blocker b
 WHERE b.project_id = $1 AND b.status = 'open'
 ORDER BY b.started_on, b.created_at
@@ -762,6 +903,7 @@ func (q *Queries) ListOpenBlockers(ctx context.Context, projectID uuid.UUID) ([]
 			&i.Status,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DependencyID,
 		); err != nil {
 			return nil, err
 		}
@@ -774,7 +916,7 @@ func (q *Queries) ListOpenBlockers(ctx context.Context, projectID uuid.UUID) ([]
 }
 
 const lockBlocker = `-- name: LockBlocker :one
-SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at FROM blocker WHERE id = $1 AND project_id = $2 FOR UPDATE
+SELECT id, project_id, summary, waiting_on, started_on, status, created_at, updated_at, dependency_id FROM blocker WHERE id = $1 AND project_id = $2 FOR UPDATE
 `
 
 type LockBlockerParams struct {
@@ -794,12 +936,13 @@ func (q *Queries) LockBlocker(ctx context.Context, arg LockBlockerParams) (Block
 		&i.Status,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DependencyID,
 	)
 	return i, err
 }
 
 const openBlockersForVersion = `-- name: OpenBlockersForVersion :many
-SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on
+SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on, b.dependency_id
 FROM blocker b
 JOIN blocker_requirement br ON br.blocker_id = b.id
 JOIN requirement r ON r.id = br.requirement_id
@@ -808,13 +951,14 @@ ORDER BY b.started_on, b.id
 `
 
 type OpenBlockersForVersionRow struct {
-	ID        uuid.UUID
-	Summary   string
-	WaitingOn string
-	StartedOn time.Time
+	ID           uuid.UUID
+	Summary      string
+	WaitingOn    string
+	StartedOn    time.Time
+	DependencyID *uuid.UUID
 }
 
-func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID uuid.UUID) ([]OpenBlockersForVersionRow, error) {
+func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID *uuid.UUID) ([]OpenBlockersForVersionRow, error) {
 	rows, err := q.db.Query(ctx, openBlockersForVersion, versionID)
 	if err != nil {
 		return nil, err
@@ -828,6 +972,7 @@ func (q *Queries) OpenBlockersForVersion(ctx context.Context, versionID uuid.UUI
 			&i.Summary,
 			&i.WaitingOn,
 			&i.StartedOn,
+			&i.DependencyID,
 		); err != nil {
 			return nil, err
 		}

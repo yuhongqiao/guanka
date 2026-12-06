@@ -33,12 +33,52 @@ func validEmail(email string) bool {
 
 func validPassword(password string) bool { return utf8.RuneCountInString(password) >= 12 }
 
+// readablePassword is a password a person can type from a log line.
+func readablePassword() (string, error) {
+	const alphabet = "abcdefghijkmnpqrstuvwxyz23456789"
+	buf := make([]byte, 8)
+	if _, err := rand.Read(buf); err != nil {
+		return "", err
+	}
+	tail := make([]byte, len(buf))
+	for i, value := range buf {
+		tail[i] = alphabet[int(value)%len(alphabet)]
+	}
+	return "correct-horse-" + string(tail), nil
+}
+
 func (s *Service) parseDate(value string) (time.Time, error) {
 	parsed, err := time.ParseInLocation("2006-01-02", value, s.Now().Location())
 	if err != nil {
 		return time.Time{}, err
 	}
 	return parsed, nil
+}
+
+// activitySpan turns optional YYYY-MM-DD values into an inclusive start and an
+// exclusive end (the next midnight). empty is true when from is after to.
+func (s *Service) activitySpan(from, to string) (start, end *time.Time, empty bool, err error) {
+	from = trim(from)
+	to = trim(to)
+	if from != "" {
+		day, parseErr := s.parseDate(from)
+		if parseErr != nil {
+			return nil, nil, false, invalid("query.from", "from must be YYYY-MM-DD")
+		}
+		start = &day
+	}
+	if to != "" {
+		day, parseErr := s.parseDate(to)
+		if parseErr != nil {
+			return nil, nil, false, invalid("query.to", "to must be YYYY-MM-DD")
+		}
+		next := day.AddDate(0, 0, 1)
+		end = &next
+	}
+	if start != nil && end != nil && !start.Before(*end) {
+		empty = true
+	}
+	return start, end, empty, nil
 }
 
 func (s *Service) beforeToday(day time.Time) bool {
@@ -52,6 +92,27 @@ func formatDate(day *time.Time) string {
 		return ""
 	}
 	return day.Format("2006-01-02")
+}
+
+// dayText is a calendar day in the service timezone. Timestamps from the database
+// are converted first, so a stored instant does not shift onto the next day.
+func (s *Service) dayText(day *time.Time) string {
+	if day == nil || day.IsZero() {
+		return ""
+	}
+	return day.In(s.Now().Location()).Format("2006-01-02")
+}
+
+// passedDay is the day a passed phase shows on the board and the delivery list.
+// A recorded pass date wins. Otherwise the day the status last changed is used.
+func (s *Service) passedDay(status string, passedAt *time.Time, updated time.Time) string {
+	if status != string(domain.StatusPassed) {
+		return ""
+	}
+	if passedAt != nil && !passedAt.IsZero() {
+		return s.dayText(passedAt)
+	}
+	return s.dayText(&updated)
 }
 
 func page(limit, offset int) (int32, int32, error) {

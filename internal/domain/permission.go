@@ -46,6 +46,9 @@ const (
 	ActionRequestReview Action = "request_review" // 申请验收
 	ActionApprove       Action = "approve"        // 验收通过或不通过
 	ActionComment       Action = "comment"        // 评论
+	ActionEditDoc       Action = "edit_doc"       // 编辑在线文档
+	ActionReportBug     Action = "report_bug"     // 提缺陷
+	ActionCloseBug      Action = "close_bug"      // 关闭缺陷
 	ActionManage        Action = "manage"         // 管理成员、AI 令牌、仓库、验收人
 )
 
@@ -58,6 +61,9 @@ var actions = [...]Action{
 	ActionRequestReview,
 	ActionApprove,
 	ActionComment,
+	ActionEditDoc,
+	ActionReportBug,
+	ActionCloseBug,
 	ActionManage,
 }
 
@@ -81,7 +87,7 @@ func (a Action) Valid() bool {
 // Allow decides one cell of the §8 matrix.
 // approver is "是否该阶段验收人"; it only changes ActionApprove.
 // An agent needs both the agent column and its role's column to allow the action,
-// so a guest agent can only view and a business agent can only view and comment.
+// so a guest agent can only view and a business agent can view, comment, edit documents, and report bugs.
 // An agent is never an approver, so its approver flag is ignored.
 // A reason for skipping or forcing a phase is not a permission: phase rules check it.
 func Allow(role Role, agent, approver bool, action Action) *Violation {
@@ -102,12 +108,14 @@ func Allow(role Role, agent, approver bool, action Action) *Violation {
 
 func allowAgent(action Action) *Violation {
 	switch action {
-	case ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment:
+	case ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc, ActionReportBug:
 		return nil
 	case ActionApprove:
 		return forbidden("agents cannot accept or reject a phase")
 	case ActionSkipOrForce:
 		return forbidden("agents cannot skip a phase or force it open")
+	case ActionCloseBug:
+		return forbidden("agents cannot close a bug")
 	case ActionManage:
 		return forbidden("agents cannot manage the project")
 	default:
@@ -134,6 +142,21 @@ func allowHuman(role Role, approver bool, action Action) *Violation {
 			return forbidden("guests cannot comment")
 		}
 		return nil
+	case ActionEditDoc:
+		if role == RoleGuest {
+			return forbidden("guests cannot edit a document")
+		}
+		return nil
+	case ActionReportBug:
+		if role == RoleGuest {
+			return forbidden("guests cannot report a bug")
+		}
+		return nil
+	case ActionCloseBug:
+		if role == RoleManager || role == RoleTester {
+			return nil
+		}
+		return forbidden("only a manager or a tester can close a bug")
 	case ActionApprove:
 		if role == RoleGuest {
 			return forbidden("guests cannot review a phase")

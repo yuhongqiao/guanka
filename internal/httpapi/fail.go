@@ -45,8 +45,16 @@ func fail(ctx context.Context, err error) error {
 		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "UNAUTHENTICATED", Message: "sign in"}}
 	case errors.Is(err, app.ErrInvalidCredentials):
 		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "INVALID_CREDENTIALS", Message: "email or password is incorrect"}}
+	case errors.Is(err, app.ErrAccountLocked):
+		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "ACCOUNT_LOCKED", Message: "this account is locked; try again later"}}
 	case errors.Is(err, app.ErrRateLimited):
 		return &ErrorBody{status: http.StatusTooManyRequests, Err: ErrorInfo{Code: "RATE_LIMITED", Message: "too many requests"}}
+	case errors.Is(err, app.ErrTooLarge):
+		return &ErrorBody{status: http.StatusRequestEntityTooLarge, Err: ErrorInfo{Code: "PAYLOAD_TOO_LARGE", Message: "payload too large"}}
+	case errors.Is(err, app.ErrInvalidSignature):
+		return &ErrorBody{status: http.StatusUnauthorized, Err: ErrorInfo{Code: "INVALID_SIGNATURE", Message: "the signature does not match"}}
+	case errors.Is(err, app.ErrSyncFailed):
+		return &ErrorBody{status: http.StatusConflict, Err: ErrorInfo{Code: "SYNC_FAILED", Message: "the repository could not be fetched (" + app.SyncFailureReason(err) + ")"}}
 	default:
 		method, path := "", ""
 		if request, _ := ctx.Value(httpRequestKey{}).(*http.Request); request != nil {

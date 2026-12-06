@@ -28,8 +28,14 @@ type callerKey struct{}
 func ToolNames() []string {
 	return []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
-		"create_requirement", "start_phase", "create_task", "claim_task",
-		"complete_task", "release_task", "request_review", "add_comment", "report_blocker",
+		"create_requirement", "update_requirement", "move_requirement", "start_phase", "create_task", "claim_task",
+		"complete_task", "release_task", "log_effort", "get_doc", "sync_repo", "save_doc", "upload_attachment",
+		"request_review", "add_comment", "report_blocker",
+		"create_dependency", "update_dependency",
+		"list_bugs", "report_bug", "resolve_bug",
+		"list_test_cases", "create_test_case", "create_test_run", "record_test_results",
+		"record_deployment", "get_test_credential",
+		"get_master_doc", "submit_master_doc", "list_baselines",
 	}
 }
 
@@ -93,10 +99,11 @@ func session(ctx context.Context) (caller, error) {
 	return value, nil
 }
 
-func done(ctx context.Context, who caller, err error) error {
+func done(ctx context.Context, req *sdkmcp.CallToolRequest, who caller, err error) error {
 	if err != nil {
-		slog.Error("mcp tool", "project", who.project, "error", err)
-		return explain(err)
+		explained := explain(err)
+		logToolError(req, who, err, explained)
+		return explained
 	}
 	if noteErr := who.svc.NoteAgentUse(ctx, who.actor.AgentID); noteErr != nil {
 		slog.Error("mcp last used", "error", noteErr)
@@ -104,26 +111,153 @@ func done(ctx context.Context, who caller, err error) error {
 	return nil
 }
 
-func explain(err error) error {
+// logToolError matches HTTP: a 5xx is ERROR with the cause, and a refusal the
+// caller can fix (bad input, a rule, a missing row, a conflict) is INFO.
+// explained is the text returned to the AI. Token authentication stays in writeAuth.
+func logToolError(req *sdkmcp.CallToolRequest, who caller, err, explained error) {
+	name := ""
+	if req != nil && req.Params != nil {
+		name = req.Params.Name
+	}
+	text := explained.Error()
+	if serverError(err) {
+		slog.Error("mcp tool", "tool", name, "project", who.project, "error", text, "cause", err)
+		return
+	}
+	slog.Info("mcp tool", "tool", name, "project", who.project, "error", text)
+}
+
+// serverError reports an error HTTP would answer with 5xx. The cases match fail in httpapi.
+func serverError(err error) bool {
 	var violation *domain.Violation
 	if errors.As(err, &violation) {
-		return errors.New(string(violation.Code) + ": " + violation.Message + ". " + nextStep(violation.Code))
-	}
-	var invalid *app.ValidationError
-	if errors.As(err, &invalid) && len(invalid.Fields) > 0 {
-		return errors.New("VALIDATION_FAILED: " + invalid.Fields[0].Location + " " + invalid.Fields[0].Message)
+		return false
 	}
 	var exists *app.AlreadyExistsError
 	if errors.As(err, &exists) {
-		return errors.New("ALREADY_EXISTS: " + exists.Location + " is already used. Next: choose another value")
+		return false
+	}
+	var invalid *app.ValidationError
+	if errors.As(err, &invalid) {
+		return false
+	}
+	switch {
+	case errors.Is(err, app.ErrNotFound),
+		errors.Is(err, app.ErrConflict),
+		errors.Is(err, app.ErrUnauthenticated),
+		errors.Is(err, app.ErrInvalidCredentials),
+		errors.Is(err, app.ErrAccountLocked),
+		errors.Is(err, app.ErrRateLimited),
+		errors.Is(err, app.ErrTooLarge),
+		errors.Is(err, app.ErrInvalidSignature),
+		errors.Is(err, app.ErrSyncFailed):
+		return false
+	default:
+		return true
+	}
+}
+
+func explain(err error) error {
+	var violation *domain.Violation
+	if errors.As(err, &violation) {
+		return errors.New(explainViolation(violation))
+	}
+	var invalid *app.ValidationError
+	if errors.As(err, &invalid) && len(invalid.Fields) > 0 {
+		return errors.New("VALIDATION_FAILED: " + toolLocation(invalid.Fields[0].Location) + " " + invalid.Fields[0].Message)
+	}
+	var exists *app.AlreadyExistsError
+	if errors.As(err, &exists) {
+		return errors.New("ALREADY_EXISTS: " + toolLocation(exists.Location) + " is already used. Next: choose another value")
 	}
 	switch {
 	case errors.Is(err, app.ErrNotFound):
 		return errors.New("NOT_FOUND: not found. Next: check the project token and the code")
 	case errors.Is(err, app.ErrConflict):
 		return errors.New("CONFLICT: this was changed by someone else. Next: read it again and retry")
+	case errors.Is(err, app.ErrTooLarge):
+		return errors.New("PAYLOAD_TOO_LARGE: the file is larger than MAX_UPLOAD_MB. Next: send a smaller file")
+	case errors.Is(err, app.ErrRateLimited):
+		return errors.New("RATE_LIMITED: this repository was synced less than a minute ago. Next: wait and call sync_repo again")
+	case errors.Is(err, app.ErrSyncFailed):
+		reason := app.SyncFailureReason(err)
+		return errors.New("SYNC_FAILED: the repository could not be fetched (" + reason + "). Next: " + syncFailureNext(reason))
+	case errors.Is(err, app.ErrInvalidSignature):
+		return errors.New("INVALID_SIGNATURE: the webhook signature does not match. Next: check the secret configured on the git host")
 	default:
 		return errors.New("INTERNAL: the call failed. Next: tell the user and do not retry unchanged")
+	}
+}
+
+func syncFailureNext(reason string) string {
+	switch reason {
+	case "auth":
+		return "check the credential and that it can read the repository"
+	case "not_found":
+		return "check the address and the branch"
+	case "network":
+		return "check the address, the network, or the certificate"
+	default:
+		return "the server log has the details"
+	}
+}
+
+func explainViolation(v *domain.Violation) string {
+	text := string(v.Code) + ": " + v.Message
+	if len(v.Details) > 0 {
+		parts := make([]string, len(v.Details))
+		for i, detail := range v.Details {
+			parts[i] = toolLocation(detail.Location) + " " + detail.Message
+		}
+		text += " (" + strings.Join(parts, "; ") + ")"
+	}
+	if v.Code == domain.CodePreviousPhaseNotPassed {
+		if phase := detailValue(v, "phase"); phase != "" {
+			return text + ". " + createTaskPhaseNext(phase)
+		}
+	}
+	return text + ". " + nextStep(v.Code)
+}
+
+// toolLocation is the name the AI passed. HTTP field paths start with body., query., or path.
+func toolLocation(location string) string {
+	for _, prefix := range []string{"body.", "query.", "path."} {
+		if rest, ok := strings.CutPrefix(location, prefix); ok {
+			return rest
+		}
+	}
+	return location
+}
+
+func detailValue(v *domain.Violation, location string) string {
+	for _, detail := range v.Details {
+		if detail.Location == location {
+			return detail.Message
+		}
+	}
+	return ""
+}
+
+func createTaskPhaseNext(phase string) string {
+	return "Next: 前面的关（" + phaseWord(phase) + "）通过后才能建这一关的任务。开发任务可以先写进开发方案的任务拆分里，方案关通过后再建"
+}
+
+func phaseWord(phase string) string {
+	switch phase {
+	case "requirement":
+		return "需求"
+	case "prototype":
+		return "原型"
+	case "design":
+		return "方案"
+	case "development":
+		return "开发"
+	case "testing":
+		return "测试"
+	case "release":
+		return "上线"
+	default:
+		return phase
 	}
 }
 
@@ -138,13 +272,27 @@ func nextStep(code domain.RuleCode) string {
 	case domain.CodeEvidenceRequired:
 		return "Next: call complete_task with the test command and result"
 	case domain.CodeReviewScopeNotReady:
-		return "Next: call get_requirement, finish the tasks that are not done, then request_review"
+		return "Next: call get_requirement, fix the items named in the details, then request_review"
+	case domain.CodeNoApprover:
+		return "Next: ask a project manager to add an approver for this phase, then request_review"
 	case domain.CodeReasonRequired:
 		return "Next: this action needs a person on the web"
 	case domain.CodeForbidden, domain.CodeNotAnApprover:
 		return "Next: an AI cannot do this. Ask a person"
 	case domain.CodeVersionClosed:
 		return "Next: ask a person to reopen the version"
+	case domain.CodeOpenSevereBugs:
+		return "Next: ask a person to close the severity 1 and 2 bugs named in the message, then request_review again"
+	case domain.CodeResultsIncomplete:
+		return "Next: record a result for every case in the run, then complete it"
+	case domain.CodeAIReadNotAllowed:
+		return "Next: only a test credential with allow AI can be read; production stays for a person on the web"
+	case domain.CodeRepoNotBound:
+		return "Next: ask a person to bind the repository in project settings"
+	case domain.CodeNoteRequired:
+		return "Next: send a note that says what changed"
+	case domain.CodeZipRejected:
+		return "Next: send a zip that contains index.html, with no links or parent paths, and within the size limit"
 	default:
 		return "Next: do not bypass the refusal. Tell the user"
 	}

@@ -7,9 +7,110 @@ package storedb
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
+
+const addTaskHours = `-- name: AddTaskHours :one
+UPDATE task
+SET spent_hours = coalesce(spent_hours, 0) + $1,
+    remaining_hours = $2,
+    version = version + 1
+WHERE id = $3
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
+`
+
+type AddTaskHoursParams struct {
+	Hours          *float64
+	RemainingHours *float64
+	ID             uuid.UUID
+}
+
+func (q *Queries) AddTaskHours(ctx context.Context, arg AddTaskHoursParams) (Task, error) {
+	row := q.db.QueryRow(ctx, addTaskHours, arg.Hours, arg.RemainingHours, arg.ID)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Phase,
+		&i.RequirementID,
+		&i.Number,
+		&i.Code,
+		&i.Name,
+		&i.DoneWhen,
+		&i.AssigneeKind,
+		&i.AssigneeUserID,
+		&i.AssigneeAgentID,
+		&i.Status,
+		&i.Evidence,
+		&i.CancelReason,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
+	)
+	return i, err
+}
+
+const assignTask = `-- name: AssignTask :one
+UPDATE task
+SET status = 'in_progress',
+    assignee_kind = $2,
+    assignee_user_id = $3,
+    assignee_agent_id = $4,
+    version = version + 1
+WHERE id = $1 AND status IN ('not_started', 'in_progress')
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
+`
+
+type AssignTaskParams struct {
+	ID              uuid.UUID
+	AssigneeKind    *string
+	AssigneeUserID  *uuid.UUID
+	AssigneeAgentID *uuid.UUID
+}
+
+func (q *Queries) AssignTask(ctx context.Context, arg AssignTaskParams) (Task, error) {
+	row := q.db.QueryRow(ctx, assignTask,
+		arg.ID,
+		arg.AssigneeKind,
+		arg.AssigneeUserID,
+		arg.AssigneeAgentID,
+	)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Phase,
+		&i.RequirementID,
+		&i.Number,
+		&i.Code,
+		&i.Name,
+		&i.DoneWhen,
+		&i.AssigneeKind,
+		&i.AssigneeUserID,
+		&i.AssigneeAgentID,
+		&i.Status,
+		&i.Evidence,
+		&i.CancelReason,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
+	)
+	return i, err
+}
 
 const cancelTask = `-- name: CancelTask :one
 UPDATE task
@@ -19,7 +120,7 @@ SET status = 'cancelled',
 WHERE id = $1
   AND version = $2
   AND status IN ('not_started', 'in_progress', 'pending_review')
-RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
 `
 
 type CancelTaskParams struct {
@@ -49,6 +150,12 @@ func (q *Queries) CancelTask(ctx context.Context, arg CancelTaskParams) (Task, e
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
 }
@@ -61,7 +168,7 @@ SET status = 'in_progress',
     assignee_agent_id = $4,
     version = version + 1
 WHERE id = $1 AND status = 'not_started'
-RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
 `
 
 type ClaimTaskParams struct {
@@ -97,6 +204,12 @@ func (q *Queries) ClaimTask(ctx context.Context, arg ClaimTaskParams) (Task, err
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
 }
@@ -111,7 +224,7 @@ WHERE id = $1
   AND assignee_kind IS NOT DISTINCT FROM $2
   AND assignee_user_id IS NOT DISTINCT FROM $3
   AND assignee_agent_id IS NOT DISTINCT FROM $4
-RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
 `
 
 type CompleteTaskParams struct {
@@ -149,6 +262,12 @@ func (q *Queries) CompleteTask(ctx context.Context, arg CompleteTaskParams) (Tas
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
 }
@@ -172,7 +291,7 @@ func (q *Queries) CountOpenVersionTasks(ctx context.Context, arg CountOpenVersio
 }
 
 const getRequirementTaskByNumber = `-- name: GetRequirementTaskByNumber :one
-SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at
+SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at, t.priority, t.due_on, t.estimate_hours, t.spent_hours, t.remaining_hours, t.sprint_id
 FROM task t
 JOIN requirement r ON r.id = t.requirement_id
 WHERE r.project_id = $1 AND r.code = $2 AND t.number = $3
@@ -205,12 +324,18 @@ func (q *Queries) GetRequirementTaskByNumber(ctx context.Context, arg GetRequire
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
 }
 
 const getTaskInProject = `-- name: GetTaskInProject :one
-SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at
+SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at, t.priority, t.due_on, t.estimate_hours, t.spent_hours, t.remaining_hours, t.sprint_id
 FROM task t
 JOIN version v ON v.id = t.version_id
 WHERE t.id = $1 AND v.project_id = $2
@@ -242,12 +367,18 @@ func (q *Queries) GetTaskInProject(ctx context.Context, arg GetTaskInProjectPara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
 }
 
 const getVersionTaskByNumber = `-- name: GetVersionTaskByNumber :one
-SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at
+SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at, t.priority, t.due_on, t.estimate_hours, t.spent_hours, t.remaining_hours, t.sprint_id
 FROM task t
 JOIN version v ON v.id = t.version_id
 WHERE v.project_id = $1 AND v.code = $2 AND t.requirement_id IS NULL AND t.number = $3
@@ -280,6 +411,60 @@ func (q *Queries) GetVersionTaskByNumber(ctx context.Context, arg GetVersionTask
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
+	)
+	return i, err
+}
+
+const insertEffort = `-- name: InsertEffort :one
+INSERT INTO effort (
+    task_id, actor_kind, user_id, agent_id, spent_on, hours, remaining_hours, note
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8
+)
+RETURNING id, task_id, actor_kind, user_id, agent_id, spent_on, hours, remaining_hours, note, created_at, updated_at
+`
+
+type InsertEffortParams struct {
+	TaskID         uuid.UUID
+	ActorKind      string
+	UserID         *uuid.UUID
+	AgentID        *uuid.UUID
+	SpentOn        time.Time
+	Hours          float64
+	RemainingHours *float64
+	Note           string
+}
+
+func (q *Queries) InsertEffort(ctx context.Context, arg InsertEffortParams) (Effort, error) {
+	row := q.db.QueryRow(ctx, insertEffort,
+		arg.TaskID,
+		arg.ActorKind,
+		arg.UserID,
+		arg.AgentID,
+		arg.SpentOn,
+		arg.Hours,
+		arg.RemainingHours,
+		arg.Note,
+	)
+	var i Effort
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.ActorKind,
+		&i.UserID,
+		&i.AgentID,
+		&i.SpentOn,
+		&i.Hours,
+		&i.RemainingHours,
+		&i.Note,
+		&i.CreatedAt,
+		&i.UpdatedAt,
 	)
 	return i, err
 }
@@ -290,7 +475,7 @@ INSERT INTO task (
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7
 )
-RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
 `
 
 type InsertTaskParams struct {
@@ -332,8 +517,84 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (Task, e
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
+}
+
+const listEffortsByTask = `-- name: ListEffortsByTask :many
+SELECT id, task_id, actor_kind, user_id, agent_id, spent_on, hours, remaining_hours, note, created_at, updated_at FROM effort WHERE task_id = $1 ORDER BY spent_on, created_at, id
+`
+
+func (q *Queries) ListEffortsByTask(ctx context.Context, taskID uuid.UUID) ([]Effort, error) {
+	rows, err := q.db.Query(ctx, listEffortsByTask, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Effort
+	for rows.Next() {
+		var i Effort
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.ActorKind,
+			&i.UserID,
+			&i.AgentID,
+			&i.SpentOn,
+			&i.Hours,
+			&i.RemainingHours,
+			&i.Note,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequirementReviewTasks = `-- name: ListRequirementReviewTasks :many
+SELECT code, status FROM task WHERE requirement_id = $1 AND phase = $2 ORDER BY number
+`
+
+type ListRequirementReviewTasksParams struct {
+	RequirementID *uuid.UUID
+	Phase         string
+}
+
+type ListRequirementReviewTasksRow struct {
+	Code   string
+	Status string
+}
+
+func (q *Queries) ListRequirementReviewTasks(ctx context.Context, arg ListRequirementReviewTasksParams) ([]ListRequirementReviewTasksRow, error) {
+	rows, err := q.db.Query(ctx, listRequirementReviewTasks, arg.RequirementID, arg.Phase)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequirementReviewTasksRow
+	for rows.Next() {
+		var i ListRequirementReviewTasksRow
+		if err := rows.Scan(&i.Code, &i.Status); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRequirementTaskStatuses = `-- name: ListRequirementTaskStatuses :many
@@ -366,13 +627,20 @@ func (q *Queries) ListRequirementTaskStatuses(ctx context.Context, arg ListRequi
 }
 
 const listTasksInProject = `-- name: ListTasksInProject :many
-SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at
+SELECT t.id, t.version_id, t.phase, t.requirement_id, t.number, t.code, t.name, t.done_when, t.assignee_kind, t.assignee_user_id, t.assignee_agent_id, t.status, t.evidence, t.cancel_reason, t.version, t.created_at, t.updated_at, t.priority, t.due_on, t.estimate_hours, t.spent_hours, t.remaining_hours, t.sprint_id
 FROM task t
 JOIN version v ON v.id = t.version_id
+LEFT JOIN requirement r ON r.id = t.requirement_id
 WHERE v.project_id = $1
-ORDER BY t.created_at, t.id
+ORDER BY t.created_at,
+    CASE WHEN t.requirement_id IS NULL THEN 1 ELSE 0 END,
+    r.number NULLS LAST,
+    t.number,
+    t.id
 `
 
+// Same created_at (one batch) follows the requirement number, then the task
+// number. A version-level task comes after the requirement tasks of that moment.
 func (q *Queries) ListTasksInProject(ctx context.Context, projectID uuid.UUID) ([]Task, error) {
 	rows, err := q.db.Query(ctx, listTasksInProject, projectID)
 	if err != nil {
@@ -400,7 +668,47 @@ func (q *Queries) ListTasksInProject(ctx context.Context, projectID uuid.UUID) (
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.Priority,
+			&i.DueOn,
+			&i.EstimateHours,
+			&i.SpentHours,
+			&i.RemainingHours,
+			&i.SprintID,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listVersionReviewTasks = `-- name: ListVersionReviewTasks :many
+SELECT code, status FROM task WHERE version_id = $1 AND phase = $2 AND requirement_id IS NULL ORDER BY number
+`
+
+type ListVersionReviewTasksParams struct {
+	VersionID uuid.UUID
+	Phase     string
+}
+
+type ListVersionReviewTasksRow struct {
+	Code   string
+	Status string
+}
+
+func (q *Queries) ListVersionReviewTasks(ctx context.Context, arg ListVersionReviewTasksParams) ([]ListVersionReviewTasksRow, error) {
+	rows, err := q.db.Query(ctx, listVersionReviewTasks, arg.VersionID, arg.Phase)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListVersionReviewTasksRow
+	for rows.Next() {
+		var i ListVersionReviewTasksRow
+		if err := rows.Scan(&i.Code, &i.Status); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -474,7 +782,7 @@ WHERE id = $1
   AND assignee_kind IS NOT DISTINCT FROM $2
   AND assignee_user_id IS NOT DISTINCT FROM $3
   AND assignee_agent_id IS NOT DISTINCT FROM $4
-RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
 `
 
 type ReleaseTaskParams struct {
@@ -510,6 +818,65 @@ func (q *Queries) ReleaseTask(ctx context.Context, arg ReleaseTaskParams) (Task,
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
+	)
+	return i, err
+}
+
+const updateTaskPlan = `-- name: UpdateTaskPlan :one
+UPDATE task
+SET priority = $2,
+    due_on = $3,
+    estimate_hours = $4,
+    version = version + 1
+WHERE id = $1
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
+`
+
+type UpdateTaskPlanParams struct {
+	ID            uuid.UUID
+	Priority      int32
+	DueOn         *time.Time
+	EstimateHours *float64
+}
+
+func (q *Queries) UpdateTaskPlan(ctx context.Context, arg UpdateTaskPlanParams) (Task, error) {
+	row := q.db.QueryRow(ctx, updateTaskPlan,
+		arg.ID,
+		arg.Priority,
+		arg.DueOn,
+		arg.EstimateHours,
+	)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.VersionID,
+		&i.Phase,
+		&i.RequirementID,
+		&i.Number,
+		&i.Code,
+		&i.Name,
+		&i.DoneWhen,
+		&i.AssigneeKind,
+		&i.AssigneeUserID,
+		&i.AssigneeAgentID,
+		&i.Status,
+		&i.Evidence,
+		&i.CancelReason,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Priority,
+		&i.DueOn,
+		&i.EstimateHours,
+		&i.SpentHours,
+		&i.RemainingHours,
+		&i.SprintID,
 	)
 	return i, err
 }

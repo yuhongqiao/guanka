@@ -30,7 +30,7 @@ func New(deps Deps) http.Handler {
 		deps.Logger = slog.Default()
 	}
 	mux, _ := newMux(webui.Files(deps.Config.WebDir), deps)
-	return wrap(deps.Logger, mux)
+	return wrap(deps.Logger, exportGate(deps, mux))
 }
 
 // OpenAPI returns the API description. `guanka openapi` prints it, and the web app's
@@ -49,11 +49,19 @@ func newMux(web fs.FS, deps Deps) (*http.ServeMux, huma.API) {
 	for _, register := range modules {
 		register(api, deps)
 	}
-	// Unknown API routes get a JSON error rather than the web app.
-	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+	// Unknown routes under these prefixes stay a JSON 404. They must not fall
+	// through to the web app: a missing /assets file is the only web 404, so a
+	// path such as /hooks/foo.html would otherwise come back as index.html.
+	// The exact /mcp handler and POST /hooks/{provider}/{repoId} are more specific
+	// and still win.
+	notFound := func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, newError(http.StatusNotFound, "route "+r.Method+" "+r.URL.Path+" not found"))
-	})
+	}
+	mux.HandleFunc("/api/", notFound)
 	mux.Handle("/mcp", mcp.NewHandler(func() *app.Service { return deps.Service }))
+	mux.HandleFunc("/mcp/", notFound)
+	registerHooks(mux, deps)
+	mux.HandleFunc("/hooks/", notFound)
 	if web != nil {
 		mux.Handle("/", webui.Handler(web))
 	}

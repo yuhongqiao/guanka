@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,14 +24,14 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 		t.Fatalf("second migrate: %v", err)
 	}
 	got := tableNames(t, pool)
-	for _, name := range []string{"user", "session", "project", "member", "agent", "phase_config", "requirement", "requirement_phase", "task", "review", "review_vote", "activity"} {
+	for _, name := range []string{
+		"user", "session", "project", "member", "agent", "phase_config", "requirement", "requirement_phase", "task", "review", "review_vote", "activity",
+		"department", "effort", "bug", "test_case", "test_run", "test_run_case", "doc", "doc_version", "attachment", "sprint",
+		"dependency", "dependency_requirement", "environment", "deployment", "deployment_requirement", "credential", "credential_grant", "plan_change", "requirement_revision",
+		"notification", "notify_hook", "system_setting", "burndown_snapshot", "repo", "artifact", "lint_issue",
+	} {
 		if !slices.Contains(got, name) {
 			t.Errorf("missing table %s", name)
-		}
-	}
-	for _, name := range []string{"repo", "artifact", "lint_issue"} {
-		if slices.Contains(got, name) {
-			t.Errorf("M2 table %s was created", name)
 		}
 	}
 
@@ -43,12 +44,56 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 		t.Fatalf("migrate down: %v", err)
 	}
 	left := tableNames(t, pool)
-	left = slices.DeleteFunc(left, func(name string) bool { return name == "goose_db_version" })
+	left = slices.DeleteFunc(left, func(name string) bool {
+		return name == "goose_db_version" || strings.HasPrefix(name, "river_")
+	})
 	if len(left) != 0 {
 		t.Fatalf("tables after down: %v", left)
 	}
 	if err := store.Migrate(ctx, pool); err != nil {
 		t.Fatalf("migrate after down: %v", err)
+	}
+}
+
+func TestEveryUpdatedAtColumnHasTheTrigger(t *testing.T) {
+	ctx := context.Background()
+	pool := storetest.Pool(t)
+	rows, err := pool.Query(ctx, `
+		SELECT c.relname
+		FROM pg_class AS c
+		JOIN pg_namespace AS n ON n.oid = c.relnamespace
+		WHERE n.nspname = current_schema()
+		  AND c.relkind = 'r'
+		  AND c.relname NOT LIKE 'river_%'
+		  AND c.relname <> 'goose_db_version'
+		  AND EXISTS (
+		    SELECT 1 FROM information_schema.columns AS col
+		    WHERE col.table_schema = current_schema()
+		      AND col.table_name = c.relname
+		      AND col.column_name = 'updated_at'
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM pg_trigger AS trg
+		    WHERE trg.tgrelid = c.oid AND NOT trg.tgisinternal AND trg.tgname = 'set_updated_at'
+		  )
+		ORDER BY c.relname`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var missing []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			t.Fatal(err)
+		}
+		missing = append(missing, name)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if len(missing) > 0 {
+		t.Fatalf("updated_at without set_updated_at: %v", missing)
 	}
 }
 

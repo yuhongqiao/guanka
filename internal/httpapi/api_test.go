@@ -142,9 +142,51 @@ func TestValidationErrorsUseTheSameShape(t *testing.T) {
 
 func TestOtherPathsServeTheWebApp(t *testing.T) {
 	mux, _ := newTestServer(t)
-	rec := get(t, mux, "/projects/1/board")
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Guanka</title>") {
-		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	for _, path := range []string{
+		"/projects/1/board",
+		"/projects/beilu/repo-docs/1_需求/REQ-001-会员积分.md",
+		"/projects/beilu/repo-docs/2_原型/会员首页.html",
+	} {
+		rec := get(t, mux, path)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<title>Guanka</title>") {
+			t.Fatalf("%s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+		if rec.Header().Get("Cache-Control") != "no-cache" {
+			t.Fatalf("%s Cache-Control = %q", path, rec.Header().Get("Cache-Control"))
+		}
+	}
+	asset := get(t, mux, "/assets/app.js")
+	if asset.Code != http.StatusOK || asset.Header().Get("Cache-Control") != "public, max-age=31536000, immutable" {
+		t.Fatalf("asset status = %d, cache = %q", asset.Code, asset.Header().Get("Cache-Control"))
+	}
+	missing := get(t, mux, "/assets/不存在.js")
+	if missing.Code != http.StatusNotFound || strings.Contains(missing.Body.String(), "<title>Guanka</title>") {
+		t.Fatalf("missing asset status = %d, body = %s", missing.Code, missing.Body.String())
+	}
+}
+
+func TestServicePrefixesDoNotServeTheWebApp(t *testing.T) {
+	mux, _ := newTestServer(t)
+	for _, path := range []string{
+		"/api/nope",
+		"/api/nope.js",
+		"/mcp/foo",
+		"/mcp/foo.js",
+		"/mcp/",
+		"/hooks/foo",
+		"/hooks/foo.html",
+		"/hooks/github/11111111-1111-1111-1111-111111111111",
+	} {
+		rec := get(t, mux, path)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("%s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+		if strings.Contains(rec.Body.String(), "<title>Guanka</title>") {
+			t.Fatalf("%s returned index.html: %s", path, rec.Body.String())
+		}
+		if got := decodeError(t, rec); got.Code != "NOT_FOUND" {
+			t.Fatalf("%s code = %q, want NOT_FOUND", path, got.Code)
+		}
 	}
 }
 
@@ -164,6 +206,35 @@ func TestOpenAPIFileIsCurrent(t *testing.T) {
 	}
 	if bytes.Contains(want, []byte(`"null"`)) {
 		t.Fatal("OpenAPI still marks an array as nullable")
+	}
+}
+
+func TestUploadDocumentsHeaderAndFields(t *testing.T) {
+	spec := OpenAPI()
+	item := spec.Paths["/api/projects/{project}/attachments"]
+	if item == nil || item.Post == nil {
+		t.Fatal("missing upload operation")
+	}
+	var header *huma.Param
+	for _, param := range item.Post.Parameters {
+		if param != nil && param.In == "header" && param.Name == "X-Guanka-Upload" {
+			header = param
+		}
+	}
+	if header == nil || !header.Required || !strings.Contains(header.Description, "1") {
+		t.Fatalf("upload header = %+v", header)
+	}
+	media := item.Post.RequestBody.Content["multipart/form-data"]
+	if media == nil || media.Schema == nil {
+		t.Fatal("multipart schema missing")
+	}
+	for _, name := range []string{"objectType", "objectId", "file"} {
+		if media.Schema.Properties[name] == nil {
+			t.Errorf("upload form missing %s", name)
+		}
+	}
+	if item.Post.Description == "" || !strings.Contains(item.Post.Description, "X-Guanka-Upload: 1") {
+		t.Fatalf("description = %q", item.Post.Description)
 	}
 }
 

@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "guanka": {
+      "type": "http",
+      "url": "{{PUBLIC_URL}}/mcp",
+      "headers": { "Authorization": "Bearer ${GUANKA_TOKEN}" }
+    }
+  }
+}

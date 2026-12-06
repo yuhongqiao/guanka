@@ -38,15 +38,69 @@ type Agent struct {
 	UpdatedAt  time.Time
 }
 
+type Artifact struct {
+	ID              uuid.UUID
+	RepoID          uuid.UUID
+	Path            string
+	Kind            string
+	Title           string
+	RequirementCode string
+	CommitID        string
+	Author          string
+	CommittedAt     *time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	BlobID          string
+}
+
+type Attachment struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	ObjectType  string
+	ObjectID    uuid.UUID
+	Filename    string
+	ContentType string
+	SizeBytes   int64
+	Sha256      []byte
+	UploaderID  uuid.UUID
+	DeletedAt   *time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type Baseline struct {
+	ID                   uuid.UUID
+	ProjectID            uuid.UUID
+	VersionID            uuid.UUID
+	Name                 string
+	Trigger              string
+	ActorKind            string
+	ActorUserID          *uuid.UUID
+	ActorAgentID         *uuid.UUID
+	RequirementsSnapshot []byte
+	TestingSnapshot      []byte
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+}
+
+type BaselineDoc struct {
+	BaselineID    uuid.UUID
+	Kind          string
+	VersionNumber *int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type Blocker struct {
-	ID        uuid.UUID
-	ProjectID uuid.UUID
-	Summary   string
-	WaitingOn string
-	StartedOn time.Time
-	Status    string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	Summary      string
+	WaitingOn    string
+	StartedOn    time.Time
+	Status       string
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	DependencyID *uuid.UUID
 }
 
 type BlockerRequirement struct {
@@ -55,6 +109,54 @@ type BlockerRequirement struct {
 	RequirementID uuid.UUID
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type Bug struct {
+	ID              uuid.UUID
+	ProjectID       uuid.UUID
+	Number          int32
+	Code            string
+	Title           string
+	Steps           string
+	Severity        int32
+	Priority        int32
+	Kind            string
+	Status          string
+	FoundVersionID  *uuid.UUID
+	RequirementID   *uuid.UUID
+	TaskID          *uuid.UUID
+	SourceCaseID    *uuid.UUID
+	AssigneeKind    *string
+	AssigneeUserID  *uuid.UUID
+	AssigneeAgentID *uuid.UUID
+	ReporterKind    string
+	ReporterUserID  *uuid.UUID
+	ReporterAgentID *uuid.UUID
+	Resolution      string
+	DuplicateOf     *uuid.UUID
+	ResolvedBy      *uuid.UUID
+	ResolvedAt      *time.Time
+	ClosedBy        *uuid.UUID
+	ClosedAt        *time.Time
+	Activations     int32
+	DueOn           *time.Time
+	Version         int32
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	SprintID        *uuid.UUID
+	ResolverKind    *string
+	ResolverAgentID *uuid.UUID
+}
+
+type BurndownSnapshot struct {
+	ID             uuid.UUID
+	VersionID      *uuid.UUID
+	Day            time.Time
+	RemainingTasks int32
+	RemainingHours float64
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	SprintID       *uuid.UUID
 }
 
 type Comment struct {
@@ -69,6 +171,31 @@ type Comment struct {
 	Body          string
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	BugID         *uuid.UUID
+	DependencyID  *uuid.UUID
+}
+
+type Credential struct {
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	EnvironmentID *uuid.UUID
+	DependencyID  *uuid.UUID
+	Name          string
+	Kind          string
+	Purpose       string
+	AllowAi       bool
+	Secret        []byte
+	FileName      string
+	FileHash      string
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type CredentialGrant struct {
+	CredentialID uuid.UUID
+	UserID       uuid.UUID
+	CreatedAt    time.Time
 }
 
 type Decision struct {
@@ -83,6 +210,166 @@ type Decision struct {
 	UpdatedAt time.Time
 }
 
+type Department struct {
+	ID        uuid.UUID
+	Name      string
+	ParentID  *uuid.UUID
+	LeaderID  *uuid.UUID
+	SortOrder int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type Dependency struct {
+	ID         uuid.UUID
+	ProjectID  uuid.UUID
+	Name       string
+	Party      string
+	Contact    string
+	Kind       string
+	Status     string
+	OwnerID    *uuid.UUID
+	Needed     string
+	Progress   string
+	VerifyNote string
+	SkipReason string
+	Version    int32
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	AgreedOn   *time.Time
+}
+
+type DependencyRequirement struct {
+	DependencyID  uuid.UUID
+	RequirementID uuid.UUID
+	ProjectID     uuid.UUID
+	CreatedAt     time.Time
+}
+
+type Deployment struct {
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	EnvironmentID uuid.UUID
+	VersionID     *uuid.UUID
+	CommitRef     string
+	DeployedAt    time.Time
+	ActorKind     string
+	ActorUserID   *uuid.UUID
+	ActorAgentID  *uuid.UUID
+	Result        string
+	Note          string
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DeploymentRequirement struct {
+	DeploymentID  uuid.UUID
+	RequirementID uuid.UUID
+	ProjectID     uuid.UUID
+	CreatedAt     time.Time
+}
+
+type Doc struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Path      string
+	Title     string
+	Body      string
+	Version   int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type DocRequirement struct {
+	DocID         uuid.UUID
+	RequirementID uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type DocVersion struct {
+	ID            uuid.UUID
+	DocID         uuid.UUID
+	Number        int32
+	Title         string
+	Body          string
+	EditorKind    string
+	EditorUserID  *uuid.UUID
+	EditorAgentID *uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type Effort struct {
+	ID             uuid.UUID
+	TaskID         uuid.UUID
+	ActorKind      string
+	UserID         *uuid.UUID
+	AgentID        *uuid.UUID
+	SpentOn        time.Time
+	Hours          float64
+	RemainingHours *float64
+	Note           string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+}
+
+type Environment struct {
+	ID                uuid.UUID
+	ProjectID         uuid.UUID
+	Name              string
+	Purpose           string
+	Url               string
+	Note              string
+	DeployedVersionID *uuid.UUID
+	DeployedCommit    string
+	OwnerID           *uuid.UUID
+	Version           int32
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
+}
+
+type LintIssue struct {
+	ID         uuid.UUID
+	RepoID     uuid.UUID
+	Path       string
+	Rule       string
+	Message    string
+	FoundAt    time.Time
+	ResolvedAt *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+type MasterDoc struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Kind      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type MasterDocVersion struct {
+	ID               uuid.UUID
+	DocID            uuid.UUID
+	ProjectID        uuid.UUID
+	Number           int32
+	Format           string
+	Body             string
+	FileName         string
+	FileSize         int64
+	FileHash         string
+	MediaType        string
+	Note             string
+	Requirements     []string
+	SubmitterKind    string
+	SubmitterUserID  *uuid.UUID
+	SubmitterAgentID *uuid.UUID
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+}
+
 type Member struct {
 	ID        uuid.UUID
 	ProjectID uuid.UUID
@@ -91,6 +378,28 @@ type Member struct {
 	AgentID   *uuid.UUID
 	Role      string
 	Status    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type Notification struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	ProjectID *uuid.UUID
+	Event     string
+	Title     string
+	Link      string
+	ReadAt    *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type NotifyHook struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Kind      string
+	Address   string
+	Events    []byte
 	CreatedAt time.Time
 	UpdatedAt time.Time
 }
@@ -121,30 +430,98 @@ type PhaseCriterion struct {
 	UpdatedAt     time.Time
 }
 
+type PlanChange struct {
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	VersionID     uuid.UUID
+	Phase         string
+	OldPlanned    *time.Time
+	NewPlanned    *time.Time
+	Reason        string
+	ChangedBy     uuid.UUID
+	CreatedAt     time.Time
+	Kind          string
+	ScopeAction   string
+	FromVersionID *uuid.UUID
+	ToVersionID   *uuid.UUID
+	FromKind      string
+}
+
+type PlanChangeRequirement struct {
+	PlanChangeID  uuid.UUID
+	RequirementID uuid.UUID
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
 type Project struct {
-	ID             uuid.UUID
-	Code           string
-	Name           string
-	OwnerID        uuid.UUID
-	RequirementSeq int32
-	CreatedAt      time.Time
-	UpdatedAt      time.Time
+	ID               uuid.UUID
+	Code             string
+	Name             string
+	OwnerID          uuid.UUID
+	RequirementSeq   int32
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
+	Status           string
+	DepartmentID     *uuid.UUID
+	Summary          string
+	StartsOn         *time.Time
+	EndsOn           *time.Time
+	BugSeq           int32
+	CaseSeq          int32
+	RunSeq           int32
+	SkippedPhases    []string
+	SprintDays       int32
+	DigestEnabled    bool
+	DigestAt         string
+	ReviewRemindDays int32
+	Template         string
+	Onboarding       bool
+}
+
+type Repo struct {
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	Url           string
+	Credential    string
+	Branch        string
+	DocDir        string
+	Convention    string
+	LastCommit    string
+	WebhookSecret string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type Requirement struct {
-	ID        uuid.UUID
-	ProjectID uuid.UUID
-	VersionID uuid.UUID
-	Number    int32
-	Code      string
-	Name      string
-	Priority  string
-	Source    string
-	OwnerID   *uuid.UUID
-	DocPath   string
-	TaskSeq   int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID                   uuid.UUID
+	ProjectID            uuid.UUID
+	VersionID            *uuid.UUID
+	Number               int32
+	Code                 string
+	Name                 string
+	Priority             string
+	Source               string
+	OwnerID              *uuid.UUID
+	DocPath              string
+	TaskSeq              int32
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
+	Body                 string
+	Acceptance           string
+	SortOrder            int32
+	StoryPoints          *float64
+	RaisedBy             string
+	ConfirmedBy          string
+	ConfirmVia           string
+	ConfirmedAt          *time.Time
+	RelatedRequirementID *uuid.UUID
+	Relation             string
+	AffectedDocs         []string
+	Appended             bool
+	AppendReason         string
+	AppendedAt           *time.Time
+	ExemptPhases         []string
 }
 
 type RequirementPhase struct {
@@ -163,6 +540,20 @@ type RequirementPhase struct {
 	Version         int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	StartedAt       *time.Time
+	PassedAt        *time.Time
+	Backfilled      bool
+}
+
+type RequirementRevision struct {
+	ID            uuid.UUID
+	RequirementID uuid.UUID
+	Body          string
+	Acceptance    string
+	EditorKind    string
+	EditorUserID  *uuid.UUID
+	EditorAgentID *uuid.UUID
+	CreatedAt     time.Time
 }
 
 type Review struct {
@@ -185,6 +576,32 @@ type ReviewItem struct {
 	ReviewID      uuid.UUID
 	RequirementID uuid.UUID
 	ArtifactLinks []byte
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	Snapshot      []byte
+}
+
+type ReviewMasterVersion struct {
+	ReviewID      uuid.UUID
+	Kind          string
+	VersionNumber *int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type ReviewTestFact struct {
+	ReviewID      uuid.UUID
+	RequirementID uuid.UUID
+	RunCode       string
+	CaseCount     int32
+	Executed      int32
+	Passed        int32
+	Failed        int32
+	Blocked       int32
+	Skipped       int32
+	Pending       int32
+	PassRate      int32
+	OpenBugs      int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
 }
@@ -214,6 +631,33 @@ type Session struct {
 	UpdatedAt  time.Time
 }
 
+type Sprint struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	VersionID   uuid.UUID
+	Number      int32
+	Code        string
+	Name        string
+	Goal        string
+	StartsOn    time.Time
+	EndsOn      time.Time
+	Status      string
+	ReviewNotes string
+	WentWell    string
+	Improve     string
+	Actions     string
+	Version     int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type SystemSetting struct {
+	Key       string
+	Value     []byte
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
 type Task struct {
 	ID              uuid.UUID
 	VersionID       uuid.UUID
@@ -232,17 +676,81 @@ type Task struct {
 	Version         int32
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
+	Priority        int32
+	DueOn           *time.Time
+	EstimateHours   *float64
+	SpentHours      *float64
+	RemainingHours  *float64
+	SprintID        *uuid.UUID
+}
+
+type TestCase struct {
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	Number        int32
+	Code          string
+	Title         string
+	RequirementID *uuid.UUID
+	Kind          string
+	Priority      int32
+	Precondition  string
+	Steps         []byte
+	Status        string
+	Version       int32
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type TestRun struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	Number    int32
+	Code      string
+	Name      string
+	VersionID uuid.UUID
+	OwnerID   uuid.UUID
+	StartsOn  *time.Time
+	EndsOn    *time.Time
+	Status    string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type TestRunCase struct {
+	ID              uuid.UUID
+	RunID           uuid.UUID
+	CaseID          uuid.UUID
+	ExecutorKind    *string
+	ExecutorUserID  *uuid.UUID
+	ExecutorAgentID *uuid.UUID
+	Result          string
+	Actual          string
+	ExecutedAt      *time.Time
+	StepsSnapshot   []byte
+	BugID           *uuid.UUID
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 type User struct {
-	ID           uuid.UUID
-	Email        string
-	Name         string
-	PasswordHash string
-	IsAdmin      bool
-	Status       string
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID                 uuid.UUID
+	Email              string
+	Name               string
+	PasswordHash       string
+	IsAdmin            bool
+	Status             string
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
+	DepartmentID       *uuid.UUID
+	JobTitle           string
+	Phone              string
+	GlobalRole         string
+	FailedLogins       int32
+	LockedUntil        *time.Time
+	LastLoginAt        *time.Time
+	MustChangePassword bool
+	EmailNotify        bool
+	FailedWindowAt     *time.Time
 }
 
 type Version struct {
@@ -257,10 +765,11 @@ type Version struct {
 }
 
 type VersionPhase struct {
-	ID        uuid.UUID
-	VersionID uuid.UUID
-	Phase     string
-	PlannedOn *time.Time
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         uuid.UUID
+	VersionID  uuid.UUID
+	Phase      string
+	PlannedOn  *time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+	BaselineOn *time.Time
 }

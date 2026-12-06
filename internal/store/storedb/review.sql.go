@@ -124,18 +124,24 @@ func (q *Queries) InsertReview(ctx context.Context, arg InsertReviewParams) (Rev
 }
 
 const insertReviewItem = `-- name: InsertReviewItem :exec
-INSERT INTO review_item (review_id, requirement_id, artifact_links)
-VALUES ($1, $2, $3)
+INSERT INTO review_item (review_id, requirement_id, artifact_links, snapshot)
+VALUES ($1, $2, $3, $4)
 `
 
 type InsertReviewItemParams struct {
 	ReviewID      uuid.UUID
 	RequirementID uuid.UUID
 	ArtifactLinks []byte
+	Snapshot      []byte
 }
 
 func (q *Queries) InsertReviewItem(ctx context.Context, arg InsertReviewItemParams) error {
-	_, err := q.db.Exec(ctx, insertReviewItem, arg.ReviewID, arg.RequirementID, arg.ArtifactLinks)
+	_, err := q.db.Exec(ctx, insertReviewItem,
+		arg.ReviewID,
+		arg.RequirementID,
+		arg.ArtifactLinks,
+		arg.Snapshot,
+	)
 	return err
 }
 
@@ -302,8 +308,99 @@ func (q *Queries) ListPendingReviewsInProject(ctx context.Context, projectID uui
 	return items, nil
 }
 
+const listRejectVotes = `-- name: ListRejectVotes :many
+SELECT rv.review_id, u.name AS voter_name, rv.comment, rv.voted_at
+FROM review_vote rv
+JOIN review r ON r.id = rv.review_id
+JOIN version v ON v.id = r.version_id
+JOIN "user" u ON u.id = rv.user_id
+WHERE v.project_id = $1 AND rv.conclusion = 'reject'
+ORDER BY rv.voted_at, rv.id
+`
+
+type ListRejectVotesRow struct {
+	ReviewID  uuid.UUID
+	VoterName string
+	Comment   string
+	VotedAt   time.Time
+}
+
+func (q *Queries) ListRejectVotes(ctx context.Context, projectID uuid.UUID) ([]ListRejectVotesRow, error) {
+	rows, err := q.db.Query(ctx, listRejectVotes, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRejectVotesRow
+	for rows.Next() {
+		var i ListRejectVotesRow
+		if err := rows.Scan(
+			&i.ReviewID,
+			&i.VoterName,
+			&i.Comment,
+			&i.VotedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listReviewCoverage = `-- name: ListReviewCoverage :many
+SELECT r.id AS review_id, r.version_id, r.phase, r.status, r.created_at, r.updated_at,
+       ri.requirement_id
+FROM review r
+JOIN version v ON v.id = r.version_id
+JOIN review_item ri ON ri.review_id = r.id
+WHERE v.project_id = $1
+ORDER BY r.created_at, r.id, ri.requirement_id
+`
+
+type ListReviewCoverageRow struct {
+	ReviewID      uuid.UUID
+	VersionID     uuid.UUID
+	Phase         string
+	Status        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+	RequirementID uuid.UUID
+}
+
+func (q *Queries) ListReviewCoverage(ctx context.Context, projectID uuid.UUID) ([]ListReviewCoverageRow, error) {
+	rows, err := q.db.Query(ctx, listReviewCoverage, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListReviewCoverageRow
+	for rows.Next() {
+		var i ListReviewCoverageRow
+		if err := rows.Scan(
+			&i.ReviewID,
+			&i.VersionID,
+			&i.Phase,
+			&i.Status,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RequirementID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReviewItems = `-- name: ListReviewItems :many
-SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name
+SELECT ri.review_id, ri.requirement_id, ri.artifact_links, ri.snapshot, req.code, req.name, req.acceptance,
+       req.created_at, req.affected_docs
 FROM review_item ri
 JOIN requirement req ON req.id = ri.requirement_id
 WHERE ri.review_id = $1
@@ -314,8 +411,12 @@ type ListReviewItemsRow struct {
 	ReviewID      uuid.UUID
 	RequirementID uuid.UUID
 	ArtifactLinks []byte
+	Snapshot      []byte
 	Code          string
 	Name          string
+	Acceptance    string
+	CreatedAt     time.Time
+	AffectedDocs  []string
 }
 
 func (q *Queries) ListReviewItems(ctx context.Context, reviewID uuid.UUID) ([]ListReviewItemsRow, error) {
@@ -331,8 +432,12 @@ func (q *Queries) ListReviewItems(ctx context.Context, reviewID uuid.UUID) ([]Li
 			&i.ReviewID,
 			&i.RequirementID,
 			&i.ArtifactLinks,
+			&i.Snapshot,
 			&i.Code,
 			&i.Name,
+			&i.Acceptance,
+			&i.CreatedAt,
+			&i.AffectedDocs,
 		); err != nil {
 			return nil, err
 		}
@@ -456,7 +561,7 @@ func (q *Queries) LockReview(ctx context.Context, arg LockReviewParams) (Review,
 }
 
 const phasesForReview = `-- name: PhasesForReview :many
-SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at FROM requirement_phase WHERE pending_review_id = $1 FOR UPDATE
+SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at, backfilled FROM requirement_phase WHERE pending_review_id = $1 FOR UPDATE
 `
 
 func (q *Queries) PhasesForReview(ctx context.Context, pendingReviewID *uuid.UUID) ([]RequirementPhase, error) {
@@ -484,6 +589,9 @@ func (q *Queries) PhasesForReview(ctx context.Context, pendingReviewID *uuid.UUI
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.StartedAt,
+			&i.PassedAt,
+			&i.Backfilled,
 		); err != nil {
 			return nil, err
 		}

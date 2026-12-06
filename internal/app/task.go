@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,32 +14,58 @@ import (
 	"guanka/internal/store/storedb"
 )
 
-// TaskInput creates a task.
+// TaskInput creates or updates the planning fields of a task.
+// Pointer fields apply only when set. Assignee fields claim the task for that member.
 type TaskInput struct {
-	Phase    string
-	Name     string
-	DoneWhen string
+	Phase         string
+	Name          string
+	DoneWhen      string
+	Priority      *int
+	DueOn         *time.Time
+	ClearDue      bool
+	Estimate      *float64
+	ClearEstimate bool
+	AssigneeUser  *uuid.UUID
+	AssigneeAgent *uuid.UUID
 }
 
-// TaskFilter selects tasks. Requirement "none" means version-level tasks. Assignee "me" means the caller.
+// TaskDraft is one task in a batch. Requirement empty means a version-level task.
+type TaskDraft struct {
+	Requirement string
+	Version     string
+	Input       TaskInput
+}
+
+// TaskFilter selects tasks. Requirement "none" means version-level tasks.
+// Assignee "me" means the caller; any other value is a user or agent id.
 type TaskFilter struct {
 	Requirement string
 	Version     string
 	Phase       string
 	Assignee    string
 	Status      string
+	Priority    string
+	Overdue     bool
+	Sprint      string
+	Query       string
+	Sort        string
+	Order       string
 	Limit       int
 	Offset      int
 }
 
+// EffortInput logs time against a task. SpentOn empty means today.
+type EffortInput struct {
+	Hours     float64
+	SpentOn   string
+	Remaining *float64
+	Note      string
+}
+
 // CreateRequirementTask adds a task on one phase of a requirement.
 func (s *Service) CreateRequirementTask(ctx context.Context, actor Actor, project, reqCode string, in TaskInput) (Task, error) {
-	in, err := cleanTask(in)
-	if err != nil {
-		return Task{}, err
-	}
 	var out Task
-	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err
@@ -46,72 +73,16 @@ func (s *Service) CreateRequirementTask(ctx context.Context, actor Actor, projec
 		if err := m.can(domain.ActionPlan, false); err != nil {
 			return err
 		}
-		req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: reqCode})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
-		}
-		version, err := s.versionByID(ctx, q, m.Project.ID, req.VersionID)
-		if err != nil {
-			return err
-		}
-		if v := domain.ClosedVersion(version.Status == "closed"); v != nil {
-			return v
-		}
-		locked, err := q.LockRequirementPhase(ctx, storedb.LockRequirementPhaseParams{RequirementID: req.ID, Phase: in.Phase})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return invalid("body.phase", "unknown phase")
-		}
-		if err != nil {
-			return err
-		}
-		phases, err := q.ListRequirementPhases(ctx, req.ID)
-		if err != nil {
-			return err
-		}
-		_, gate, err := phaseGate(phases, domain.Phase(in.Phase))
-		if err != nil {
-			return err
-		}
-		if v := domain.CanAddTaskToPhase(domain.Status(locked.Status)); v != nil {
-			return v
-		}
-		if v := domain.CanCreateTask(gate, false, m.Role == domain.RoleManager, m.Agent, ""); v != nil {
-			return v
-		}
-		number, err := q.NextRequirementTaskNumber(ctx, req.ID)
-		if err != nil {
-			return err
-		}
-		row, err := q.InsertTask(ctx, storedb.InsertTaskParams{
-			VersionID: version.ID, Phase: in.Phase, RequirementID: &req.ID, Number: number,
-			Code: taskCode(number), Name: in.Name, DoneWhen: in.DoneWhen,
-		})
-		if err != nil {
-			return err
-		}
-		label := req.Code + "/" + row.Code
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "task.created", ObjectType: "task", ObjectID: &row.ID, Label: label,
-		}); err != nil {
-			return err
-		}
-		out = taskView(m, row, label, req.Code, version.Code, "")
-		return nil
+		out, err = s.insertRequirementTask(ctx, q, actor, m, reqCode, in)
+		return err
 	})
 	return out, err
 }
 
 // CreateVersionTask adds a task that is shared by the requirements of one phase.
 func (s *Service) CreateVersionTask(ctx context.Context, actor Actor, project, versionCode string, in TaskInput) (Task, error) {
-	in, err := cleanTask(in)
-	if err != nil {
-		return Task{}, err
-	}
 	var out Task
-	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err
@@ -119,54 +90,17 @@ func (s *Service) CreateVersionTask(ctx context.Context, actor Actor, project, v
 		if err := m.can(domain.ActionPlan, false); err != nil {
 			return err
 		}
-		version, err := s.resolveVersion(ctx, q, m.Project.ID, versionCode)
-		if err != nil {
-			return err
-		}
-		locked, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: version.ID, ProjectID: m.Project.ID})
-		if err != nil {
-			return err
-		}
-		if v := domain.ClosedVersion(locked.Status == "closed"); v != nil {
-			return v
-		}
-		rows, err := q.ListRequirementPhasesForVersion(ctx, locked.ID)
-		if err != nil {
-			return err
-		}
-		var statuses []domain.Status
-		for _, row := range rows {
-			if row.Phase == in.Phase {
-				statuses = append(statuses, domain.Status(row.Status))
-			}
-		}
-		if v := domain.CanAddTaskToPhase(domain.SummarizePhase(statuses)); v != nil {
-			return v
-		}
-		number, err := q.NextVersionTaskNumber(ctx, locked.ID)
-		if err != nil {
-			return err
-		}
-		row, err := q.InsertTask(ctx, storedb.InsertTaskParams{
-			VersionID: locked.ID, Phase: in.Phase, Number: number, Code: taskCode(number), Name: in.Name, DoneWhen: in.DoneWhen,
-		})
-		if err != nil {
-			return err
-		}
-		label := locked.Code + "/" + row.Code
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "task.created", ObjectType: "task", ObjectID: &row.ID, Label: label,
-		}); err != nil {
-			return err
-		}
-		out = taskView(m, row, label, "", locked.Code, "")
-		return nil
+		out, err = s.insertVersionTask(ctx, q, actor, m, versionCode, in)
+		return err
 	})
 	return out, err
 }
 
 // ListTasks returns tasks in a project.
 func (s *Service) ListTasks(ctx context.Context, actor Actor, project string, filter TaskFilter) (Page[Task], error) {
+	if _, err := orderTasks(nil, filter.Sort, filter.Order); err != nil {
+		return Page[Task]{}, err
+	}
 	limit, offset, err := page(filter.Limit, filter.Offset)
 	if err != nil {
 		return Page[Task]{}, err
@@ -180,48 +114,13 @@ func (s *Service) ListTasks(ctx context.Context, actor Actor, project string, fi
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		rows, err := q.ListTasksInProject(ctx, m.Project.ID)
+		matched, err := s.matchTasks(ctx, q, actor, m, filter)
 		if err != nil {
 			return err
 		}
-		versions, err := q.ListVersions(ctx, m.Project.ID)
+		matched, err = orderTasks(matched, filter.Sort, filter.Order)
 		if err != nil {
 			return err
-		}
-		reqs, err := q.ListRequirementsByProject(ctx, m.Project.ID)
-		if err != nil {
-			return err
-		}
-		versionCode := map[uuid.UUID]string{}
-		for _, version := range versions {
-			versionCode[version.ID] = version.Code
-		}
-		reqCode := map[uuid.UUID]string{}
-		for _, req := range reqs {
-			reqCode[req.ID] = req.Code
-		}
-		matched := make([]Task, 0)
-		for _, row := range rows {
-			ref, req := taskRef(row, reqCode[deref(row.RequirementID)], versionCode[row.VersionID])
-			if filter.Version != "" && versionCode[row.VersionID] != filter.Version {
-				continue
-			}
-			if filter.Requirement == "none" && row.RequirementID != nil {
-				continue
-			}
-			if filter.Requirement != "" && filter.Requirement != "none" && req != filter.Requirement {
-				continue
-			}
-			if filter.Phase != "" && row.Phase != filter.Phase {
-				continue
-			}
-			if filter.Status != "" && row.Status != filter.Status {
-				continue
-			}
-			if filter.Assignee == "me" && !assigneeIs(actor, row) {
-				continue
-			}
-			matched = append(matched, taskView(m, row, ref, req, versionCode[row.VersionID], ""))
 		}
 		out.Total = len(matched)
 		start := int(offset)
@@ -381,14 +280,34 @@ func (s *Service) withTask(ctx context.Context, actor Actor, project, ref string
 		if err != nil {
 			return err
 		}
-		if err := m.can(action, false); err != nil {
+		if action != domain.ActionWorkTask {
+			if err := m.can(action, false); err != nil {
+				return err
+			}
+		} else if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
 			return err
+		} else if m.Member.ID == uuid.Nil {
+			if err := m.can(action, false); err != nil {
+				return err
+			}
 		}
 		row, label, err := s.findTask(ctx, q, m.Project.ID, ref)
 		if err != nil {
 			return err
 		}
-		out, err = fn(q, m, row, label)
+		if action == domain.ActionWorkTask {
+			if v := domain.CanWorkTask(m.Role, m.Agent, domain.Phase(row.Phase)); v != nil {
+				return v
+			}
+		}
+		if _, err = fn(q, m, row, label); err != nil {
+			return err
+		}
+		fresh, err := q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		out, err = s.presentTask(ctx, q, m, fresh, label)
 		return err
 	})
 	return out, err
@@ -515,23 +434,53 @@ func taskView(m membership, row storedb.Task, ref, req, version, assignee string
 		mine = true
 	}
 	status := domain.TaskStatus(row.Status)
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanClaimTask(status) == nil {
+	work := canWorkPhase(m, row.Phase)
+	if work && domain.CanClaimTask(status) == nil {
 		actions = append(actions, "claim")
 	}
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanReleaseTask(status, mine) == nil {
+	if work && domain.CanReleaseTask(status, mine) == nil {
 		actions = append(actions, "release")
 	}
-	if m.can(domain.ActionWorkTask, false) == nil && domain.CanCompleteTask(status, mine, "evidence") == nil {
+	if work && domain.CanCompleteTask(status, mine, "evidence") == nil {
 		actions = append(actions, "complete")
 	}
 	if domain.CanCancelTask(status, m.Role == domain.RoleManager, m.Agent, "reason") == nil && m.can(domain.ActionSkipOrForce, false) == nil {
 		actions = append(actions, "cancel")
 	}
+	if m.can(domain.ActionPlan, false) == nil && domain.CanAssignTask(status) == nil {
+		actions = append(actions, "assign")
+	}
+	if m.can(domain.ActionPlan, false) == nil && domain.CanEditTaskPlan(status) == nil {
+		actions = append(actions, "edit")
+	}
+	if work && domain.CanLogEffort(status) == nil {
+		actions = append(actions, "log_effort")
+	}
 	return Task{
 		ID: row.ID, Code: row.Code, Ref: ref, Name: row.Name, Phase: row.Phase, Status: row.Status,
 		DoneWhen: row.DoneWhen, Evidence: row.Evidence, RowVersion: int(row.Version), Requirement: req,
-		Version: version, AssigneeKind: kind, AssigneeName: assignee, AllowedActions: actions,
+		Version: version, AssigneeKind: kind, AssigneeName: assignee, AssigneeID: assigneeID(row),
+		Priority: int(row.Priority), DueOn: formatDate(row.DueOn), EstimateHours: row.EstimateHours,
+		SpentHours: row.SpentHours, RemainingHours: row.RemainingHours,
+		Overdue: domain.TaskOverdue(row.DueOn, status, time.Now()), AllowedActions: m.shown(actions),
 	}
+}
+
+func canWorkPhase(m membership, phase string) bool {
+	if m.Member.ID == uuid.Nil || domain.ProjectAcceptsWrite(m.Project.Status) != nil {
+		return false
+	}
+	return domain.CanWorkTask(m.Role, m.Agent, domain.Phase(phase)) == nil
+}
+
+func assigneeID(row storedb.Task) string {
+	if row.AssigneeUserID != nil {
+		return row.AssigneeUserID.String()
+	}
+	if row.AssigneeAgentID != nil {
+		return row.AssigneeAgentID.String()
+	}
+	return ""
 }
 
 func deref(id *uuid.UUID) uuid.UUID {

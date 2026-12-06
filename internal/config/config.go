@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"net/url"
 	"os"
@@ -26,15 +27,28 @@ type Config struct {
 	LogLevel slog.Level
 	// PublicURL is the absolute http or https URL users open. Required; there is no default.
 	PublicURL string
+	// PrototypeURL is an optional separate origin that serves HTML prototypes.
+	// Empty means prototypes can be downloaded but not previewed. It must not
+	// share an origin with PublicURL. It is the address browsers open. When
+	// PrototypeListen is set it may be a portless https URL.
+	PrototypeURL string
+	// PrototypeListen is an optional host:port the preview server binds.
+	// Empty means it listens on the host and port of PrototypeURL.
+	PrototypeListen string
 	// DatabaseURL is the PostgreSQL the server migrates and then uses. Required.
 	// Any string pgconn.ParseConfig accepts is valid, including a Unix socket and
 	// keyword/value form.
 	DatabaseURL string
-	// AppSecret is optional in M1. Sessions are random tokens stored as SHA-256,
-	// so this value is not used to sign them yet.
+	// AppSecret encrypts stored credentials. Required, at least 32 characters.
+	// Sessions themselves are random tokens stored as SHA-256.
 	AppSecret string
+	// DataDir is where uploaded files are stored, one copy per SHA-256. Default ./data.
+	DataDir string
+	// MaxUploadMB is the largest single upload. Default 20.
+	MaxUploadMB int
 	// AdminEmail and AdminPassword create the first administrator when the database
-	// has no users. Set both, or neither. The password is not trimmed.
+	// has no users. Set both, or neither. Neither means the process generates
+	// admin@guanka.local and logs the password once. The password is not trimmed.
 	AdminEmail    string
 	AdminPassword string
 	// TrustedProxies is a comma-separated list of IPs and CIDRs that may set
@@ -43,19 +57,25 @@ type Config struct {
 	// WebDir serves the web app from a folder on disk instead of the copy embedded in
 	// the binary. Useful during development. When set, it must be an existing directory.
 	WebDir string
+	// AllowSignup opens self-service registration. It is off unless ALLOW_SIGNUP=true.
+	AllowSignup bool
 }
 
 // Load reads the configuration through getenv: os.Getenv in production, a map in tests.
 func Load(getenv func(string) string) (Config, error) {
 	cfg := Config{
-		Host:           envOr(getenv, "HOST", "0.0.0.0"),
-		PublicURL:      strings.TrimSpace(getenv("PUBLIC_URL")),
-		DatabaseURL:    strings.TrimSpace(getenv("DATABASE_URL")),
-		AppSecret:      strings.TrimSpace(getenv("APP_SECRET")),
-		WebDir:         strings.TrimSpace(getenv("WEB_DIR")),
-		AdminEmail:     strings.TrimSpace(getenv("ADMIN_EMAIL")),
-		AdminPassword:  getenv("ADMIN_PASSWORD"),
-		TrustedProxies: getenv("TRUSTED_PROXIES"),
+		Host:            envOr(getenv, "HOST", "0.0.0.0"),
+		PublicURL:       strings.TrimSpace(getenv("PUBLIC_URL")),
+		PrototypeURL:    strings.TrimSpace(getenv("PROTOTYPE_URL")),
+		PrototypeListen: strings.TrimSpace(getenv("PROTOTYPE_LISTEN")),
+		DatabaseURL:     strings.TrimSpace(getenv("DATABASE_URL")),
+		AppSecret:       strings.TrimSpace(getenv("APP_SECRET")),
+		DataDir:         envOr(getenv, "DATA_DIR", "./data"),
+		WebDir:          strings.TrimSpace(getenv("WEB_DIR")),
+		AdminEmail:      strings.TrimSpace(getenv("ADMIN_EMAIL")),
+		AdminPassword:   getenv("ADMIN_PASSWORD"),
+		TrustedProxies:  getenv("TRUSTED_PROXIES"),
+		AllowSignup:     strings.EqualFold(strings.TrimSpace(getenv("ALLOW_SIGNUP")), "true"),
 	}
 
 	var problems []error
@@ -64,6 +84,11 @@ func Load(getenv func(string) string) (Config, error) {
 		problems = append(problems, errors.New("PORT must be a number from 1 to 65535"))
 	}
 	cfg.Port = port
+	upload, err := strconv.Atoi(envOr(getenv, "MAX_UPLOAD_MB", "20"))
+	if err != nil || upload < 1 || upload > 1024 {
+		problems = append(problems, errors.New("MAX_UPLOAD_MB must be a number from 1 to 1024"))
+	}
+	cfg.MaxUploadMB = upload
 
 	if err := cfg.LogLevel.UnmarshalText([]byte(envOr(getenv, "LOG_LEVEL", "info"))); err != nil {
 		problems = append(problems, errors.New("LOG_LEVEL must be debug, info, warn or error"))
@@ -71,14 +96,15 @@ func Load(getenv func(string) string) (Config, error) {
 	if err := checkPublicURL(cfg.PublicURL); err != nil {
 		problems = append(problems, err)
 	}
+	problems = append(problems, checkPrototype(cfg)...)
 	if err := checkDatabaseURL(cfg.DatabaseURL); err != nil {
 		problems = append(problems, err)
 	}
 	if err := checkWebDir(cfg.WebDir); err != nil {
 		problems = append(problems, err)
 	}
-	if cfg.AppSecret != "" && utf8.RuneCountInString(cfg.AppSecret) < 32 {
-		problems = append(problems, errors.New("APP_SECRET must be at least 32 characters"))
+	if utf8.RuneCountInString(cfg.AppSecret) < 32 {
+		problems = append(problems, errors.New("APP_SECRET is required and must be at least 32 characters"))
 	}
 	if err := checkAdmin(cfg.AdminEmail, cfg.AdminPassword); err != nil {
 		problems = append(problems, err)
@@ -102,6 +128,53 @@ func checkPublicURL(raw string) error {
 		return errors.New("PUBLIC_URL must be an absolute http or https URL")
 	}
 	return nil
+}
+
+func checkPrototype(cfg Config) []error {
+	var problems []error
+	raw := cfg.PrototypeURL
+	listen := cfg.PrototypeListen
+	if listen != "" && raw == "" {
+		problems = append(problems, errors.New("PROTOTYPE_URL is required when PROTOTYPE_LISTEN is set"))
+	}
+	var parsed *url.URL
+	if raw != "" {
+		candidate, err := url.Parse(raw)
+		if err != nil || candidate.Host == "" || (candidate.Scheme != "http" && candidate.Scheme != "https") {
+			problems = append(problems, errors.New("PROTOTYPE_URL must be an absolute http or https URL"))
+		} else {
+			parsed = candidate
+			public, err := url.Parse(cfg.PublicURL)
+			if err == nil && public.Host != "" && strings.EqualFold(candidate.Scheme, public.Scheme) && strings.EqualFold(candidate.Host, public.Host) {
+				problems = append(problems, errors.New("PROTOTYPE_URL must use a different origin than PUBLIC_URL"))
+			}
+		}
+	}
+	if listen != "" {
+		host, port, ok := splitListen(listen)
+		if !ok {
+			problems = append(problems, errors.New("PROTOTYPE_LISTEN must be host:port with a port from 1 to 65535"))
+		} else if strings.EqualFold(host, strings.Trim(cfg.Host, "[]")) && port == cfg.Port {
+			problems = append(problems, errors.New("PROTOTYPE_LISTEN must not be the same address as HOST:PORT"))
+		}
+	} else if parsed != nil && parsed.Port() == "" {
+		problems = append(problems, errors.New("PROTOTYPE_URL must include a port when PROTOTYPE_LISTEN is not set"))
+	}
+	return problems
+}
+
+// splitListen accepts host:port, including [ipv6]:port. The host must not be
+// empty and the port must be 1..65535. It does not resolve names.
+func splitListen(raw string) (string, int, bool) {
+	host, portText, err := net.SplitHostPort(raw)
+	if err != nil || host == "" {
+		return "", 0, false
+	}
+	port, err := strconv.Atoi(portText)
+	if err != nil || port < 1 || port > 65535 {
+		return "", 0, false
+	}
+	return host, port, true
 }
 
 func checkDatabaseURL(raw string) error {

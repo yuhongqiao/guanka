@@ -50,20 +50,37 @@ func TestCanRestoreAgent(t *testing.T) {
 }
 
 func TestReviewRequestAndWithdraw(t *testing.T) {
-	if codeOf(HasApprovers(0)) != CodeReviewScopeNotReady {
+	if codeOf(HasApprovers(0)) != CodeNoApprover {
 		t.Fatal("no approver")
 	}
 	if HasApprovers(1) != nil {
 		t.Fatal("one approver is enough to ask")
 	}
-	if codeOf(ReviewItemReady(false, StatusInProgress)) != CodeReviewScopeNotReady {
-		t.Fatal("wrong version")
+	tests := []struct {
+		name        string
+		code        string
+		sameVersion bool
+		phase       Status
+		want        RuleCode
+		reason      string
+	}{
+		{name: "wrong version", code: "REQ-003", sameVersion: false, phase: StatusInProgress, want: CodeReviewScopeNotReady, reason: "mixed_version"},
+		{name: "not in progress", code: "REQ-003", sameVersion: true, phase: StatusNotStarted, want: CodeReviewScopeNotReady, reason: "phase_not_in_progress"},
+		{name: "ready", code: "REQ-001", sameVersion: true, phase: StatusInProgress, want: ""},
 	}
-	if codeOf(ReviewItemReady(true, StatusNotStarted)) != CodeReviewScopeNotReady {
-		t.Fatal("not in progress")
-	}
-	if ReviewItemReady(true, StatusInProgress) != nil {
-		t.Fatal("ready item")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := ReviewItemReady(tt.code, tt.sameVersion, tt.phase)
+			if codeOf(got) != tt.want {
+				t.Fatalf("code = %s, want %s", codeOf(got), tt.want)
+			}
+			if tt.reason == "" {
+				return
+			}
+			if len(got.Details) != 1 || got.Details[0].Location != tt.code || got.Details[0].Message != tt.reason {
+				t.Fatalf("details = %+v", got.Details)
+			}
+		})
 	}
 	if codeOf(CanCastVote(false)) != CodeNotAnApprover {
 		t.Fatal("not an approver")

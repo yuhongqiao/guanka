@@ -2,10 +2,15 @@ package app
 
 import (
 	"context"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"guanka/internal/files"
+	"guanka/internal/gitsync"
+	"guanka/internal/secret"
 	"guanka/internal/store"
 	"guanka/internal/store/storedb"
 )
@@ -19,6 +24,15 @@ type Service struct {
 	loginLimit    *windowLimit
 	mcpLimit      *windowLimit
 	passwordSlots chan struct{}
+	box           *secret.Box
+	files         files.Store
+	syncLimit     *windowLimit
+	syncMu        sync.Mutex
+	repoFetcher   func(context.Context, gitsync.Request) (gitsync.Result, error)
+	publicURL     string
+	prototypeURL  string
+	appSecret     string
+	signupFromEnv bool
 }
 
 // New returns a service that uses time.Now. pool stays open for the process.
@@ -26,7 +40,29 @@ func New(pool *pgxpool.Pool) *Service {
 	s := &Service{pool: pool, now: time.Now, passwordSlots: make(chan struct{}, 4)}
 	s.loginLimit = newWindow(func() time.Time { return s.now() }, 10, time.Minute)
 	s.mcpLimit = newWindow(func() time.Time { return s.now() }, 120, time.Minute)
+	s.syncLimit = newWindow(func() time.Time { return s.now() }, 1, time.Minute)
 	return s
+}
+
+// SetRepoFetcher replaces the git fetch. Tests point it at a local repository.
+// Nil uses the real fetch.
+func (s *Service) SetRepoFetcher(fetch func(context.Context, gitsync.Request) (gitsync.Result, error)) {
+	s.repoFetcher = fetch
+}
+
+// SetPublicURL is the address users open. Webhook addresses and the single sign-on callback are built from it.
+func (s *Service) SetPublicURL(raw string) {
+	s.publicURL = strings.TrimRight(strings.TrimSpace(raw), "/")
+}
+
+// SetSignupFromEnv records ALLOW_SIGNUP. True forces self-service registration on.
+func (s *Service) SetSignupFromEnv(open bool) { s.signupFromEnv = open }
+
+// SetPrototype is the separate origin that serves HTML prototypes, plus the
+// secret that signs a short-lived preview address. An empty address disables preview.
+func (s *Service) SetPrototype(base, appSecret string) {
+	s.prototypeURL = strings.TrimRight(strings.TrimSpace(base), "/")
+	s.appSecret = appSecret
 }
 
 // withPassword runs fn while holding one of the few argon2 slots, so a burst of
@@ -40,6 +76,11 @@ func (s *Service) withPassword(ctx context.Context, fn func()) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// SetFiles tells the service where uploads go and how large one file may be.
+func (s *Service) SetFiles(dir string, maxBytes int64) {
+	s.files = files.Store{Dir: dir, MaxBytes: maxBytes}
 }
 
 // SetNow replaces the clock. Tests use it so expiry does not depend on the wall clock.

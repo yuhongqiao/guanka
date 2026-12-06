@@ -1,26 +1,72 @@
 <script setup lang="ts">
-defineProps<{ open: boolean; title: string }>()
-const emit = defineEmits<{ close: []; confirm: [] }>()
+import {
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogOverlay,
+  AlertDialogPortal,
+  AlertDialogRoot,
+  AlertDialogTitle,
+} from 'reka-ui'
+import { toRef } from 'vue'
+import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motion'
+import { onOverlayMaskPointerDown, useOverlayLayer } from '@/lib/overlay-stack'
+
+const props = defineProps<{ open: boolean; title: string }>()
+const emit = defineEmits<{ close: [] }>()
+const reduced = useReducedMotion()
+const open = toRef(props, 'open')
+const { mark, zIndex, guardOutside } = useOverlayLayer(open)
+useOverlayFocus(open)
+
+function onOpen(value: boolean) {
+  if (!value) emit('close')
+}
+
+function onMask(event: PointerEvent) {
+  onOverlayMaskPointerDown(event, () => emit('close'))
+}
+
+function onOpenAutoFocus(event: Event) {
+  event.preventDefault()
+  const panel = event.target instanceof Element ? event.target : null
+  focusOpenOverlay(panel)
+}
 </script>
 
 <template>
-  <div
-    v-if="open"
-    class="fixed inset-0 z-20 flex items-center justify-center bg-black/30 p-4"
-    @click.self="emit('close')"
-  >
-    <div
-      class="w-full max-w-md rounded-lg bg-white p-4 shadow-lg"
-      role="alertdialog"
-      :aria-label="title"
-    >
-      <h2 class="text-lg font-semibold">{{ title }}</h2>
-      <div class="mt-3 text-sm">
-        <slot />
-      </div>
-      <div class="mt-4 flex justify-end gap-2">
-        <slot name="actions" />
-      </div>
-    </div>
-  </div>
+  <AlertDialogRoot :open="open" @update:open="onOpen">
+    <AlertDialogPortal to="body">
+      <AlertDialogOverlay
+        v-if="open"
+        class="overlay-mask"
+        data-layer="confirm"
+        :data-overlay-order="mark"
+        :style="{ zIndex }"
+        @pointerdown="onMask"
+      />
+      <AlertDialogContent
+        v-if="open"
+        class="dialog-panel confirm-panel"
+        :class="reduced ? 'motion-fade' : 'motion-pop'"
+        data-overlay
+        data-layer="confirm"
+        :data-overlay-order="mark"
+        :data-motion="reduced ? 'fade' : 'pop'"
+        :style="{ zIndex }"
+        :aria-label="title"
+        @open-auto-focus="onOpenAutoFocus"
+        @pointer-down-outside="guardOutside"
+      >
+        <div class="overlay-head">
+          <AlertDialogTitle class="text-lg font-semibold">{{ title }}</AlertDialogTitle>
+        </div>
+        <AlertDialogDescription class="overlay-body text-sm">
+          <slot />
+        </AlertDialogDescription>
+        <div class="overlay-foot">
+          <slot name="actions" />
+        </div>
+      </AlertDialogContent>
+    </AlertDialogPortal>
+  </AlertDialogRoot>
 </template>

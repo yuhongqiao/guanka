@@ -16,8 +16,11 @@ coverage/
 # Misc
 *.log
 .DS_Store
+/data/
 playwright-report/
 test-results/
+/web/playwright-report/
+/web/test-results/
 
 # Claude Code agent worktrees and local settings
 .claude/

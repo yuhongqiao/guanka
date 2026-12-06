@@ -21,10 +21,16 @@ export class ApiError extends Error {
 }
 
 let onUnauthenticated: (() => void) | undefined
+let onPasswordChange: (() => void) | undefined
 
 /** Called when any request returns 401 UNAUTHENTICATED. Login failures use a different code. */
 export function setUnauthorizedHandler(handler: () => void) {
   onUnauthenticated = handler
+}
+
+/** Called when a signed-in person must change the password before any other call. */
+export function setPasswordHandler(handler: () => void) {
+  onPasswordChange = handler
 }
 
 /**
@@ -106,6 +112,7 @@ export function unwrap<T>(result: Result<T>): T {
     fromBody?.details ?? [],
   )
   if (error.status === 401 && error.code === 'UNAUTHENTICATED') onUnauthenticated?.()
+  if (error.code === 'PASSWORD_CHANGE_REQUIRED') onPasswordChange?.()
   throw error
 }
 
@@ -114,6 +121,22 @@ export function unwrap<T>(result: Result<T>): T {
  * (JSON.parse fails and is swallowed). If a later version throws instead, that
  * throw still becomes an ApiError.
  */
+/**
+ * POST that can finish after the page starts to close.
+ * openapi-fetch does not set `keepalive`, so this uses `fetch` with the same
+ * session cookie and JSON content type that `call` adds.
+ */
+export function postKeepalive(path: string, body?: unknown) {
+  const headers = new Headers({ 'Content-Type': 'application/json' })
+  return fetch(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    keepalive: true,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+}
+
 export async function call<T>(request: Promise<Result<T>>): Promise<T> {
   try {
     return unwrap(await request)

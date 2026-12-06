@@ -4,7 +4,13 @@
 
 **Guanka: AI does the work, humans guard the gates.** Phase-gated project management for teams that build with AI agents. Agents claim tasks and report progress over MCP; only people can approve a phase. Your docs stay in your own git repository. One binary, plus PostgreSQL.
 
-> 状态：开发中（M1），还不能使用。Status: pre-alpha, under development.
+> 状态：开发中（M1）。可以按安装说明在自己的服务器上跑起来。Status: in development. You can run it by following the install guide.
+
+- 安装：[安装说明](docs/6_上线/安装说明.md)（Linux 上从源码构建、环境变量、systemd、反向代理、备份和核验）
+- 使用：[使用手册](docs/6_上线/使用手册.md)
+- 升级和回滚：[迁移与回滚](docs/6_上线/迁移与回滚.md)
+
+Install: [安装说明](docs/6_上线/安装说明.md). Day-to-day use: [使用手册](docs/6_上线/使用手册.md). Upgrade and rollback: [迁移与回滚](docs/6_上线/迁移与回滚.md).
 
 ## 开发 / Development
 
@@ -20,24 +26,6 @@ make dev-web                              # web app on :5173 (second terminal)
 make check                                # run before every commit
 ```
 
-## 直接运行 / Run the binary
-
-当前不构建应用镜像。数据库用本机的 PostgreSQL；开发机上用 compose 只启动数据库。网页已经打进 `bin/guanka`。
-
-The app image is not part of the current install. PostgreSQL stays on the machine; the compose file starts only the database. The web app is inside `bin/guanka`.
-
-```bash
-docker compose -f compose.dev.yml up -d   # database only
-cp .env.example .env                      # skip if .env already exists
-make build
-set -a; . ./.env; set +a
-./bin/guanka                              # http://localhost:3000
-```
-
-必填是 `DATABASE_URL` 和 `PUBLIC_URL`。`PUBLIC_URL` 必须是 http 或 https 的绝对地址，没有默认值。`HOST` 默认 `0.0.0.0`，局域网可以直接访问；同机有反向代理时设为 `127.0.0.1`。`APP_SECRET` 在 M1 用不到，可以空着。库里还没有用户时，同时设置 `ADMIN_EMAIL` 和 `ADMIN_PASSWORD`（至少 12 个字符）会创建管理员；只设一个，或密码太短，启动会失败。`TRUSTED_PROXIES` 是逗号分隔的 IP 或网段，用来信任反向代理发来的 `X-Forwarded-For`。
-
-Required: `DATABASE_URL` and `PUBLIC_URL`. `PUBLIC_URL` is an absolute http or https URL and has no default. `HOST` defaults to `0.0.0.0` so the LAN can reach the app; set `127.0.0.1` when a reverse proxy on the same machine terminates TLS. `APP_SECRET` is not used in M1 and may be left empty. Set both `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) to create the first administrator when the database has no users. `TRUSTED_PROXIES` is a comma-separated list of IPs or CIDRs allowed to set `X-Forwarded-For`.
-
 ## 文档 / Docs
 
 - [项目看板](docs/README.md)
@@ -46,4 +34,4 @@ Required: `DATABASE_URL` and `PUBLIC_URL`. `PUBLIC_URL` is an absolute http or h
 
 ## 许可 / License
 
-待定 / To be decided.
+MIT，见 [LICENSE](LICENSE)。/ MIT. See [LICENSE](LICENSE).

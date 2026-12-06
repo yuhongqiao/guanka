@@ -104,6 +104,13 @@ func TestClosedVersionHidesCreateTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, phase := range domain.AllPhases() {
+		row := phaseOf(req, string(phase))
+		req, err = svc.SkipPhase(ctx, admin, "shop", req.Code, string(phase), PhaseChange{RowVersion: &row.RowVersion, Reason: "这版不做"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	if _, err := svc.UpdateVersion(ctx, admin, "shop", "v1.0", VersionInput{Status: "closed"}); err != nil {
 		t.Fatal(err)
 	}
@@ -142,8 +149,13 @@ func TestStartPhaseOmitsRowVersionAndSkipDoesNot(t *testing.T) {
 	if phaseOf(started, "prototype").Status != string(domain.StatusInProgress) {
 		t.Fatalf("status = %s", phaseOf(started, "prototype").Status)
 	}
-	if _, err := svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", PhaseChange{Reason: "不做"}); err != ErrConflict {
+	_, err = svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", PhaseChange{Reason: "不做"})
+	var invalid *ValidationError
+	if !errors.As(err, &invalid) {
 		t.Fatalf("skip without rowVersion: %v", err)
+	}
+	if len(invalid.Fields) != 1 || invalid.Fields[0].Location != "body.rowVersion" {
+		t.Fatalf("fields %+v", invalid.Fields)
 	}
 }
 
@@ -188,6 +200,57 @@ func TestRevokedAgentCannotBeRestored(t *testing.T) {
 	if _, err := svc.UpdateMember(ctx, admin, "shop", created.Agent.MemberID, "developer", "active"); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("restore revoked agent: %v", err)
 	}
+}
+
+func TestAgentTokenLimitAndLastUsed(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	created, err := svc.CreateAgent(ctx, admin, "shop", AgentInput{Name: "Claude", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range 120 {
+		if _, _, err := svc.AuthenticateAgent(ctx, created.Token); err != nil {
+			t.Fatalf("attempt %d: %v", i, err)
+		}
+	}
+	if _, _, err := svc.AuthenticateAgent(ctx, created.Token); !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("over the minute: %v", err)
+	}
+
+	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
+	svc.SetNow(func() time.Time { return now })
+	if err := svc.NoteAgentUse(ctx, created.Agent.ID); err != nil {
+		t.Fatal(err)
+	}
+	first := listedAgentUsed(t, svc, admin)
+	svc.SetNow(func() time.Time { return now.Add(30 * time.Second) })
+	if err := svc.NoteAgentUse(ctx, created.Agent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := listedAgentUsed(t, svc, admin); got == nil || first == nil || !got.Equal(*first) {
+		t.Fatalf("rewrote last used inside a minute: %v want %v", got, first)
+	}
+	svc.SetNow(func() time.Time { return now.Add(time.Minute + time.Second) })
+	if err := svc.NoteAgentUse(ctx, created.Agent.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got := listedAgentUsed(t, svc, admin); got == nil || !got.After(*first) {
+		t.Fatalf("last used stayed %v", got)
+	}
+}
+
+func listedAgentUsed(t *testing.T, svc *Service, admin Actor) *time.Time {
+	t.Helper()
+	agents, err := svc.ListAgents(context.Background(), admin, "shop")
+	if err != nil || len(agents.Items) != 1 {
+		t.Fatalf("agents %+v %v", agents.Items, err)
+	}
+	return agents.Items[0].LastUsedAt
 }
 
 func TestAgentCannotCreateAgent(t *testing.T) {

@@ -7,11 +7,62 @@ SELECT * FROM project WHERE id = $1 FOR UPDATE;
 -- name: UpdateProjectName :one
 UPDATE project SET name = $2 WHERE id = $1 RETURNING *;
 
+-- name: InsertProjectFull :one
+INSERT INTO project (
+    code, name, owner_id, summary, department_id, starts_on, ends_on, template, onboarding
+)
+VALUES (
+    sqlc.arg('code'), sqlc.arg('name'), sqlc.arg('owner_id'), sqlc.arg('summary'),
+    sqlc.narg('department_id'), sqlc.narg('starts_on'), sqlc.narg('ends_on'),
+    sqlc.arg('template'), sqlc.arg('onboarding')
+)
+RETURNING id;
+
+-- name: UpdateProjectProfile :one
+UPDATE project SET
+    name = sqlc.arg('name'),
+    summary = sqlc.arg('summary'),
+    status = sqlc.arg('status'),
+    department_id = sqlc.narg('department_id'),
+    starts_on = sqlc.narg('starts_on'),
+    ends_on = sqlc.narg('ends_on'),
+    owner_id = sqlc.arg('owner_id')
+WHERE id = sqlc.arg('id')
+RETURNING *;
+
+-- name: ListProjectsByIDs :many
+SELECT
+    p.id,
+    p.code,
+    p.name,
+    p.owner_id,
+    p.status,
+    p.department_id,
+    p.summary,
+    p.starts_on,
+    p.ends_on,
+    p.template,
+    p.onboarding,
+    u.name AS owner_name,
+    coalesce(d.name, '')::text AS department_name
+FROM project p
+JOIN "user" u ON u.id = p.owner_id
+LEFT JOIN department d ON d.id = p.department_id
+WHERE p.id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: ListProjectsForUser :many
 SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at, m.role
 FROM project p
 JOIN member m ON m.project_id = p.id
 WHERE m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
+ORDER BY p.created_at DESC, p.id DESC;
+
+-- name: ListAllProjects :many
+SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at,
+       coalesce(m.role, '')::text AS role
+FROM project p
+LEFT JOIN member m ON m.project_id = p.id
+    AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
 ORDER BY p.created_at DESC, p.id DESC;
 
 -- name: NextRequirementNumber :one
@@ -107,10 +158,12 @@ WHERE p.project_id = $1
 ORDER BY c.position;
 
 -- name: ListPhaseApproverRows :many
-SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase
+SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase,
+    m.id AS member_id, m.role
 FROM phase_approver a
 JOIN phase_config p ON p.id = a.phase_config_id
 JOIN "user" u ON u.id = a.user_id
+JOIN member m ON m.project_id = p.project_id AND m.user_id = a.user_id AND m.kind = 'human'
 WHERE p.project_id = $1
 ORDER BY u.name, a.user_id;
 

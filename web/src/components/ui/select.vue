@@ -1,11 +1,16 @@
 <script setup lang="ts">
+import { computed, useAttrs } from 'vue'
+
 const model = defineModel<string>({ default: '' })
+const attrs = useAttrs()
+const invalid = computed(() => attrs['aria-invalid'] === true || attrs['aria-invalid'] === 'true')
 </script>
 
 <template>
   <select
     v-model="model"
-    class="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm outline-none focus:border-orange-800 focus:ring-2 focus:ring-orange-800/15"
+    class="h-8 w-full rounded-md border bg-white px-3 text-sm text-ink outline-none"
+    :class="invalid ? 'border-danger focus:border-danger' : 'border-line focus:border-primary'"
   >
     <slot />
   </select>

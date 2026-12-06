@@ -9,16 +9,55 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"guanka/internal/domain"
+	"guanka/internal/render"
 	"guanka/internal/store/storedb"
 )
 
 // RequirementInput registers or updates a requirement.
+// Pointer fields on an update are applied only when set. Pool registers into the backlog.
+// DocPathSet means the caller sent DocPath. An empty path then restores the suggested path.
+// ClearOwner removes the owner. A nil OwnerID without ClearOwner leaves the owner unchanged.
 type RequirementInput struct {
+	Version         string
+	Pool            bool
+	Name            string
+	Priority        string
+	DocPath         string
+	DocPathSet      bool
+	OwnerID         *uuid.UUID
+	ClearOwner      bool
+	Body            *string
+	Acceptance      *string
+	StoryPoints     *float64
+	ClearPoints     bool
+	SortOrder       *int
+	Source          *string
+	RaisedBy        *string
+	ConfirmedBy     *string
+	ConfirmVia      *string
+	ConfirmedAt     *time.Time
+	ClearConfirmed  bool
+	Related         *string
+	Relation        *string
+	AffectedDocs    []string
+	AffectedDocsSet bool
+	// Join is change or new. It is required once the target version has passed the requirement gate.
+	Join   string
+	Reason string
+}
+
+// RequirementFilter selects requirements. Pool limits the list to the backlog.
+type RequirementFilter struct {
 	Version  string
-	Name     string
+	Pool     bool
+	Phase    string
 	Priority string
-	DocPath  string
+	Query    string
 	OwnerID  *uuid.UUID
+	Sort     string
+	Order    string
+	Limit    int
+	Offset   int
 }
 
 // PhaseChange starts or skips a phase. RowVersion is the optimistic lock.
@@ -56,15 +95,48 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
 			return err
 		}
-		version, err := s.resolveVersion(ctx, q, m.Project.ID, trim(in.Version))
-		if err != nil {
-			return err
-		}
-		if _, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: version.ID, ProjectID: m.Project.ID}); err != nil {
-			return err
-		}
-		if v := domain.ClosedVersion(version.Status == "closed"); v != nil {
-			return v
+		var version storedb.Version
+		var versionID *uuid.UUID
+		var place domain.RegisterPlace
+		var snap gateSnap
+		if in.Pool {
+			place = domain.RegisterPlace{ToPool: true}
+		} else {
+			version, err = s.resolveVersion(ctx, q, m.Project.ID, trim(in.Version))
+			if err != nil {
+				return err
+			}
+			if _, err := q.LockVersion(ctx, storedb.LockVersionParams{ID: version.ID, ProjectID: m.Project.ID}); err != nil {
+				return err
+			}
+			if v := domain.ClosedVersion(version.Status == "closed"); v != nil {
+				return v
+			}
+			snap, err = s.gateSnap(ctx, q, version.ID)
+			if err != nil {
+				return err
+			}
+			reason, err := cleanPlanReason(in.Reason)
+			if err != nil {
+				return err
+			}
+			decided, v := domain.DecideRegister(domain.RegisterScope{
+				GatePassed: snap.passed(domain.PhaseRequirement),
+				Choice:     in.Join,
+				Reason:     reason,
+				Manager:    m.Role == domain.RoleManager && !m.Agent,
+				Agent:      m.Agent,
+				Pool:       false,
+			})
+			if v != nil {
+				return v
+			}
+			place = decided
+			if place.ToPool {
+				version = storedb.Version{}
+			} else {
+				versionID = &version.ID
+			}
 		}
 		if in.OwnerID != nil {
 			if _, err := q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: m.Project.ID, UserID: in.OwnerID}); err != nil {
@@ -86,9 +158,21 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		if !domain.AcceptDocPath(doc) {
 			return invalid("body.docPath", "use an http(s) URL or a relative path")
 		}
+		content, err := newRequirementContent(in)
+		if err != nil {
+			return err
+		}
+		sort, err := q.NextRequirementSort(ctx, m.Project.ID)
+		if err != nil {
+			return err
+		}
 		row, err := q.InsertRequirement(ctx, storedb.InsertRequirementParams{
-			ProjectID: m.Project.ID, VersionID: version.ID, Number: number, Code: code,
+			ProjectID: m.Project.ID, VersionID: versionID, Number: number, Code: code,
 			Name: in.Name, Priority: in.Priority, OwnerID: in.OwnerID, DocPath: doc,
+			Body: content.body, Acceptance: content.acceptance, SortOrder: sort,
+			StoryPoints: content.points, Source: content.source, RaisedBy: content.raisedBy,
+			ConfirmedBy: content.confirmedBy, ConfirmVia: content.confirmVia, ConfirmedAt: content.confirmedAt,
+			AffectedDocs: []string{},
 		})
 		if err != nil {
 			return err
@@ -102,9 +186,65 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 				status = string(domain.StatusInProgress)
 				ek, eu, ea = kind, userID, agentID
 			}
-			if _, err := q.InsertRequirementPhase(ctx, storedb.InsertRequirementPhaseParams{
+			inserted, err := q.InsertRequirementPhase(ctx, storedb.InsertRequirementPhaseParams{
 				RequirementID: row.ID, Phase: string(phase), Status: status,
 				EditorKind: ek, EditorUserID: eu, EditorAgentID: ea,
+			})
+			if err != nil {
+				return err
+			}
+			if !domain.PhaseSkippedByDefault(m.Project.SkippedPhases, phase) {
+				continue
+			}
+			if _, err := q.SkipRequirementPhase(ctx, storedb.SkipRequirementPhaseParams{
+				ID: inserted.ID, Version: inserted.Version, EditorKind: kind, EditorUserID: userID, EditorAgentID: agentID,
+				Note: "默认不做",
+			}); err != nil {
+				return err
+			}
+			if err := s.record(ctx, q, actor, ActivityInput{
+				ProjectID: &m.Project.ID, Action: "phase.skipped", ObjectType: "requirement", ObjectID: &row.ID, Label: code,
+				Detail: map[string]any{"phase": string(phase), "default": true, "reason": "默认不做"},
+			}); err != nil {
+				return err
+			}
+			if phase == domain.PhaseDesign && versionID != nil {
+				if err := s.maybeDesignBaseline(ctx, q, actor, m.Project.ID, *versionID); err != nil {
+					return err
+				}
+			}
+		}
+		if in.Related != nil || in.Relation != nil || in.AffectedDocsSet {
+			next, err := applyRequirementContent(ctx, q, m.Project.ID, row, in)
+			if err != nil {
+				return err
+			}
+			params := requirementUpdate(row, row.VersionID)
+			params.Body = next.body
+			params.Acceptance = next.acceptance
+			params.SortOrder = next.sort
+			params.StoryPoints = next.points
+			params.Source = next.source
+			params.RaisedBy = next.raisedBy
+			params.ConfirmedBy = next.confirmedBy
+			params.ConfirmVia = next.confirmVia
+			params.ConfirmedAt = next.confirmedAt
+			params.RelatedRequirementID = next.relatedID
+			params.Relation = next.relation
+			params.AffectedDocs = next.affected
+			row, err = q.UpdateRequirement(ctx, params)
+			if err != nil {
+				return err
+			}
+		}
+		if place.Append {
+			row, err = s.markAppend(ctx, q, row.ID, place.Reason, snap.exempt(), s.Now())
+			if err != nil {
+				return err
+			}
+			if err := s.writeScope(ctx, q, actor, m.Project.ID, place.Reason, scopeNote{
+				versionID: version.ID, action: "add", to: &version.ID, fromKind: "new",
+				reqs: []uuid.UUID{row.ID}, codes: []string{row.Code},
 			}); err != nil {
 				return err
 			}
@@ -114,14 +254,27 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		}); err != nil {
 			return err
 		}
-		out, err = s.requirementView(ctx, q, m, row, version.Code, version.Status == "closed")
-		return err
+		out, err = s.requirementView(ctx, q, m, row, version.Code, version.Status == "closed", true)
+		if err != nil {
+			return err
+		}
+		out.PlacementNote = place.Note
+		return nil
 	})
 	return out, err
 }
 
-// ListRequirements lists requirements, optionally for one version.
-func (s *Service) ListRequirements(ctx context.Context, actor Actor, project, version string) (Page[Requirement], error) {
+// ListRequirements lists requirements for one version, the backlog, or the whole project.
+// Limit 0 and offset 0 return every match, so pickers, the backlog, and export stay whole.
+func (s *Service) ListRequirements(ctx context.Context, actor Actor, project string, filter RequirementFilter) (Page[Requirement], error) {
+	if _, err := orderRequirements(nil, filter.Sort, filter.Order); err != nil {
+		return Page[Requirement]{}, err
+	}
+	if filter.Limit != 0 || filter.Offset != 0 {
+		if _, _, err := page(filter.Limit, filter.Offset); err != nil {
+			return Page[Requirement]{}, err
+		}
+	}
 	var out Page[Requirement]
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
@@ -132,30 +285,41 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project, ve
 			return err
 		}
 		var rows []storedb.Requirement
-		if version != "" {
-			ver, err := s.resolveVersion(ctx, q, m.Project.ID, version)
+		if filter.Pool {
+			rows, err = q.ListBacklog(ctx, m.Project.ID)
+		} else if filter.Version != "" {
+			var ver storedb.Version
+			ver, err = s.resolveVersion(ctx, q, m.Project.ID, filter.Version)
 			if err != nil {
 				return err
 			}
-			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: ver.ID})
-			if err != nil {
-				return err
-			}
+			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &ver.ID})
 		} else {
 			rows, err = q.ListRequirementsByProject(ctx, m.Project.ID)
-			if err != nil {
-				return err
-			}
+		}
+		if err != nil {
+			return err
 		}
 		items := make([]Requirement, 0, len(rows))
 		for _, row := range rows {
-			item, err := s.requirementByRow(ctx, q, m, row)
+			item, err := s.requirementByRow(ctx, q, m, row, false)
 			if err != nil {
 				return err
 			}
+			if !matchesRequirement(item, filter) {
+				continue
+			}
 			items = append(items, item)
 		}
-		out = Page[Requirement]{Items: items, Total: len(items)}
+		ordered, err := orderRequirements(items, filter.Sort, filter.Order)
+		if err != nil {
+			return err
+		}
+		paged, err := cut(ordered, filter.Limit, filter.Offset)
+		if err != nil {
+			return err
+		}
+		out = Page[Requirement]{Items: paged, Total: len(ordered)}
 		return nil
 	})
 	return out, err
@@ -179,13 +343,13 @@ func (s *Service) GetRequirement(ctx context.Context, actor Actor, project, code
 		if err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, row)
+		out, err = s.requirementByRow(ctx, q, m, row, true)
 		return err
 	})
 	return out, err
 }
 
-// UpdateRequirement changes the name, priority, owner or document path.
+// UpdateRequirement changes the requirement. Body and acceptance lock after the requirement phase passes.
 func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, code string, in RequirementInput) (Requirement, error) {
 	var out Requirement
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -215,14 +379,19 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 			}
 		}
 		doc := row.DocPath
-		if trim(in.DocPath) != "" {
+		if in.DocPathSet {
 			doc = trim(in.DocPath)
+			if doc == "" {
+				doc = suggestedDocPath(row.Code, name)
+			}
 		}
 		if !domain.AcceptDocPath(doc) {
 			return invalid("body.docPath", "use an http(s) URL or a relative path")
 		}
 		owner := row.OwnerID
-		if in.OwnerID != nil {
+		if in.ClearOwner {
+			owner = nil
+		} else if in.OwnerID != nil {
 			if _, err := q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: m.Project.ID, UserID: in.OwnerID}); err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return invalid("body.ownerId", "the owner must be an active human member")
@@ -231,8 +400,36 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 			}
 			owner = in.OwnerID
 		}
+		next, err := applyRequirementContent(ctx, q, m.Project.ID, row, in)
+		if err != nil {
+			return err
+		}
+		if next.body != row.Body || next.acceptance != row.Acceptance {
+			phases, err := q.ListRequirementPhases(ctx, row.ID)
+			if err != nil {
+				return err
+			}
+			for _, phase := range phases {
+				if phase.Phase == string(domain.PhaseRequirement) {
+					if v := domain.CanEditRequirementBody(domain.Status(phase.Status)); v != nil {
+						return v
+					}
+				}
+			}
+			kind, userID, agentID := actorCols(actor)
+			if err := q.InsertRequirementRevision(ctx, storedb.InsertRequirementRevisionParams{
+				RequirementID: row.ID, Body: row.Body, Acceptance: row.Acceptance,
+				EditorKind: derefString(kind), EditorUserID: userID, EditorAgentID: agentID,
+			}); err != nil {
+				return err
+			}
+		}
 		updated, err := q.UpdateRequirement(ctx, storedb.UpdateRequirementParams{
 			ID: row.ID, Name: name, Priority: priority, OwnerID: owner, DocPath: doc,
+			Body: next.body, Acceptance: next.acceptance, SortOrder: next.sort, StoryPoints: next.points,
+			Source: next.source, RaisedBy: next.raisedBy, ConfirmedBy: next.confirmedBy, ConfirmVia: next.confirmVia,
+			ConfirmedAt: next.confirmedAt, RelatedRequirementID: next.relatedID, Relation: next.relation, VersionID: row.VersionID,
+			AffectedDocs: next.affected,
 		})
 		if err != nil {
 			return err
@@ -246,7 +443,7 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 		}); err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, updated)
+		out, err = s.requirementByRow(ctx, q, m, updated, true)
 		return err
 	})
 	return out, err
@@ -279,6 +476,9 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 		if err != nil {
 			return err
 		}
+		if v := domain.CanLeaveTheBacklog(row.VersionID != nil); v != nil {
+			return v
+		}
 		phases, err := q.ListRequirementPhases(ctx, row.ID)
 		if err != nil {
 			return err
@@ -299,7 +499,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 			return err
 		}
 		if !start && in.RowVersion == nil {
-			return ErrConflict
+			return invalid("body.rowVersion", "rowVersion is required to skip a phase")
 		}
 		if in.RowVersion != nil && int(locked.Version) != *in.RowVersion {
 			return ErrConflict
@@ -330,7 +530,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 			action := "phase.started"
 			if forced {
 				action = "phase.forced_open"
-				if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, "强制放行 "+code+" 的"+phase, trim(in.Reason), ""); err != nil {
+				if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, phaseDecision("强制放行", code, phase, in.Reason), trim(in.Reason), ""); err != nil {
 					return err
 				}
 			}
@@ -356,21 +556,26 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 				}
 				return err
 			}
-			if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, "跳过 "+code+" 的"+phase, trim(in.Reason), ""); err != nil {
+			if _, err := s.insertDecision(ctx, q, actor, m.Project.ID, phaseDecision("跳过", code, phase, in.Reason), trim(in.Reason), ""); err != nil {
 				return err
 			}
 			if err := s.record(ctx, q, actor, ActivityInput{
 				ProjectID: &m.Project.ID, Action: "phase.skipped", ObjectType: "requirement", ObjectID: &row.ID, Label: code,
-				Detail: map[string]any{"phase": phase},
+				Detail: map[string]any{"phase": phase, "reason": trim(in.Reason)},
 			}); err != nil {
 				return err
+			}
+			if phase == string(domain.PhaseDesign) && row.VersionID != nil {
+				if err := s.maybeDesignBaseline(ctx, q, actor, m.Project.ID, *row.VersionID); err != nil {
+					return err
+				}
 			}
 		}
 		fresh, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
 		if err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, fresh)
+		out, err = s.requirementByRow(ctx, q, m, fresh, true)
 		return err
 	})
 	return out, err
@@ -391,7 +596,14 @@ func (s *Service) resolveVersion(ctx context.Context, q *storedb.Queries, projec
 	return row, err
 }
 
-func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement) (Requirement, error) {
+func docsOrEmpty(docs []string) []string {
+	if docs == nil {
+		return []string{}
+	}
+	return docs
+}
+
+func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, full bool) (Requirement, error) {
 	versions, err := q.ListVersions(ctx, row.ProjectID)
 	if err != nil {
 		return Requirement{}, err
@@ -399,15 +611,15 @@ func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m me
 	code := ""
 	closed := false
 	for _, item := range versions {
-		if item.ID == row.VersionID {
+		if item.ID == deref(row.VersionID) {
 			code = item.Code
 			closed = item.Status == "closed"
 		}
 	}
-	return s.requirementView(ctx, q, m, row, code, closed)
+	return s.requirementView(ctx, q, m, row, code, closed, full)
 }
 
-func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, versionCode string, versionClosed bool) (Requirement, error) {
+func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, versionCode string, versionClosed, full bool) (Requirement, error) {
 	phases, err := q.ListRequirementPhases(ctx, row.ID)
 	if err != nil {
 		return Requirement{}, err
@@ -423,9 +635,13 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		if err != nil {
 			return Requirement{}, err
 		}
+		actions := phaseActions(m, current, gate, int(n), versionClosed)
+		if versionCode == "" {
+			actions = []string{}
+		}
 		state := PhaseState{
 			Phase: string(phase), Status: current.Status, RowVersion: int(current.Version),
-			AllowedActions: phaseActions(m, current, gate, int(n), versionClosed),
+			AllowedActions: actions,
 		}
 		if current.BlockerID != nil {
 			state.BlockerID = current.BlockerID.String()
@@ -438,10 +654,76 @@ func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m mem
 		}
 		states = append(states, state)
 	}
-	return Requirement{
+	html, err := render.HTML(row.Body)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item := Requirement{
 		ID: row.ID, Code: row.Code, Name: row.Name, Priority: row.Priority, DocPath: row.DocPath,
 		OwnerID: row.OwnerID, Version: versionCode, Phases: states,
-	}, nil
+		Body: row.Body, BodyHTML: html, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
+		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
+		Relation: row.Relation, AffectedDocs: docsOrEmpty(row.AffectedDocs), CurrentPhase: currentPhaseName(states),
+		Appended: row.Appended, AppendReason: row.AppendReason,
+		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
+		UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
+		Children:  []RequirementLink{}, Revisions: []RequirementRevision{},
+	}
+	reqID := row.ID
+	tasks, err := q.CountRequirementTasks(ctx, &reqID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.TaskCount = int(tasks)
+	if row.ConfirmedAt != nil {
+		item.ConfirmedAt = row.ConfirmedAt.UTC().Format(time.RFC3339)
+	}
+	if row.AppendedAt != nil {
+		item.AppendedAt = row.AppendedAt.UTC().Format(time.RFC3339)
+	}
+	if row.RelatedRequirementID != nil {
+		code, err := q.RequirementCode(ctx, *row.RelatedRequirementID)
+		if err != nil {
+			return Requirement{}, err
+		}
+		item.Related = code
+	}
+	for _, phase := range states {
+		if phase.Phase == string(domain.PhaseRequirement) && phase.Status == string(domain.StatusPassed) {
+			item.BodyLocked = true
+		}
+	}
+	if !full {
+		return item, nil
+	}
+	relatedID := row.ID
+	children, err := q.ListChildRequirements(ctx, storedb.ListChildRequirementsParams{ProjectID: row.ProjectID, RelatedRequirementID: &relatedID})
+	if err != nil {
+		return Requirement{}, err
+	}
+	for _, child := range children {
+		item.Children = append(item.Children, RequirementLink{Code: child.Code, Name: child.Name, Relation: child.Relation})
+	}
+	revisions, err := q.ListRequirementRevisions(ctx, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	for _, revision := range revisions {
+		item.Revisions = append(item.Revisions, RequirementRevision{
+			Body: revision.Body, Acceptance: revision.Acceptance, At: revision.CreatedAt,
+		})
+	}
+	deps, err := s.RequirementDependencies(ctx, q, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.Dependencies = deps
+	deployed, err := s.RequirementDeployments(ctx, q, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.Deployments = deployed
+	return item, nil
 }
 
 func phaseGate(phases []storedb.RequirementPhase, phase domain.Phase) (storedb.RequirementPhase, domain.Gate, error) {
@@ -485,7 +767,7 @@ func phaseActions(m membership, row storedb.RequirementPhase, gate domain.Gate, 
 	if !versionClosed && m.can(domain.ActionPlan, false) == nil && domain.CanCreateTask(gate, false, manager, m.Agent, "") == nil && domain.CanAddTaskToPhase(status) == nil {
 		out = append(out, "create_task")
 	}
-	return out
+	return m.shown(out)
 }
 
 // Board returns the version gate, the requirement matrix and open blockers.
@@ -505,20 +787,31 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		}
 		out.Versions = make([]Version, 0, len(versions))
 		for _, row := range versions {
-			item, err := s.loadVersion(ctx, q, row)
+			item, err := s.loadVersion(ctx, q, row, versionActions(m, row.Status))
 			if err != nil {
 				return err
 			}
 			out.Versions = append(out.Versions, item)
 		}
+		if err := s.attachBoardEnvironments(ctx, q, m.Project.ID, &out); err != nil {
+			return err
+		}
 		var version storedb.Version
 		if versionCode == "" {
 			version, err = q.LatestOpenVersion(ctx, m.Project.ID)
 			if errors.Is(err, pgx.ErrNoRows) {
+				version, err = q.LatestClosedVersion(ctx, m.Project.ID)
+			}
+			if errors.Is(err, pgx.ErrNoRows) {
 				out.Gates = emptyGates()
 				out.Requirements = []BoardRow{}
 				out.Blockers = []Blocker{}
+				out.Dependencies = []DependencyRef{}
+				out.Deployments = []Deployment{}
 				out.PendingMine = s.countMine(ctx, q, m)
+				if err := s.attachRepoLint(ctx, q, m.Project.ID, &out); err != nil {
+					return err
+				}
 				return nil
 			}
 			if err != nil {
@@ -530,12 +823,12 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 				return err
 			}
 		}
-		view, err := s.loadVersion(ctx, q, version)
+		view, err := s.loadVersion(ctx, q, version, versionActions(m, version.Status))
 		if err != nil {
 			return err
 		}
 		out.Version = &view
-		reqs, err := q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: version.ID})
+		reqs, err := q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &version.ID})
 		if err != nil {
 			return err
 		}
@@ -543,11 +836,11 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		if err != nil {
 			return err
 		}
-		phaseRows, err := q.ListRequirementPhasesForVersion(ctx, version.ID)
+		phaseRows, err := q.ListRequirementPhasesForVersion(ctx, &version.ID)
 		if err != nil {
 			return err
 		}
-		blockers, err := q.OpenBlockersForVersion(ctx, version.ID)
+		blockers, err := q.OpenBlockersForVersion(ctx, &version.ID)
 		if err != nil {
 			return err
 		}
@@ -558,6 +851,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			out.Blockers = append(out.Blockers, Blocker{
 				ID: blocker.ID, Summary: blocker.Summary, WaitingOn: blocker.WaitingOn,
 				StartedOn: blocker.StartedOn.Format("2006-01-02"), Status: "open", Requirements: []string{},
+				DependencyID: blocker.DependencyID,
 			})
 		}
 		links, err := q.ListBlockerRequirements(ctx, ids)
@@ -577,17 +871,32 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		if err != nil {
 			return err
 		}
-		out.Gates = s.gates(view, phaseRows, configs)
-		statuses := make([]domain.Status, len(out.Gates))
-		for i, gate := range out.Gates {
-			statuses[i] = domain.Status(gate.Status)
+		coverage, comments, lastVote, err := s.loadCoverage(ctx, q, m.Project.ID)
+		if err != nil {
+			return err
 		}
-		if idx, ok := domain.CurrentIndex(statuses); ok {
-			out.CurrentPhase = string(domain.AllPhases()[idx])
+		out.Gates = s.gates(view, phaseRows, configs)
+		out.CurrentPhase = currentGate(out.Gates)
+		members, err := q.ListProjectMembers(ctx, m.Project.ID)
+		if err != nil {
+			return err
+		}
+		ownerNames := map[uuid.UUID]string{}
+		for _, member := range members {
+			if member.Kind == string(KindHuman) && member.UserID != nil {
+				ownerNames[*member.UserID] = member.DisplayName
+			}
 		}
 		out.Requirements = make([]BoardRow, 0, len(reqs))
 		for _, req := range reqs {
-			row := BoardRow{Code: req.Code, Name: req.Name, Phases: make([]string, len(domain.AllPhases())), Blocker: "—"}
+			row := BoardRow{
+				Code: req.Code, Name: req.Name, Phases: make([]string, len(domain.AllPhases())), Blocker: "—",
+				Appended: req.Appended, AppendReason: req.AppendReason,
+			}
+			if req.OwnerID != nil {
+				row.OwnerID = req.OwnerID.String()
+				row.OwnerName = ownerNames[*req.OwnerID]
+			}
 			stuck := false
 			for i, phase := range domain.AllPhases() {
 				for _, pr := range phaseRows {
@@ -610,12 +919,31 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 			if text, ok := summaryByReq[req.ID]; ok {
 				row.Blocker = text
 			}
+			if len(domain.AcceptanceLines(req.Acceptance)) == 0 {
+				row.NoAcceptance = true
+			}
+			if phase := inProgressPhase(row.Phases); phase != "" {
+				row.Rejection = s.rejectionFor(coverage, comments, lastVote, req.ID, phase)
+			}
 			if stuckOnly && !stuck {
 				continue
 			}
 			out.Requirements = append(out.Requirements, row)
 		}
+		deps, err := s.BoardDependencies(ctx, q, m.Project.ID, version.ID)
+		if err != nil {
+			return err
+		}
+		out.Dependencies = deps
+		deployed, err := s.BoardDeployments(ctx, q, m.Project.ID, version.ID)
+		if err != nil {
+			return err
+		}
+		out.Deployments = deployed
 		out.PendingMine = s.countMine(ctx, q, m)
+		if err := s.attachRepoLint(ctx, q, m.Project.ID, &out); err != nil {
+			return err
+		}
 		return nil
 	})
 	if out.Requirements == nil {
@@ -624,11 +952,20 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 	if out.Blockers == nil {
 		out.Blockers = []Blocker{}
 	}
+	if out.Dependencies == nil {
+		out.Dependencies = []DependencyRef{}
+	}
+	if out.Deployments == nil {
+		out.Deployments = []Deployment{}
+	}
 	if out.Versions == nil {
 		out.Versions = []Version{}
 	}
 	if out.Gates == nil {
 		out.Gates = emptyGates()
+	}
+	if out.Environments == nil {
+		out.Environments = []BoardEnvironment{}
 	}
 	return out, err
 }
@@ -636,28 +973,42 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesForVersionRow, configs []PhaseConfig) []Gate {
 	gates := make([]Gate, 0, len(domain.AllPhases()))
 	for _, phase := range domain.AllPhases() {
-		var statuses []domain.Status
+		var gateRows []domain.GateRow
 		var passedAt time.Time
 		var havePassed bool
+		passed := 0
+		total := 0
 		for _, row := range rows {
 			if row.Phase != string(phase) {
 				continue
 			}
-			statuses = append(statuses, domain.Status(row.Status))
-			if row.Status == string(domain.StatusPassed) && (!havePassed || row.UpdatedAt.After(passedAt)) {
-				passedAt = row.UpdatedAt
+			counts := domain.CountsInGate(row.RequirementAppended, row.RequirementExemptPhases, phase)
+			gateRows = append(gateRows, domain.GateRow{Status: domain.Status(row.Status), Count: counts})
+			if !counts {
+				continue
+			}
+			total++
+			if row.Status == string(domain.StatusPassed) {
+				passed++
+			}
+			when := row.UpdatedAt
+			if row.PassedAt != nil && !row.PassedAt.IsZero() {
+				when = *row.PassedAt
+			}
+			if row.Status == string(domain.StatusPassed) && (!havePassed || when.After(passedAt)) {
+				passedAt = when
 				havePassed = true
 			}
 		}
-		status := domain.SummarizePhase(statuses)
-		gate := Gate{Phase: string(phase), Status: string(status), Approvers: []string{}}
+		status, excluded := domain.SummarizeGate(gateRows)
+		gate := Gate{Phase: string(phase), Status: string(status), Approvers: []string{}, Appended: excluded, Passed: passed, Total: total}
 		for _, plan := range version.Phases {
 			if plan.Phase == string(phase) {
 				gate.PlannedOn = plan.PlannedOn
 			}
 		}
 		if status == domain.StatusPassed && havePassed {
-			gate.PassedOn = passedAt.In(s.Now().Location()).Format("2006-01-02")
+			gate.PassedOn = s.dayText(&passedAt)
 		}
 		for _, cfg := range configs {
 			if cfg.Phase == string(phase) {
@@ -669,6 +1020,18 @@ func (s *Service) gates(version Version, rows []storedb.ListRequirementPhasesFor
 		gates = append(gates, gate)
 	}
 	return gates
+}
+
+// currentGate is the board's "current phase" card: the first gate that is not passed or skipped.
+func currentGate(gates []Gate) string {
+	statuses := make([]domain.Status, len(gates))
+	for i, gate := range gates {
+		statuses[i] = domain.Status(gate.Status)
+	}
+	if idx, ok := domain.CurrentIndex(statuses); ok {
+		return string(domain.AllPhases()[idx])
+	}
+	return ""
 }
 
 func emptyGates() []Gate {

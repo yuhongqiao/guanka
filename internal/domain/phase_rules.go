@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"strconv"
+	"strings"
+)
 
 // Gate is the previous-phase check shared by starting a phase and creating a task
 // (设计 §7 规则 1). ForcedOpen means a project manager already force-started this
@@ -215,4 +218,138 @@ func hasStatus(statuses []Status, want Status) bool {
 		}
 	}
 	return false
+}
+
+// GateRow is one requirement's status in a version gate.
+// Count is false when an appended requirement is left out of a gate that was already passed.
+type GateRow struct {
+	Status Status
+	Count  bool
+}
+
+// SummarizeGate is 规则 7 with the append exclusion.
+// Rows that do not count are omitted. When only those remain, the gate stays passed:
+// it was passed when they were appended, and they must not pull it back.
+// The second result is how many rows were left out.
+func SummarizeGate(rows []GateRow) (Status, int) {
+	counted := make([]Status, 0, len(rows))
+	excluded := 0
+	for _, row := range rows {
+		if !row.Count {
+			excluded++
+			continue
+		}
+		counted = append(counted, row.Status)
+	}
+	if len(counted) == 0 && excluded > 0 {
+		return StatusPassed, excluded
+	}
+	return SummarizePhase(counted), excluded
+}
+
+// CountsInGate reports whether this requirement counts toward phase.
+// An appended requirement does not count toward phases that were already passed
+// when it joined. exempt holds those phase names. Later phases still count.
+func CountsInGate(appended bool, exempt []string, phase Phase) bool {
+	if !appended {
+		return true
+	}
+	for _, item := range exempt {
+		if Phase(strings.TrimSpace(item)) == phase {
+			return false
+		}
+	}
+	return true
+}
+
+// NextPhaseToStart is the requirement's current phase when it is still not started.
+// statuses are the six phases in order. A phase that has already started, or a
+// requirement that is finished, cannot be started from the list.
+func NextPhaseToStart(statuses []Status) (Phase, *Violation) {
+	if len(statuses) != len(phases) {
+		return "", &Violation{Code: CodeStatusNotAllowed, Message: "unknown phase"}
+	}
+	idx, ok := CurrentIndex(statuses)
+	if !ok {
+		return "", &Violation{Code: CodeStatusNotAllowed, Message: "every phase is already passed or skipped"}
+	}
+	if statuses[idx] != StatusNotStarted {
+		return "", &Violation{Code: CodePhaseAlreadyStarted, Message: "the current phase has already started"}
+	}
+	return phases[idx], nil
+}
+
+// ReleaseCanAutoStart reports whether a successful production release may open
+// this requirement's release phase. It must still be not started, and every earlier
+// phase must be passed or skipped.
+func ReleaseCanAutoStart(statuses []Status) bool {
+	if len(statuses) != len(phases) {
+		return false
+	}
+	if statuses[PhaseRelease.Index()] != StatusNotStarted {
+		return false
+	}
+	for _, status := range statuses[:PhaseRelease.Index()] {
+		if status != StatusPassed && status != StatusSkipped {
+			return false
+		}
+	}
+	return true
+}
+
+// DeploymentStartsRelease is §20.3: only a successful release to a production
+// environment opens the release phase. A failure, a rollback, or any other purpose does not.
+func DeploymentStartsRelease(result DeploymentResult, purpose EnvironmentPurpose) bool {
+	return result == ResultSuccess && purpose == PurposeProduction
+}
+
+// SprintLeftover is one sprint still in progress when a version is closed.
+type SprintLeftover struct {
+	Code  string
+	Tasks int
+	Bugs  int
+}
+
+// VersionSprintClose is 规则 10. Active sprints whose tasks and bugs are finished
+// or cancelled close with the version. Any unfinished work refuses the close.
+// The message lists each sprint and its counts, separated by "; ".
+func VersionSprintClose(sprints []SprintLeftover) *Violation {
+	parts := make([]string, 0)
+	for _, sprint := range sprints {
+		if sprint.Tasks > 0 || sprint.Bugs > 0 {
+			parts = append(parts, strings.TrimSpace(sprint.Code)+": "+strconv.Itoa(sprint.Tasks)+" tasks, "+strconv.Itoa(sprint.Bugs)+" bugs")
+		}
+	}
+	if len(parts) == 0 {
+		return nil
+	}
+	return &Violation{Code: CodeSprintsUnfinished, Message: strings.Join(parts, "; ")}
+}
+
+// UnfinishedRequirement is a requirement that has neither passed release nor been
+// marked skipped on every remaining phase.
+type UnfinishedRequirement struct {
+	Code   string
+	Name   string
+	Phase  Phase
+	Status Status
+}
+
+// VersionHasUnfinished is 规则 10. A version cannot close while any requirement
+// still has a phase that is neither passed nor skipped. Message lists code, phase,
+// and status. Details carry name|phase|status under the requirement code.
+func VersionHasUnfinished(items []UnfinishedRequirement) *Violation {
+	if len(items) == 0 {
+		return nil
+	}
+	parts := make([]string, 0, len(items))
+	details := make([]Detail, 0, len(items))
+	for _, item := range items {
+		parts = append(parts, strings.TrimSpace(item.Code)+" "+string(item.Phase)+" "+string(item.Status))
+		details = append(details, Detail{
+			Location: strings.TrimSpace(item.Code),
+			Message:  strings.TrimSpace(item.Name) + "|" + string(item.Phase) + "|" + string(item.Status),
+		})
+	}
+	return &Violation{Code: CodeVersionHasUnfinished, Message: strings.Join(parts, "; "), Details: details}
 }

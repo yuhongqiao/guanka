@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := help
 WEB := pnpm --dir web
 
-.PHONY: help setup dev-server dev-web api api-check sqlc sqlc-check lint test build check
+.PHONY: help setup dev-server dev-web api api-check sqlc sqlc-check lint test build check e2e
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  %-12s %s\n", $$1, $$2}'
@@ -61,3 +61,6 @@ build: ## Build bin/guanka with the web app embedded
 	CGO_ENABLED=0 go build -trimpath -o bin/guanka ./cmd/guanka
 
 check: lint test api-check sqlc-check build ## Everything CI runs; must pass before every commit
+
+e2e: build ## Build bin/guanka, then run the browser tests on a fresh guanka_e2e database
+	$(WEB) exec playwright test

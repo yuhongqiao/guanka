@@ -9,7 +9,10 @@ import Textarea from '@/components/ui/textarea.vue'
 
 const open = defineModel<boolean>('open', { required: true })
 const reason = defineModel<string>('reason', { required: true })
-withDefaults(defineProps<{ title: string; error?: string }>(), { error: '' })
+withDefaults(defineProps<{ title: string; error?: string; action?: string }>(), {
+  error: '',
+  action: '',
+})
 const emit = defineEmits<{ confirm: [] }>()
 const { t } = useI18n()
 const local = ref('')
@@ -26,12 +29,14 @@ function submit() {
 
 <template>
   <Dialog :open="open" :title="title" @close="open = false">
-    <Label for="reason">{{ t('actions.reason') }}</Label>
-    <Textarea id="reason" v-model="local" class="mt-1" rows="3" />
-    <Alert v-if="error" class="mt-3">{{ error }}</Alert>
-    <div class="mt-4 flex justify-end gap-2">
-      <Button variant="ghost" @click="open = false">{{ t('actions.cancel') }}</Button>
-      <Button @click="submit">{{ t('actions.confirm') }}</Button>
-    </div>
+    <form id="reason-form" @submit.prevent="submit">
+      <Label for="reason">{{ t('actions.reason') }}</Label>
+      <Textarea id="reason" v-model="local" class="mt-1" rows="3" />
+      <Alert v-if="error" class="mt-3">{{ error }}</Alert>
+    </form>
+    <template #footer>
+      <Button variant="ghost" type="button" @click="open = false">{{ t('actions.cancel') }}</Button>
+      <Button type="submit" form="reason-form">{{ action || t('actions.confirm') }}</Button>
+    </template>
   </Dialog>
 </template>

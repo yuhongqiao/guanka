@@ -140,7 +140,7 @@ func (q *Queries) GetHumanMemberAnyStatus(ctx context.Context, arg GetHumanMembe
 }
 
 const getProjectByCode = `-- name: GetProjectByCode :one
-SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at FROM project WHERE code = $1
+SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding FROM project WHERE code = $1
 `
 
 func (q *Queries) GetProjectByCode(ctx context.Context, code string) (Project, error) {
@@ -154,6 +154,21 @@ func (q *Queries) GetProjectByCode(ctx context.Context, code string) (Project, e
 		&i.RequirementSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.DepartmentID,
+		&i.Summary,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.BugSeq,
+		&i.CaseSeq,
+		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }
@@ -254,11 +269,103 @@ func (q *Queries) InsertPhaseCriterion(ctx context.Context, arg InsertPhaseCrite
 	return err
 }
 
+const insertProjectFull = `-- name: InsertProjectFull :one
+INSERT INTO project (
+    code, name, owner_id, summary, department_id, starts_on, ends_on, template, onboarding
+)
+VALUES (
+    $1, $2, $3, $4,
+    $5, $6, $7,
+    $8, $9
+)
+RETURNING id
+`
+
+type InsertProjectFullParams struct {
+	Code         string
+	Name         string
+	OwnerID      uuid.UUID
+	Summary      string
+	DepartmentID *uuid.UUID
+	StartsOn     *time.Time
+	EndsOn       *time.Time
+	Template     string
+	Onboarding   bool
+}
+
+func (q *Queries) InsertProjectFull(ctx context.Context, arg InsertProjectFullParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, insertProjectFull,
+		arg.Code,
+		arg.Name,
+		arg.OwnerID,
+		arg.Summary,
+		arg.DepartmentID,
+		arg.StartsOn,
+		arg.EndsOn,
+		arg.Template,
+		arg.Onboarding,
+	)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const listAllProjects = `-- name: ListAllProjects :many
+SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at,
+       coalesce(m.role, '')::text AS role
+FROM project p
+LEFT JOIN member m ON m.project_id = p.id
+    AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
+ORDER BY p.created_at DESC, p.id DESC
+`
+
+type ListAllProjectsRow struct {
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	OwnerID        uuid.UUID
+	RequirementSeq int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Role           string
+}
+
+func (q *Queries) ListAllProjects(ctx context.Context, userID *uuid.UUID) ([]ListAllProjectsRow, error) {
+	rows, err := q.db.Query(ctx, listAllProjects, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAllProjectsRow
+	for rows.Next() {
+		var i ListAllProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.OwnerID,
+			&i.RequirementSeq,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Role,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPhaseApproverRows = `-- name: ListPhaseApproverRows :many
-SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase
+SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase,
+    m.id AS member_id, m.role
 FROM phase_approver a
 JOIN phase_config p ON p.id = a.phase_config_id
 JOIN "user" u ON u.id = a.user_id
+JOIN member m ON m.project_id = p.project_id AND m.user_id = a.user_id AND m.kind = 'human'
 WHERE p.project_id = $1
 ORDER BY u.name, a.user_id
 `
@@ -269,6 +376,8 @@ type ListPhaseApproverRowsRow struct {
 	Name          string
 	Email         string
 	Phase         string
+	MemberID      uuid.UUID
+	Role          string
 }
 
 func (q *Queries) ListPhaseApproverRows(ctx context.Context, projectID uuid.UUID) ([]ListPhaseApproverRowsRow, error) {
@@ -286,6 +395,8 @@ func (q *Queries) ListPhaseApproverRows(ctx context.Context, projectID uuid.UUID
 			&i.Name,
 			&i.Email,
 			&i.Phase,
+			&i.MemberID,
+			&i.Role,
 		); err != nil {
 			return nil, err
 		}
@@ -452,6 +563,77 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectID uuid.UUID) (
 	return items, nil
 }
 
+const listProjectsByIDs = `-- name: ListProjectsByIDs :many
+SELECT
+    p.id,
+    p.code,
+    p.name,
+    p.owner_id,
+    p.status,
+    p.department_id,
+    p.summary,
+    p.starts_on,
+    p.ends_on,
+    p.template,
+    p.onboarding,
+    u.name AS owner_name,
+    coalesce(d.name, '')::text AS department_name
+FROM project p
+JOIN "user" u ON u.id = p.owner_id
+LEFT JOIN department d ON d.id = p.department_id
+WHERE p.id = ANY($1::uuid[])
+`
+
+type ListProjectsByIDsRow struct {
+	ID             uuid.UUID
+	Code           string
+	Name           string
+	OwnerID        uuid.UUID
+	Status         string
+	DepartmentID   *uuid.UUID
+	Summary        string
+	StartsOn       *time.Time
+	EndsOn         *time.Time
+	Template       string
+	Onboarding     bool
+	OwnerName      string
+	DepartmentName string
+}
+
+func (q *Queries) ListProjectsByIDs(ctx context.Context, ids []uuid.UUID) ([]ListProjectsByIDsRow, error) {
+	rows, err := q.db.Query(ctx, listProjectsByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListProjectsByIDsRow
+	for rows.Next() {
+		var i ListProjectsByIDsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.OwnerID,
+			&i.Status,
+			&i.DepartmentID,
+			&i.Summary,
+			&i.StartsOn,
+			&i.EndsOn,
+			&i.Template,
+			&i.Onboarding,
+			&i.OwnerName,
+			&i.DepartmentName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listProjectsForUser = `-- name: ListProjectsForUser :many
 SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at, m.role
 FROM project p
@@ -550,7 +732,7 @@ func (q *Queries) LockPhaseConfig(ctx context.Context, arg LockPhaseConfigParams
 }
 
 const lockProject = `-- name: LockProject :one
-SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at FROM project WHERE id = $1 FOR UPDATE
+SELECT id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding FROM project WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) (Project, error) {
@@ -564,6 +746,21 @@ func (q *Queries) LockProject(ctx context.Context, id uuid.UUID) (Project, error
 		&i.RequirementSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.DepartmentID,
+		&i.Summary,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.BugSeq,
+		&i.CaseSeq,
+		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }
@@ -630,7 +827,7 @@ func (q *Queries) UpdateMember(ctx context.Context, arg UpdateMemberParams) (Mem
 }
 
 const updateProjectName = `-- name: UpdateProjectName :one
-UPDATE project SET name = $2 WHERE id = $1 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at
+UPDATE project SET name = $2 WHERE id = $1 RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding
 `
 
 type UpdateProjectNameParams struct {
@@ -649,6 +846,84 @@ func (q *Queries) UpdateProjectName(ctx context.Context, arg UpdateProjectNamePa
 		&i.RequirementSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Status,
+		&i.DepartmentID,
+		&i.Summary,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.BugSeq,
+		&i.CaseSeq,
+		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
+	)
+	return i, err
+}
+
+const updateProjectProfile = `-- name: UpdateProjectProfile :one
+UPDATE project SET
+    name = $1,
+    summary = $2,
+    status = $3,
+    department_id = $4,
+    starts_on = $5,
+    ends_on = $6,
+    owner_id = $7
+WHERE id = $8
+RETURNING id, code, name, owner_id, requirement_seq, created_at, updated_at, status, department_id, summary, starts_on, ends_on, bug_seq, case_seq, run_seq, skipped_phases, sprint_days, digest_enabled, digest_at, review_remind_days, template, onboarding
+`
+
+type UpdateProjectProfileParams struct {
+	Name         string
+	Summary      string
+	Status       string
+	DepartmentID *uuid.UUID
+	StartsOn     *time.Time
+	EndsOn       *time.Time
+	OwnerID      uuid.UUID
+	ID           uuid.UUID
+}
+
+func (q *Queries) UpdateProjectProfile(ctx context.Context, arg UpdateProjectProfileParams) (Project, error) {
+	row := q.db.QueryRow(ctx, updateProjectProfile,
+		arg.Name,
+		arg.Summary,
+		arg.Status,
+		arg.DepartmentID,
+		arg.StartsOn,
+		arg.EndsOn,
+		arg.OwnerID,
+		arg.ID,
+	)
+	var i Project
+	err := row.Scan(
+		&i.ID,
+		&i.Code,
+		&i.Name,
+		&i.OwnerID,
+		&i.RequirementSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.Status,
+		&i.DepartmentID,
+		&i.Summary,
+		&i.StartsOn,
+		&i.EndsOn,
+		&i.BugSeq,
+		&i.CaseSeq,
+		&i.RunSeq,
+		&i.SkippedPhases,
+		&i.SprintDays,
+		&i.DigestEnabled,
+		&i.DigestAt,
+		&i.ReviewRemindDays,
+		&i.Template,
+		&i.Onboarding,
 	)
 	return i, err
 }

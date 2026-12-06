@@ -13,7 +13,15 @@ SELECT
     u.name,
     u.password_hash,
     u.is_admin,
-    u.status AS user_status
+    u.status AS user_status,
+    u.global_role,
+    u.job_title,
+    u.phone,
+    u.department_id,
+    u.email_notify,
+    u.must_change_password,
+    u.locked_until,
+    u.last_login_at
 FROM session s
 JOIN "user" u ON u.id = s.user_id
 WHERE s.token_hash = $1;
@@ -45,7 +53,31 @@ SELECT count(*)::bigint FROM "user";
 UPDATE "user" SET status = $2 WHERE id = $1;
 
 -- name: SetUserPassword :exec
-UPDATE "user" SET password_hash = $2 WHERE id = $1;
+UPDATE "user" SET password_hash = $2, must_change_password = $3 WHERE id = $1;
+
+-- name: DeleteOtherSessions :exec
+DELETE FROM session WHERE user_id = $1 AND token_hash <> $2;
+
+-- name: SetLoginFailure :exec
+UPDATE "user"
+SET failed_logins = $2, failed_window_at = $3, locked_until = $4
+WHERE id = $1;
+
+-- name: SetLastLogin :exec
+UPDATE "user"
+SET last_login_at = $2, failed_logins = 0, failed_window_at = NULL, locked_until = NULL
+WHERE id = $1;
+
+-- name: CountActiveAdmins :one
+SELECT count(*)::bigint FROM "user" WHERE global_role = 'admin' AND status = 'active';
+
+-- name: SetUserGlobalRole :exec
+UPDATE "user" SET global_role = $2 WHERE id = $1;
+
+-- name: UpdateUserProfile :exec
+UPDATE "user"
+SET name = $2, job_title = $3, phone = $4, department_id = $5, email_notify = $6
+WHERE id = $1;
 
 -- name: SetUserAdmin :exec
 UPDATE "user" SET is_admin = $2 WHERE id = $1;

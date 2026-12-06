@@ -112,6 +112,36 @@ func TestConclude(t *testing.T) {
 	}
 }
 
+func TestRejectNeedsComment(t *testing.T) {
+	tests := []struct {
+		name       string
+		conclusion VoteConclusion
+		comment    string
+		want       RuleCode
+	}{
+		{name: "pass without a comment", conclusion: VotePass},
+		{name: "conditional without a comment", conclusion: VoteConditional},
+		{name: "pending without a comment", conclusion: VotePending},
+		{name: "reject with a comment", conclusion: VoteReject, comment: "验收标准写不清"},
+		{name: "reject with only spaces", conclusion: VoteReject, comment: " \n", want: CodeReasonRequired},
+		{name: "reject without a comment", conclusion: VoteReject, want: CodeReasonRequired},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := RejectNeedsComment(tt.conclusion, tt.comment)
+			if codeOf(got) != tt.want {
+				t.Fatalf("code = %s, want %s", codeOf(got), tt.want)
+			}
+			if tt.want == "" {
+				return
+			}
+			if len(got.Details) != 1 || got.Details[0].Location != "body.comment" {
+				t.Fatalf("details = %+v", got.Details)
+			}
+		})
+	}
+}
+
 func TestConditionalIncompleteIsNotAPermissionError(t *testing.T) {
 	_, err := Conclude(PassAll, []Vote{{Conclusion: VoteConditional}})
 	if err == nil || err.IsPermission() {

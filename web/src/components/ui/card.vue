@@ -1,3 +1,3 @@
 <template>
-  <section class="rounded-lg border bg-white p-4 shadow-sm"><slot /></section>
+  <section class="rounded-lg border border-line bg-white p-5"><slot /></section>
 </template>

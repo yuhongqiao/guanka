@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import EmptyState from '@/components/EmptyState.vue'
 
 const { t } = useI18n()
 </script>
 
 <template>
-  <section class="mx-auto max-w-3xl p-6">
-    <h1 class="text-2xl font-semibold">{{ t('not-found.title') }}</h1>
-    <p class="mt-4">
-      <RouterLink to="/" class="underline">{{ t('not-found.home') }}</RouterLink>
-    </p>
-  </section>
+  <EmptyState>
+    <p class="text-base font-medium">{{ t('not-found.title') }}</p>
+    <RouterLink class="go-person" to="/my">{{ t('not-found.home') }}</RouterLink>
+  </EmptyState>
 </template>

@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 
 	"github.com/google/uuid"
@@ -17,6 +16,7 @@ type BlockerInput struct {
 	Summary      string
 	WaitingOn    string
 	Requirements []string
+	DependencyID *uuid.UUID
 }
 
 // ReportBlocker marks each requirement's current workable phase as blocked.
@@ -55,6 +55,9 @@ func (s *Service) ReportBlocker(ctx context.Context, actor Actor, project string
 			if err != nil {
 				return err
 			}
+			if v := domain.CanLeaveTheBacklog(req.VersionID != nil); v != nil {
+				return v
+			}
 			phases, err := q.ListRequirementPhases(ctx, req.ID)
 			if err != nil {
 				return err
@@ -70,8 +73,19 @@ func (s *Service) ReportBlocker(ctx context.Context, actor Actor, project string
 			}
 			targets = append(targets, target{req: req, row: locked})
 		}
+		var dependencyID *uuid.UUID
+		if in.DependencyID != nil && *in.DependencyID != uuid.Nil {
+			if _, err := q.DependencyIDInProject(ctx, storedb.DependencyIDInProjectParams{ID: *in.DependencyID, ProjectID: m.Project.ID}); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrNotFound
+				}
+				return err
+			}
+			dependencyID = in.DependencyID
+		}
 		row, err := q.InsertBlocker(ctx, storedb.InsertBlockerParams{
 			ProjectID: m.Project.ID, Summary: in.Summary, WaitingOn: in.WaitingOn, StartedOn: s.Today(),
+			DependencyID: dependencyID,
 		})
 		if err != nil {
 			return err
@@ -99,7 +113,7 @@ func (s *Service) ReportBlocker(ctx context.Context, actor Actor, project string
 		}
 		out = Blocker{
 			ID: row.ID, Summary: row.Summary, WaitingOn: row.WaitingOn, StartedOn: row.StartedOn.Format("2006-01-02"),
-			Status: row.Status, Requirements: codes,
+			Status: row.Status, Requirements: codes, DependencyID: row.DependencyID,
 		}
 		return nil
 	})
@@ -171,6 +185,7 @@ func (s *Service) ClearBlocker(ctx context.Context, actor Actor, project string,
 		out = Blocker{
 			ID: cleared.ID, Summary: cleared.Summary, WaitingOn: cleared.WaitingOn,
 			StartedOn: cleared.StartedOn.Format("2006-01-02"), Status: cleared.Status, Requirements: codes,
+			DependencyID: cleared.DependencyID,
 		}
 		return nil
 	})
@@ -210,6 +225,7 @@ func (s *Service) ListBlockers(ctx context.Context, actor Actor, project, status
 			item := Blocker{
 				ID: row.ID, Summary: row.Summary, WaitingOn: row.WaitingOn,
 				StartedOn: row.StartedOn.Format("2006-01-02"), Status: row.Status, Requirements: []string{},
+				DependencyID: row.DependencyID,
 			}
 			for _, link := range links {
 				if link.BlockerID == row.ID {
@@ -218,10 +234,50 @@ func (s *Service) ListBlockers(ctx context.Context, actor Actor, project, status
 			}
 			items = append(items, item)
 		}
+		if err := attachBlockerDependencies(ctx, q, items); err != nil {
+			return err
+		}
 		out = Page[Blocker]{Items: items, Total: len(items)}
 		return nil
 	})
 	return out, err
+}
+
+func attachBlockerDependencies(ctx context.Context, q *storedb.Queries, items []Blocker) error {
+	ids := make([]uuid.UUID, 0)
+	seen := map[uuid.UUID]bool{}
+	for _, item := range items {
+		if item.DependencyID == nil || seen[*item.DependencyID] {
+			continue
+		}
+		seen[*item.DependencyID] = true
+		ids = append(ids, *item.DependencyID)
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	rows, err := q.ListBlockerDependencies(ctx, ids)
+	if err != nil {
+		return err
+	}
+	byID := map[uuid.UUID]storedb.ListBlockerDependenciesRow{}
+	for _, row := range rows {
+		byID[row.ID] = row
+	}
+	for i := range items {
+		if items[i].DependencyID == nil {
+			continue
+		}
+		row, ok := byID[*items[i].DependencyID]
+		if !ok {
+			continue
+		}
+		items[i].DependencyName = row.Name
+		items[i].DependencyStatus = row.Status
+		items[i].DependencyAgreedOn = formatDate(row.AgreedOn)
+		items[i].DependencyArrived = domain.DependencyArrived(domain.DependencyStatus(row.Status))
+	}
+	return nil
 }
 
 func currentPhaseRow(phases []storedb.RequirementPhase) storedb.RequirementPhase {
@@ -291,6 +347,13 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.TaskID = &task.ID
 			label = task.Code
+		case len(in.Target) > 4 && in.Target[:4] == "bug:":
+			bug, err := s.findBug(ctx, q, m.Project.ID, in.Target[4:])
+			if err != nil {
+				return err
+			}
+			params.BugID = &bug.ID
+			label = bug.Code
 		case len(in.Target) > 7 && in.Target[:7] == "review:":
 			id, err := uuid.Parse(in.Target[7:])
 			if err != nil {
@@ -303,8 +366,22 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 				return err
 			}
 			params.ReviewID = &id
+		case len(in.Target) > 11 && in.Target[:11] == "dependency:":
+			id, err := uuid.Parse(in.Target[11:])
+			if err != nil {
+				return ErrNotFound
+			}
+			dep, err := q.GetDependency(ctx, storedb.GetDependencyParams{ID: id, ProjectID: m.Project.ID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			params.DependencyID = &id
+			label = dep.Name
 		default:
-			return invalid("query.target", "target must be requirement:CODE, task:REF or review:UUID")
+			return invalid("query.target", "target must be requirement:CODE, task:REF, review:UUID, bug:CODE or dependency:UUID")
 		}
 		row, err := q.InsertComment(ctx, params)
 		if err != nil {
@@ -356,6 +433,13 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 			}
 			params.TaskID = &task.ID
 			count.TaskID = &task.ID
+		case len(target) > 4 && target[:4] == "bug:":
+			bug, err := s.findBug(ctx, q, m.Project.ID, target[4:])
+			if err != nil {
+				return err
+			}
+			params.BugID = &bug.ID
+			count.BugID = &bug.ID
 		case len(target) > 7 && target[:7] == "review:":
 			id, err := uuid.Parse(target[7:])
 			if err != nil {
@@ -363,8 +447,21 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 			}
 			params.ReviewID = &id
 			count.ReviewID = &id
+		case len(target) > 11 && target[:11] == "dependency:":
+			id, err := uuid.Parse(target[11:])
+			if err != nil {
+				return ErrNotFound
+			}
+			if _, err := q.DependencyIDInProject(ctx, storedb.DependencyIDInProjectParams{ID: id, ProjectID: m.Project.ID}); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return ErrNotFound
+				}
+				return err
+			}
+			params.DependencyID = &id
+			count.DependencyID = &id
 		default:
-			return invalid("query.target", "target must be requirement:CODE, task:REF or review:UUID")
+			return invalid("query.target", "target must be requirement:CODE, task:REF, review:UUID, bug:CODE or dependency:UUID")
 		}
 		rows, err := q.ListComments(ctx, params)
 		if err != nil {
@@ -388,11 +485,14 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 }
 
 // ActivityFilter selects activity. UserID includes that person's agents.
+// From and To are YYYY-MM-DD, inclusive, in the service time zone. Either may be empty.
 type ActivityFilter struct {
 	UserID     *uuid.UUID
 	AgentID    *uuid.UUID
 	ObjectType string
 	ObjectID   *uuid.UUID
+	From       string
+	To         string
 	Limit      int
 	Offset     int
 }
@@ -412,20 +512,29 @@ func (s *Service) ListActivity(ctx context.Context, actor Actor, project string,
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
+		start, end, empty, err := s.activitySpan(filter.From, filter.To)
+		if err != nil {
+			return err
+		}
+		if empty {
+			out = Page[Activity]{Items: []Activity{}, Total: 0}
+			return nil
+		}
 		var objectType *string
 		if filter.ObjectType != "" {
 			objectType = &filter.ObjectType
 		}
 		rows, err := q.ListActivityFiltered(ctx, storedb.ListActivityFilteredParams{
 			ProjectID: &m.Project.ID, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
-			ObjectType: objectType, ObjectID: filter.ObjectID, RowLimit: lim, RowOffset: off,
+			ObjectType: objectType, ObjectID: filter.ObjectID, CreatedFrom: start, CreatedTo: end,
+			RowLimit: lim, RowOffset: off,
 		})
 		if err != nil {
 			return err
 		}
 		total, err := q.CountActivityFiltered(ctx, storedb.CountActivityFilteredParams{
 			ProjectID: &m.Project.ID, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
-			ObjectType: objectType, ObjectID: filter.ObjectID,
+			ObjectType: objectType, ObjectID: filter.ObjectID, CreatedFrom: start, CreatedTo: end,
 		})
 		if err != nil {
 			return err
@@ -436,19 +545,13 @@ func (s *Service) ListActivity(ctx context.Context, actor Actor, project string,
 			if row.ActorKind == string(KindAgent) {
 				name = row.AgentName
 			}
-			label := ""
-			var detail map[string]any
-			if json.Unmarshal(row.Detail, &detail) == nil {
-				if text, ok := detail["label"].(string); ok {
-					label = text
-				}
-			}
+			label, note := activityLabelNote(row.Detail)
 			objectID := ""
 			if row.ObjectID != nil {
 				objectID = row.ObjectID.String()
 			}
 			items = append(items, Activity{
-				ID: row.ID, Action: row.Action, Label: label, ActorKind: row.ActorKind, ActorName: name,
+				ID: row.ID, Action: row.Action, Label: label, Note: note, ActorKind: row.ActorKind, ActorName: name,
 				OwnerName: row.OwnerName, ObjectType: row.ObjectType, ObjectID: objectID, CreatedAt: row.CreatedAt,
 			})
 		}

@@ -1,8 +1,12 @@
 -- name: InsertRequirement :one
 INSERT INTO requirement (
-    project_id, version_id, number, code, name, priority, owner_id, doc_path
+    project_id, version_id, number, code, name, priority, owner_id, doc_path,
+    body, acceptance, sort_order, story_points, source, raised_by, confirmed_by, confirm_via,
+    confirmed_at, related_requirement_id, relation, affected_docs
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8,
+    $9, $10, $11, $12, $13, $14, $15, $16,
+    $17, $18, $19, $20
 )
 RETURNING *;
 
@@ -24,16 +28,45 @@ SELECT * FROM requirement WHERE project_id = $1 AND code = $2;
 SELECT * FROM requirement WHERE id = $1 AND project_id = $2 FOR UPDATE;
 
 -- name: ListRequirementsByVersion :many
-SELECT * FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY number;
+SELECT * FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY sort_order, number;
 
 -- name: ListRequirementsByProject :many
-SELECT * FROM requirement WHERE project_id = $1 ORDER BY number;
+SELECT * FROM requirement WHERE project_id = $1 ORDER BY sort_order, number;
 
 -- name: UpdateRequirement :one
 UPDATE requirement
-SET name = $2, priority = $3, owner_id = $4, doc_path = $5
+SET name = $2, priority = $3, owner_id = $4, doc_path = $5,
+    body = $6, acceptance = $7, sort_order = $8, story_points = $9,
+    source = $10, raised_by = $11, confirmed_by = $12, confirm_via = $13,
+    confirmed_at = $14, related_requirement_id = $15, relation = $16, version_id = $17,
+    affected_docs = $18
 WHERE id = $1
 RETURNING *;
+
+-- name: ListBacklog :many
+SELECT * FROM requirement WHERE project_id = $1 AND version_id IS NULL ORDER BY sort_order, number;
+
+-- name: NextRequirementSort :one
+SELECT coalesce(max(sort_order), -1)::int + 1 FROM requirement WHERE project_id = $1;
+
+-- name: CountRequirementTasks :one
+SELECT count(*)::bigint FROM task WHERE requirement_id = $1;
+
+-- name: ClearRequirementTaskSprints :exec
+UPDATE task SET sprint_id = NULL WHERE requirement_id = $1 AND sprint_id IS NOT NULL;
+
+-- name: InsertRequirementRevision :exec
+INSERT INTO requirement_revision (requirement_id, body, acceptance, editor_kind, editor_user_id, editor_agent_id)
+VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: ListRequirementRevisions :many
+SELECT id, body, acceptance, created_at FROM requirement_revision
+WHERE requirement_id = $1 ORDER BY created_at, id;
+
+-- name: ListChildRequirements :many
+SELECT code, name, relation FROM requirement
+WHERE project_id = $1 AND related_requirement_id = $2
+ORDER BY number;
 
 -- name: ListRequirementPhases :many
 SELECT * FROM requirement_phase WHERE requirement_id = $1;
@@ -112,7 +145,20 @@ JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = $1 AND rp.phase = $2;
 
 -- name: ListRequirementPhasesForVersion :many
-SELECT rp.*, r.code AS requirement_code, r.number AS requirement_number, r.name AS requirement_name
+SELECT rp.*, r.code AS requirement_code, r.number AS requirement_number, r.name AS requirement_name,
+    r.appended AS requirement_appended, r.append_reason AS requirement_append_reason,
+    r.exempt_phases AS requirement_exempt_phases
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
 WHERE r.version_id = $1;
+
+-- name: SetRequirementAppend :one
+UPDATE requirement
+SET appended = true, append_reason = $2, appended_at = $3, exempt_phases = $4
+WHERE id = $1
+RETURNING *;
+
+-- name: ClearRequirementAppend :exec
+UPDATE requirement
+SET appended = false, append_reason = '', appended_at = NULL, exempt_phases = '{}'
+WHERE id = $1;

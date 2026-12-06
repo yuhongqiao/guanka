@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"encoding/json"
 	"errors"
 	"mime"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 
 	"guanka/internal/app"
+	"guanka/internal/domain"
 )
 
 func init() {
@@ -19,7 +21,12 @@ func init() {
 func registerPlatform(api huma.API, deps Deps) {
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
 		path := ctx.URL().Path
-		if strings.HasPrefix(path, "/api/") && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
+		if attachmentPost(ctx.Method(), path, ctx.Header("Content-Type")) {
+			if ctx.Header("X-Guanka-Upload") != "1" {
+				writeAPIError(ctx, http.StatusForbidden, string(domain.CodeForbidden), "the upload header is required")
+				return
+			}
+		} else if strings.HasPrefix(path, "/api/") && ctx.Method() != http.MethodGet && ctx.Method() != http.MethodHead {
 			if !jsonContentType(ctx.Header("Content-Type")) {
 				_ = huma.WriteErr(api, ctx, http.StatusUnsupportedMediaType, "unsupported media type")
 				return
@@ -49,13 +56,58 @@ func registerPlatform(api huma.API, deps Deps) {
 				}
 				ctx.AppendHeader("Set-Cookie", deps.SessionCookie(token, maxAge).String())
 			}
+			if session.User.MustChangePassword && !domain.AllowsDuringPasswordChange(ctx.Method(), path) {
+				writeAPIError(ctx, http.StatusForbidden, string(domain.CodePasswordChangeRequired), "change the password before doing anything else")
+				return
+			}
 			ctx = huma.WithValue(ctx, currentUserKey{}, session.User)
 		}
 		next(ctx)
 	})
 	registerAuth(api, deps)
+	registerOIDC(api, deps)
+	registerAdmin(api, deps)
+	registerOrg(api, deps)
 	registerProject(api, deps)
+	registerOnboarding(api, deps)
+	registerDesk(api, deps)
 	registerWork(api, deps)
+}
+
+func writeAPIError(ctx huma.Context, status int, code, message string) {
+	ctx.SetStatus(status)
+	ctx.SetHeader("Content-Type", "application/json")
+	_ = json.NewEncoder(ctx.BodyWriter()).Encode(struct {
+		Err ErrorInfo `json:"error"`
+	}{Err: ErrorInfo{Code: code, Message: message}})
+}
+
+func attachmentPost(method, path, contentType string) bool {
+	if method != http.MethodPost {
+		return false
+	}
+	rest, ok := strings.CutPrefix(path, "/api/projects/")
+	if !ok {
+		return false
+	}
+	project, suffix, ok := strings.Cut(rest, "/")
+	if !ok || project == "" || strings.Contains(project, "/") {
+		return false
+	}
+	if suffix != "attachments" && !masterDocUpload(suffix) {
+		return false
+	}
+	media, _, err := mime.ParseMediaType(contentType)
+	return err == nil && media == "multipart/form-data"
+}
+
+func masterDocUpload(suffix string) bool {
+	kind, tail, ok := strings.Cut(suffix, "/")
+	if !ok || kind != "master-docs" {
+		return false
+	}
+	docKind, file, ok := strings.Cut(tail, "/")
+	return ok && docKind != "" && !strings.Contains(docKind, "/") && file == "file"
 }
 
 func jsonContentType(header string) bool {
@@ -68,6 +120,12 @@ func publicAPI(method, path string) bool {
 	case path == "/api/health":
 		return true
 	case method == http.MethodPost && path == "/api/auth/login":
+		return true
+	case method == http.MethodPost && path == "/api/auth/register":
+		return true
+	case method == http.MethodGet && path == "/api/auth/options":
+		return true
+	case method == http.MethodGet && (path == "/api/auth/oidc/start" || path == "/api/auth/oidc/callback"):
 		return true
 	case strings.HasPrefix(path, "/api/meta/"):
 		return true

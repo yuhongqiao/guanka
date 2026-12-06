@@ -3,3 +3,5 @@ coverage
 pnpm-lock.yaml
 src/api/schema.d.ts
 **/*.md
+playwright-report
+test-results

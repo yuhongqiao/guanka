@@ -39,13 +39,16 @@ afterEach(() => {
 
 describe('HomePage', () => {
   it('shows loading while the request has not returned', async () => {
+    vi.useFakeTimers()
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise(() => {})),
     )
     const wrapper = mountPage()
     await nextTick()
+    await vi.advanceTimersByTimeAsync(300)
     expect(wrapper.text()).toContain('加载中')
+    vi.useRealTimers()
   })
 
   it('lists the six phases from the API, in order', async () => {

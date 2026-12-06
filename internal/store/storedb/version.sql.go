@@ -92,6 +92,29 @@ func (q *Queries) InsertVersionPhase(ctx context.Context, arg InsertVersionPhase
 	return err
 }
 
+const latestClosedVersion = `-- name: LatestClosedVersion :one
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version
+WHERE project_id = $1 AND status = 'closed'
+ORDER BY updated_at DESC, created_at DESC, id DESC
+LIMIT 1
+`
+
+func (q *Queries) LatestClosedVersion(ctx context.Context, projectID uuid.UUID) (Version, error) {
+	row := q.db.QueryRow(ctx, latestClosedVersion, projectID)
+	var i Version
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Code,
+		&i.Scope,
+		&i.Status,
+		&i.TaskSeq,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const latestOpenVersion = `-- name: LatestOpenVersion :one
 SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version
 WHERE project_id = $1 AND status = 'open'
@@ -116,7 +139,7 @@ func (q *Queries) LatestOpenVersion(ctx context.Context, projectID uuid.UUID) (V
 }
 
 const listVersionPhases = `-- name: ListVersionPhases :many
-SELECT id, version_id, phase, planned_on, created_at, updated_at FROM version_phase WHERE version_id = $1
+SELECT id, version_id, phase, planned_on, created_at, updated_at, baseline_on FROM version_phase WHERE version_id = $1
 `
 
 func (q *Queries) ListVersionPhases(ctx context.Context, versionID uuid.UUID) ([]VersionPhase, error) {
@@ -135,6 +158,7 @@ func (q *Queries) ListVersionPhases(ctx context.Context, versionID uuid.UUID) ([
 			&i.PlannedOn,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.BaselineOn,
 		); err != nil {
 			return nil, err
 		}
@@ -215,18 +239,26 @@ func (q *Queries) NextVersionTaskNumber(ctx context.Context, id uuid.UUID) (int3
 	return task_seq, err
 }
 
-const setVersionPhaseDate = `-- name: SetVersionPhaseDate :exec
-UPDATE version_phase SET planned_on = $3 WHERE version_id = $1 AND phase = $2
+const setVersionPhasePlan = `-- name: SetVersionPhasePlan :exec
+UPDATE version_phase
+SET planned_on = $3, baseline_on = $4
+WHERE version_id = $1 AND phase = $2
 `
 
-type SetVersionPhaseDateParams struct {
-	VersionID uuid.UUID
-	Phase     string
-	PlannedOn *time.Time
+type SetVersionPhasePlanParams struct {
+	VersionID  uuid.UUID
+	Phase      string
+	PlannedOn  *time.Time
+	BaselineOn *time.Time
 }
 
-func (q *Queries) SetVersionPhaseDate(ctx context.Context, arg SetVersionPhaseDateParams) error {
-	_, err := q.db.Exec(ctx, setVersionPhaseDate, arg.VersionID, arg.Phase, arg.PlannedOn)
+func (q *Queries) SetVersionPhasePlan(ctx context.Context, arg SetVersionPhasePlanParams) error {
+	_, err := q.db.Exec(ctx, setVersionPhasePlan,
+		arg.VersionID,
+		arg.Phase,
+		arg.PlannedOn,
+		arg.BaselineOn,
+	)
 	return err
 }
 

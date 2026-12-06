@@ -1,4 +1,6 @@
 # syntax=docker/dockerfile:1
+# 未实测，暂不支持。应用镜像先不做。安装用源码构建的 bin/guanka，见 docs/6_上线/安装说明.md。
+# Not tested, and not supported yet. Install the bin/guanka binary; see docs/6_上线/安装说明.md.
 # Build from the repository root: docker build -f deploy/Dockerfile -t guanka .
 
 FROM node:24-bookworm-slim AS web

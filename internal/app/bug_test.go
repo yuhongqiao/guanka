@@ -1,0 +1,459 @@
+package app
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/google/uuid"
+
+	"guanka/internal/domain"
+)
+
+func TestBugWorkflow(t *testing.T) {
+	svc := newTestService(t)
+	svc.SetFiles(t.TempDir(), 32)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", TaskInput{Phase: "requirement", Name: "写验收标准", DoneWhen: "可检验"}); err != nil {
+		t.Fatal(err)
+	}
+
+	guestUser := mustUser(t, svc, admin, "guest@example.com", "访客", "guest")
+	guest := Human(guestUser.ID, SourceWeb)
+	businessUser := mustUser(t, svc, admin, "biz@example.com", "业务", "business")
+	business := Human(businessUser.ID, SourceWeb)
+	devUser := mustUser(t, svc, admin, "dev@example.com", "开发", "developer")
+	dev := Human(devUser.ID, SourceWeb)
+	testerUser := mustUser(t, svc, admin, "qa@example.com", "测试", "tester")
+	tester := Human(testerUser.ID, SourceWeb)
+
+	if _, err := svc.ReportBug(ctx, guest, "shop", BugInput{Title: "访客"}); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("guest report: %v", err)
+	}
+	opened, err := svc.ReportBug(ctx, business, "shop", BugInput{
+		Title: "打不开", Steps: "1. 打开\n\n<script>alert(1)</script>\n\n**加粗**",
+		Severity: 1, Priority: 2, Kind: "code", Version: "v1.0", Requirement: "REQ-001", Task: "REQ-001/T1",
+	})
+	if err != nil || opened.Code != "BUG-1" || opened.Status != "active" || opened.Task != "REQ-001/T1" || opened.Requirement != "REQ-001" {
+		t.Fatalf("report: %+v %v", opened, err)
+	}
+	if strings.Contains(strings.ToLower(opened.StepsHTML), "<script") || !strings.Contains(opened.Steps, "<script>") || !strings.Contains(opened.StepsHTML, "<strong>") {
+		t.Fatalf("steps html %s", opened.StepsHTML)
+	}
+	if !containsAction(opened.AllowedActions, "edit") || containsAction(opened.AllowedActions, "resolve") {
+		t.Fatalf("business actions %v", opened.AllowedActions)
+	}
+	if _, err := svc.ResolveBug(ctx, business, "shop", opened.Code, "fixed", "", opened.RowVersion); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("business resolve: %v", err)
+	}
+	if _, err := svc.AssignBug(ctx, business, "shop", opened.Code, &devUser.ID, nil, opened.RowVersion); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("business assign: %v", err)
+	}
+	if _, err := svc.AssignBug(ctx, dev, "shop", opened.Code, &uuid.Nil, nil, opened.RowVersion); err == nil {
+		t.Fatal("nil assignee was accepted")
+	}
+	outsider := uuid.New()
+	if _, err := svc.AssignBug(ctx, dev, "shop", opened.Code, &outsider, nil, opened.RowVersion); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("outsider: %v", err)
+	}
+	assigned, err := svc.AssignBug(ctx, dev, "shop", opened.Code, &devUser.ID, nil, opened.RowVersion)
+	if err != nil || assigned.AssigneeID != devUser.ID.String() || assigned.RowVersion != opened.RowVersion+1 {
+		t.Fatalf("assign: %+v %v", assigned, err)
+	}
+	if _, err := svc.UpdateBug(ctx, business, "shop", opened.Code, BugInput{Title: "旧标题", RowVersion: opened.RowVersion}); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale edit: %v", err)
+	}
+	edited, err := svc.UpdateBug(ctx, business, "shop", opened.Code, BugInput{
+		Title: "打不开收银台", Steps: opened.Steps, Severity: 1, Priority: 1, Kind: "code",
+		Version: "v1.0", Requirement: "REQ-001", Task: "REQ-001/T1", RowVersion: assigned.RowVersion,
+	})
+	if err != nil || edited.Title != "打不开收银台" {
+		t.Fatalf("edit: %+v %v", edited, err)
+	}
+	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", "", edited.RowVersion); !isCode(err, domain.CodeReasonRequired) {
+		t.Fatalf("duplicate without target: %v", err)
+	}
+	other, err := svc.ReportBug(ctx, dev, "shop", BugInput{Title: "另一条", Severity: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "fixed", other.Code, edited.RowVersion); !isCode(err, domain.CodeStatusNotAllowed) {
+		t.Fatalf("fixed with a duplicate: %v", err)
+	}
+	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", opened.Code, edited.RowVersion); err == nil {
+		t.Fatal("self duplicate was accepted")
+	}
+	resolved, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", other.Code, edited.RowVersion)
+	if err != nil || resolved.Status != "resolved" || resolved.DuplicateOf != other.Code || resolved.AssigneeID != businessUser.ID.String() || resolved.ResolverKind != "human" || resolved.ResolverName != "开发" {
+		t.Fatalf("resolve: %+v %v", resolved, err)
+	}
+	if _, err := svc.CloseBug(ctx, dev, "shop", opened.Code, resolved.RowVersion); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("developer closes someone else's: %v", err)
+	}
+	closed, err := svc.CloseBug(ctx, business, "shop", opened.Code, resolved.RowVersion)
+	if err != nil || closed.Status != "closed" || closed.CloserName == "" {
+		t.Fatalf("reporter closes: %+v %v", closed, err)
+	}
+	if _, err := svc.ReactivateBug(ctx, dev, "shop", opened.Code, " ", closed.RowVersion); !isCode(err, domain.CodeReasonRequired) {
+		t.Fatalf("reactivate reason: %v", err)
+	}
+	again, err := svc.ReactivateBug(ctx, dev, "shop", opened.Code, "还能复现", closed.RowVersion)
+	if err != nil || again.Status != "active" || again.Activations != 1 || again.Resolution != "" || again.ResolverKind != "" || again.ResolverName != "" || again.ResolvedAt != "" {
+		t.Fatalf("reactivate: %+v %v", again, err)
+	}
+
+	own, err := svc.ReportBug(ctx, tester, "shop", BugInput{Title: "金额为负", Severity: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownResolved, err := svc.ResolveBug(ctx, tester, "shop", own.Code, "fixed", "", own.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CloseBug(ctx, dev, "shop", own.Code, ownResolved.RowVersion); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("developer closes a tester's bug: %v", err)
+	}
+	if _, err := svc.CloseBug(ctx, tester, "shop", own.Code, ownResolved.RowVersion); err != nil {
+		t.Fatalf("tester closes: %v", err)
+	}
+
+	created, err := svc.CreateAgent(ctx, admin, "shop", AgentInput{Name: "助手", Kind: "claude", Role: "developer"}, "http://localhost:3000")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := Agent(created.Agent.ID, admin.UserID, SourceMCP)
+	agentBug, err := svc.ReportBug(ctx, agent, "shop", BugInput{Title: "AI 发现的", Severity: 4})
+	if err != nil || !containsAction(agentBug.AllowedActions, "resolve") || containsAction(agentBug.AllowedActions, "close") {
+		t.Fatalf("agent report: %+v %v", agentBug, err)
+	}
+	agentResolved, err := svc.ResolveBug(ctx, agent, "shop", agentBug.Code, "wontfix", "", agentBug.RowVersion)
+	if err != nil || agentResolved.Status != "resolved" || agentResolved.AssigneeID != created.Agent.ID.String() || agentResolved.ResolverKind != "agent" || agentResolved.ResolverName != "助手" || agentResolved.ResolverOwner == "" {
+		t.Fatalf("agent resolve: %+v %v", agentResolved, err)
+	}
+	if _, err := svc.CloseBug(ctx, agent, "shop", agentBug.Code, agentResolved.RowVersion); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("agent close: %v", err)
+	}
+
+	comment, err := svc.AddComment(ctx, business, "shop", CommentInput{Target: "bug:" + opened.Code, Body: "还在"})
+	if err != nil || comment.Body != "还在" {
+		t.Fatalf("comment: %+v %v", comment, err)
+	}
+	comments, err := svc.ListComments(ctx, guest, "shop", "bug:"+opened.Code, 0, 0)
+	if err != nil || comments.Total != 1 {
+		t.Fatalf("comments: %+v %v", comments, err)
+	}
+	feed, err := svc.ListActivity(ctx, admin, "shop", ActivityFilter{ObjectType: "bug", ObjectID: &opened.ID})
+	for _, action := range []string{"bug.reported", "bug.assigned", "bug.updated", "bug.resolved", "bug.closed", "bug.reactivated"} {
+		if err != nil || !hasAction(feed.Items, action) {
+			t.Fatalf("activity %s: %+v %v", action, feed.Items, err)
+		}
+	}
+	file, err := svc.UploadAttachment(ctx, business, "shop", "bug", opened.ID, "shot.png", "image/png", bytes.NewReader([]byte("png")))
+	if err != nil || file.ObjectType != "bug" {
+		t.Fatalf("attachment: %+v %v", file, err)
+	}
+
+	if _, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Assignee: "me", Status: "active"}); err != nil {
+		t.Fatal(err)
+	}
+	mine, err := svc.ListBugs(ctx, business, "shop", BugFilter{Reporter: "me"})
+	if err != nil || mine.Total < 1 {
+		t.Fatalf("reported by me: %+v %v", mine, err)
+	}
+	open, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Open: true, Severity: "1"})
+	if err != nil || open.Total != 1 || open.Items[0].Code != opened.Code {
+		t.Fatalf("open severe: %+v %v", open, err)
+	}
+	filtered, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Version: "v1.0", Requirement: "REQ-001", Kind: "code", Priority: "1"})
+	if err != nil || filtered.Total != 1 || filtered.Items[0].Code != opened.Code {
+		t.Fatalf("version requirement kind priority: %+v %v", filtered, err)
+	}
+	csv, err := svc.ExportBugs(ctx, admin, "shop", BugFilter{Search: "收银台"})
+	if err != nil || !strings.Contains(csv, opened.Code) || !strings.HasPrefix(csv, "code,title,") {
+		t.Fatalf("csv: %s %v", csv, err)
+	}
+
+	left, err := svc.ReportBug(ctx, dev, "shop", BugInput{Title: "批量甲"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := svc.ReportBug(ctx, dev, "shop", BugInput{Title: "批量乙"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AssignBugs(ctx, dev, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion}, {Code: right.Code, RowVersion: 99}}, &devUser.ID, nil); !errors.Is(err, ErrConflict) {
+		t.Fatalf("batch: %v", err)
+	}
+	fresh, err := svc.GetBug(ctx, dev, "shop", left.Code)
+	if err != nil || fresh.AssigneeID != "" {
+		t.Fatalf("batch rolled back: %+v %v", fresh, err)
+	}
+	if _, err := svc.AssignBugs(ctx, dev, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion}, {Code: right.Code, RowVersion: right.RowVersion}}, &testerUser.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResolveBugs(ctx, tester, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion + 1}, {Code: right.Code, RowVersion: right.RowVersion + 1}}, "external", ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货"}); err != nil {
+		t.Fatal(err)
+	}
+	voterUser := mustUser(t, svc, admin, "lee@example.com", "李四", "business")
+	voter := Human(voterUser.ID, SourceWeb)
+	configs, err := svc.ListPhaseConfigs(ctx, admin, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, cfg := range configs {
+		if _, err := svc.UpdatePhaseConfig(ctx, admin, "shop", cfg.Phase, cfg.PassRule, cfg.Criteria, []uuid.UUID{voterUser.ID}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	severe, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "算错钱", Severity: 1, Requirement: "REQ-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mild, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "文案", Severity: 3, Requirement: "REQ-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"requirement", "prototype", "design", "development"} {
+		passPhase(t, svc, admin, voter, "REQ-001", phase)
+	}
+	if _, err := svc.StartPhase(ctx, admin, "shop", "REQ-001", "testing", PhaseChange{}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "testing", SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
+	})
+	if !isCode(err, domain.CodeOpenSevereBugs) || !strings.Contains(err.Error(), severe.Code) {
+		t.Fatalf("testing gate: %v", err)
+	}
+	resolved, err := svc.ResolveBug(ctx, admin, "shop", severe.Code, "fixed", "", severe.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "testing", SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
+	})
+	if !isCode(err, domain.CodeOpenSevereBugs) {
+		t.Fatalf("resolved severe bug still blocks: %v", err)
+	}
+	if _, err := svc.CloseBug(ctx, admin, "shop", severe.Code, resolved.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	review, err := svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "testing", SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
+	})
+	if err != nil {
+		t.Fatalf("severity 3 does not block: %v", err)
+	}
+	if len(review.Items) != 1 || len(review.Items[0].ResolvedBugs) != 0 {
+		t.Fatalf("an active bug is not a reminder: %+v", review.Items)
+	}
+	if _, err := svc.ResolveBug(ctx, admin, "shop", mild.Code, "fixed", "", mild.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	reminded, err := svc.GetReview(ctx, admin, "shop", review.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reminded.Items) != 1 || len(reminded.Items[0].ResolvedBugs) != 1 || reminded.Items[0].ResolvedBugs[0] != mild.Code {
+		t.Fatalf("resolved bug reminder %+v", reminded.Items)
+	}
+	listed, err := svc.ListReviews(ctx, admin, "shop", ReviewFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sawRequirement := false
+	for _, item := range listed.Items {
+		if item.Phase != "requirement" {
+			continue
+		}
+		sawRequirement = true
+		if len(item.Items) == 0 || len(item.Items[0].ResolvedBugs) != 0 {
+			t.Fatalf("requirement review has no reminder: %+v", item.Items)
+		}
+	}
+	if !sawRequirement {
+		t.Fatal("missing requirement review")
+	}
+	votePass(t, svc, voter, review)
+	if _, err := svc.StartPhase(ctx, admin, "shop", "REQ-001", "release", PhaseChange{}); err != nil {
+		t.Fatal(err)
+	}
+	releaseBug, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "上线阻断", Severity: 2, Requirement: "REQ-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "release", SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
+	})
+	if !isCode(err, domain.CodeOpenSevereBugs) || !strings.Contains(err.Error(), releaseBug.Code) {
+		t.Fatalf("release gate: %v", err)
+	}
+	releaseResolved, err := svc.ResolveBug(ctx, admin, "shop", releaseBug.Code, "fixed", "", releaseBug.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CloseBug(ctx, admin, "shop", releaseBug.Code, releaseResolved.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "对账", Join: "change", Reason: "对账不在这次验收里"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "别的需求", Severity: 1, Requirement: "REQ-002"}); err != nil {
+		t.Fatal(err)
+	}
+	release, err := svc.RequestReview(ctx, admin, "shop", ReviewRequest{
+		Version: "v1.0", Phase: "release", SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
+	})
+	if err != nil {
+		t.Fatalf("uncovered bug blocks release: %v", err)
+	}
+	if len(release.Items) != 1 || len(release.Items[0].ResolvedBugs) != 1 || release.Items[0].ResolvedBugs[0] != mild.Code {
+		t.Fatalf("release reminder %+v", release.Items)
+	}
+	votePass(t, svc, voter, release)
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "还在池里", Pool: true}); err != nil {
+		t.Fatal(err)
+	}
+	page, err := svc.MasterPage(ctx, admin, "shop", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range page.Requirements.Delivered {
+		if item.Code == "REQ-002" || item.Code == "REQ-003" {
+			t.Fatalf("only a passed release belongs in delivered: %+v", page.Requirements.Delivered)
+		}
+		if item.Code == "REQ-001" {
+			found = item.Name == "退货" && item.Version == "v1.0"
+		}
+	}
+	if !found {
+		t.Fatalf("delivered %+v", page.Requirements.Delivered)
+	}
+}
+
+func TestBugNumbersDoNotCollide(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	const n = 8
+	var wg sync.WaitGroup
+	codes := make(chan string, n)
+	errs := make(chan error, n)
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			bug, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "并发"})
+			if err != nil {
+				errs <- err
+				return
+			}
+			codes <- bug.Code
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for code := range codes {
+		if seen[code] {
+			t.Fatalf("duplicate %s", code)
+		}
+		seen[code] = true
+	}
+	if len(seen) != n {
+		t.Fatalf("codes %v", seen)
+	}
+}
+
+func mustUser(t *testing.T, svc *Service, admin Actor, email, name, role string) User {
+	t.Helper()
+	user, err := svc.CreateUser(ctxBackground(), admin, email, name, otherPass, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AddMember(ctxBackground(), admin, "shop", email, role); err != nil {
+		t.Fatal(err)
+	}
+	return user
+}
+
+func ctxBackground() context.Context { return context.Background() }
+
+func passPhase(t *testing.T, svc *Service, asker, voter Actor, code, phase string) {
+	t.Helper()
+	ctx := context.Background()
+	if phase != "requirement" {
+		if _, err := svc.StartPhase(ctx, asker, "shop", code, phase, PhaseChange{}); err != nil {
+			t.Fatalf("start %s: %v", phase, err)
+		}
+	}
+	review, err := svc.RequestReview(ctx, asker, "shop", ReviewRequest{
+		Version: "v1.0", Phase: phase, SelfCheck: "已自查",
+		Items: []ReviewRequestItem{{Requirement: code}},
+	})
+	if err != nil {
+		t.Fatalf("review %s: %v", phase, err)
+	}
+	votePass(t, svc, voter, review)
+}
+
+func votePass(t *testing.T, svc *Service, voter Actor, review Review) {
+	t.Helper()
+	checks := make([]Check, len(review.Criteria))
+	for i, text := range review.Criteria {
+		checks[i] = Check{Text: text, Result: "pass"}
+	}
+	if _, err := svc.Vote(context.Background(), voter, "shop", review.ID, VoteInput{Conclusion: "pass", Checks: checks}); err != nil {
+		t.Fatalf("vote: %v", err)
+	}
+}
+
+func hasAction(items []Activity, action string) bool {
+	for _, item := range items {
+		if item.Action == action {
+			return true
+		}
+	}
+	return false
+}

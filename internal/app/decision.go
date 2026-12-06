@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -45,7 +46,8 @@ func (s *Service) AddDecision(ctx context.Context, actor Actor, project string, 
 }
 
 // ListDecisions returns decisions, newest first.
-func (s *Service) ListDecisions(ctx context.Context, actor Actor, project string, limit, offset int) (Page[Decision], error) {
+func (s *Service) ListDecisions(ctx context.Context, actor Actor, project, query string, limit, offset int) (Page[Decision], error) {
+	query = strings.TrimSpace(query)
 	lim, off, err := page(limit, offset)
 	if err != nil {
 		return Page[Decision]{}, err
@@ -59,11 +61,11 @@ func (s *Service) ListDecisions(ctx context.Context, actor Actor, project string
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		rows, err := q.ListDecisions(ctx, storedb.ListDecisionsParams{ProjectID: m.Project.ID, Limit: lim, Offset: off})
+		rows, err := q.ListDecisions(ctx, storedb.ListDecisionsParams{ProjectID: m.Project.ID, Query: query, Limit: lim, Offset: off})
 		if err != nil {
 			return err
 		}
-		total, err := q.CountDecisions(ctx, m.Project.ID)
+		total, err := q.CountDecisions(ctx, storedb.CountDecisionsParams{ProjectID: m.Project.ID, Query: query})
 		if err != nil {
 			return err
 		}

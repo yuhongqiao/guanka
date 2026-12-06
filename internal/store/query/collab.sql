@@ -1,6 +1,6 @@
 -- name: InsertBlocker :one
-INSERT INTO blocker (project_id, summary, waiting_on, started_on, status)
-VALUES ($1, $2, $3, $4, 'open')
+INSERT INTO blocker (project_id, summary, waiting_on, started_on, status, dependency_id)
+VALUES ($1, $2, $3, $4, 'open', $5)
 RETURNING *;
 
 -- name: InsertBlockerRequirement :exec
@@ -28,8 +28,19 @@ FROM blocker_requirement br
 JOIN requirement r ON r.id = br.requirement_id
 WHERE br.blocker_id = ANY($1::uuid[]);
 
+-- name: ListDependencyBlockers :many
+SELECT id, dependency_id, summary, status
+FROM blocker
+WHERE dependency_id = ANY(sqlc.arg('ids')::uuid[])
+ORDER BY started_on, created_at, id;
+
+-- name: ListBlockerDependencies :many
+SELECT id, name, status, agreed_on
+FROM dependency
+WHERE id = ANY(sqlc.arg('ids')::uuid[]);
+
 -- name: OpenBlockersForVersion :many
-SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on
+SELECT DISTINCT b.id, b.summary, b.waiting_on, b.started_on, b.dependency_id
 FROM blocker b
 JOIN blocker_requirement br ON br.blocker_id = b.id
 JOIN requirement r ON r.id = br.requirement_id
@@ -45,19 +56,33 @@ RETURNING *;
 SELECT d.*, u.name AS decided_by_name
 FROM decision d
 JOIN "user" u ON u.id = d.decided_by
-WHERE d.project_id = $1
+WHERE d.project_id = sqlc.arg('project_id')
+  AND (
+    sqlc.arg('query') = ''
+    OR d.summary ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.reason ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.impact ILIKE '%' || sqlc.arg('query') || '%'
+  )
 ORDER BY d.decided_on DESC, d.created_at DESC
-LIMIT $2 OFFSET $3;
+LIMIT sqlc.arg('limit') OFFSET sqlc.arg('offset');
 
 -- name: CountDecisions :one
-SELECT count(*)::bigint FROM decision WHERE project_id = $1;
+SELECT count(*)::bigint
+FROM decision d
+WHERE d.project_id = sqlc.arg('project_id')
+  AND (
+    sqlc.arg('query') = ''
+    OR d.summary ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.reason ILIKE '%' || sqlc.arg('query') || '%'
+    OR d.impact ILIKE '%' || sqlc.arg('query') || '%'
+  );
 
 -- name: InsertComment :one
 INSERT INTO comment (
-    project_id, requirement_id, task_id, review_id,
+    project_id, requirement_id, task_id, review_id, bug_id, dependency_id,
     author_kind, author_user_id, author_agent_id, body
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10
 )
 RETURNING *;
 
@@ -73,6 +98,8 @@ WHERE c.project_id = $1
   AND (sqlc.narg('requirement_id')::uuid IS NULL OR c.requirement_id = sqlc.narg('requirement_id'))
   AND (sqlc.narg('task_id')::uuid IS NULL OR c.task_id = sqlc.narg('task_id'))
   AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'))
+  AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'))
+  AND (sqlc.narg('dependency_id')::uuid IS NULL OR c.dependency_id = sqlc.narg('dependency_id'))
 ORDER BY c.created_at DESC, c.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 
@@ -81,7 +108,9 @@ SELECT count(*)::bigint FROM comment c
 WHERE c.project_id = $1
   AND (sqlc.narg('requirement_id')::uuid IS NULL OR c.requirement_id = sqlc.narg('requirement_id'))
   AND (sqlc.narg('task_id')::uuid IS NULL OR c.task_id = sqlc.narg('task_id'))
-  AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'));
+  AND (sqlc.narg('review_id')::uuid IS NULL OR c.review_id = sqlc.narg('review_id'))
+  AND (sqlc.narg('bug_id')::uuid IS NULL OR c.bug_id = sqlc.narg('bug_id'))
+  AND (sqlc.narg('dependency_id')::uuid IS NULL OR c.dependency_id = sqlc.narg('dependency_id'));
 
 -- name: ListActivityFiltered :many
 SELECT
@@ -112,6 +141,8 @@ WHERE a.project_id = sqlc.arg('project_id')
   AND (sqlc.narg('actor_agent_id')::uuid IS NULL OR a.actor_agent_id = sqlc.narg('actor_agent_id'))
   AND (sqlc.narg('object_type')::text IS NULL OR a.object_type = sqlc.narg('object_type'))
   AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'))
+  AND (sqlc.narg('created_from')::timestamptz IS NULL OR a.created_at >= sqlc.narg('created_from')::timestamptz)
+  AND (sqlc.narg('created_to')::timestamptz IS NULL OR a.created_at < sqlc.narg('created_to')::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
 LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 
@@ -126,7 +157,9 @@ WHERE a.project_id = sqlc.arg('project_id')
   )
   AND (sqlc.narg('actor_agent_id')::uuid IS NULL OR a.actor_agent_id = sqlc.narg('actor_agent_id'))
   AND (sqlc.narg('object_type')::text IS NULL OR a.object_type = sqlc.narg('object_type'))
-  AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'));
+  AND (sqlc.narg('object_id')::uuid IS NULL OR a.object_id = sqlc.narg('object_id'))
+  AND (sqlc.narg('created_from')::timestamptz IS NULL OR a.created_at >= sqlc.narg('created_from')::timestamptz)
+  AND (sqlc.narg('created_to')::timestamptz IS NULL OR a.created_at < sqlc.narg('created_to')::timestamptz);
 
 -- name: InsertAgentRow :one
 INSERT INTO agent (project_id, name, kind, owner_id, token_hash, enabled)

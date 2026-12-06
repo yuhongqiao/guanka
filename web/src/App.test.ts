@@ -42,14 +42,15 @@ describe('App', () => {
     const wrapper = await mountAt('/no/such/page')
     expect(document.documentElement.lang).toBe('zh-CN')
     expect(wrapper.text()).toContain('页面不存在')
-    const home = wrapper.findAll('a').find((link) => link.text().includes('回首页'))
-    expect(home?.attributes('href')).toBe('/')
+    const home = wrapper.findAll('a').find((link) => link.text().includes('回到工作台'))
+    expect(home?.attributes('href')).toBe('/my')
 
-    await wrapper.get('button').trigger('click')
+    const language = wrapper.findAll('button').find((button) => button.text() === 'English')
+    await language?.trigger('click')
     expect(document.documentElement.lang).toBe('en')
     expect(localStorage.getItem(localeKey)).toBe('en')
     expect(wrapper.text()).toContain('Page not found')
-    expect(wrapper.text()).toContain('Back to home')
+    expect(wrapper.text()).toContain('Back to the workbench')
   })
 
   it('restores the saved language before the first paint', async () => {

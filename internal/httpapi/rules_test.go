@@ -43,7 +43,7 @@ func TestClientIPWalksForwardedFor(t *testing.T) {
 func TestSessionCookieRefreshesAndDatabaseErrorsStay500(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
-	if err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
+	if _, err := svc.BootstrapAdmin(context.Background(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
 	var logs bytes.Buffer
@@ -55,7 +55,7 @@ func TestSessionCookieRefreshesAndDatabaseErrorsStay500(t *testing.T) {
 	login.RemoteAddr = "192.0.2.1:1234"
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, login)
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Set-Cookie"), "Secure") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Set-Cookie"), "Secure") || !strings.Contains(rec.Header().Get("Set-Cookie"), "SameSite=Lax") {
 		t.Fatalf("login %d %s", rec.Code, rec.Header().Get("Set-Cookie"))
 	}
 	cookie := rec.Result().Cookies()[0]

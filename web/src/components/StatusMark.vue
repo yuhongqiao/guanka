@@ -1,9 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { statusMark } from '@/lib/phases'
+import PassStamp from '@/components/PassStamp.vue'
+import StatusIcon from '@/components/StatusIcon.vue'
 
-const props = defineProps<{ status: string; label?: string; compact?: boolean }>()
+const props = defineProps<{
+  status: string
+  label?: string
+  compact?: boolean
+  stamp?: boolean
+  play?: boolean
+}>()
 const { t, te } = useI18n()
 const statusText = computed(() => {
   const key = `status.${props.status}`
@@ -13,7 +20,8 @@ const statusText = computed(() => {
 
 <template>
   <span class="status" :class="{ 'status-compact': compact }" :data-status="status">
-    <span aria-hidden="true">{{ statusMark(status) }}</span>
+    <PassStamp v-if="stamp && status === 'passed'" :play="play" />
+    <StatusIcon v-else :status="status" />
     <span v-if="label" :class="{ 'sr-only': compact }">{{ label }}</span>
     <span class="sr-only">{{ statusText }}</span>
   </span>

@@ -25,12 +25,50 @@ var ErrUnauthenticated = errors.New("unauthenticated")
 // the message does not say which part was wrong.
 var ErrInvalidCredentials = errors.New("invalid credentials")
 
+// ErrAccountLocked is a login refused because the account failed too many times.
+var ErrAccountLocked = errors.New("account locked")
+
 // ErrRateLimited is too many login attempts or MCP calls. HTTP maps it to 429.
 var ErrRateLimited = errors.New("rate limited")
 
-// ErrNoAdmin means the database has no users and ADMIN_EMAIL / ADMIN_PASSWORD
-// were not set. The server may start, and should log a warning.
-var ErrNoAdmin = errors.New("no administrator configured")
+// ErrTooLarge is an upload over MAX_UPLOAD_MB, or a repository over the sync cap.
+// HTTP maps it to 413.
+var ErrTooLarge = errors.New("payload too large")
+
+// ErrInvalidSignature is a webhook whose signature does not match. HTTP maps it to 401.
+var ErrInvalidSignature = errors.New("invalid signature")
+
+// ErrSyncFailed is a fetch that did not complete. The git text is logged, not returned.
+// SyncFailedError carries the category. HTTP maps it to 409.
+var ErrSyncFailed = errors.New("sync failed")
+
+// SyncFailedError is a fetch that did not complete. Reason is auth, not_found,
+// network, or other. Unwrap returns ErrSyncFailed.
+type SyncFailedError struct {
+	Reason string
+}
+
+func (e *SyncFailedError) Error() string {
+	if e == nil || e.Reason == "" {
+		return ErrSyncFailed.Error()
+	}
+	return ErrSyncFailed.Error() + ": " + e.Reason
+}
+
+func (e *SyncFailedError) Unwrap() error { return ErrSyncFailed }
+
+// SyncFailureReason is the category on a sync failure. Anything else is other,
+// so a response never repeats git's own text.
+func SyncFailureReason(err error) string {
+	var failed *SyncFailedError
+	if errors.As(err, &failed) {
+		switch failed.Reason {
+		case "auth", "not_found", "network", "other":
+			return failed.Reason
+		}
+	}
+	return "other"
+}
 
 // AlreadyExistsError is a unique-constraint violation. Location is the
 // request field the client should see, such as "body.email". An empty

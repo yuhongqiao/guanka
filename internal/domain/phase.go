@@ -54,6 +54,16 @@ func CurrentIndex(statuses []Status) (int, bool) {
 	return 0, false
 }
 
+// RequirementSettled reports whether every phase is passed or skipped.
+// A short or empty list is not settled: a requirement always has six phases.
+func RequirementSettled(statuses []Status) bool {
+	if len(statuses) != len(phases) {
+		return false
+	}
+	_, open := CurrentIndex(statuses)
+	return !open
+}
+
 // Previous returns the phase before p. ok is false for the first phase and unknown phases.
 func (p Phase) Previous() (prev Phase, ok bool) {
 	i := p.Index()

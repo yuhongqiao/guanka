@@ -7,8 +7,8 @@ INSERT INTO review (
 RETURNING *;
 
 -- name: InsertReviewItem :exec
-INSERT INTO review_item (review_id, requirement_id, artifact_links)
-VALUES ($1, $2, $3);
+INSERT INTO review_item (review_id, requirement_id, artifact_links, snapshot)
+VALUES ($1, $2, $3, $4);
 
 -- name: LockReview :one
 SELECT r.*
@@ -24,7 +24,8 @@ JOIN version v ON v.id = r.version_id
 WHERE r.id = $1 AND v.project_id = $2;
 
 -- name: ListReviewItems :many
-SELECT ri.review_id, ri.requirement_id, ri.artifact_links, req.code, req.name
+SELECT ri.review_id, ri.requirement_id, ri.artifact_links, ri.snapshot, req.code, req.name, req.acceptance,
+       req.created_at, req.affected_docs
 FROM review_item ri
 JOIN requirement req ON req.id = ri.requirement_id
 WHERE ri.review_id = $1
@@ -85,6 +86,24 @@ ORDER BY c.position;
 
 -- name: PhasesForReview :many
 SELECT * FROM requirement_phase WHERE pending_review_id = $1 FOR UPDATE;
+
+-- name: ListReviewCoverage :many
+SELECT r.id AS review_id, r.version_id, r.phase, r.status, r.created_at, r.updated_at,
+       ri.requirement_id
+FROM review r
+JOIN version v ON v.id = r.version_id
+JOIN review_item ri ON ri.review_id = r.id
+WHERE v.project_id = $1
+ORDER BY r.created_at, r.id, ri.requirement_id;
+
+-- name: ListRejectVotes :many
+SELECT rv.review_id, u.name AS voter_name, rv.comment, rv.voted_at
+FROM review_vote rv
+JOIN review r ON r.id = rv.review_id
+JOIN version v ON v.id = r.version_id
+JOIN "user" u ON u.id = rv.user_id
+WHERE v.project_id = $1 AND rv.conclusion = 'reject'
+ORDER BY rv.voted_at, rv.id;
 
 -- name: CountOpenReviewForPhase :one
 SELECT count(*)::bigint

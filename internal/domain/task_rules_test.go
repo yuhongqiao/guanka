@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"testing"
+	"time"
 )
 
 func TestTaskStatusValues(t *testing.T) {
@@ -69,6 +70,50 @@ func TestNoNewTasksForAPhaseUnderReviewPassedOrSkipped(t *testing.T) {
 	for _, status := range AllStatuses() {
 		if !seen[status] {
 			t.Errorf("no case for phase status %s", status)
+		}
+	}
+}
+
+func TestCanWorkTaskByRoleAndPhase(t *testing.T) {
+	phases := AllPhases()
+	roles := []Role{RoleManager, RoleDeveloper, RoleTester, RoleBusiness, RoleGuest}
+	for _, role := range roles {
+		for _, phase := range phases {
+			for _, agent := range []bool{false, true} {
+				got := codeOf(CanWorkTask(role, agent, phase))
+				want := RuleCode("")
+				switch role {
+				case RoleGuest:
+					want = CodeForbidden
+				case RoleBusiness:
+					if phase != PhaseTesting {
+						want = CodeForbidden
+					}
+				}
+				if got != want {
+					t.Errorf("role %s agent %v phase %s = %s, want %s", role, agent, phase, got, want)
+				}
+			}
+		}
+	}
+	if codeOf(CanWorkTask(RoleBusiness, false, "nope")) != CodeStatusNotAllowed {
+		t.Fatal("unknown phase")
+	}
+	got := AssigneeCannotWork("甲方业务（虚构）", RoleBusiness, PhaseRequirement)
+	if got.Code != CodeAssigneeCannotWork || got.Message != "甲方业务（虚构） has the business role and cannot work on requirement-phase tasks" {
+		t.Fatalf("assignee message %+v", got)
+	}
+	want := []Detail{
+		{Location: "name", Message: "甲方业务（虚构）"},
+		{Location: "role", Message: "business"},
+		{Location: "phase", Message: "requirement"},
+	}
+	if len(got.Details) != len(want) {
+		t.Fatalf("details %+v", got.Details)
+	}
+	for i := range want {
+		if got.Details[i] != want[i] {
+			t.Fatalf("detail %d = %+v", i, got.Details[i])
 		}
 	}
 }
@@ -214,32 +259,102 @@ func TestTaskPassesOnlyFromPendingReview(t *testing.T) {
 
 func TestTasksReadyForReviewLeavesOutCancelledTasks(t *testing.T) {
 	tests := []struct {
-		name     string
-		statuses []TaskStatus
-		want     RuleCode
+		name  string
+		tasks []ReviewTask
+		want  RuleCode
+		where []string
 	}{
 		{name: "no tasks", want: ""},
-		{name: "all completed", statuses: []TaskStatus{TaskStatusPendingReview, TaskStatusPendingReview}, want: ""},
-		{name: "completed and cancelled", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusPendingReview}, want: ""},
-		{name: "all cancelled", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusCancelled}, want: ""},
-		{name: "one waiting to be claimed", statuses: []TaskStatus{TaskStatusPendingReview, TaskStatusNotStarted}, want: CodeReviewScopeNotReady},
-		{name: "one in progress", statuses: []TaskStatus{TaskStatusInProgress, TaskStatusPendingReview}, want: CodeReviewScopeNotReady},
-		{name: "cancelled tasks do not hide one in progress", statuses: []TaskStatus{TaskStatusCancelled, TaskStatusInProgress}, want: CodeReviewScopeNotReady},
-		{name: "passed is not pending review", statuses: []TaskStatus{TaskStatusPassed}, want: CodeReviewScopeNotReady},
-		{name: "unknown status", statuses: []TaskStatus{"nope"}, want: CodeReviewScopeNotReady},
+		{name: "all completed", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusPendingReview}, {Code: "REQ-001/T2", Status: TaskStatusPendingReview}}, want: ""},
+		{name: "completed and cancelled", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusCancelled}, {Code: "REQ-001/T2", Status: TaskStatusPendingReview}}, want: ""},
+		{name: "all cancelled", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusCancelled}, {Code: "REQ-001/T2", Status: TaskStatusCancelled}}, want: ""},
+		{name: "one waiting to be claimed", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusPendingReview}, {Code: "REQ-001/T2", Status: TaskStatusNotStarted}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T2"}},
+		{name: "one in progress", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusInProgress}, {Code: "REQ-002/T1", Status: TaskStatusPendingReview}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T1"}},
+		{name: "cancelled tasks do not hide one in progress", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: TaskStatusCancelled}, {Code: "REQ-001/T2", Status: TaskStatusInProgress}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T2"}},
+		{name: "two still open", tasks: []ReviewTask{{Code: "REQ-001/T2", Status: TaskStatusNotStarted}, {Code: "REQ-002/T1", Status: TaskStatusInProgress}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T2", "REQ-002/T1"}},
+		{name: "passed is not pending review", tasks: []ReviewTask{{Code: "v1.0/T1", Status: TaskStatusPassed}}, want: CodeReviewScopeNotReady, where: []string{"v1.0/T1"}},
+		{name: "unknown status", tasks: []ReviewTask{{Code: "REQ-001/T1", Status: "nope"}}, want: CodeReviewScopeNotReady, where: []string{"REQ-001/T1"}},
 	}
 	seen := map[TaskStatus]bool{}
 	for _, tt := range tests {
-		for _, status := range tt.statuses {
-			seen[status] = true
+		for _, task := range tt.tasks {
+			seen[task.Status] = true
 		}
 		t.Run(tt.name, func(t *testing.T) {
-			if got := codeOf(TasksReadyForReview(tt.statuses)); got != tt.want {
-				t.Fatalf("got %s, want %s", got, tt.want)
+			got := TasksReadyForReview(tt.tasks)
+			if codeOf(got) != tt.want {
+				t.Fatalf("got %s, want %s", codeOf(got), tt.want)
+			}
+			if len(tt.where) == 0 {
+				return
+			}
+			if len(got.Details) != len(tt.where) {
+				t.Fatalf("details = %+v", got.Details)
+			}
+			for i, where := range tt.where {
+				if got.Details[i].Location != where || got.Details[i].Message != "task_unfinished" {
+					t.Fatalf("detail %d = %+v", i, got.Details[i])
+				}
 			}
 		})
 	}
 	checkEveryTaskStatus(t, seen)
+}
+
+func TestTaskNeedsVersion(t *testing.T) {
+	if TaskNeedsVersion(true) != nil {
+		t.Fatal("a requirement in a version can have a task")
+	}
+	if got := codeOf(TaskNeedsVersion(false)); got != CodeStatusNotAllowed {
+		t.Fatalf("backlog = %s, want %s", got, CodeStatusNotAllowed)
+	}
+}
+
+func TestAssignEditAndEffortFollowTheTaskStatus(t *testing.T) {
+	assign := map[TaskStatus]bool{}
+	edit := map[TaskStatus]bool{}
+	effort := map[TaskStatus]bool{}
+	for _, status := range AllTaskStatuses() {
+		if CanAssignTask(status) == nil {
+			assign[status] = true
+		}
+		if CanEditTaskPlan(status) == nil {
+			edit[status] = true
+		}
+		if CanLogEffort(status) == nil {
+			effort[status] = true
+		}
+	}
+	if !assign[TaskStatusNotStarted] || !assign[TaskStatusInProgress] || assign[TaskStatusPendingReview] || assign[TaskStatusPassed] || assign[TaskStatusCancelled] {
+		t.Fatalf("assign %v", assign)
+	}
+	if edit[TaskStatusPassed] || edit[TaskStatusCancelled] || !edit[TaskStatusNotStarted] {
+		t.Fatalf("edit %v", edit)
+	}
+	if effort[TaskStatusCancelled] || !effort[TaskStatusPassed] || !effort[TaskStatusNotStarted] {
+		t.Fatalf("effort %v", effort)
+	}
+}
+
+func TestTaskOverdueIsAPastDueDateOnOpenWork(t *testing.T) {
+	past := time.Date(2026, 11, 27, 0, 0, 0, 0, time.UTC)
+	today := time.Date(2026, 11, 28, 15, 0, 0, 0, time.Local)
+	same := time.Date(2026, 11, 28, 0, 0, 0, 0, time.UTC)
+	if !TaskOverdue(&past, TaskStatusNotStarted, today) {
+		t.Fatal("a waiting task due yesterday is overdue")
+	}
+	if !TaskOverdue(&past, TaskStatusInProgress, today) {
+		t.Fatal("a task in progress due yesterday is overdue")
+	}
+	if TaskOverdue(&same, TaskStatusInProgress, today) {
+		t.Fatal("due today is not overdue")
+	}
+	if TaskOverdue(&past, TaskStatusPendingReview, today) || TaskOverdue(&past, TaskStatusPassed, today) || TaskOverdue(&past, TaskStatusCancelled, today) {
+		t.Fatal("a finished task is not overdue")
+	}
+	if TaskOverdue(nil, TaskStatusNotStarted, today) {
+		t.Fatal("no due date is not overdue")
+	}
 }
 
 // checkEveryTaskStatus fails when a table has no case for some task status, so a new

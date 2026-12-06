@@ -4,6 +4,150 @@
  */
 
 export interface paths {
+    "/api/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-company-activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-settings-access"];
+        put: operations["put-settings-access"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-settings-gates"];
+        put: operations["put-settings-gates"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-settings-general"];
+        put: operations["put-settings-general"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-settings-mail"];
+        put: operations["put-settings-mail"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/mail/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["test-settings-mail"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-settings-oidc"];
+        put: operations["put-settings-oidc"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/settings/signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-settings-signup"];
+        put: operations["put-settings-signup"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-system"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/login": {
         parameters: {
             query?: never;
@@ -52,6 +196,121 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/oidc/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finish single sign-on */
+        get: operations["oidc-callback"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/oidc/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Start single sign-on */
+        get: operations["oidc-start"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether self-service registration and single sign-on are open */
+        get: operations["auth-options"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-departments"];
+        put?: never;
+        post: operations["create-department"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/departments/{departmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete-department"];
+        options?: never;
+        head?: never;
+        patch: operations["update-department"];
+        trace?: never;
+    };
+    "/api/departments/{departmentId}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-department-members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -69,6 +328,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-me"];
+        trace?: never;
+    };
+    "/api/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["change-password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/meta/phases": {
         parameters: {
             query?: never;
@@ -78,6 +369,40 @@ export interface paths {
         };
         /** Phase order and status vocabulary */
         get: operations["get-phases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/my": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Workbench: my tasks, bugs, reviews, cases, blockers, agent tasks, and tasks I can claim */
+        get: operations["my-desk"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/portfolio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Project overview with health and totals */
+        get: operations["project-portfolio"];
         put?: never;
         post?: never;
         delete?: never;
@@ -166,6 +491,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-attachments"];
+        put?: never;
+        /** @description Send header X-Guanka-Upload: 1 and a multipart form with objectType, objectId, and file. A request without that header is rejected with 403 before this schema is checked. */
+        post: operations["upload-attachment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["download-attachment"];
+        put?: never;
+        post?: never;
+        delete: operations["delete-attachment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-backlog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/baselines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Take a manual baseline of the latest open version. Only a human project manager can do this. */
+        post: operations["create-baseline"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/blockers": {
         parameters: {
             query?: never;
@@ -214,6 +605,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/bug-batches/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bug-batches/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-bugs"];
+        put?: never;
+        post: operations["report-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-bugs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-bug"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-bug"];
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["close-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reactivate-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resolve-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/case-coverage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["case-coverage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-cases"];
+        put?: never;
+        post: operations["create-case"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/cases/{case}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-case"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-case"];
+        trace?: never;
+    };
     "/api/projects/{project}/comments": {
         parameters: {
             query?: never;
@@ -230,6 +813,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/credentials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-credentials"];
+        put?: never;
+        post: operations["create-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/credentials/{credentialId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-credential"];
+        trace?: never;
+    };
+    "/api/projects/{project}/credentials/{credentialId}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["replace-credential-grants"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/credentials/{credentialId}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reveal-credential"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/decisions": {
         parameters: {
             query?: never;
@@ -240,6 +887,267 @@ export interface paths {
         get: operations["list-decisions"];
         put?: never;
         post: operations["add-decision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/dependencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-dependencies"];
+        put?: never;
+        post: operations["create-dependency"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/dependencies/{dependencyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-dependency"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-dependency"];
+        trace?: never;
+    };
+    "/api/projects/{project}/deployments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-deployments"];
+        put?: never;
+        post: operations["record-deployment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-docs"];
+        put?: never;
+        post: operations["create-doc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/docs/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview-doc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/docs/{docId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-doc"];
+        trace?: never;
+    };
+    "/api/projects/{project}/docs/{docId}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["compare-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/docs/{docId}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-doc-versions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-environments"];
+        put?: never;
+        post: operations["create-environment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/environments/{environmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-environment"];
+        trace?: never;
+    };
+    "/api/projects/{project}/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["lookup-code"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description The master-document screen. Omit baseline for the live page. Pass a baseline id to see that snapshot. */
+        get: operations["get-master-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Compare two baselines (left and right are a baseline id or a baseline name, or current) or two versions of one kind (kind, leftVersion, rightVersion). An id is tried first, then the name. */
+        get: operations["compare-master-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Submit a markdown master-document version. A file uses the upload operation. */
+        post: operations["submit-master-doc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/{kind}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Send header X-Guanka-Upload: 1 and a multipart form with file, note, and requirements. A request without that header is rejected with 403 before this schema is checked. */
+        post: operations["upload-master-doc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/master-docs/{kind}/versions/{number}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Download one master-document version. HTML is an attachment and is not executed on this site. Images and PDF open inline. */
+        get: operations["download-master-doc"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -278,6 +1186,66 @@ export interface paths {
         patch: operations["update-member"];
         trace?: never;
     };
+    "/api/projects/{project}/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Onboarding window
+         * @description Progress of an existing project being brought in: repository sync, imported requirements, backfilled phases, and external dependencies. instructions is the text to give an AI. allowedActions includes backfill and finish while a person who manages the project still has the window open, and download for anyone who can view it.
+         */
+        get: operations["get-onboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/onboarding/backfill": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record phases that already passed
+         * @description A person who manages the project marks phases passed without a review, while onboarding is open. Each item needs the real pass date, the evidence, and rowVersion. The batch is all or nothing. An AI cannot call it. After onboarding ends the response is 409 ONBOARDING_CLOSED.
+         */
+        post: operations["backfill-phases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/onboarding/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * End onboarding
+         * @description Closes the window. Further backfill is refused. The request body is an empty object.
+         */
+        post: operations["finish-onboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/phases": {
         parameters: {
             query?: never;
@@ -310,6 +1278,130 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repository binding
+         * @description Returns the bound repository. bound is false when none is saved. The credential and the webhook secret are not included.
+         */
+        get: operations["get-repo"];
+        /**
+         * Bind or update the repository
+         * @description Saves the address, branch, document directory, and convention. An empty credential keeps the stored one. The webhook secret is returned only when it is created or rotated.
+         */
+        put: operations["put-repo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repository documents
+         * @description Lists indexed files and open spec findings. Findings for a path that is not a file are returned separately.
+         */
+        get: operations["list-repo-docs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-docs/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One repository document
+         * @description Markdown is returned as sanitized HTML. An HTML prototype is not returned as HTML; use previewUrl when prototype preview is configured, or downloadUrl.
+         */
+        get: operations["get-repo-doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-docs/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a repository file
+         * @description Images other than SVG are shown inline. HTML and other files are downloads. A certificate or password file is refused.
+         */
+        get: operations["download-repo-doc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the repository template
+         * @description A zip with the document directories, the board README, AGENTS.md, and .mcp.json. The token placeholder is ${GUANKA_TOKEN}. Anyone who can view the project can download it, including after onboarding ends.
+         */
+        get: operations["download-repo-template"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/repo/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync the repository now
+         * @description Fetches the configured branch, indexes changed documents, and refreshes the spec check. A guest cannot call it. Nothing is synced when the project is paused.
+         */
+        post: operations["sync-repo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/requirements": {
         parameters: {
             query?: never;
@@ -320,6 +1412,55 @@ export interface paths {
         get: operations["list-requirements"];
         put?: never;
         post: operations["create-requirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-requirements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/batch-move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["batch-move-requirements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/start-next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** @description Start each requirement's current phase when it has not started. Requirements that cannot start are listed. The others still start. */
+        post: operations["start-next-phases"];
         delete?: never;
         options?: never;
         head?: never;
@@ -340,6 +1481,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update-requirement"];
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["move-requirement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{project}/requirements/{req}/phases/{phase}/skip": {
@@ -368,6 +1525,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["start-phase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/rank": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["rank-requirement"];
         delete?: never;
         options?: never;
         head?: never;
@@ -422,6 +1595,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/reviews/{reviewId}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Printable HTML acceptance form, with signature and date lines. */
+        get: operations["get-review-report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/reviews/{reviewId}/votes": {
         parameters: {
             query?: never;
@@ -454,6 +1644,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/settings/methodology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-methodology"];
+        put: operations["update-methodology"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-sprints"];
+        put?: never;
+        post: operations["create-sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-sprint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-sprint"];
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sprint-actions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/burndown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sprint-burndown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["close-sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sprint-items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sprint-plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["sprint-review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/sprints/{sprintId}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["start-sprint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/task-imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview-task-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/task-imports/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["commit-task-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/tasks": {
         parameters: {
             query?: never;
@@ -464,6 +1846,54 @@ export interface paths {
         get: operations["list-tasks"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-tasks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-task"];
+        trace?: never;
+    };
+    "/api/projects/{project}/tasks/{taskId}/assign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["assign-task"];
         delete?: never;
         options?: never;
         head?: never;
@@ -518,6 +1948,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/tasks/{taskId}/efforts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-efforts"];
+        put?: never;
+        post: operations["log-effort"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/tasks/{taskId}/release": {
         parameters: {
             query?: never;
@@ -528,6 +1974,118 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["release-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-gaps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-test-gaps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-test-runs"];
+        put?: never;
+        post: operations["create-test-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-test-run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["update-test-run"];
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["add-run-cases"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/cases/{case}/bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["file-run-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["complete-test-run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/test-runs/{run}/results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["record-run-results"];
         delete?: never;
         options?: never;
         head?: never;
@@ -566,6 +2124,40 @@ export interface paths {
         patch: operations["update-version"];
         trace?: never;
     };
+    "/api/projects/{project}/versions/{version}/delivery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description JSON delivery list. format=html and format=csv are files served beside this operation; any other format is 422. */
+        get: operations["get-delivery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/versions/{version}/plan-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description Plan adjustments for one version, newest first. The first date on a phase is the baseline and is not listed. */
+        get: operations["list-plan-changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/versions/{version}/tasks": {
         parameters: {
             query?: never;
@@ -576,6 +2168,26 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["create-version-task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project templates
+         * @description The installed project templates. A new project uses zh-CN when it does not name one.
+         */
+        get: operations["list-templates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -598,7 +2210,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/users/{userId}": {
+    "/api/users/batch": {
         parameters: {
             query?: never;
             header?: never;
@@ -607,11 +2219,43 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        post: operations["batch-users"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-user"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         patch: operations["update-user"];
+        trace?: never;
+    };
+    "/api/users/{userId}/projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-user-projects"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
 }
@@ -629,6 +2273,28 @@ export interface components {
             ownerName: string;
             role: string;
         };
+        AccessInput: {
+            allowEveryone: boolean;
+        };
+        AccessSettings: {
+            allowEveryone: boolean;
+            saved: boolean;
+        };
+        AccountProject: {
+            code: string;
+            id: string;
+            name: string;
+            role: string;
+            status: string;
+        };
+        ActiveSprint: {
+            code: string;
+            id: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            openTasks: number;
+        };
         Activity: {
             action: string;
             actorKind: string;
@@ -637,22 +2303,69 @@ export interface components {
             createdAt: string;
             id: string;
             label: string;
+            note?: components["schemas"]["ActivityNote"];
             objectId?: string;
             objectType: string;
             ownerName?: string;
+            project?: string;
+        };
+        ActivityNote: {
+            comment?: string;
+            conclusion?: string;
+            /** Format: int64 */
+            count?: number;
+            ok?: boolean;
+            phase?: string;
+            reason?: string;
+            status?: string;
         };
         "Add-commentRequest": {
             body: string;
             target: string;
         };
         "Add-decisionRequest": {
-            impact: string;
+            impact?: string;
             reason: string;
             summary: string;
         };
         "Add-memberRequest": {
             email: string;
             role: string;
+        };
+        "Add-run-casesRequest": {
+            cases?: string[];
+            requirement?: string;
+        };
+        "Assign-bugsRequest": {
+            agentId?: string;
+            items: components["schemas"]["BugChangeBody"][];
+            userId?: string;
+        };
+        "Assign-taskRequest": {
+            /** @description AI to assign. Omit to assign a person instead. */
+            agentId?: string;
+            /** @description Person to assign. Omit to assign an AI instead. */
+            userId?: string;
+        };
+        Attachment: {
+            contentType: string;
+            createdAt: string;
+            filename: string;
+            id: string;
+            objectId: string;
+            objectType: string;
+            /** Format: int64 */
+            sizeBytes: number;
+            uploaderName: string;
+        };
+        AuthOptions: {
+            allowSignup: boolean;
+            oidcButtonText: string;
+            oidcEnabled: boolean;
+            systemName: string;
+        };
+        "Backfill-phasesRequest": {
+            items: components["schemas"]["Item"][];
         };
         Ballot: {
             checks: components["schemas"]["Check"][];
@@ -663,7 +2376,38 @@ export interface components {
             name: string;
             userId: string;
         };
+        BaselineBody: {
+            /** @description Baseline name, unique in the project. */
+            name: string;
+            /** @description Version code. Omit to use the latest open version. */
+            version?: string;
+        };
+        BaselineView: {
+            actor: components["schemas"]["MasterActor"];
+            at: string;
+            docs: components["schemas"]["MasterRef"][];
+            id: string;
+            name: string;
+            trigger: string;
+            version: string;
+        };
+        "Batch-usersRequest": {
+            password: string;
+            text: string;
+        };
+        BatchLine: {
+            code?: string;
+            email?: string;
+            /** Format: int64 */
+            line: number;
+            ok: boolean;
+        };
         Blocker: {
+            dependencyAgreedOn?: string;
+            dependencyArrived?: boolean;
+            dependencyId?: string;
+            dependencyName?: string;
+            dependencyStatus?: string;
             id: string;
             requirements: string[];
             startedOn: string;
@@ -674,31 +2418,200 @@ export interface components {
         Board: {
             blockers: components["schemas"]["Blocker"][];
             currentPhase: string;
+            dependencies: components["schemas"]["DependencyRef"][];
+            deployments: components["schemas"]["Deployment"][];
+            environments: components["schemas"]["BoardEnvironment"][];
             gates: components["schemas"]["Gate"][];
             /** Format: int64 */
+            lintOpen: number;
+            /** Format: int64 */
             pendingMine: number;
+            repoBound: boolean;
             requirements: components["schemas"]["BoardRow"][];
             version: components["schemas"]["Version"];
             versions: components["schemas"]["Version"][];
         };
+        BoardCredential: {
+            id: string;
+            kind: string;
+            name: string;
+        };
+        BoardEnvironment: {
+            credentials: components["schemas"]["BoardCredential"][];
+            deployedCommit: string;
+            deployedVersion: string;
+            id: string;
+            name: string;
+            note: string;
+            purpose: string;
+            url: string;
+        };
         BoardRow: {
+            appendReason?: string;
+            appended: boolean;
             blocker: string;
             code: string;
             name: string;
+            noAcceptance?: boolean;
+            ownerId?: string;
+            ownerName?: string;
             phases: string[];
+            rejection?: components["schemas"]["Rejection"];
             /** Format: int64 */
             taskDone: number;
             /** Format: int64 */
             taskTotal: number;
+        };
+        "BodyStruct { Items ListAccountProject \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["AccountProject"][];
+        };
+        "BodyStruct { Items ListBatchLine \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["BatchLine"][];
+        };
+        "BodyStruct { Items ListDepartment \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["Department"][];
+        };
+        "BodyStruct { Items ListDepartmentMember \"json:\\\"items\\\"\" }Body": {
+            items: components["schemas"]["DepartmentMember"][];
+        };
+        "BodyStruct { Sent bool \"json:\\\"sent\\\"\" }Body": {
+            sent: boolean;
+        };
+        Bug: {
+            /** Format: int64 */
+            activations: number;
+            allowedActions: string[];
+            assigneeId?: string;
+            assigneeKind?: string;
+            assigneeName?: string;
+            assigneeOwner?: string;
+            closedAt?: string;
+            closerName?: string;
+            code: string;
+            createdAt: string;
+            dueOn?: string;
+            duplicateOf?: string;
+            id: string;
+            kind: string;
+            /** Format: int64 */
+            priority: number;
+            reporterId?: string;
+            reporterKind: string;
+            reporterName?: string;
+            reporterOwner?: string;
+            requirement?: string;
+            resolution?: string;
+            resolvedAt?: string;
+            resolverKind?: string;
+            resolverName?: string;
+            resolverOwner?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            /** Format: int64 */
+            severity: number;
+            sourceCase?: string;
+            sprint?: string;
+            status: string;
+            steps?: string;
+            stepsHtml?: string;
+            task?: string;
+            title: string;
+            updatedAt: string;
+            version?: string;
+        };
+        BugAssignBody: {
+            agentId?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            userId?: string;
+        };
+        BugBody: {
+            agentId?: string;
+            dueOn?: string;
+            kind?: string;
+            /** Format: int64 */
+            priority?: number;
+            requirement?: string;
+            /** Format: int64 */
+            rowVersion?: number;
+            /** Format: int64 */
+            severity?: number;
+            steps?: string;
+            task?: string;
+            title: string;
+            userId?: string;
+            version?: string;
+        };
+        BugChangeBody: {
+            code: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        BugResolveBody: {
+            duplicateOf?: string;
+            resolution: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        BurndownPoint: {
+            day: string;
+            /** Format: double */
+            remainingHours: number;
+            /** Format: int64 */
+            remainingTasks: number;
         };
         "Cancel-taskRequest": {
             reason: string;
             /** Format: int64 */
             rowVersion: number;
         };
+        CaseBody: {
+            kind?: string;
+            precondition?: string;
+            /** Format: int64 */
+            priority?: number;
+            requirement: string;
+            /** Format: int64 */
+            rowVersion?: number;
+            status?: string;
+            steps: components["schemas"]["CaseStepBody"][];
+            title: string;
+        };
+        CaseExecution: {
+            actual?: string;
+            bug?: string;
+            executedAt?: string;
+            executorKind?: string;
+            executorName?: string;
+            executorOwner?: string;
+            result: string;
+            run: string;
+            steps: components["schemas"]["CaseStep"][];
+        };
+        CaseStep: {
+            action: string;
+            expected: string;
+        };
+        CaseStepBody: {
+            action: string;
+            expected: string;
+        };
+        "Change-passwordRequest": {
+            oldPassword: string;
+            password: string;
+        };
         Check: {
             result: string;
             text: string;
+        };
+        "Close-bugRequest": {
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        "Close-sprintRequest": {
+            move?: string;
+            /** Format: int64 */
+            rowVersion: number;
         };
         Comment: {
             authorKind: string;
@@ -710,28 +2623,178 @@ export interface components {
             ownerName?: string;
         };
         "Complete-taskRequest": {
+            /** @description 测试命令和结果、提交号 */
             evidence: string;
         };
-        "Create-agentRequest": {
-            kind: string;
+        CoverageRow: {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            caseCount: number;
+            /** Format: int64 */
+            failed: number;
             name: string;
-            ownerId: string;
-            role: string;
+            /** Format: int64 */
+            notRun: number;
+            /** Format: int64 */
+            passed: number;
+            requirement: string;
+            /** Format: int64 */
+            skipped: number;
+        };
+        "Create-agentRequest": {
+            /** @description claude, codex or other. Defaults to claude. */
+            kind?: string;
+            name: string;
+            /** @description Person responsible for this AI. Omit to use the caller. */
+            ownerId?: string;
+            /** @description Project role. Defaults to developer. */
+            role?: string;
+        };
+        "Create-departmentRequest": {
+            leaderId?: string;
+            name: string;
+            parentId?: string;
+            /** Format: int64 */
+            sortOrder?: number;
         };
         "Create-projectRequest": {
             code: string;
+            departmentId?: string;
+            /** @description YYYY-MM-DD. Empty means none. */
+            endsOn?: string;
             name: string;
+            /** @description Open the onboarding window so passed phases can be recorded. */
+            onboarding?: boolean;
+            /** @description Person responsible for the project. Empty means the caller. Must be an active user. */
+            ownerId?: string;
+            /** @description YYYY-MM-DD. Empty means none. */
+            startsOn?: string;
+            summary?: string;
+            /** @description Project template id. Empty uses zh-CN. */
+            template?: string;
+        };
+        "Create-sprintRequest": {
+            endsOn?: string;
+            goal?: string;
+            name: string;
+            startsOn?: string;
+            version?: string;
         };
         "Create-userRequest": {
+            departmentId?: string;
             email: string;
-            isAdmin: boolean;
+            globalRole?: string;
+            isAdmin?: boolean;
+            jobTitle?: string;
             name: string;
             password: string;
+            phone?: string;
+        };
+        CreateRequirementBody: {
+            acceptance?: string;
+            /** @description Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none. */
+            affectedDocs?: string[];
+            body?: string;
+            clearConfirmed?: boolean;
+            clearPoints?: boolean;
+            confirmVia?: string;
+            confirmedAt?: string;
+            confirmedBy?: string;
+            /** @description http(s) URL or a relative path. Omit to use a suggested path. */
+            docPath?: string;
+            /** @description change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides. */
+            join?: string;
+            /** @description Short name */
+            name: string;
+            /** @description Owner user id. Omit for none. */
+            ownerId?: string;
+            /** @description Put the requirement in the backlog instead of a version. */
+            pool?: boolean;
+            /** @description low, medium or high. Defaults to medium. */
+            priority?: string;
+            raisedBy?: string;
+            /** @description Required when join is change. */
+            reason?: string;
+            /** @description Code of the original requirement. Send it with relation to link a supplement or a change in this same call. */
+            related?: string;
+            /** @description supplement or change. Required together with related. */
+            relation?: string;
+            source?: string;
+            /** Format: double */
+            storyPoints?: number;
+            /** @description Version code. Omit to use the default open version. Ignored when pool is true. */
+            version?: string;
+        };
+        CreateVersionBody: {
+            /** @description Version code */
+            code: string;
+            /** @description Planned YYYY-MM-DD for each phase. The first date on a phase is its baseline. */
+            dates?: {
+                [key: string]: string;
+            };
+            /** @description Ignored on create. The first dates do not need a reason. */
+            reason?: string;
+            /** @description What this version covers */
+            scope?: string;
+            /** @description Ignored on create. The version starts open. */
+            status?: string;
         };
         CreatedAgent: {
             agent: components["schemas"]["AIAgent"];
             mcpJson: string;
             token: string;
+        };
+        Credential: {
+            allowAi: boolean;
+            allowedActions: string[];
+            dependencyId?: string;
+            environmentId?: string;
+            fileName?: string;
+            grants: components["schemas"]["CredentialGrant"][];
+            id: string;
+            kind: string;
+            name: string;
+            purpose: string;
+            /** Format: int64 */
+            rowVersion: number;
+            storage: string;
+            updatedAt: string;
+        };
+        CredentialBody: {
+            /** @description Only a test secret may allow an AI to read it. */
+            allowAi?: boolean;
+            dependencyId?: string;
+            environmentId?: string;
+            /** @description Base64 file. Stored encrypted. Not returned by the list. */
+            file?: string;
+            fileName?: string;
+            /** @description password, certificate, or key. */
+            kind: string;
+            name: string;
+            /** @description test or production. */
+            purpose: string;
+            /** @description Text secret. Do not send this together with a file. */
+            secret?: string;
+        };
+        CredentialGrant: {
+            name: string;
+            userId: string;
+        };
+        CredentialPatchBody: {
+            allowAi?: boolean;
+            file?: string;
+            fileName?: string;
+            kind?: string;
+            name?: string;
+            purpose?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            secret?: string;
+        };
+        CsvFile: {
+            body: string;
+            filename: string;
         };
         Decision: {
             decidedBy: string;
@@ -740,6 +2803,372 @@ export interface components {
             impact: string;
             reason: string;
             summary: string;
+        };
+        DeliveredReq: {
+            code: string;
+            name: string;
+            version: string;
+        };
+        Delivery: {
+            baseline: components["schemas"]["DeliveryBaseline"];
+            baselineLine: string;
+            /** Format: int64 */
+            inProgress: number;
+            items: components["schemas"]["DeliveryItem"][];
+            leftovers: components["schemas"]["DeliveryLeftover"];
+            phases: components["schemas"]["PhasePlan"][];
+            project: string;
+            projectName: string;
+            /** Format: int64 */
+            released: number;
+            removed: components["schemas"]["DeliveryRemoval"][];
+            scope: string;
+            /** Format: int64 */
+            skipped: number;
+            status: string;
+            version: string;
+        };
+        DeliveryBaseline: {
+            at: string;
+            docs: components["schemas"]["MasterRef"][];
+            id: string;
+            name: string;
+        };
+        DeliveryBoundary: {
+            deadline?: string;
+            kind: string;
+            name?: string;
+            needed?: string;
+            note?: string;
+            party?: string;
+            phase?: string;
+            status?: string;
+            summary?: string;
+            text: string;
+            waitingOn?: string;
+        };
+        DeliveryDeploy: {
+            at: string;
+            environment: string;
+            purpose: string;
+        };
+        DeliveryItem: {
+            appendReason?: string;
+            appended: boolean;
+            backfill?: string;
+            boundaries: components["schemas"]["DeliveryBoundary"][];
+            /** Format: int64 */
+            caseCount: number;
+            class: string;
+            code: string;
+            deployments: components["schemas"]["DeliveryDeploy"][];
+            /** Format: int64 */
+            doneTasks: number;
+            evidence: string[];
+            /** Format: int64 */
+            failed: number;
+            links: string[];
+            name: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            phases: components["schemas"]["DeliveryPhase"][];
+        };
+        DeliveryLeftover: {
+            bugs: components["schemas"]["DeliveryNamed"][];
+            dependencies: components["schemas"]["DeliveryNamed"][];
+            openRequirements: components["schemas"]["DeliveryOpenRequirement"][];
+            removed: components["schemas"]["DeliveryRemoval"][];
+        };
+        DeliveryNamed: {
+            code?: string;
+            name: string;
+            status?: string;
+        };
+        DeliveryOpenRequirement: {
+            code: string;
+            name: string;
+            phase: string;
+            status: string;
+        };
+        DeliveryPhase: {
+            passedOn?: string;
+            phase: string;
+            status: string;
+        };
+        DeliveryRemoval: {
+            at: string;
+            code: string;
+            name: string;
+            reason: string;
+            to: string;
+        };
+        Department: {
+            id: string;
+            leaderId?: string;
+            leaderName?: string;
+            name: string;
+            parentId?: string;
+            /** Format: int64 */
+            sortOrder: number;
+            /** Format: int64 */
+            userCount: number;
+        };
+        DepartmentMember: {
+            email: string;
+            globalRole: string;
+            id: string;
+            jobTitle?: string;
+            name: string;
+            status: string;
+        };
+        Dependency: {
+            agreedOn?: string;
+            allowedActions: string[];
+            blockers: components["schemas"]["DependencyBlocker"][];
+            contact: string;
+            createdAt: string;
+            credentials: components["schemas"]["Credential"][];
+            id: string;
+            kind: string;
+            name: string;
+            needed: string;
+            overdue?: boolean;
+            /** Format: int64 */
+            overdueDays?: number;
+            ownerId?: string;
+            ownerName?: string;
+            party: string;
+            progress: string;
+            requirements: components["schemas"]["DependencyRequirement"][];
+            /** Format: int64 */
+            rowVersion: number;
+            skipReason?: string;
+            status: string;
+            updatedAt: string;
+            verifyNote?: string;
+        };
+        DependencyBlocker: {
+            id: string;
+            requirements: components["schemas"]["DependencyRequirement"][];
+            status: string;
+            summary: string;
+        };
+        DependencyBody: {
+            /** @description YYYY-MM-DD. The day the other party promised to provide or finish this. Empty is allowed. */
+            agreedOn?: string;
+            /** @description A person and how to reach them. Do not put passwords here. */
+            contact?: string;
+            /** @description payment, invoice, hardware, system, data, or other. */
+            kind: string;
+            name: string;
+            /** @description What the other party still has to provide. */
+            needed?: string;
+            ownerId?: string;
+            /** @description The other organisation. Do not put passwords here. */
+            party: string;
+            /** @description What has already been done. */
+            progress?: string;
+            /** @description Requirement codes in this project. */
+            requirements?: string[];
+            /** @description Required when status is wont. */
+            skipReason?: string;
+            /** @description waiting, received, developing, integrating, done, or wont. Defaults to waiting. */
+            status?: string;
+            /** @description Required when status is done. */
+            verifyNote?: string;
+        };
+        DependencyPatchBody: {
+            /** @description YYYY-MM-DD. Empty clears the agreed date. */
+            agreedOn?: string;
+            contact?: string;
+            /** @description payment, invoice, hardware, system, data, or other. */
+            kind?: string;
+            name?: string;
+            needed?: string;
+            /** @description Empty string clears the owner. */
+            ownerId?: string;
+            party?: string;
+            progress?: string;
+            /** @description Replaces the linked requirements. Empty clears them. */
+            requirements?: string[];
+            /** Format: int64 */
+            rowVersion: number;
+            skipReason?: string;
+            /** @description waiting, received, developing, integrating, done, or wont. */
+            status?: string;
+            verifyNote?: string;
+        };
+        DependencyRef: {
+            agreedOn?: string;
+            id: string;
+            kind: string;
+            name: string;
+            needed: string;
+            overdue?: boolean;
+            /** Format: int64 */
+            overdueDays?: number;
+            party: string;
+            status: string;
+        };
+        DependencyRequirement: {
+            code: string;
+            name: string;
+        };
+        Deployment: {
+            actorKind: string;
+            actorName?: string;
+            actorOwner?: string;
+            commit: string;
+            deployedAt: string;
+            environment: string;
+            environmentId: string;
+            id: string;
+            note?: string;
+            purpose: string;
+            requirements: components["schemas"]["DeploymentRequirement"][];
+            result: string;
+            version?: string;
+        };
+        DeploymentBody: {
+            /** @description Commit id or package name. */
+            commit: string;
+            /** @description When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now. */
+            deployedAt?: string;
+            environmentId: string;
+            note?: string;
+            /** @description Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none. */
+            requirements?: string[];
+            /** @description success, failed, or rolled_back. */
+            result: string;
+            /** @description Version code. Empty records a release with no version. A closed version is still accepted. */
+            version?: string;
+        };
+        DeploymentRequirement: {
+            code: string;
+            name: string;
+        };
+        Desk: {
+            activity: components["schemas"]["Activity"][];
+            counts: components["schemas"]["DeskCounts"];
+            groups: components["schemas"]["WorkGroup"][];
+            projects: components["schemas"]["Project"][];
+        };
+        DeskCounts: {
+            /** Format: int64 */
+            agentTasks: number;
+            /** Format: int64 */
+            blockers: number;
+            /** Format: int64 */
+            bugs: number;
+            /** Format: int64 */
+            cases: number;
+            /** Format: int64 */
+            claimable: number;
+            /** Format: int64 */
+            reviews: number;
+            /** Format: int64 */
+            tasks: number;
+        };
+        Doc: {
+            body: string;
+            html: string;
+            id: string;
+            path: string;
+            requirements: components["schemas"]["DocRef"][];
+            /** Format: int64 */
+            rowVersion: number;
+            title: string;
+            updatedAt: string;
+        };
+        DocBody: {
+            body: string;
+            path: string;
+            title: string;
+        };
+        DocCompare: {
+            left: components["schemas"]["DocVersion"];
+            right: components["schemas"]["DocVersion"];
+        };
+        DocPatch: {
+            body: string;
+            path: string;
+            /** Format: int64 */
+            rowVersion: number;
+            title: string;
+        };
+        DocPreview: {
+            html: string;
+        };
+        DocRef: {
+            code: string;
+            name: string;
+        };
+        DocSummary: {
+            id: string;
+            path: string;
+            title: string;
+            updatedAt: string;
+        };
+        DocVersion: {
+            createdAt: string;
+            editorName: string;
+            html?: string;
+            /** Format: int64 */
+            number: number;
+            title: string;
+        };
+        Effort: {
+            actorKind: string;
+            actorName: string;
+            actorOwner?: string;
+            /** Format: double */
+            hours: number;
+            id: string;
+            note: string;
+            /** Format: double */
+            remainingHours?: number;
+            spentOn: string;
+        };
+        Environment: {
+            allowedActions: string[];
+            credentials: components["schemas"]["Credential"][];
+            deployedCommit?: string;
+            deployedVersion?: string;
+            id: string;
+            lastDeployedAt?: string;
+            lastResult?: string;
+            name: string;
+            note: string;
+            ownerId?: string;
+            ownerName?: string;
+            purpose: string;
+            /** Format: int64 */
+            rowVersion: number;
+            url: string;
+        };
+        EnvironmentBody: {
+            name: string;
+            /** @description How to sign in, without the password. */
+            note?: string;
+            ownerId?: string;
+            /** @description development, test, acceptance, or production. */
+            purpose: string;
+            /** @description An http or https address. Empty is allowed. Do not put a password here. */
+            url?: string;
+        };
+        EnvironmentPatchBody: {
+            name?: string;
+            note?: string;
+            /** @description Empty string clears the owner. */
+            ownerId?: string;
+            purpose?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            url?: string;
         };
         ErrorBody: {
             error: components["schemas"]["ErrorInfo"];
@@ -760,12 +3189,46 @@ export interface components {
             /** @description Human-readable explanation */
             message: string;
         };
+        FileBugBody: {
+            /**
+             * Format: int64
+             * @description Required. 1 fatal, 2 severe, 3 normal, 4 minor. Levels 1 and 2 block the testing gate.
+             */
+            severity: number;
+        };
         Gate: {
+            /** Format: int64 */
+            appended: number;
             approvers: string[];
+            /** Format: int64 */
+            passed: number;
             passedOn: string;
             phase: string;
             plannedOn: string;
             status: string;
+            /** Format: int64 */
+            total: number;
+        };
+        GatePhase: {
+            criteria: string[];
+            phase: string;
+        };
+        GateSettings: {
+            phases: components["schemas"]["GatePhase"][];
+            saved: boolean;
+        };
+        GeneralInput: {
+            companyName: string;
+            systemName: string;
+        };
+        GeneralSettings: {
+            companyName: string;
+            saved: boolean;
+            systemName: string;
+        };
+        GrantBody: {
+            /** @description Replaces grants. Empty leaves only the project manager. Duplicates are ignored. */
+            userIds: string[];
         };
         HealthBody: {
             /**
@@ -775,12 +3238,140 @@ export interface components {
             status: "ok";
         };
         Item: {
-            links: string[];
+            /** @description Why this phase counts as passed. At most 500 characters. */
+            evidence: string;
+            /**
+             * Format: date
+             * @description YYYY-MM-DD. The day the phase actually passed.
+             */
+            passedOn: string;
+            phase: string;
             requirement: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        Item1: {
+            /** @description Artifact links for this requirement. Omit for none. */
+            links?: string[];
+            requirement: string;
+        };
+        JobFailure: {
+            /** Format: date-time */
+            at: string;
+            error: string;
+            id: string;
+            kind: string;
+        };
+        "Log-effortRequest": {
+            /** Format: double */
+            hours: number;
+            note?: string;
+            /** Format: double */
+            remainingHours?: number;
+            /** @description YYYY-MM-DD. Omit to use today. */
+            spentOn?: string;
         };
         LoginRequest: {
             email: string;
             password: string;
+        };
+        LookupHit: {
+            code: string;
+            kind: string;
+            path: string;
+        };
+        MailInput: {
+            encryption: string;
+            from: string;
+            host: string;
+            password?: string;
+            /** Format: int64 */
+            port: number;
+            username: string;
+        };
+        MailSettings: {
+            encryption: string;
+            from: string;
+            host: string;
+            passwordSet: boolean;
+            /** Format: int64 */
+            port: number;
+            saved: boolean;
+            username: string;
+        };
+        MasterActor: {
+            kind: string;
+            name: string;
+            ownerName?: string;
+        };
+        MasterCompare: {
+            docs: components["schemas"]["MasterCompareDoc"][];
+            leftLabel: string;
+            requirements: components["schemas"]["ReqChange"][];
+            rightLabel: string;
+        };
+        MasterCompareDoc: {
+            kind: string;
+            left: components["schemas"]["MasterDocView"];
+            lines: components["schemas"]["MasterDiffLine"][];
+            right: components["schemas"]["MasterDocView"];
+        };
+        MasterDiffLine: {
+            op: string;
+            text: string;
+        };
+        MasterDocBody: {
+            /** @description Markdown source. */
+            body: string;
+            /** @description What changed. Required. */
+            note: string;
+            /** @description Requirement codes this version covers. */
+            requirements?: string[];
+        };
+        MasterDocView: {
+            body?: string;
+            createdAt: string;
+            downloadUrl?: string;
+            fileName?: string;
+            /** Format: int64 */
+            fileSize?: number;
+            format: string;
+            html?: string;
+            kind: string;
+            note: string;
+            previewUrl?: string;
+            requirements: string[];
+            submitter: components["schemas"]["MasterActor"];
+            /** Format: int64 */
+            version: number;
+        };
+        MasterHint: {
+            /** Format: int64 */
+            from: number;
+            kind: string;
+            state: string;
+            /** Format: int64 */
+            to: number;
+        };
+        MasterKindView: {
+            current: components["schemas"]["MasterDocView"];
+            history: components["schemas"]["MasterDocView"][];
+            kind: string;
+        };
+        MasterPage: {
+            allowedActions: string[];
+            baseline: components["schemas"]["BaselineView"];
+            baselines: components["schemas"]["BaselineView"][];
+            docs: components["schemas"]["MasterKindView"][];
+            prototypePreview: boolean;
+            requirements: components["schemas"]["ReqSet"];
+            testing: components["schemas"]["TestFact"][];
+            viewing: string;
+        };
+        MasterRef: {
+            kind: string;
+            /** Format: int64 */
+            version: number;
         };
         Member: {
             agentId?: string;
@@ -796,6 +3387,76 @@ export interface components {
             status: string;
             userId?: string;
         };
+        Methodology: {
+            digestAt: string;
+            digestEnabled: boolean;
+            /** Format: int64 */
+            reviewRemindDays: number;
+            skippedPhases: string[];
+            /** Format: int64 */
+            sprintDays: number;
+        };
+        MoveBody: {
+            /** @description Requirement codes. Required for a batch move. */
+            codes?: string[];
+            /** @description Required when the move enters or leaves a version that has passed the requirement gate. Only a project manager can make that move. */
+            reason?: string;
+            /** @description Target version. Omit or leave empty to move back to the backlog. */
+            version?: string;
+        };
+        OIDCInput: {
+            autoCreate: boolean;
+            buttonText: string;
+            clientId: string;
+            clientSecret?: string;
+            emailDomains: string[];
+            enabled: boolean;
+            issuer: string;
+        };
+        OIDCSettings: {
+            autoCreate: boolean;
+            buttonText: string;
+            callbackUrl: string;
+            clientId: string;
+            clientSecretSet: boolean;
+            emailDomains: string[];
+            enabled: boolean;
+            issuer: string;
+            saved: boolean;
+            secretUnreadable: boolean;
+        };
+        Onboarding: {
+            allowedActions: string[];
+            /** Format: int64 */
+            backfilledPhases: number;
+            /** Format: int64 */
+            dependencies: number;
+            /** Format: int64 */
+            importedRequirements: number;
+            instructions: string;
+            lastSyncAt?: string;
+            lastSyncOk: boolean;
+            onboarding: boolean;
+            publicUrl: string;
+            repoBound: boolean;
+            requirements: components["schemas"]["OnboardingRequirement"][];
+            template: string;
+        };
+        OnboardingPhase: {
+            backfilled: boolean;
+            passedOn?: string;
+            phase: string;
+            /** Format: int64 */
+            rowVersion: number;
+            status: string;
+        };
+        OnboardingRequirement: {
+            code: string;
+            name: string;
+            phases: components["schemas"]["OnboardingPhase"][];
+            source: string;
+            version: string;
+        };
         PageAIAgent: {
             items: components["schemas"]["AIAgent"][];
             /** Format: int64 */
@@ -806,8 +3467,18 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageAttachment: {
+            items: components["schemas"]["Attachment"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageBlocker: {
             items: components["schemas"]["Blocker"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageBug: {
+            items: components["schemas"]["Bug"][];
             /** Format: int64 */
             total: number;
         };
@@ -816,8 +3487,38 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageCoverageRow: {
+            items: components["schemas"]["CoverageRow"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageCredential: {
+            items: components["schemas"]["Credential"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageDecision: {
             items: components["schemas"]["Decision"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageDependency: {
+            items: components["schemas"]["Dependency"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageDeployment: {
+            items: components["schemas"]["Deployment"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageDocSummary: {
+            items: components["schemas"]["DocSummary"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageEnvironment: {
+            items: components["schemas"]["Environment"][];
             /** Format: int64 */
             total: number;
         };
@@ -826,8 +3527,8 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        PageProject: {
-            items: components["schemas"]["Project"][];
+        PagePlanChange: {
+            items: components["schemas"]["PlanChange"][];
             /** Format: int64 */
             total: number;
         };
@@ -841,8 +3542,28 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PageSprint: {
+            items: components["schemas"]["Sprint"][];
+            /** Format: int64 */
+            total: number;
+        };
         PageTask: {
             items: components["schemas"]["Task"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageTemplateItem: {
+            items: components["schemas"]["TemplateItem"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageTestCase: {
+            items: components["schemas"]["TestCase"][];
+            /** Format: int64 */
+            total: number;
+        };
+        PageTestRun: {
+            items: components["schemas"]["TestRun"][];
             /** Format: int64 */
             total: number;
         };
@@ -856,10 +3577,58 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
+        PatchRequirementBody: {
+            acceptance?: string;
+            /** @description Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none. Required when the relation is supplement or change. Omit to leave the declaration unchanged. */
+            affectedDocs?: string[];
+            body?: string;
+            clearConfirmed?: boolean;
+            clearPoints?: boolean;
+            confirmVia?: string;
+            confirmedAt?: string;
+            confirmedBy?: string;
+            /** @description New document path. An empty string restores the suggested path. Omit to leave it unchanged. */
+            docPath?: string;
+            /** @description New name. Omit to leave it unchanged. */
+            name?: string;
+            /** @description New owner user id. An empty string clears the owner. Omit to leave it unchanged. */
+            ownerId?: string;
+            /** @description Ignored. */
+            pool?: boolean;
+            /** @description low, medium or high. Omit to leave it unchanged. */
+            priority?: string;
+            raisedBy?: string;
+            related?: string;
+            relation?: string;
+            source?: string;
+            /** Format: double */
+            storyPoints?: number;
+            /** @description Ignored. Move the requirement to change its version. */
+            version?: string;
+        };
+        PatchVersionBody: {
+            /** @description Ignored. The code is in the path. */
+            code?: string;
+            /** @description Planned dates to set. An empty string clears that phase. Omit the map to leave dates unchanged. The first date on a phase is the baseline and needs no reason. A later change, including a clear, needs reason. */
+            dates?: {
+                [key: string]: string;
+            };
+            /** @description Why a planned date changed. Required after the baseline exists. At most 500 characters. */
+            reason?: string;
+            /** @description New scope. Omit to leave it unchanged. */
+            scope?: string;
+            /** @description open or closed. Omit to leave it unchanged. */
+            status?: string;
+        };
         PhaseChangeBody: {
-            force: boolean;
-            reason: string;
-            /** Format: int64 */
+            /** @description Open the phase even if the previous one has not passed. Defaults to false. */
+            force?: boolean;
+            /** @description Why the phase is being forced open or skipped. */
+            reason?: string;
+            /**
+             * Format: int64
+             * @description Required when skipping a phase. Optional when starting one.
+             */
             rowVersion?: number;
         };
         PhaseConfig: {
@@ -875,6 +3644,9 @@ export interface components {
             order: number;
         };
         PhasePlan: {
+            adjusted: boolean;
+            baselineOn: string;
+            passedOn?: string;
             phase: string;
             plannedOn: string;
         };
@@ -894,84 +3666,706 @@ export interface components {
             /** @description Every status a phase can have */
             statuses: ("not_started" | "in_progress" | "pending_review" | "passed" | "blocked" | "skipped")[];
         };
-        Project: {
+        PlanChange: {
+            action?: string;
+            changedBy: string;
+            createdAt: string;
+            fromKind?: string;
+            fromVersion?: string;
+            id: string;
+            kind: string;
+            newPlanned: string;
+            oldPlanned: string;
+            phase: string;
+            reason: string;
+            requirements?: string[];
+            toVersion?: string;
+        };
+        Portfolio: {
+            /** Format: int64 */
+            activeProjects: number;
+            items: components["schemas"]["PortfolioRow"][];
+            /** Format: int64 */
+            pendingReviews: number;
+            /** Format: int64 */
+            redProjects: number;
+            /** Format: int64 */
+            severeBugs: number;
+            /** Format: int64 */
+            total: number;
+        };
+        PortfolioRow: {
+            /** Format: int64 */
+            blockers: number;
             code: string;
+            currentPhase: string;
+            currentVersion: string;
+            departmentId?: string;
+            departmentName?: string;
+            health: string;
+            healthReasons: string[];
+            /** Format: date-time */
+            lastActivity?: string;
+            name: string;
+            /** Format: int64 */
+            overdueTasks: number;
+            ownerId: string;
+            ownerName: string;
+            /** Format: int64 */
+            pendingReviews: number;
+            phaseStatus: string;
+            /** Format: int64 */
+            requirementPassed: number;
+            /** Format: int64 */
+            requirementTotal: number;
+            /** Format: int64 */
+            severeBugs: number;
+            status: string;
+        };
+        "Preview-docRequest": {
+            text: string;
+        };
+        Project: {
+            allowedActions: string[];
+            code: string;
+            currentPhase: string;
+            currentVersion: string;
+            departmentId?: string;
+            departmentName?: string;
+            endsOn?: string;
+            health: string;
+            healthReasons: string[];
             id: string;
             myRole?: string;
+            /** Format: int64 */
+            myTodoCount: number;
             name: string;
+            onboarding: boolean;
+            ownerId: string;
+            ownerName: string;
+            startsOn?: string;
+            status: string;
+            summary?: string;
+            template: string;
+        };
+        ProjectPage: {
+            allowedActions: string[];
+            items: components["schemas"]["Project"][];
+            /** Format: int64 */
+            total: number;
+        };
+        "Put-settings-gatesRequest": {
+            phases: components["schemas"]["GatePhase"][];
+        };
+        "Rank-requirementRequest": {
+            /** Format: int64 */
+            index: number;
+        };
+        "Reactivate-bugRequest": {
+            reason: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        "Record-run-resultsRequest": {
+            items: components["schemas"]["ResultBody"][];
+        };
+        RegisterRequest: {
+            email: string;
+            name: string;
+            password: string;
+        };
+        Rejection: {
+            comments: string[];
+            date: string;
+            phase: string;
+            reviewId: string;
+        };
+        RepoBody: {
+            /** @description Branch to fetch. Defaults to main. */
+            branch?: string;
+            /**
+             * @description Directory convention, zh or en.
+             * @enum {string}
+             */
+            convention: "zh" | "en";
+            /** @description Token or deploy key. Empty on update keeps the stored value. It is encrypted and never returned. */
+            credential?: string;
+            /** @description Document directory inside the repository. Defaults to docs. */
+            docDir?: string;
+            /** @description Create a new webhook secret and return it once. */
+            rotateWebhook?: boolean;
+            /** @description http, https, or ssh address. Put a token in credential, not here. */
+            url: string;
+        };
+        RepoDoc: {
+            body: string;
+            downloadUrl: string;
+            html: string;
+            issues: components["schemas"]["RepoIssue"][];
+            kind: string;
+            path: string;
+            previewUrl: string;
+            requirements: components["schemas"]["DocRef"][];
+            title: string;
+        };
+        RepoDocItem: {
+            issues: components["schemas"]["RepoIssue"][];
+            kind: string;
+            path: string;
+            requirements: string[];
+            title: string;
+        };
+        RepoDocList: {
+            bound: boolean;
+            /** Format: int64 */
+            changed: number;
+            issues: components["schemas"]["RepoIssue"][];
+            items: components["schemas"]["RepoDocItem"][];
+            syncOk: boolean;
+            syncReason?: string;
+            /** Format: date-time */
+            syncedAt?: string;
+            /** Format: int64 */
+            total: number;
+        };
+        RepoHooks: {
+            gitea: string;
+            github: string;
+            gitlab: string;
+        };
+        RepoIssue: {
+            message: string;
+            path?: string;
+            rule: string;
+        };
+        RepoSync: {
+            /** Format: int64 */
+            changed: number;
+            commit?: string;
+            /** Format: int64 */
+            issues: number;
+            ok: boolean;
+            reason?: string;
+            /** Format: date-time */
+            syncedAt: string;
+        };
+        RepoView: {
+            allowedActions: string[];
+            bound: boolean;
+            branch?: string;
+            convention?: string;
+            credentialSet: boolean;
+            docDir?: string;
+            lastSync?: components["schemas"]["RepoSync"];
+            url?: string;
+            webhookSecret?: string;
+            webhookSecretSet: boolean;
+            webhooks: components["schemas"]["RepoHooks"];
         };
         "Report-blockerRequest": {
+            /** @description Optional external dependency this blocker is waiting on. */
+            dependencyId?: string;
             requirements: string[];
             summary: string;
-            waitingOn: string;
+            /** @description Who or what the work is waiting on. */
+            waitingOn?: string;
+        };
+        ReqChange: {
+            childrenAfter: string[];
+            childrenBefore: string[];
+            code: string;
+            kind: string;
+            name: string;
+            nameAfter?: string;
+            nameBefore?: string;
+            phaseAfter?: string;
+            phaseBefore?: string;
+            statusAfter?: string;
+            statusBefore?: string;
+        };
+        ReqNode: {
+            children: components["schemas"]["ReqNode"][];
+            code: string;
+            name: string;
+            phase: string;
+            relation?: string;
+            status: string;
+        };
+        ReqSet: {
+            delivered: components["schemas"]["DeliveredReq"][];
+            pool: components["schemas"]["ReqNode"][];
+            version: components["schemas"]["ReqNode"][];
         };
         "Request-reviewRequest": {
-            items: components["schemas"]["Item"][];
+            items: components["schemas"]["Item1"][];
             phase: string;
-            selfCheck: string;
-            version: string;
+            /** @description What the applicant checked before asking for review. */
+            selfCheck?: string;
+            /** @description Version code. Omit to use the default open version. */
+            version?: string;
         };
         Requirement: {
+            acceptance: string;
+            affectedDocs: string[];
+            appendReason?: string;
+            appended: boolean;
+            appendedAt?: string;
+            body: string;
+            bodyHtml: string;
+            bodyLocked: boolean;
+            children: components["schemas"]["RequirementLink"][];
             code: string;
+            confirmVia: string;
+            confirmedAt?: string;
+            confirmedBy: string;
+            createdAt: string;
+            currentPhase: string;
+            dependencies?: components["schemas"]["DependencyRef"][];
+            deployments?: components["schemas"]["RequirementDeployment"][];
             docPath: string;
             id: string;
             name: string;
             ownerId?: string;
             phases: components["schemas"]["PhaseState"][];
+            placementNote?: string;
             priority: string;
+            raisedBy: string;
+            related?: string;
+            relation?: string;
+            revisions: components["schemas"]["RequirementRevision"][];
+            /** Format: int64 */
+            sortOrder: number;
+            source: string;
+            /** Format: double */
+            storyPoints?: number;
+            /** Format: int64 */
+            taskCount: number;
+            updatedAt: string;
             version: string;
         };
-        RequirementBody: {
-            docPath: string;
+        RequirementDeployment: {
+            commit?: string;
+            deployedAt: string;
+            environment: string;
+        };
+        RequirementLink: {
+            code: string;
             name: string;
-            ownerId: string;
-            priority: string;
-            version: string;
+            relation: string;
+        };
+        RequirementRevision: {
+            acceptance: string;
+            /** Format: date-time */
+            at: string;
+            body: string;
+        };
+        "Resolve-bugsRequest": {
+            duplicateOf?: string;
+            items: components["schemas"]["BugChangeBody"][];
+            resolution: string;
+        };
+        ResultBody: {
+            actual?: string;
+            case: string;
+            fileBug?: boolean;
+            result: string;
+            /**
+             * Format: int64
+             * @description Required when fileBug is true. 1 to 4. Levels 1 and 2 block the testing gate.
+             */
+            severity?: number;
+        };
+        RevealedCredential: {
+            file?: string;
+            fileName?: string;
+            kind: string;
+            name: string;
+            secret?: string;
+            storage: string;
         };
         Review: {
             allowedActions: string[];
             applicantKind: string;
             applicantName: string;
+            approvedDocs: components["schemas"]["MasterRef"][];
+            approvedTesting: components["schemas"]["TestingFact"][];
             approvers: components["schemas"]["Ballot"][];
             /** Format: date-time */
             createdAt: string;
             criteria: string[];
+            currentDocs: components["schemas"]["MasterRef"][];
             deadline?: string;
             id: string;
             issues?: string;
             items: components["schemas"]["ReviewItem"][];
+            next?: components["schemas"]["ReviewNeighbor"];
             ownerName?: string;
             phase: string;
+            previous?: components["schemas"]["ReviewNeighbor"];
+            productionDeployments?: components["schemas"]["Deployment"][];
             selfCheck: string;
             status: string;
+            testGaps: components["schemas"]["TestGap"][];
+            testing: components["schemas"]["TestingFact"][];
             version: string;
         };
+        ReviewFile: {
+            commit?: string;
+            currentCommit?: string;
+            kind: string;
+            path: string;
+            status: string;
+            title: string;
+        };
         ReviewItem: {
+            files?: components["schemas"]["ReviewFile"][];
             links: string[];
+            masterDocHint?: components["schemas"]["MasterHint"];
             name: string;
+            noAcceptance?: boolean;
             requirement: string;
+            resolvedBugs?: string[];
+            /** Format: date-time */
+            syncFailedAt?: string;
+            /** Format: date-time */
+            syncedAt?: string;
+            tasks: components["schemas"]["ReviewTask"][];
+        };
+        ReviewNeighbor: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            status: string;
+        };
+        ReviewTask: {
+            assigneeKind?: string;
+            assigneeName?: string;
+            assigneeOwner?: string;
+            doneWhen: string;
+            evidence: string;
+            name: string;
+            ref: string;
+            status: string;
+        };
+        RunBody: {
+            endsOn?: string;
+            name: string;
+            ownerId?: string;
+            startsOn?: string;
+            version?: string;
+        };
+        RunCase: {
+            actual?: string;
+            allowedActions: string[];
+            bug?: string;
+            case: string;
+            executedAt?: string;
+            executorKind?: string;
+            executorName?: string;
+            executorOwner?: string;
+            precondition?: string;
+            requirement: string;
+            result: string;
+            steps: components["schemas"]["CaseStep"][];
+            title: string;
+        };
+        SignupInput: {
+            allowSignup: boolean;
+            emailDomains: string[];
+        };
+        SignupSettings: {
+            allowSignup: boolean;
+            emailDomains: string[];
+            forcedByEnv: boolean;
+            saved: boolean;
+        };
+        Sprint: {
+            actions: string;
+            code: string;
+            /** Format: int64 */
+            done: number;
+            endsOn: string;
+            /** Format: double */
+            estimateHours: number;
+            goal: string;
+            id: string;
+            improve: string;
+            name: string;
+            reviewNotes: string;
+            /** Format: int64 */
+            rowVersion: number;
+            startsOn: string;
+            status: string;
+            /** Format: int64 */
+            total: number;
+            version: string;
+            wentWell: string;
+        };
+        "Sprint-itemsRequest": {
+            addBugs?: string[];
+            addTasks?: string[];
+            removeBugs?: string[];
+            removeTasks?: string[];
+        };
+        SprintItem: {
+            assignee?: string;
+            blockReason?: string;
+            blocked?: boolean;
+            code: string;
+            /** Format: double */
+            estimateHours?: number;
+            id: string;
+            kind: string;
+            name: string;
+            phase?: string;
+            requirement?: string;
+            requirementName?: string;
+            status: string;
+        };
+        SprintPhaseReady: {
+            name: string;
+            phase: string;
+            ready: boolean;
+            requirement: string;
+            status: string;
+        };
+        SprintPlan: {
+            /** Format: double */
+            estimateHours: number;
+            people: string[];
+            scheduled: components["schemas"]["SprintItem"][];
+            unscheduled: components["schemas"]["SprintItem"][];
+        };
+        SprintReview: {
+            bugs: components["schemas"]["SprintItem"][];
+            notes: string;
+            phases: components["schemas"]["SprintPhaseReady"][];
+            tasks: components["schemas"]["SprintItem"][];
+        };
+        "Start-sprintRequest": {
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        StartFailure: {
+            code: string;
+            error: string;
+            status?: string;
+        };
+        StartNextBody: {
+            /** @description Requirement codes. */
+            codes: string[];
+        };
+        StartNextResult: {
+            failed: components["schemas"]["StartFailure"][];
+            started: components["schemas"]["Requirement"][];
+        };
+        SystemInfo: {
+            /** Format: int64 */
+            diskBytes: number;
+            /** Format: int64 */
+            failed: number;
+            /** Format: int64 */
+            migrationVersion: number;
+            prototypeUrl: string;
+            publicUrl: string;
+            /** Format: int64 */
+            queued: number;
+            recentFailures: components["schemas"]["JobFailure"][];
+            /** Format: int64 */
+            running: number;
+            version: string;
         };
         Task: {
             allowedActions: string[];
+            assigneeId?: string;
             assigneeKind?: string;
             assigneeName?: string;
+            assigneeOwner?: string;
             code: string;
             doneWhen: string;
+            dueOn?: string;
+            /** Format: double */
+            estimateHours?: number;
             evidence?: string;
             id: string;
             name: string;
+            overdue: boolean;
             phase: string;
+            /** Format: int64 */
+            priority: number;
             ref: string;
+            /** Format: double */
+            remainingHours?: number;
             requirement?: string;
             /** Format: int64 */
             rowVersion: number;
+            /** Format: double */
+            spentHours?: number;
+            sprint?: string;
             status: string;
             version: string;
         };
         TaskBody: {
-            doneWhen: string;
+            assigneeAgentId?: string;
+            assigneeUserId?: string;
+            /** @description How to tell the task is done. Omit if it is not known yet. */
+            doneWhen?: string;
+            dueOn?: string;
+            /** Format: double */
+            estimateHours?: number;
             name: string;
             phase: string;
+            /** Format: int64 */
+            priority?: number;
+        };
+        TaskImport: {
+            lines: components["schemas"]["TaskImportLine"][];
+            tasks: components["schemas"]["Task"][];
+        };
+        TaskImportBody: {
+            text: string;
+            version: string;
+        };
+        TaskImportLine: {
+            assignee: string;
+            doneWhen: string;
+            due: string;
+            estimate: string;
+            /** Format: int64 */
+            line: number;
+            name: string;
+            ok: boolean;
+            phase: string;
+            reason?: string;
+            requirement: string;
+        };
+        TaskPatchBody: {
+            clearDue?: boolean;
+            clearEstimate?: boolean;
+            dueOn?: string;
+            /** Format: double */
+            estimateHours?: number;
+            /** Format: int64 */
+            priority?: number;
+        };
+        TemplateItem: {
+            directory: string;
+            id: string;
+            name: string;
+        };
+        "Test-settings-mailRequest": {
+            to: string;
+        };
+        TestCase: {
+            allowedActions: string[];
+            bugs: string[];
+            code: string;
+            executions: components["schemas"]["CaseExecution"][];
+            id: string;
+            kind: string;
+            latestResult: string;
+            precondition?: string;
+            /** Format: int64 */
+            priority: number;
+            requirement: string;
+            /** Format: int64 */
+            rowVersion: number;
+            runResult?: string;
+            status: string;
+            steps: components["schemas"]["CaseStep"][];
+            title: string;
+            updatedAt: string;
+        };
+        TestFact: {
+            /** Format: int64 */
+            cases: number;
+            code: string;
+            /** Format: int64 */
+            failed: number;
+            name: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            run?: string;
+        };
+        TestGap: {
+            /** Format: int64 */
+            count?: number;
+            kind: string;
+            message: string;
+            requirement: string;
+        };
+        TestGapList: {
+            items: components["schemas"]["TestGap"][];
+        };
+        TestRun: {
+            allowedActions: string[];
+            /** Format: int64 */
+            blocked: number;
+            cases: components["schemas"]["RunCase"][];
+            code: string;
+            endsOn?: string;
+            /** Format: int64 */
+            executed: number;
+            /** Format: int64 */
+            failed: number;
+            id: string;
+            name: string;
+            ownerId: string;
+            ownerName: string;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            /** Format: int64 */
+            pending: number;
+            /** Format: int64 */
+            skipped: number;
+            startsOn?: string;
+            status: string;
+            /** Format: int64 */
+            total: number;
+            updatedAt: string;
+            version: string;
+        };
+        TestingFact: {
+            /** Format: int64 */
+            blocked: number;
+            /** Format: int64 */
+            caseCount: number;
+            /** Format: int64 */
+            executed: number;
+            /** Format: int64 */
+            failed: number;
+            name: string;
+            /** Format: int64 */
+            openBugs: number;
+            /** Format: int64 */
+            passRate: number;
+            /** Format: int64 */
+            passed: number;
+            /** Format: int64 */
+            pending: number;
+            requirement: string;
+            run?: string;
+            /** Format: int64 */
+            skipped: number;
+        };
+        "Update-departmentRequest": {
+            leaderId?: string;
+            name: string;
+            parentId?: string;
+            /** Format: int64 */
+            sortOrder?: number;
+        };
+        "Update-meRequest": {
+            emailNotify: boolean;
+            jobTitle?: string;
+            name: string;
+            phone?: string;
         };
         "Update-memberRequest": {
             role: string;
@@ -983,41 +4377,110 @@ export interface components {
             passRule: string;
         };
         "Update-projectRequest": {
-            name: string;
+            /** @description Empty clears the department. */
+            departmentId?: string;
+            /** @description YYYY-MM-DD. Empty clears the date. */
+            endsOn?: string;
+            name?: string;
+            /** @description An active human project manager of this project. */
+            ownerId?: string;
+            /** @description YYYY-MM-DD. Empty clears the date. */
+            startsOn?: string;
+            /** @description active, paused, or closed. */
+            status?: string;
+            summary?: string;
+        };
+        "Update-sprintRequest": {
+            actions?: string;
+            endsOn?: string;
+            goal?: string;
+            improve?: string;
+            name?: string;
+            reviewNotes?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            startsOn?: string;
+            wentWell?: string;
         };
         "Update-userRequest": {
+            departmentId?: string;
+            globalRole?: string;
             isAdmin?: boolean;
+            jobTitle?: string;
+            name?: string;
             password?: string;
+            phone?: string;
             status?: string;
+            unlock?: boolean;
         };
         User: {
+            departmentId?: string;
+            departmentName?: string;
             email: string;
+            emailNotify: boolean;
+            globalRole?: string;
             id: string;
             isAdmin: boolean;
+            jobTitle?: string;
+            /** Format: date-time */
+            lastLoginAt?: string;
+            locked: boolean;
+            mustChangePassword: boolean;
             name: string;
+            phone?: string;
             status: string;
         };
         Version: {
+            activeSprints?: components["schemas"]["ActiveSprint"][];
+            allowedActions: string[];
             code: string;
             id: string;
             phases: components["schemas"]["PhasePlan"][];
-            scope: string;
-            status: string;
-        };
-        VersionBody: {
-            code: string;
-            dates: {
-                [key: string]: string;
-            };
+            /** Format: int64 */
+            planChanges: number;
+            /** Format: int64 */
+            releasedCount: number;
+            /** Format: int64 */
+            requirementCount: number;
+            requirementPassed: boolean;
             scope: string;
             status: string;
         };
         "Vote-reviewRequest": {
-            checks: components["schemas"]["Check"][];
-            comment: string;
+            /** @description One judgment for each gate criterion. Omit when there are none. */
+            checks?: components["schemas"]["Check"][];
+            comment?: string;
+            /** @description pass, conditional or reject */
             conclusion: string;
-            deadline: string;
-            issues: string;
+            /** @description YYYY-MM-DD. Required when the conclusion is conditional. */
+            deadline?: string;
+            /** @description Required with deadline when the conclusion is conditional. */
+            issues?: string;
+        };
+        WorkGroup: {
+            items: components["schemas"]["WorkItem"][];
+            project: string;
+            projectName: string;
+        };
+        WorkItem: {
+            applicant?: string;
+            at?: string;
+            blockReason?: string;
+            blocked?: boolean;
+            code: string;
+            /** Format: int64 */
+            count?: number;
+            dueOn?: string;
+            id: string;
+            kind: string;
+            overdue: boolean;
+            phase?: string;
+            project: string;
+            projectName: string;
+            ref?: string;
+            status: string;
+            title: string;
+            version?: string;
         };
     };
     responses: never;
@@ -1028,6 +4491,478 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    "list-company-activity": {
+        parameters: {
+            query?: {
+                project?: string;
+                userId?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                from?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                to?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageActivity"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-settings-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-settings-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccessInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccessSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-settings-gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-settings-gates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Put-settings-gatesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-settings-general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-settings-general": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeneralInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeneralSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-settings-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-settings-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MailInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MailSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "test-settings-mail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Test-settings-mailRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Sent bool \"json:\\\"sent\\\"\" }Body"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-settings-oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-settings-oidc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OIDCInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OIDCSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-settings-signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-settings-signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SignupSettings"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;
@@ -1119,6 +5054,289 @@ export interface operations {
             };
         };
     };
+    "oidc-callback": {
+        parameters: {
+            query?: {
+                code?: string;
+                state?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                guanka_oidc?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Found */
+            302: {
+                headers: {
+                    Location?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "oidc-start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Found */
+            302: {
+                headers: {
+                    Location?: string;
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "auth-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthOptions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-departments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListDepartment \"json:\\\"items\\\"\" }Body"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-department": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create-departmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-department": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-department": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-departmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Department"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-department-members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                departmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListDepartmentMember \"json:\\\"items\\\"\" }Body"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "get-health": {
         parameters: {
             query?: never;
@@ -1136,6 +5354,99 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HealthBody"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-meRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Change-passwordRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -1177,9 +5488,14 @@ export interface operations {
             };
         };
     };
-    "list-projects": {
+    "my-desk": {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks. */
+                kind?: string;
+                /** @description current limits tasks to the active sprint. Claimable tasks are always the active sprint. */
+                sprint?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1192,7 +5508,83 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PageProject"];
+                    "application/json": components["schemas"]["Desk"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "project-portfolio": {
+        parameters: {
+            query?: {
+                /** @description active, paused, or closed. */
+                status?: string;
+                departmentId?: string;
+                ownerId?: string;
+                /** @description red, yellow, green, or none. */
+                health?: string;
+                /** @description Matches the project name or code. */
+                q?: string;
+                /** @description health, name, owner, department, status, version, phase, progress, blockers, pending, severe, overdue, or activity. */
+                sort?: string;
+                /** @description asc or desc. */
+                order?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Portfolio"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-projects": {
+        parameters: {
+            query?: {
+                /** @description active, paused, or closed. Empty lists every status. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectPage"];
                 };
             };
             /** @description Error */
@@ -1312,6 +5704,10 @@ export interface operations {
                 agentId?: string;
                 objectType?: string;
                 objectId?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                from?: string;
+                /** @description YYYY-MM-DD, inclusive, in the service time zone. */
+                to?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -1427,6 +5823,214 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-attachments": {
+        parameters: {
+            query?: {
+                objectType?: string;
+                objectId?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageAttachment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "upload-attachment": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must be 1. Missing or any other value is rejected with 403. */
+                "X-Guanka-Upload": "1";
+            };
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The file. Any media type is accepted.
+                     */
+                    file: string;
+                    /** @description Id of the object this file belongs to */
+                    objectId: string;
+                    /** @description requirement, task, bug, test_case, comment, doc, dependency, or review */
+                    objectType: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Attachment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-attachment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-backlog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BaselineBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BaselineView"];
+                };
             };
             /** @description Error */
             default: {
@@ -1573,6 +6177,594 @@ export interface operations {
             };
         };
     };
+    "assign-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assign-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "resolve-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Resolve-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-bugs": {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: string;
+                severity?: string;
+                priority?: string;
+                kind?: string;
+                assignee?: string;
+                reporter?: string;
+                version?: string;
+                requirement?: string;
+                sort?: string;
+                order?: string;
+                open?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "report-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-bugs": {
+        parameters: {
+            query?: {
+                search?: string;
+                status?: string;
+                severity?: string;
+                priority?: string;
+                kind?: string;
+                assignee?: string;
+                reporter?: string;
+                version?: string;
+                requirement?: string;
+                sort?: string;
+                order?: string;
+                open?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "assign-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugAssignBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "close-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Close-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "reactivate-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reactivate-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "resolve-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BugResolveBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "case-coverage": {
+        parameters: {
+            query?: {
+                version?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCoverageRow"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-cases": {
+        parameters: {
+            query?: {
+                search?: string;
+                requirement?: string;
+                kind?: string;
+                priority?: string;
+                status?: string;
+                sort?: string;
+                order?: string;
+                run?: string;
+                pending?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                case: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-case": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                case: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaseBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCase"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-comments": {
         parameters: {
             query?: {
@@ -1643,9 +6835,185 @@ export interface operations {
             };
         };
     };
+    "list-credentials": {
+        parameters: {
+            query?: {
+                environmentId?: string;
+                dependencyId?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CredentialPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "replace-credential-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Credential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "reveal-credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                credentialId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedCredential"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-decisions": {
         parameters: {
             query?: {
+                q?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -1700,6 +7068,790 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Decision"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-dependencies": {
+        parameters: {
+            query?: {
+                search?: string;
+                kind?: string;
+                status?: string;
+                owner?: string;
+                /** @description 1 keeps only unfinished dependencies. */
+                open?: string;
+                /** @description updated or name. */
+                sort?: string;
+                /** @description asc or desc. */
+                order?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-dependency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-dependency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                dependencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-dependency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                dependencyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DependencyPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Dependency"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-deployments": {
+        parameters: {
+            query?: {
+                environmentId?: string;
+                version?: string;
+                purpose?: string;
+                search?: string;
+                sort?: string;
+                order?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDeployment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "record-deployment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeploymentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deployment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageDocSummary"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "preview-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preview-docRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocPreview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DocPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Doc"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "compare-docs": {
+        parameters: {
+            query?: {
+                from?: number;
+                to?: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocCompare"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-doc-versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocVersion"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-environments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageEnvironment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-environment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                environmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EnvironmentPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Environment"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "lookup-code": {
+        parameters: {
+            query?: {
+                code?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LookupHit"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-master-docs": {
+        parameters: {
+            query?: {
+                /** @description Baseline id. Omit for the current page. */
+                baseline?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterPage"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "compare-master-docs": {
+        parameters: {
+            query?: {
+                /** @description Baseline id, baseline name, or current. An id is tried first. */
+                left?: string;
+                /** @description Baseline id, baseline name, or current. An id is tried first. */
+                right?: string;
+                /** @description requirements, prototype, design, or test_plan. Set with the version numbers. */
+                kind?: string;
+                /** @description Version number of kind. Set with rightVersion. */
+                leftVersion?: number;
+                rightVersion?: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterCompare"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "submit-master-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MasterDocBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterDocView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "upload-master-doc": {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Must be 1. Missing or any other value is rejected with 403. */
+                "X-Guanka-Upload": "1";
+            };
+            path: {
+                project: string;
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "multipart/form-data": {
+                    /**
+                     * Format: binary
+                     * @description The file. Any media type is accepted.
+                     */
+                    file: string;
+                    /** @description What changed. */
+                    note: string;
+                    /** @description Comma-separated requirement codes. */
+                    requirements?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MasterDocView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-master-doc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                kind: string;
+                number: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -1814,6 +7966,103 @@ export interface operations {
             };
         };
     };
+    "get-onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "backfill-phases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Backfill-phasesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "finish-onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-phases": {
         parameters: {
             query?: never;
@@ -1881,10 +8130,244 @@ export interface operations {
             };
         };
     };
+    "get-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "put-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RepoBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-repo-docs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoDocList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-repo-doc": {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoDoc"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-repo-doc": {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "download-repo-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sync-repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepoSync"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-requirements": {
         parameters: {
             query?: {
                 version?: string;
+                pool?: boolean;
+                phase?: string;
+                priority?: string;
+                q?: string;
+                ownerId?: string;
+                sort?: string;
+                order?: string;
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -1925,7 +8408,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RequirementBody"];
+                "application/json": components["schemas"]["CreateRequirementBody"];
             };
         };
         responses: {
@@ -1936,6 +8419,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-requirements": {
+        parameters: {
+            query?: {
+                version?: string;
+                pool?: boolean;
+                phase?: string;
+                priority?: string;
+                q?: string;
+                ownerId?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "batch-move-requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageRequirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "start-next-phases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartNextBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartNextResult"];
                 };
             };
             /** @description Error */
@@ -1993,7 +8584,43 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RequirementBody"];
+                "application/json": components["schemas"]["PatchRequirementBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "move-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveBody"];
             };
         };
         responses: {
@@ -2068,6 +8695,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PhaseChangeBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "rank-requirement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rank-requirementRequest"];
             };
         };
         responses: {
@@ -2231,6 +8894,40 @@ export interface operations {
             };
         };
     };
+    "get-review-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                reviewId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Content-Disposition"?: string;
+                    "Content-Type"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "vote-review": {
         parameters: {
             query?: never;
@@ -2299,14 +8996,527 @@ export interface operations {
             };
         };
     };
+    "get-methodology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Methodology"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-methodology": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Methodology"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Methodology"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-sprints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageSprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-burndown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BurndownPoint"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "close-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Close-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sprint-itemsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintPlan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "sprint-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SprintReview"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "start-sprint": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                sprintId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Start-sprintRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sprint"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "preview-task-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskImportBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskImport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "commit-task-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskImportBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskImport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-tasks": {
         parameters: {
             query?: {
                 requirement?: string;
+                /** @description Version code. all means every version and is not a version code. */
                 version?: string;
                 phase?: string;
                 assignee?: string;
                 status?: string;
+                priority?: string;
+                overdue?: string;
+                sprint?: string;
+                q?: string;
+                sort?: string;
+                order?: string;
                 limit?: string;
                 offset?: string;
             };
@@ -2325,6 +9535,154 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageTask"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-tasks": {
+        parameters: {
+            query?: {
+                requirement?: string;
+                /** @description Version code. all means every version and is not a version code. */
+                version?: string;
+                phase?: string;
+                assignee?: string;
+                status?: string;
+                priority?: string;
+                overdue?: string;
+                sprint?: string;
+                q?: string;
+                sort?: string;
+                order?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskPatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "assign-task": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Assign-taskRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
                 };
             };
             /** @description Error */
@@ -2442,6 +9800,74 @@ export interface operations {
             };
         };
     };
+    "list-efforts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Effort"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "log-effort": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                taskId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Log-effortRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "release-task": {
         parameters: {
             query?: never;
@@ -2461,6 +9887,325 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-test-gaps": {
+        parameters: {
+            query?: {
+                /** @description Version code. Omit to use the default open version. */
+                version?: string;
+                /** @description Comma-separated requirement codes. */
+                requirement?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestGapList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-test-runs": {
+        parameters: {
+            query?: {
+                search?: string;
+                version?: string;
+                status?: string;
+                sort?: string;
+                order?: string;
+                limit?: string;
+                offset?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "add-run-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Add-run-casesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "file-run-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+                case: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FileBugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "complete-test-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "record-run-results": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Record-run-resultsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestRun"];
                 };
             };
             /** @description Error */
@@ -2516,7 +10261,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionBody"];
+                "application/json": components["schemas"]["CreateVersionBody"];
             };
         };
         responses: {
@@ -2552,7 +10297,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VersionBody"];
+                "application/json": components["schemas"]["PatchVersionBody"];
             };
         };
         responses: {
@@ -2563,6 +10308,73 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Version"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-delivery": {
+        parameters: {
+            query?: {
+                /** @description json, html, or csv. html is a printable page and csv is a spreadsheet. This response is the JSON list. */
+                format?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Delivery"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-plan-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PagePlanChange"];
                 };
             };
             /** @description Error */
@@ -2612,11 +10424,44 @@ export interface operations {
             };
         };
     };
+    "list-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageTemplateItem"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-users": {
         parameters: {
             query?: {
                 limit?: string;
                 offset?: string;
+                q?: string;
+                role?: string;
+                status?: string;
+                departmentId?: string;
             };
             header?: never;
             path?: never;
@@ -2677,6 +10522,70 @@ export interface operations {
             };
         };
     };
+    "batch-users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Batch-usersRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListBatchLine \"json:\\\"items\\\"\" }Body"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-user": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "update-user": {
         parameters: {
             query?: never;
@@ -2699,6 +10608,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["User"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-user-projects": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct { Items ListAccountProject \"json:\\\"items\\\"\" }Body"];
                 };
             };
             /** @description Error */

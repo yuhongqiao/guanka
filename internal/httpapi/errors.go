@@ -128,10 +128,24 @@ func codeForStatus(status int) string {
 // 403 when it is about who may act, 409 when it is about the current state.
 func ViolationError(v *domain.Violation) huma.StatusError {
 	status := http.StatusConflict
-	if v.IsPermission() {
-		status = http.StatusForbidden
+	switch v.Code {
+	case domain.CodeOIDCStateInvalid, domain.CodeOIDCNonceInvalid, domain.CodeOIDCTokenInvalid:
+		status = http.StatusUnauthorized
+	case domain.CodeSMTPFailed:
+		status = http.StatusUnprocessableEntity
+	default:
+		if v.IsPermission() {
+			status = http.StatusForbidden
+		}
 	}
-	return &ErrorBody{status: status, Err: ErrorInfo{Code: string(v.Code), Message: v.Message}}
+	body := &ErrorBody{status: status, Err: ErrorInfo{Code: string(v.Code), Message: v.Message}}
+	if len(v.Details) > 0 {
+		body.Err.Details = make([]*huma.ErrorDetail, 0, len(v.Details))
+		for _, detail := range v.Details {
+			body.Err.Details = append(body.Err.Details, &huma.ErrorDetail{Location: detail.Location, Message: detail.Message})
+		}
+	}
+	return body
 }
 
 type loggerKey struct{}
