@@ -58,6 +58,17 @@ describe('plain validation', () => {
     expect(fieldReason(t, wrong, 'body.password')).toBe('')
   })
 
+  it('translates a password shorter than 8 characters', () => {
+    const short = new ApiError(422, 'VALIDATION_FAILED', 'validation failed', [
+      { location: 'body.password', message: 'use at least 8 characters' },
+    ])
+    expect(fieldReason(t, short, 'body.password')).toBe('密码至少 8 位')
+    expect(plainError(t, short)).toBe('密码至少 8 位')
+    i18n.global.locale.value = 'en'
+    expect(fieldReason(t, short, 'body.password')).toBe('Use at least 8 characters')
+    expect(plainError(t, short)).toBe('Use at least 8 characters')
+  })
+
   it('does not mention highlighted fields when nothing is marked', () => {
     expect(plainError(t, wrong)).toBe('当前密码不对')
     expect(plainError(t, wrong)).not.toContain('标出的')

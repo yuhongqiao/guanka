@@ -5,7 +5,7 @@ type Translate = (key: string, values?: Record<string, unknown>) => string
 const detailKeys: Record<string, string> = {
   'the current password is wrong': 'errors.passwordWrong',
   'enter the current password': 'errors.passwordMissing',
-  'use at least 12 characters': 'errors.passwordShort',
+  'use at least 8 characters': 'errors.passwordShort',
   'enter a name': 'errors.nameMissing',
 }
 

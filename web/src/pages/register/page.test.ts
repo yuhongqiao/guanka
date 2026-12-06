@@ -26,6 +26,59 @@ function allow(extra?: (url: URL, init?: RequestInit) => Response | Promise<Resp
 }
 
 describe('register page', () => {
+  it('says the password needs at least 8 characters', async () => {
+    vi.stubGlobal('fetch', allow())
+    const wrapper = await mountApp('/register')
+    await vi.waitFor(() => wrapper.get('#password'))
+    const hints = wrapper.findAll('p.text-muted').map((node) => node.text())
+    expect(hints).toContain('至少 8 个字符')
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/register')
+    await vi.waitFor(() => english.get('#password'))
+    const englishHints = english.findAll('p.text-muted').map((node) => node.text())
+    expect(englishHints).toContain('At least 8 characters')
+    english.unmount()
+  })
+
+  it('shows the server sentence when the password is shorter than 8 characters', async () => {
+    const refused = () =>
+      json(
+        {
+          error: {
+            code: 'VALIDATION_FAILED',
+            message: 'validation failed',
+            details: [{ message: 'use at least 8 characters', location: 'body.password' }],
+          },
+        },
+        422,
+      )
+    vi.stubGlobal('fetch', allow(refused))
+    const wrapper = await mountApp('/register')
+    await vi.waitFor(() => wrapper.get('#name'))
+    await wrapper.get('#name').setValue('林夏')
+    await wrapper.get('#email').setValue('lin@example.com')
+    await wrapper.get('#password').setValue('1234567')
+    await wrapper.get('#confirm').setValue('1234567')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('密码至少 8 位'))
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    const english = await mountApp('/register')
+    await vi.waitFor(() => english.get('#name'))
+    await english.get('#name').setValue('林夏')
+    await english.get('#email').setValue('lin@example.com')
+    await english.get('#password').setValue('1234567')
+    await english.get('#confirm').setValue('1234567')
+    await english.get('form').trigger('submit')
+    await flushPromises()
+    await vi.waitFor(() => expect(english.text()).toContain('Use at least 8 characters'))
+    english.unmount()
+  })
+
   it('hides the form when sign-up is closed', async () => {
     vi.stubGlobal(
       'fetch',
