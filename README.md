@@ -34,4 +34,4 @@ make check                                # run before every commit
 
 ## 许可 / License
 
-待定 / To be decided.
+MIT，见 [LICENSE](LICENSE)。/ MIT. See [LICENSE](LICENSE).
