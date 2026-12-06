@@ -39,7 +39,7 @@ func (s *Service) BootstrapAdmin(ctx context.Context, email, password string) (I
 		return s.issueDefaultAdmin(ctx)
 	}
 	if email == "" || password == "" || !validEmail(email) || !validPassword(password) {
-		return IssuedAdmin{}, invalid("env.ADMIN_EMAIL", "ADMIN_EMAIL must be an email and ADMIN_PASSWORD must be at least 12 characters")
+		return IssuedAdmin{}, invalid("env.ADMIN_EMAIL", "ADMIN_EMAIL must be an email and ADMIN_PASSWORD must be at least 8 characters")
 	}
 	err := s.tx(ctx, map[string]string{"user_email_key": "env.ADMIN_EMAIL"}, func(q *storedb.Queries) error {
 		n, err := q.CountUsers(ctx)
@@ -180,7 +180,7 @@ func (s *Service) Register(ctx context.Context, name, email, password, ip string
 		return LoginResult{}, invalid("body.email", "enter an email address")
 	}
 	if !validPassword(password) {
-		return LoginResult{}, invalid("body.password", "use at least 12 characters")
+		return LoginResult{}, invalid("body.password", "use at least 8 characters")
 	}
 	var open bool
 	var domains []string
@@ -338,7 +338,7 @@ func (s *Service) CreateUser(ctx context.Context, actor Actor, email, name, pass
 		return User{}, invalid("body.name", "enter a name")
 	}
 	if !validPassword(password) {
-		return User{}, invalid("body.password", "use at least 12 characters")
+		return User{}, invalid("body.password", "use at least 8 characters")
 	}
 	var created User
 	err := s.tx(ctx, map[string]string{"user_email_key": "body.email"}, func(q *storedb.Queries) error {
@@ -494,7 +494,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 			}
 		}
 		if patch.Password != nil && !validPassword(*patch.Password) {
-			return invalid("body.password", "use at least 12 characters")
+			return invalid("body.password", "use at least 8 characters")
 		}
 		self := userID == admin.ID
 		removing := row.GlobalRole == string(domain.GlobalAdmin) && row.Status == "active" &&
