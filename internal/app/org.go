@@ -41,7 +41,7 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInpu
 		return User{}, invalid("body.name", "enter a name")
 	}
 	if !validPassword(in.Password) {
-		return User{}, invalid("body.password", "use at least 12 characters")
+		return User{}, invalid("body.password", "use at least 8 characters")
 	}
 	if !domain.GlobalRole(in.GlobalRole).Valid() {
 		return User{}, invalid("body.globalRole", "role must be admin, manager or user")
@@ -99,7 +99,7 @@ type BatchLine struct {
 // The text is the pasted lines or the contents of a CSV file.
 func (s *Service) BatchCreateUsers(ctx context.Context, actor Actor, password, text string) ([]BatchLine, error) {
 	if !validPassword(password) {
-		return nil, invalid("body.password", "use at least 12 characters")
+		return nil, invalid("body.password", "use at least 8 characters")
 	}
 	rows, err := parseBatch(text)
 	if err != nil {
@@ -306,7 +306,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 // ChangePassword checks the current password, stores the new one, and drops every other session.
 func (s *Service) ChangePassword(ctx context.Context, actor Actor, oldPassword, newPassword, token string) error {
 	if !validPassword(newPassword) {
-		return invalid("body.password", "use at least 12 characters")
+		return invalid("body.password", "use at least 8 characters")
 	}
 	if oldPassword == "" {
 		return invalid("body.oldPassword", "enter the current password")

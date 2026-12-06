@@ -213,8 +213,8 @@ func checkAdmin(email, password string) error {
 	if !strings.Contains(email, "@") || strings.HasPrefix(email, "@") || strings.HasSuffix(email, "@") {
 		return errors.New("ADMIN_EMAIL must be an email address")
 	}
-	if utf8.RuneCountInString(password) < 12 {
-		return errors.New("ADMIN_PASSWORD must be at least 12 characters")
+	if utf8.RuneCountInString(password) < 8 {
+		return errors.New("ADMIN_PASSWORD must be at least 8 characters")
 	}
 	return nil
 }

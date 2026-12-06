@@ -11,11 +11,23 @@ import (
 )
 
 func TestPasswordCountsRunes(t *testing.T) {
-	if validPassword("密码密码") {
-		t.Fatal("four characters are 12 bytes and still too short")
+	cases := []struct {
+		name     string
+		password string
+		ok       bool
+	}{
+		{name: "seven letters", password: "1234567", ok: false},
+		{name: "eight letters", password: "12345678", ok: true},
+		{name: "seven han", password: strings.Repeat("密", 7), ok: false},
+		{name: "eight han", password: strings.Repeat("密", 8), ok: true},
+		{name: "space counts", password: "abcdefg ", ok: true},
 	}
-	if !validPassword(strings.Repeat("密", 12)) {
-		t.Fatal("twelve characters should be accepted")
+	for _, tt := range cases {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := validPassword(tt.password); got != tt.ok {
+				t.Fatalf("validPassword(%q) = %v, want %v", tt.password, got, tt.ok)
+			}
+		})
 	}
 }
 

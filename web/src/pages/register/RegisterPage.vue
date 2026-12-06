@@ -10,7 +10,7 @@ import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import { productName } from '@/lib/brand'
-import { errorText, fieldMessage } from '@/lib/errors'
+import { errorText, fieldMessage, fieldReason } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 const { t } = useI18n()
@@ -127,11 +127,11 @@ async function submit() {
           autocomplete="new-password"
           class="mt-1"
           required
-          :aria-invalid="fieldMessage(translate, error, 'body.password') ? 'true' : undefined"
+          :aria-invalid="fieldReason(translate, error, 'body.password') ? 'true' : undefined"
         />
         <p class="mt-1 text-sm text-muted">{{ t('register.passwordHint') }}</p>
         <p class="mt-1 text-sm text-danger">
-          {{ fieldMessage(translate, error, 'body.password') }}
+          {{ fieldReason(translate, error, 'body.password') }}
         </p>
       </div>
       <div>

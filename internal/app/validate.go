@@ -31,7 +31,7 @@ func validEmail(email string) bool {
 	return err == nil && addr.Address == email && strings.Contains(email, ".")
 }
 
-func validPassword(password string) bool { return utf8.RuneCountInString(password) >= 12 }
+func validPassword(password string) bool { return utf8.RuneCountInString(password) >= 8 }
 
 // readablePassword is a password a person can type from a log line.
 func readablePassword() (string, error) {
