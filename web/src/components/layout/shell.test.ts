@@ -179,6 +179,8 @@ describe('shell', () => {
     })
     const named = await mountApp('/my')
     await vi.waitFor(() => expect(named.get('a.brand').text()).toContain('南栈'))
+    expect(named.get('a.brand').text().trim()).toBe('南栈')
+    expect(named.get('a.brand svg.brand-mark').attributes('aria-hidden')).toBe('true')
     expect(document.title).toBe('南栈')
     expect(named.text()).toContain(
       '使用手册随源码发布，在 docs/6_上线/使用手册.md。先从项目页建一个项目，再打开看板。',
@@ -193,12 +195,16 @@ describe('shell', () => {
     })
     const plain = await mountApp('/my')
     await vi.waitFor(() => expect(plain.get('a.brand').text()).toContain('关卡'))
+    expect(plain.get('a.brand').text().trim()).toBe('关卡')
+    expect(plain.get('a.brand svg.brand-mark').attributes('aria-hidden')).toBe('true')
     expect(document.title).toBe('关卡')
     plain.unmount()
 
     localStorage.setItem('guanka.locale', 'en')
     const english = await mountApp('/my')
     await vi.waitFor(() => expect(english.get('a.brand').text()).toContain('Guanka'))
+    expect(english.get('a.brand').text().trim()).toBe('Guanka')
+    expect(english.get('a.brand svg.brand-mark').attributes('aria-hidden')).toBe('true')
     expect(document.title).toBe('Guanka')
     expect(english.text()).toContain(
       'The manual ships with the source, at docs/6_上线/使用手册.md. Create a project from the projects page, then open the board.',

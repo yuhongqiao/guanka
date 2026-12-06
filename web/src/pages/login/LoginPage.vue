@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { succeeded } from '@/lib/toast'
+import BrandMark from '@/components/BrandMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
@@ -68,7 +69,7 @@ async function submit() {
       @submit.prevent="submit"
     >
       <p class="flex items-center gap-2 text-base font-semibold text-ink">
-        <span class="brand-mark" aria-hidden="true">{{ t('app.mark') }}</span>
+        <BrandMark />
         {{ brand }}
       </p>
       <h1 class="text-xl font-semibold text-ink">{{ t('login.title') }}</h1>

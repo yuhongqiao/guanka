@@ -1,7 +1,7 @@
 // Messages shared by every page. Page-specific messages live next to the page in i18n.ts.
 export const common = {
   'zh-CN': {
-    app: { name: '关卡', mark: '关', switchLanguage: 'English' },
+    app: { name: '关卡', switchLanguage: 'English' },
     nav: {
       menu: '主导航',
       my: '工作台',
@@ -400,7 +400,7 @@ export const common = {
     },
   },
   en: {
-    app: { name: 'Guanka', mark: '关', switchLanguage: '中文' },
+    app: { name: 'Guanka', switchLanguage: '中文' },
     nav: {
       menu: 'Main',
       my: 'Workbench',
