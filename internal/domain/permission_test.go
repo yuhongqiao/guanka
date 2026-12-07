@@ -194,3 +194,83 @@ func TestLastManagerAndApprover(t *testing.T) {
 		t.Fatal("approver eligibility")
 	}
 }
+
+func TestSchedulePermissions(t *testing.T) {
+	type check func(Role, bool) *Violation
+	checks := []struct {
+		name    string
+		fn      check
+		humans  map[Role]RuleCode
+		agents  map[Role]RuleCode
+		message string
+	}{
+		{
+			name: "edit",
+			fn:   CanEditSchedule,
+			humans: map[Role]RuleCode{
+				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			agents: map[Role]RuleCode{
+				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+		},
+		{
+			name: "reach",
+			fn:   CanReachMilestone,
+			humans: map[Role]RuleCode{
+				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			agents: map[Role]RuleCode{
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			message: "only a person can mark a milestone reached",
+		},
+		{
+			name: "unreach",
+			fn:   CanUnreachMilestone,
+			humans: map[Role]RuleCode{
+				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			agents: map[Role]RuleCode{
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			message: "only a person can undo a reached milestone",
+		},
+		{
+			name: "delete milestone",
+			fn:   CanDeleteMilestone,
+			humans: map[Role]RuleCode{
+				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			agents: map[Role]RuleCode{
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			message: "only a person can delete a milestone",
+		},
+		{
+			name: "delete line",
+			fn:   CanDeleteLine,
+			humans: map[Role]RuleCode{
+				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			agents: map[Role]RuleCode{
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+			},
+			message: "only a person can delete a line",
+		},
+	}
+	for _, check := range checks {
+		for _, role := range AllRoles() {
+			if got := codeOf(check.fn(role, false)); got != check.humans[role] {
+				t.Errorf("%s human %s = %s, want %s", check.name, role, got, check.humans[role])
+			}
+			got := check.fn(role, true)
+			if codeOf(got) != check.agents[role] {
+				t.Errorf("%s agent %s = %s, want %s", check.name, role, codeOf(got), check.agents[role])
+			}
+			if check.agents[role] == CodeForbidden && check.message != "" && (got == nil || got.Message != check.message) {
+				t.Errorf("%s agent %s message %v", check.name, role, got)
+			}
+		}
+	}
+}
