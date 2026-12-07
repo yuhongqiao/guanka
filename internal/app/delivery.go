@@ -109,6 +109,10 @@ func (s *Service) ListPlanChanges(ctx context.Context, actor Actor, project, cod
 				ID: row.ID, Phase: row.Phase, OldPlanned: formatDate(row.OldPlanned), NewPlanned: formatDate(row.NewPlanned),
 				Reason: row.Reason, ChangedBy: row.ChangedByName, CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 				Kind: row.Kind, Action: row.ScopeAction, Requirements: codes[row.ID],
+				MilestoneCode: row.MilestoneCode, MilestoneName: row.MilestoneName,
+			}
+			if row.MilestoneID != nil {
+				item.MilestoneID = row.MilestoneID.String()
 			}
 			if row.Kind == "scope" {
 				item.FromVersion = row.FromVersionCode

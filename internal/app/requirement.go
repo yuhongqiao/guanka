@@ -808,6 +808,7 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 				out.Blockers = []Blocker{}
 				out.Dependencies = []DependencyRef{}
 				out.Deployments = []Deployment{}
+				out.Milestones.Overdue = []BoardMilestone{}
 				out.PendingMine = s.countMine(ctx, q, m)
 				if err := s.attachRepoLint(ctx, q, m.Project.ID, &out); err != nil {
 					return err
@@ -941,6 +942,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		}
 		out.Deployments = deployed
 		out.PendingMine = s.countMine(ctx, q, m)
+		if err := s.attachBoardMilestones(ctx, q, m.Project.ID, version.ID, &out); err != nil {
+			return err
+		}
 		if err := s.attachRepoLint(ctx, q, m.Project.ID, &out); err != nil {
 			return err
 		}
@@ -966,6 +970,9 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 	}
 	if out.Environments == nil {
 		out.Environments = []BoardEnvironment{}
+	}
+	if out.Milestones.Overdue == nil {
+		out.Milestones.Overdue = []BoardMilestone{}
 	}
 	return out, err
 }

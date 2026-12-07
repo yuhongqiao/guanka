@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"guanka/internal/domain"
 	"guanka/internal/store/storedb"
 )
@@ -22,7 +24,7 @@ func (s *Service) CreateTasks(ctx context.Context, actor Actor, project string, 
 		return nil, invalid("body.tasks", "create at most 200 tasks at once")
 	}
 	var out []Task
-	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err := s.tx(ctx, planLineConstraints, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err
@@ -30,13 +32,29 @@ func (s *Service) CreateTasks(ctx context.Context, actor Actor, project string, 
 		if err := m.can(domain.ActionPlan, false); err != nil {
 			return err
 		}
-		out = make([]Task, 0, len(drafts))
+		pending := make([]pendingPlan, 0, len(drafts))
 		for _, draft := range drafts {
+			draft.Input.DeferPlan = true
 			task, err := s.insertDraft(ctx, q, actor, m, draft)
 			if err != nil {
 				return err
 			}
-			out = append(out, task)
+			pending = append(pending, pendingPlan{id: task.ID, in: draft.Input, ref: task.Ref})
+		}
+		if err := s.placePending(ctx, q, actor, m, pending); err != nil {
+			return err
+		}
+		out = make([]Task, 0, len(pending))
+		for _, item := range pending {
+			row, err := q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: item.id, ProjectID: m.Project.ID})
+			if err != nil {
+				return err
+			}
+			view, err := s.presentTask(ctx, q, m, row, item.ref)
+			if err != nil {
+				return err
+			}
+			out = append(out, view)
 		}
 		return nil
 	})
@@ -57,12 +75,12 @@ func (s *Service) CommitTaskImport(ctx context.Context, actor Actor, project, ve
 }
 
 func (s *Service) importTasks(ctx context.Context, actor Actor, project, version, text string, write bool) (TaskImport, error) {
-	rows, err := parseTaskTable(text)
+	rows, cols, err := parseTaskTable(text)
 	if err != nil {
 		return TaskImport{}, err
 	}
 	var result TaskImport
-	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err = s.tx(ctx, planLineConstraints, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err
@@ -78,15 +96,26 @@ func (s *Service) importTasks(ctx context.Context, actor Actor, project, version
 		result.Lines = make([]TaskImportLine, 0, len(rows))
 		okAll := true
 		for _, raw := range rows {
-			draft, reason := parseImportRow(raw.cells, version, members)
+			draft, reason := parseImportRow(raw.cells, cols, version, members)
 			if reason == "" {
 				reason = s.vetDraft(ctx, q, m, draft)
+			}
+			if reason == "" && hasPlanFields(draft.Input) && strings.TrimSpace(draft.Requirement) != "" {
+				reason = s.importPlanVersion(ctx, q, m, draft.Requirement, version)
 			}
 			if reason != "" {
 				okAll = false
 			}
-			result.Lines = append(result.Lines, importLine(raw, reason))
+			result.Lines = append(result.Lines, importLine(raw, cols, reason))
 			drafts = append(drafts, draft)
+		}
+		if err := s.annotateImport(ctx, q, m, version, drafts, &result); err != nil {
+			return err
+		}
+		for _, line := range result.Lines {
+			if line.Reason != "" {
+				okAll = false
+			}
 		}
 		if !write || !okAll {
 			if write && !okAll {
@@ -94,13 +123,29 @@ func (s *Service) importTasks(ctx context.Context, actor Actor, project, version
 			}
 			return nil
 		}
-		result.Tasks = make([]Task, 0, len(drafts))
+		pending := make([]pendingPlan, 0, len(drafts))
 		for _, draft := range drafts {
+			draft.Input.DeferPlan = true
 			task, err := s.insertDraft(ctx, q, actor, m, draft)
 			if err != nil {
 				return err
 			}
-			result.Tasks = append(result.Tasks, task)
+			pending = append(pending, pendingPlan{id: task.ID, in: draft.Input, ref: task.Ref})
+		}
+		if err := s.placePending(ctx, q, actor, m, pending); err != nil {
+			return err
+		}
+		result.Tasks = make([]Task, 0, len(pending))
+		for _, item := range pending {
+			row, err := q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: item.id, ProjectID: m.Project.ID})
+			if err != nil {
+				return err
+			}
+			view, err := s.presentTask(ctx, q, m, row, item.ref)
+			if err != nil {
+				return err
+			}
+			result.Tasks = append(result.Tasks, view)
 		}
 		return nil
 	})
@@ -109,6 +154,9 @@ func (s *Service) importTasks(ctx context.Context, actor Actor, project, version
 	}
 	if result.Tasks == nil {
 		result.Tasks = []Task{}
+	}
+	if result.NewLines == nil {
+		result.NewLines = []string{}
 	}
 	return result, err
 }
@@ -141,11 +189,20 @@ type rawTaskRow struct {
 	cells []string
 }
 
-func parseTaskTable(text string) ([]rawTaskRow, error) {
+type taskCols struct {
+	req, phase, name, done, who, estimate, due, wbs, line, start, preds int
+}
+
+func positionalCols() taskCols {
+	return taskCols{req: 0, phase: 1, name: 2, done: 3, who: 4, estimate: 5, due: 6, wbs: 7, line: 8, start: 9, preds: 10}
+}
+
+func parseTaskTable(text string) ([]rawTaskRow, taskCols, error) {
+	text = strings.TrimPrefix(text, "\uFEFF")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	if strings.TrimSpace(text) == "" {
-		return nil, invalid("body.text", "paste a table or choose a CSV file")
+		return nil, taskCols{}, invalid("body.text", "paste a table or choose a CSV file")
 	}
 	reader := csv.NewReader(strings.NewReader(text))
 	reader.FieldsPerRecord = -1
@@ -153,7 +210,7 @@ func parseTaskTable(text string) ([]rawTaskRow, error) {
 	reader.Comma = tableComma(text)
 	records, err := reader.ReadAll()
 	if err != nil {
-		return nil, invalid("body.text", "the table could not be read")
+		return nil, taskCols{}, invalid("body.text", "the table could not be read")
 	}
 	rows := make([]rawTaskRow, 0, len(records))
 	for i, cells := range records {
@@ -163,34 +220,73 @@ func parseTaskTable(text string) ([]rawTaskRow, error) {
 		rows = append(rows, rawTaskRow{line: i + 1, cells: cells})
 	}
 	if len(rows) == 0 {
-		return nil, invalid("body.text", "paste a table or choose a CSV file")
+		return nil, taskCols{}, invalid("body.text", "paste a table or choose a CSV file")
 	}
+	cols := positionalCols()
 	if isTaskHeader(rows[0].cells) {
+		cols = headerCols(rows[0].cells)
 		rows = rows[1:]
 	}
 	if len(rows) == 0 {
-		return nil, invalid("body.text", "add at least one task")
+		return nil, taskCols{}, invalid("body.text", "add at least one task")
 	}
 	if len(rows) > 200 {
-		return nil, invalid("body.text", "import at most 200 tasks at once")
+		return nil, taskCols{}, invalid("body.text", "import at most 200 tasks at once")
 	}
-	return rows, nil
+	return rows, cols, nil
 }
 
-func parseImportRow(cells []string, version string, members []storedb.ListProjectMembersRow) (TaskDraft, string) {
-	cells = padCells(cells, 7)
-	draft := TaskDraft{Requirement: strings.TrimSpace(cells[0]), Version: strings.TrimSpace(version)}
-	phase, ok := canonicalPhase(cells[1])
+func headerCols(cells []string) taskCols {
+	cols := taskCols{req: -1, phase: -1, name: -1, done: -1, who: -1, estimate: -1, due: -1, wbs: -1, line: -1, start: -1, preds: -1}
+	for i, cell := range cells {
+		switch strings.ToLower(strings.TrimSpace(cell)) {
+		case "requirement", "需求", "需求编号":
+			cols.req = i
+		case "phase", "阶段":
+			cols.phase = i
+		case "name", "名称":
+			cols.name = i
+		case "donewhen", "完成标准":
+			cols.done = i
+		case "assignee", "负责人":
+			cols.who = i
+		case "estimate", "预计工时":
+			cols.estimate = i
+		case "due", "截止日期":
+			cols.due = i
+		case "wbs":
+			cols.wbs = i
+		case "line", "主线":
+			cols.line = i
+		case "start", "开始日期":
+			cols.start = i
+		case "predecessors", "前置":
+			cols.preds = i
+		}
+	}
+	return cols
+}
+
+func colCell(cells []string, index int) string {
+	if index < 0 || index >= len(cells) {
+		return ""
+	}
+	return strings.TrimSpace(cells[index])
+}
+
+func parseImportRow(cells []string, cols taskCols, version string, members []storedb.ListProjectMembersRow) (TaskDraft, string) {
+	draft := TaskDraft{Requirement: colCell(cells, cols.req), Version: strings.TrimSpace(version)}
+	phase, ok := canonicalPhase(colCell(cells, cols.phase))
 	if !ok {
 		return draft, "unknown_phase"
 	}
 	draft.Input.Phase = phase
-	draft.Input.Name = strings.TrimSpace(cells[2])
-	draft.Input.DoneWhen = strings.TrimSpace(cells[3])
+	draft.Input.Name = colCell(cells, cols.name)
+	draft.Input.DoneWhen = colCell(cells, cols.done)
 	if draft.Input.Name == "" {
 		return draft, "empty_name"
 	}
-	assignee := strings.TrimSpace(cells[4])
+	assignee := colCell(cells, cols.who)
 	if assignee != "" {
 		row, count := findAssignee(members, assignee)
 		switch count {
@@ -206,7 +302,7 @@ func parseImportRow(cells []string, version string, members []storedb.ListProjec
 			return draft, "ambiguous_assignee"
 		}
 	}
-	estimate := strings.TrimSpace(cells[5])
+	estimate := colCell(cells, cols.estimate)
 	if estimate != "" {
 		hours, err := strconv.ParseFloat(estimate, 64)
 		if err != nil || hours < 0 || math.IsNaN(hours) || math.IsInf(hours, 0) {
@@ -214,7 +310,7 @@ func parseImportRow(cells []string, version string, members []storedb.ListProjec
 		}
 		draft.Input.Estimate = &hours
 	}
-	due := strings.TrimSpace(cells[6])
+	due := colCell(cells, cols.due)
 	if due != "" {
 		day, err := parseDay(due)
 		if err != nil {
@@ -222,21 +318,125 @@ func parseImportRow(cells []string, version string, members []storedb.ListProjec
 		}
 		draft.Input.DueOn = &day
 	}
+	start := colCell(cells, cols.start)
+	if start != "" {
+		day, err := parseDay(start)
+		if err != nil {
+			return draft, "bad_start"
+		}
+		draft.Input.StartsOn = &day
+	}
+	draft.Input.Line = colCell(cells, cols.line)
+	draft.Input.WBS = colCell(cells, cols.wbs)
+	preds := colCell(cells, cols.preds)
+	if preds != "" {
+		if _, v := domain.ParsePredecessors(preds); v != nil {
+			return draft, "bad_predecessor"
+		}
+		draft.Input.Predecessors = &[]string{preds}
+	}
 	if draft.Requirement == "" && draft.Version == "" {
 		return draft, "missing_version"
 	}
 	return draft, ""
 }
 
-func importLine(raw rawTaskRow, reason string) TaskImportLine {
-	cells := padCells(raw.cells, 7)
+func importLine(raw rawTaskRow, cols taskCols, reason string) TaskImportLine {
 	return TaskImportLine{
 		Line: raw.line, OK: reason == "", Reason: reason,
-		Requirement: strings.TrimSpace(cells[0]), Phase: strings.TrimSpace(cells[1]),
-		Name: strings.TrimSpace(cells[2]), DoneWhen: strings.TrimSpace(cells[3]),
-		Assignee: strings.TrimSpace(cells[4]), Estimate: strings.TrimSpace(cells[5]),
-		Due: strings.TrimSpace(cells[6]),
+		Requirement: colCell(raw.cells, cols.req), Phase: colCell(raw.cells, cols.phase),
+		Name: colCell(raw.cells, cols.name), DoneWhen: colCell(raw.cells, cols.done),
+		Assignee: colCell(raw.cells, cols.who), Estimate: colCell(raw.cells, cols.estimate),
+		Due: colCell(raw.cells, cols.due), LineName: colCell(raw.cells, cols.line),
+		Start: colCell(raw.cells, cols.start), Predecessors: colCell(raw.cells, cols.preds),
 	}
+}
+
+func (s *Service) importPlanVersion(ctx context.Context, q *storedb.Queries, m membership, requirement, version string) string {
+	req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: requirement})
+	if err != nil || req.VersionID == nil {
+		return ""
+	}
+	got, err := s.versionByID(ctx, q, m.Project.ID, *req.VersionID)
+	if err != nil {
+		return ""
+	}
+	if got.Code != strings.TrimSpace(version) {
+		return "wrong_version"
+	}
+	return ""
+}
+
+func (s *Service) annotateImport(ctx context.Context, q *storedb.Queries, m membership, version string, drafts []TaskDraft, result *TaskImport) error {
+	if strings.TrimSpace(version) == "" {
+		if result.NewLines == nil {
+			result.NewLines = []string{}
+		}
+		return nil
+	}
+	ver, err := s.resolveVersion(ctx, q, m.Project.ID, version)
+	if err != nil {
+		if result.NewLines == nil {
+			result.NewLines = []string{}
+		}
+		return nil
+	}
+	graph, err := s.loadVersionPlan(ctx, q, m.Project.ID, ver.ID)
+	if err != nil {
+		return err
+	}
+	idx := indexPlan(graph, ver.Code)
+	counts := map[uuid.UUID]int{}
+	for _, row := range graph.tasks {
+		if row.LineID != nil {
+			counts[*row.LineID]++
+		}
+	}
+	lines := make([]domain.SheetLine, 0, len(graph.lines))
+	for _, line := range graph.lines {
+		lines = append(lines, domain.SheetLine{Name: line.Name, Position: int(line.Position), Count: counts[line.ID]})
+	}
+	tasks := make([]domain.SheetTask, 0, len(graph.tasks))
+	for _, row := range graph.tasks {
+		tasks = append(tasks, domain.SheetTask{
+			ID: row.ID.String(), WBS: idx.wbs[row.ID], Refs: []string{idx.ref[row.ID], row.ID.String()},
+			Start: row.StartsOn, Due: row.DueOn,
+		})
+	}
+	deps := make([]domain.SheetDep, 0, len(graph.deps))
+	for _, dep := range graph.deps {
+		deps = append(deps, domain.SheetDep{TaskID: dep.TaskID.String(), PredID: dep.PredecessorID.String()})
+	}
+	rows := make([]domain.SheetRow, len(drafts))
+	for i, draft := range drafts {
+		var tokens []domain.PredToken
+		if draft.Input.Predecessors != nil {
+			tokens, _ = domain.ParsePredecessors(strings.Join(*draft.Input.Predecessors, ";"))
+		}
+		rows[i] = domain.SheetRow{
+			Label: draft.Input.WBS, Line: draft.Input.Line, Start: draft.Input.StartsOn, Due: draft.Input.DueOn, Preds: tokens,
+		}
+	}
+	places, newLines := domain.AssignSheet(lines, tasks, deps, rows)
+	if newLines == nil {
+		newLines = []string{}
+	}
+	result.NewLines = newLines
+	for i, place := range places {
+		if i >= len(result.Lines) {
+			break
+		}
+		result.Lines[i].WBS = place.WBS
+		result.Lines[i].WBSNote = place.Note
+		if place.Line != "" {
+			result.Lines[i].LineName = place.Line
+		}
+		if result.Lines[i].Reason == "" && place.Reason != "" {
+			result.Lines[i].Reason = place.Reason
+			result.Lines[i].OK = false
+		}
+	}
+	return nil
 }
 
 func importReason(err error) string {
@@ -343,15 +543,6 @@ func blankRow(cells []string) bool {
 		}
 	}
 	return true
-}
-
-func padCells(cells []string, n int) []string {
-	if len(cells) >= n {
-		return cells
-	}
-	out := make([]string, n)
-	copy(out, cells)
-	return out
 }
 
 func parseDay(value string) (time.Time, error) {

@@ -42,9 +42,53 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, project, ref stri
 		if v := domain.CanEditTaskPlan(domain.TaskStatus(row.Status)); v != nil {
 			return Task{}, v
 		}
+		if touchesSchedule(in) {
+			if _, err := s.lockOpenVersion(ctx, q, m, row.VersionID); err != nil {
+				return Task{}, err
+			}
+		}
+		var before planSnap
+		if touchesSchedule(in) {
+			var err error
+			before, err = s.snapPlan(ctx, q, m.Project.ID, row)
+			if err != nil {
+				return Task{}, err
+			}
+		}
 		updated, changed, err := s.applyTaskPlan(ctx, q, row, in)
 		if err != nil {
 			return Task{}, err
+		}
+		if hasPlacement(in) {
+			name := linePtr(in)
+			if err := s.editPlans(ctx, q, actor, m, row.VersionID, []planEdit{{
+				id: row.ID, line: name, clearLine: in.ClearLine, after: in.After, first: in.First, preds: in.Predecessors,
+			}}, false); err != nil {
+				return Task{}, err
+			}
+		}
+		if touchesSchedule(in) {
+			fresh, err := q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+			if err != nil {
+				return Task{}, err
+			}
+			after, err := s.snapPlan(ctx, q, m.Project.ID, fresh)
+			if err != nil {
+				return Task{}, err
+			}
+			actLabel := after.wbs
+			if actLabel == "" {
+				actLabel = label
+			}
+			if sentence := changeSentence(actLabel, before, after); sentence != "" {
+				if err := s.record(ctx, q, actor, ActivityInput{
+					ProjectID: &m.Project.ID, Action: "task.updated", ObjectType: "task", ObjectID: &row.ID, Label: actLabel,
+					Detail: map[string]any{"reason": sentence},
+				}); err != nil {
+					return Task{}, err
+				}
+				return Task{}, nil
+			}
 		}
 		if changed {
 			if err := s.record(ctx, q, actor, ActivityInput{
@@ -53,7 +97,8 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, project, ref stri
 				return Task{}, err
 			}
 		}
-		return taskView(m, updated, label, "", "", ""), nil
+		_ = updated
+		return Task{}, nil
 	})
 }
 
@@ -460,6 +505,15 @@ func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor A
 	if err != nil {
 		return Task{}, err
 	}
+	if !in.DeferPlan && hasPlanFields(in) {
+		if err := s.placePending(ctx, q, actor, m, []pendingPlan{{id: row.ID, in: in}}); err != nil {
+			return Task{}, err
+		}
+		row, err = q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return Task{}, err
+		}
+	}
 	if in.AssigneeUser != nil || in.AssigneeAgent != nil {
 		row, err = s.assignRow(ctx, q, actor, m, row, label, in.AssigneeUser, in.AssigneeAgent)
 		if err != nil {
@@ -470,7 +524,7 @@ func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor A
 }
 
 func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row storedb.Task, in TaskInput) (storedb.Task, bool, error) {
-	if in.Priority == nil && in.DueOn == nil && !in.ClearDue && in.Estimate == nil && !in.ClearEstimate {
+	if in.Priority == nil && in.DueOn == nil && !in.ClearDue && in.Estimate == nil && !in.ClearEstimate && in.StartsOn == nil && !in.ClearStart {
 		return row, false, nil
 	}
 	priority := row.Priority
@@ -479,13 +533,6 @@ func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row sto
 			return row, false, invalid("body.priority", "priority must be from 1 to 4")
 		}
 		priority = int32(*in.Priority)
-	}
-	due := row.DueOn
-	if in.ClearDue {
-		due = nil
-	}
-	if in.DueOn != nil {
-		due = in.DueOn
 	}
 	estimate := row.EstimateHours
 	if in.ClearEstimate {
@@ -497,12 +544,18 @@ func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row sto
 		}
 		estimate = in.Estimate
 	}
-	changed := priority != row.Priority || !sameDay(due, row.DueOn) || !sameFloat(estimate, row.EstimateHours)
+	start, due, v := domain.ApplyTaskDates(row.StartsOn, row.DueOn, domain.DateChange{
+		Due: in.DueOn, ClearDue: in.ClearDue, Start: in.StartsOn, ClearStart: in.ClearStart,
+	})
+	if v != nil {
+		return row, false, v
+	}
+	changed := priority != row.Priority || !sameDay(due, row.DueOn) || !sameFloat(estimate, row.EstimateHours) || !sameDay(start, row.StartsOn)
 	if !changed {
 		return row, false, nil
 	}
 	updated, err := q.UpdateTaskPlan(ctx, storedb.UpdateTaskPlanParams{
-		ID: row.ID, Priority: priority, DueOn: due, EstimateHours: estimate,
+		ID: row.ID, Priority: priority, DueOn: due, EstimateHours: estimate, StartsOn: start,
 	})
 	return updated, true, err
 }
@@ -596,6 +649,9 @@ func (s *Service) presentTask(ctx context.Context, q *storedb.Queries, m members
 		if err == nil {
 			view.Sprint = sprintRow.Code
 		}
+	}
+	if err := s.fillTaskPlan(ctx, q, m.Project.ID, row, &view); err != nil {
+		return Task{}, err
 	}
 	return view, nil
 }
