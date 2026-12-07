@@ -382,6 +382,33 @@ type Member struct {
 	UpdatedAt time.Time
 }
 
+type Milestone struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	VersionID   uuid.UUID
+	Number      int32
+	Code        string
+	Name        string
+	PlannedOn   time.Time
+	OriginalOn  time.Time
+	OwnerID     *uuid.UUID
+	Criteria    string
+	ReachedOn   *time.Time
+	ReachedBy   *uuid.UUID
+	ReachedNote string
+	Version     int32
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type MilestoneTask struct {
+	MilestoneID uuid.UUID
+	TaskID      uuid.UUID
+	VersionID   uuid.UUID
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
 type Notification struct {
 	ID        uuid.UUID
 	UserID    uuid.UUID
@@ -445,6 +472,9 @@ type PlanChange struct {
 	FromVersionID *uuid.UUID
 	ToVersionID   *uuid.UUID
 	FromKind      string
+	MilestoneID   *uuid.UUID
+	MilestoneCode string
+	MilestoneName string
 }
 
 type PlanChangeRequirement struct {
@@ -452,6 +482,16 @@ type PlanChangeRequirement struct {
 	RequirementID uuid.UUID
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+}
+
+type PlanLine struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	VersionID uuid.UUID
+	Position  int32
+	Name      string
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Project struct {
@@ -682,6 +722,17 @@ type Task struct {
 	SpentHours      *float64
 	RemainingHours  *float64
 	SprintID        *uuid.UUID
+	LineID          *uuid.UUID
+	LinePosition    *int32
+	StartsOn        *time.Time
+}
+
+type TaskDependency struct {
+	TaskID        uuid.UUID
+	PredecessorID uuid.UUID
+	Kind          string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 type TestCase struct {
@@ -754,14 +805,15 @@ type User struct {
 }
 
 type Version struct {
-	ID        uuid.UUID
-	ProjectID uuid.UUID
-	Code      string
-	Scope     string
-	Status    string
-	TaskSeq   int32
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID           uuid.UUID
+	ProjectID    uuid.UUID
+	Code         string
+	Scope        string
+	Status       string
+	TaskSeq      int32
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
+	MilestoneSeq int32
 }
 
 type VersionPhase struct {

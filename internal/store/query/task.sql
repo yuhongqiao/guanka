@@ -116,6 +116,7 @@ UPDATE task
 SET priority = $2,
     due_on = $3,
     estimate_hours = $4,
+    starts_on = $5,
     version = version + 1
 WHERE id = $1
 RETURNING *;

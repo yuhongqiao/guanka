@@ -266,7 +266,7 @@ func (q *Queries) ListActiveSprints(ctx context.Context) ([]Sprint, error) {
 }
 
 const listOpenVersions = `-- name: ListOpenVersions :many
-SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version WHERE status = 'open'
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq FROM version WHERE status = 'open'
 `
 
 func (q *Queries) ListOpenVersions(ctx context.Context) ([]Version, error) {
@@ -287,6 +287,7 @@ func (q *Queries) ListOpenVersions(ctx context.Context) ([]Version, error) {
 			&i.TaskSeq,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MilestoneSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -519,7 +520,7 @@ const setTaskSprint = `-- name: SetTaskSprint :one
 UPDATE task
 SET sprint_id = $1
 WHERE id = $2 AND version_id = $3
-RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id
+RETURNING id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id, line_id, line_position, starts_on
 `
 
 type SetTaskSprintParams struct {
@@ -555,6 +556,9 @@ func (q *Queries) SetTaskSprint(ctx context.Context, arg SetTaskSprintParams) (T
 		&i.SpentHours,
 		&i.RemainingHours,
 		&i.SprintID,
+		&i.LineID,
+		&i.LinePosition,
+		&i.StartsOn,
 	)
 	return i, err
 }

@@ -48,10 +48,67 @@ func (q *Queries) CountRequirementsForVersion(ctx context.Context, versionID *uu
 	return column_1, err
 }
 
+const insertMilestonePlanChange = `-- name: InsertMilestonePlanChange :one
+INSERT INTO plan_change (
+    project_id, version_id, phase, old_planned, new_planned, reason, changed_by,
+    kind, milestone_id, milestone_code, milestone_name
+) VALUES (
+    $1, $2, '', $3, $4, $5, $6, 'milestone', $7, $8, $9
+)
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name
+`
+
+type InsertMilestonePlanChangeParams struct {
+	ProjectID     uuid.UUID
+	VersionID     uuid.UUID
+	OldPlanned    *time.Time
+	NewPlanned    *time.Time
+	Reason        string
+	ChangedBy     uuid.UUID
+	MilestoneID   *uuid.UUID
+	MilestoneCode string
+	MilestoneName string
+}
+
+func (q *Queries) InsertMilestonePlanChange(ctx context.Context, arg InsertMilestonePlanChangeParams) (PlanChange, error) {
+	row := q.db.QueryRow(ctx, insertMilestonePlanChange,
+		arg.ProjectID,
+		arg.VersionID,
+		arg.OldPlanned,
+		arg.NewPlanned,
+		arg.Reason,
+		arg.ChangedBy,
+		arg.MilestoneID,
+		arg.MilestoneCode,
+		arg.MilestoneName,
+	)
+	var i PlanChange
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.VersionID,
+		&i.Phase,
+		&i.OldPlanned,
+		&i.NewPlanned,
+		&i.Reason,
+		&i.ChangedBy,
+		&i.CreatedAt,
+		&i.Kind,
+		&i.ScopeAction,
+		&i.FromVersionID,
+		&i.ToVersionID,
+		&i.FromKind,
+		&i.MilestoneID,
+		&i.MilestoneCode,
+		&i.MilestoneName,
+	)
+	return i, err
+}
+
 const insertPlanChange = `-- name: InsertPlanChange :one
 INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned, reason, changed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name
 `
 
 type InsertPlanChangeParams struct {
@@ -90,6 +147,9 @@ func (q *Queries) InsertPlanChange(ctx context.Context, arg InsertPlanChangePara
 		&i.FromVersionID,
 		&i.ToVersionID,
 		&i.FromKind,
+		&i.MilestoneID,
+		&i.MilestoneCode,
+		&i.MilestoneName,
 	)
 	return i, err
 }
@@ -114,7 +174,7 @@ INSERT INTO plan_change (
 ) VALUES (
     $1, $2, '', $3, $4, 'scope', $5, $6, $7, $8
 )
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name
 `
 
 type InsertScopePlanChangeParams struct {
@@ -155,6 +215,9 @@ func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlan
 		&i.FromVersionID,
 		&i.ToVersionID,
 		&i.FromKind,
+		&i.MilestoneID,
+		&i.MilestoneCode,
+		&i.MilestoneName,
 	)
 	return i, err
 }
@@ -306,6 +369,7 @@ func (q *Queries) ListPlanChangeRequirements(ctx context.Context, ids []uuid.UUI
 const listPlanChanges = `-- name: ListPlanChanges :many
 SELECT pc.id, pc.project_id, pc.version_id, pc.phase, pc.old_planned, pc.new_planned, pc.reason,
     pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id, pc.from_kind,
+    pc.milestone_id, pc.milestone_code, pc.milestone_name,
     u.name AS changed_by_name,
     coalesce(fv.code, '')::text AS from_version_code,
     coalesce(tv.code, '')::text AS to_version_code
@@ -337,6 +401,9 @@ type ListPlanChangesRow struct {
 	FromVersionID   *uuid.UUID
 	ToVersionID     *uuid.UUID
 	FromKind        string
+	MilestoneID     *uuid.UUID
+	MilestoneCode   string
+	MilestoneName   string
 	ChangedByName   string
 	FromVersionCode string
 	ToVersionCode   string
@@ -366,6 +433,9 @@ func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams
 			&i.FromVersionID,
 			&i.ToVersionID,
 			&i.FromKind,
+			&i.MilestoneID,
+			&i.MilestoneCode,
+			&i.MilestoneName,
 			&i.ChangedByName,
 			&i.FromVersionCode,
 			&i.ToVersionCode,
