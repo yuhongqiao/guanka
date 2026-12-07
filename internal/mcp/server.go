@@ -217,6 +217,9 @@ func explainViolation(v *domain.Violation) string {
 			return text + ". " + createTaskPhaseNext(phase)
 		}
 	}
+	if v.Code == domain.CodeReasonRequired && strings.Contains(v.Message, "changing a milestone date") {
+		return text + ". Next: 带上 reason 再调用一次"
+	}
 	return text + ". " + nextStep(v.Code)
 }
 
@@ -276,6 +279,8 @@ func nextStep(code domain.RuleCode) string {
 		return "Next: call get_requirement, fix the items named in the details, then request_review"
 	case domain.CodeNoApprover:
 		return "Next: ask a project manager to add an approver for this phase, then request_review"
+	case domain.CodePlanCycle:
+		return "Next: 去掉这条环上的一个前置"
 	case domain.CodeReasonRequired:
 		return "Next: this action needs a person on the web"
 	case domain.CodeForbidden, domain.CodeNotAnApprover:
