@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -33,13 +34,13 @@ func (s *Service) CreateTasks(ctx context.Context, actor Actor, project string, 
 			return err
 		}
 		pending := make([]pendingPlan, 0, len(drafts))
-		for _, draft := range drafts {
+		for i, draft := range drafts {
 			draft.Input.DeferPlan = true
 			task, err := s.insertDraft(ctx, q, actor, m, draft)
 			if err != nil {
 				return err
 			}
-			pending = append(pending, pendingPlan{id: task.ID, in: draft.Input, ref: task.Ref})
+			pending = append(pending, pendingPlan{at: i, id: task.ID, in: draft.Input, ref: task.Ref})
 		}
 		if err := s.placePending(ctx, q, actor, m, pending); err != nil {
 			return err
@@ -119,18 +120,18 @@ func (s *Service) importTasks(ctx context.Context, actor Actor, project, version
 		}
 		if !write || !okAll {
 			if write && !okAll {
-				return invalid("body.text", "one or more rows cannot be imported")
+				return importCommitError(result)
 			}
 			return nil
 		}
 		pending := make([]pendingPlan, 0, len(drafts))
-		for _, draft := range drafts {
+		for i, draft := range drafts {
 			draft.Input.DeferPlan = true
 			task, err := s.insertDraft(ctx, q, actor, m, draft)
 			if err != nil {
 				return err
 			}
-			pending = append(pending, pendingPlan{id: task.ID, in: draft.Input, ref: task.Ref})
+			pending = append(pending, pendingPlan{at: i, id: task.ID, in: draft.Input, ref: task.Ref})
 		}
 		if err := s.placePending(ctx, q, actor, m, pending); err != nil {
 			return err
@@ -432,11 +433,48 @@ func (s *Service) annotateImport(ctx context.Context, q *storedb.Queries, m memb
 			result.Lines[i].LineName = place.Line
 		}
 		if result.Lines[i].Reason == "" && place.Reason != "" {
-			result.Lines[i].Reason = place.Reason
+			result.Lines[i].Reason = explainImportReason(place.Reason, ver.Code, drafts[i])
 			result.Lines[i].OK = false
 		}
 	}
 	return nil
+}
+
+func importCommitError(result TaskImport) error {
+	for i, line := range result.Lines {
+		if line.Reason == "" {
+			continue
+		}
+		if strings.Contains(line.Reason, "→") {
+			return &domain.Violation{Code: domain.CodePlanCycle, Message: fmt.Sprintf("第 %d 条：%s", i+1, line.Reason)}
+		}
+		if strings.HasPrefix(line.Reason, "unknown predecessor") {
+			return invalid(fmt.Sprintf("body.lines[%d].predecessors[0]", i), line.Reason)
+		}
+		if strings.HasPrefix(line.Reason, "start ") || line.Reason == "bad_start" {
+			return invalid(fmt.Sprintf("body.lines[%d].startsOn", i), line.Reason)
+		}
+	}
+	return invalid("body.text", "one or more rows cannot be imported")
+}
+
+func explainImportReason(reason, version string, draft TaskDraft) string {
+	raw := derefStrings(draft.Input.Predecessors)
+	switch reason {
+	case "unknown_predecessor":
+		_, ref := firstPred(raw)
+		return fmt.Sprintf("unknown predecessor %s in %s", ref, version)
+	case "bad_start":
+		return startProblem(draft.Input.StartsOn, draft.Input.DueOn)
+	case "self_predecessor":
+		_, ref := firstPred(raw)
+		return fmt.Sprintf("a task cannot depend on itself: %s", ref)
+	case "duplicate_predecessor":
+		_, ref := firstPred(raw)
+		return fmt.Sprintf("a predecessor is listed twice: %s", ref)
+	default:
+		return reason
+	}
 }
 
 func importReason(err error) string {

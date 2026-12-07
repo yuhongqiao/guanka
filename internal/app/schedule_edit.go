@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,6 +31,7 @@ type TaskPlanUpdate struct {
 }
 
 type planEdit struct {
+	at         int // -1 when this is not one item of a batch
 	id         uuid.UUID
 	line       *string
 	clearLine  bool
@@ -75,10 +78,13 @@ type editState struct {
 	tasks   map[uuid.UUID]*editTask
 	wbs     map[string]uuid.UUID
 	refs    map[string]uuid.UUID
+	cycleAt int
 }
 
 // UpdateTaskPlans applies every edit in one transaction. One failure changes nothing.
-func (s *Service) UpdateTaskPlans(ctx context.Context, actor Actor, project string, edits []TaskPlanUpdate) ([]Task, error) {
+// version empty uses the latest open version, the same as GetPlan. Task, after, and
+// predecessor codes are resolved in that version.
+func (s *Service) UpdateTaskPlans(ctx context.Context, actor Actor, project, version string, edits []TaskPlanUpdate) ([]Task, error) {
 	if len(edits) == 0 {
 		return nil, invalid("body.tasks", "add at least one task")
 	}
@@ -91,27 +97,35 @@ func (s *Service) UpdateTaskPlans(ctx context.Context, actor Actor, project stri
 		if err := m.can(domain.ActionPlan, false); err != nil {
 			return err
 		}
-		groups := map[uuid.UUID][]planEdit{}
+		ver, err := s.planVersion(ctx, q, m.Project.ID, version)
+		if err != nil {
+			return err
+		}
+		graph, err := s.loadVersionPlan(ctx, q, m.Project.ID, ver.ID)
+		if err != nil {
+			return err
+		}
+		state := newEditState(graph, ver.Code, ver.ID)
+		group := make([]planEdit, 0, len(edits))
 		order := make([]uuid.UUID, 0, len(edits))
-		for _, edit := range edits {
-			row, _, err := s.findTask(ctx, q, m.Project.ID, edit.Task)
-			if err != nil {
-				return err
+		for i, edit := range edits {
+			id, ok := state.resolve(edit.Task)
+			if !ok {
+				return planInvalid(i, "task", fmt.Sprintf("no task %s in %s", strings.TrimSpace(edit.Task), ver.Code))
 			}
-			if v := domain.CanEditTaskPlan(domain.TaskStatus(row.Status)); v != nil {
+			task := state.tasks[id]
+			if v := domain.CanEditTaskPlan(domain.TaskStatus(task.row.Status)); v != nil {
 				return v
 			}
-			groups[row.VersionID] = append(groups[row.VersionID], planEdit{
-				id: row.ID, line: edit.Line, clearLine: edit.ClearLine, after: edit.After, first: edit.First,
+			group = append(group, planEdit{
+				at: i, id: id, line: edit.Line, clearLine: edit.ClearLine, after: edit.After, first: edit.First,
 				start: edit.StartsOn, clearStart: edit.ClearStart, due: edit.DueOn, clearDue: edit.ClearDue,
 				preds: edit.Predecessors, dates: true,
 			})
-			order = append(order, row.ID)
+			order = append(order, id)
 		}
-		for versionID, group := range groups {
-			if err := s.editPlans(ctx, q, actor, m, versionID, group, true); err != nil {
-				return err
-			}
+		if err := s.editPlans(ctx, q, actor, m, ver.ID, group, true); err != nil {
+			return err
 		}
 		out = make([]Task, 0, len(order))
 		for _, id := range order {
@@ -160,7 +174,7 @@ func (s *Service) editPlans(ctx context.Context, q *storedb.Queries, actor Actor
 
 func newEditState(graph planGraph, code string, versionID uuid.UUID) *editState {
 	state := &editState{
-		version: versionID, code: code,
+		version: versionID, code: code, cycleAt: -1,
 		tasks: map[uuid.UUID]*editTask{}, wbs: map[string]uuid.UUID{}, refs: map[string]uuid.UUID{},
 	}
 	byLine := map[uuid.UUID][]storedb.Task{}
@@ -216,47 +230,48 @@ func (st *editState) apply(edit planEdit) error {
 			Due: edit.due, ClearDue: edit.clearDue, Start: edit.start, ClearStart: edit.clearStart,
 		})
 		if v != nil {
-			return v
+			return planDateInvalid(edit, task.start, task.due)
 		}
 		task.start, task.due = start, due
 	}
 	if edit.clearLine && (edit.line != nil || edit.first || strings.TrimSpace(edit.after) != "") {
-		return invalid("body.line", "say either a line or clearing it")
+		return planInvalid(edit.at, "line", "say either a line or clearing it")
 	}
 	if edit.clearLine {
 		st.detach(task.row.ID)
 		task.line = nil
 	} else if edit.line != nil {
-		if err := st.move(task.row.ID, *edit.line, edit.first, edit.after); err != nil {
+		if err := st.move(edit.at, task.row.ID, *edit.line, edit.first, edit.after); err != nil {
 			return err
 		}
 	} else if edit.first || strings.TrimSpace(edit.after) != "" {
 		if task.line == nil {
-			return invalid("body.after", "a task needs a line before it can be ordered")
+			return planInvalid(edit.at, "after", "a task needs a line before it can be ordered")
 		}
 		line := st.lineByID(*task.line)
 		if line == nil {
-			return invalid("body.line", "that line is not in this version")
+			return planInvalid(edit.at, "line", fmt.Sprintf("no line in %s", st.code))
 		}
-		if err := st.placeOn(task.row.ID, line, edit.first, edit.after); err != nil {
+		if err := st.placeOn(edit.at, task.row.ID, line, edit.first, edit.after); err != nil {
 			return err
 		}
 	}
 	if edit.preds != nil {
-		if err := st.replacePreds(task, *edit.preds); err != nil {
+		if err := st.replacePreds(edit.at, task, *edit.preds); err != nil {
 			return err
 		}
+		st.cycleAt = edit.at
 	}
 	task.touched = true
 	return nil
 }
 
-func (st *editState) move(taskID uuid.UUID, name string, first bool, after string) error {
+func (st *editState) move(at int, taskID uuid.UUID, name string, first bool, after string) error {
 	cleaned, v := domain.CleanLineName(name)
 	if v != nil {
-		return invalid("body.line", "enter a name")
+		return planInvalid(at, "line", "enter a name")
 	}
-	return st.placeOn(taskID, st.ensureLine(cleaned), first, after)
+	return st.placeOn(at, taskID, st.ensureLine(cleaned), first, after)
 }
 
 func (st *editState) ensureLine(name string) *editLine {
@@ -270,13 +285,13 @@ func (st *editState) ensureLine(name string) *editLine {
 	return line
 }
 
-func (st *editState) placeOn(taskID uuid.UUID, line *editLine, first bool, after string) error {
+func (st *editState) placeOn(at int, taskID uuid.UUID, line *editLine, first bool, after string) error {
 	st.detach(taskID)
 	afterID := ""
 	if strings.TrimSpace(after) != "" {
 		id, ok := st.resolve(after)
 		if !ok {
-			return invalid("body.after", "that task is not in this version")
+			return planInvalid(at, "after", fmt.Sprintf("no task %s in %s", strings.TrimSpace(after), st.code))
 		}
 		afterID = id.String()
 	}
@@ -286,7 +301,7 @@ func (st *editState) placeOn(taskID uuid.UUID, line *editLine, first bool, after
 	}
 	next, v := domain.PlaceIDs(ids, taskID.String(), first, afterID)
 	if v != nil {
-		return v
+		return planInvalid(at, "after", v.Message)
 	}
 	line.ids = make([]uuid.UUID, len(next))
 	for i, text := range next {
@@ -341,23 +356,24 @@ func (st *editState) resolve(ref string) (uuid.UUID, bool) {
 	return uuid.Nil, false
 }
 
-func (st *editState) replacePreds(task *editTask, raw []string) error {
+func (st *editState) replacePreds(at int, task *editTask, raw []string) error {
 	tokens, v := domain.ParsePredecessors(strings.Join(raw, ";"))
 	if v != nil {
-		return v
+		return planInvalid(at, "predecessors", fmt.Sprintf("%s: %s", v.Message, strings.Join(raw, ";")))
 	}
 	seen := map[uuid.UUID]bool{}
 	preds := make([]predLink, 0, len(tokens))
-	for _, token := range tokens {
+	for j, token := range tokens {
+		field := fmt.Sprintf("predecessors[%d]", j)
 		id, ok := st.resolve(token.Ref)
 		if !ok {
-			return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "unknown predecessor " + token.Ref}
+			return planInvalid(at, field, fmt.Sprintf("unknown predecessor %s in %s", token.Ref, st.code))
 		}
 		if id == task.row.ID {
-			return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a task cannot depend on itself"}
+			return planInvalid(at, field, fmt.Sprintf("a task cannot depend on itself: %s", token.Ref))
 		}
 		if seen[id] {
-			return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a predecessor is listed twice"}
+			return planInvalid(at, field, fmt.Sprintf("a predecessor is listed twice: %s", token.Ref))
 		}
 		seen[id] = true
 		preds = append(preds, predLink{id: id, kind: token.Kind})
@@ -373,7 +389,7 @@ func (st *editState) cycle() *domain.Violation {
 			edges = append(edges, domain.DepEdge{Task: id.String(), Pred: pred.id.String()})
 		}
 	}
-	return domain.FindCycle(edges, func(id string) string {
+	v := domain.FindCycle(edges, func(id string) string {
 		uid, err := uuid.Parse(id)
 		if err != nil {
 			return id
@@ -386,6 +402,10 @@ func (st *editState) cycle() *domain.Violation {
 		}
 		return id
 	})
+	if v != nil && v.Code == domain.CodePlanCycle && st.cycleAt >= 0 {
+		v.Message = fmt.Sprintf("第 %d 条：%s", st.cycleAt+1, v.Message)
+	}
+	return v
 }
 
 func (st *editState) currentWBS(id uuid.UUID) string {
@@ -497,12 +517,9 @@ func (st *editState) write(ctx context.Context, q *storedb.Queries, s *Service, 
 		if sentence == "" {
 			continue
 		}
-		label := st.currentWBS(task.row.ID)
-		if label == "" {
-			label = task.ref
-		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "task.updated", ObjectType: "task", ObjectID: &task.row.ID, Label: label,
+			ProjectID: &m.Project.ID, Action: "task.updated", ObjectType: "task", ObjectID: &task.row.ID,
+			Label:  planTag(task.ref, task.row.Name),
 			Detail: map[string]any{"reason": sentence},
 		}); err != nil {
 			return err
@@ -533,10 +550,10 @@ func (st *editState) sentence(task *editTask) string {
 	}
 	return changeSentence(label, planSnap{
 		wbs: task.origWBS, line: beforeLine, start: shortPlanDay(task.row.StartsOn), due: shortPlanDay(task.row.DueOn),
-		preds: st.predLabel(task.origPred, true),
+		preds: st.predLabel(task.origPred, true), predKey: predLinkKey(task.origPred),
 	}, planSnap{
 		wbs: st.currentWBS(task.row.ID), line: afterLine, start: shortPlanDay(task.start), due: shortPlanDay(task.due),
-		preds: st.predLabel(task.preds, false),
+		preds: st.predLabel(task.preds, false), predKey: predLinkKey(task.preds),
 	})
 }
 
@@ -586,6 +603,7 @@ func samePredList(left, right []predLink) bool {
 }
 
 type pendingPlan struct {
+	at  int // -1 when this is not one item of a batch
 	id  uuid.UUID
 	in  TaskInput
 	ref string
@@ -757,9 +775,26 @@ func assignPending(graph planGraph, version string, pending []pendingPlan, skip 
 		rows[i] = domain.SheetRow{Label: item.in.WBS, Line: item.in.Line, Start: item.in.StartsOn, Due: row.DueOn, Preds: tokens}
 	}
 	places, newLines := domain.AssignSheet(lines, tasks, deps, rows)
-	for _, place := range places {
+	known := map[string]bool{}
+	for _, task := range tasks {
+		if task.WBS != "" {
+			known[task.WBS] = true
+		}
+		for _, ref := range task.Refs {
+			if ref != "" {
+				known[ref] = true
+				known[strings.ToLower(ref)] = true
+			}
+		}
+	}
+	for _, item := range pending {
+		if label := strings.TrimSpace(item.in.WBS); label != "" {
+			known[label] = true
+		}
+	}
+	for i, place := range places {
 		if place.Reason != "" {
-			return nil, nil, sheetViolation(place.Reason)
+			return nil, nil, planPlaceError(pending[i].at, version, place.Reason, pending[i].in, known)
 		}
 	}
 	return places, newLines, nil
@@ -781,19 +816,108 @@ func derefStrings(values *[]string) []string {
 	return *values
 }
 
-func sheetViolation(reason string) error {
+func planInvalid(at int, field, message string) error {
+	loc := "body." + field
+	if at >= 0 {
+		loc = fmt.Sprintf("body.tasks[%d].%s", at, field)
+	}
+	return invalid(loc, message)
+}
+
+func planDateInvalid(edit planEdit, start, due *time.Time) error {
+	nextStart, nextDue := start, due
+	if edit.clearDue {
+		nextDue, nextStart = nil, nil
+	}
+	if edit.due != nil {
+		nextDue = edit.due
+	}
+	if edit.clearStart {
+		nextStart = nil
+	}
+	if edit.start != nil {
+		nextStart = edit.start
+	}
+	field := "startsOn"
+	if edit.start == nil && (edit.due != nil || edit.clearDue) {
+		field = "dueOn"
+	}
+	return planInvalid(edit.at, field, startProblem(nextStart, nextDue))
+}
+
+func startProblem(start, due *time.Time) string {
+	if start != nil && (due == nil || due.IsZero()) {
+		return fmt.Sprintf("start %s needs a due date", formatDate(start))
+	}
+	if start != nil && due != nil {
+		return fmt.Sprintf("start %s is after due %s", formatDate(start), formatDate(due))
+	}
+	return "a start date needs a due date, and it cannot be after the due date"
+}
+
+func planPlaceError(at int, version, reason string, in TaskInput, known map[string]bool) error {
+	raw := derefStrings(in.Predecessors)
 	switch reason {
 	case "bad_start":
-		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a start date needs a due date, and it cannot be after the due date"}
+		return planInvalid(at, "startsOn", startProblem(in.StartsOn, in.DueOn))
 	case "unknown_predecessor":
-		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "unknown predecessor"}
+		j, ref := unknownPred(raw, known)
+		return planInvalid(at, fmt.Sprintf("predecessors[%d]", j), fmt.Sprintf("unknown predecessor %s in %s", ref, version))
 	case "self_predecessor":
-		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a task cannot depend on itself"}
+		_, ref := firstPred(raw)
+		return planInvalid(at, "predecessors[0]", fmt.Sprintf("a task cannot depend on itself: %s", ref))
 	case "duplicate_predecessor":
-		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a predecessor is listed twice"}
+		_, ref := firstPred(raw)
+		return planInvalid(at, "predecessors[0]", fmt.Sprintf("a predecessor is listed twice: %s", ref))
 	case "duplicate_wbs":
-		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a WBS label is used twice in this batch"}
+		return planInvalid(at, "wbs", "a WBS label is used twice in this batch: "+strings.TrimSpace(in.WBS))
 	default:
+		if strings.Contains(reason, "→") {
+			msg := reason
+			if at >= 0 {
+				msg = fmt.Sprintf("第 %d 条：%s", at+1, reason)
+			}
+			return &domain.Violation{Code: domain.CodePlanCycle, Message: msg}
+		}
 		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: reason}
 	}
+}
+
+func unknownPred(raw []string, known map[string]bool) (int, string) {
+	tokens, err := domain.ParsePredecessors(strings.Join(raw, ";"))
+	if err != nil || len(tokens) == 0 {
+		if len(raw) > 0 {
+			return 0, strings.TrimSpace(raw[0])
+		}
+		return 0, ""
+	}
+	for i, token := range tokens {
+		if !known[token.Ref] && !known[strings.ToLower(token.Ref)] {
+			return i, token.Ref
+		}
+	}
+	return 0, tokens[0].Ref
+}
+
+func firstPred(raw []string) (int, string) {
+	tokens, err := domain.ParsePredecessors(strings.Join(raw, ";"))
+	if err != nil || len(tokens) == 0 {
+		if len(raw) > 0 {
+			return 0, strings.TrimSpace(raw[0])
+		}
+		return 0, ""
+	}
+	return 0, tokens[0].Ref
+}
+
+func predLinkKey(preds []predLink) string {
+	if len(preds) == 0 {
+		return ""
+	}
+	parts := make([]string, len(preds))
+	for i, pred := range preds {
+		parts[i] = pred.id.String() + "/" + pred.kind
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, ",")
 }

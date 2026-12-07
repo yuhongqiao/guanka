@@ -3691,6 +3691,10 @@ components:
           items:
             $ref: "#/components/schemas/MilestoneView"
           type: array
+        people:
+          items:
+            $ref: "#/components/schemas/PlanPerson"
+          type: array
         progress:
           $ref: "#/components/schemas/PlanProgress"
         tasks:
@@ -3715,6 +3719,7 @@ components:
         - milestones
         - progress
         - unscheduled
+        - people
       type: object
     PlanChange:
       additionalProperties: false
@@ -3828,6 +3833,17 @@ components:
         - ref
         - name
         - status
+      type: object
+    PlanPerson:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - name
       type: object
     PlanProgress:
       additionalProperties: false

@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,6 +27,14 @@ type Plan struct {
 	Milestones  []MilestoneView `json:"milestones"`
 	Progress    PlanProgress    `json:"progress"`
 	Unscheduled int             `json:"unscheduled"`
+	People      []PlanPerson    `json:"people"`
+}
+
+// PlanPerson is an active person on the project. An agent uses the id or the name
+// when it sets a milestone owner.
+type PlanPerson struct {
+	ID   uuid.UUID `json:"id"`
+	Name string    `json:"name"`
 }
 
 // PlanLineView is one line and its rollup.
@@ -118,10 +127,14 @@ type PlanLineInput struct {
 }
 
 // PlanLineUpdate renames a line, moves it, or both.
+// Scoped is set by MCP. Then ID may be a line name, and Version picks the version
+// (empty means the latest open one). HTTP leaves Scoped false and passes a uuid.
 type PlanLineUpdate struct {
-	Name  *string
-	After string
-	First bool
+	Name    *string
+	After   string
+	First   bool
+	Version string
+	Scoped  bool
 }
 
 // GetPlan returns the progress plan. An empty version uses the latest open
@@ -201,14 +214,16 @@ func (s *Service) CreatePlanLine(ctx context.Context, actor Actor, project strin
 
 // UpdatePlanLine renames a line or moves it after another line, or to the front.
 func (s *Service) UpdatePlanLine(ctx context.Context, actor Actor, project, lineID string, in PlanLineUpdate) (PlanLineView, error) {
-	id, err := uuid.Parse(strings.TrimSpace(lineID))
-	if err != nil {
-		return PlanLineView{}, invalid("path.lineId", "invalid id")
+	if !in.Scoped {
+		if _, err := uuid.Parse(strings.TrimSpace(lineID)); err != nil {
+			return PlanLineView{}, invalid("path.lineId", "invalid id")
+		}
 	}
 	if in.Name == nil && !in.First && strings.TrimSpace(in.After) == "" {
 		return PlanLineView{}, invalid("body.name", "change the name or the position")
 	}
 	var renamed string
+	var err error
 	if in.Name != nil {
 		renamed, err = lineName(*in.Name)
 		if err != nil {
@@ -224,12 +239,25 @@ func (s *Service) UpdatePlanLine(ctx context.Context, actor Actor, project, line
 		if err := m.can(domain.ActionPlan, false); err != nil {
 			return err
 		}
-		row, err := q.GetPlanLine(ctx, storedb.GetPlanLineParams{ID: id, ProjectID: m.Project.ID})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNotFound
-		}
-		if err != nil {
-			return err
+		var row storedb.PlanLine
+		if in.Scoped {
+			version, err := s.planVersion(ctx, q, m.Project.ID, in.Version)
+			if err != nil {
+				return err
+			}
+			row, err = findPlanLine(ctx, q, version, strings.TrimSpace(lineID))
+			if err != nil {
+				return err
+			}
+		} else {
+			id, _ := uuid.Parse(strings.TrimSpace(lineID))
+			row, err = q.GetPlanLine(ctx, storedb.GetPlanLineParams{ID: id, ProjectID: m.Project.ID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
 		}
 		if _, err := s.lockOpenVersion(ctx, q, m, row.VersionID); err != nil {
 			return err
@@ -266,13 +294,17 @@ func (s *Service) UpdatePlanLine(ctx context.Context, actor Actor, project, line
 			if strings.TrimSpace(in.After) != "" {
 				found, ok := findLineID(lines, in.After)
 				if !ok {
-					return invalid("body.after", "that line is not in this version")
+					code, err := q.VersionCode(ctx, row.VersionID)
+					if err != nil {
+						return err
+					}
+					return invalid("body.after", fmt.Sprintf("no line %s in %s", strings.TrimSpace(in.After), code))
 				}
 				after = found.String()
 			}
 			next, v := domain.PlaceIDs(ids, row.ID.String(), in.First, after)
 			if v != nil {
-				return v
+				return invalid("body.after", v.Message)
 			}
 			if err := q.OffsetPlanLinePositions(ctx, row.VersionID); err != nil {
 				return err
@@ -302,8 +334,8 @@ func (s *Service) UpdatePlanLine(ctx context.Context, actor Actor, project, line
 	return out, err
 }
 
-// DeletePlanLine removes a line. Tasks stay, without a line. Only a human
-// project manager can do this.
+// DeletePlanLine removes a line. Tasks stay, without a line. A person with
+// ActionManage can do this, including a system administrator. An agent cannot.
 func (s *Service) DeletePlanLine(ctx context.Context, actor Actor, project, lineID string) error {
 	id, err := uuid.Parse(strings.TrimSpace(lineID))
 	if err != nil {
@@ -314,10 +346,7 @@ func (s *Service) DeletePlanLine(ctx context.Context, actor Actor, project, line
 		if err != nil {
 			return err
 		}
-		if v := domain.CanDeleteLine(m.Role, m.Agent); v != nil {
-			return v
-		}
-		if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
+		if err := m.managePlan("delete a line"); err != nil {
 			return err
 		}
 		row, err := q.GetPlanLine(ctx, storedb.GetPlanLineParams{ID: id, ProjectID: m.Project.ID})
@@ -392,6 +421,7 @@ func (s *Service) assemblePlan(ctx context.Context, q *storedb.Queries, m member
 		Version: version.Code, Today: today.Format("2006-01-02"), WorkdayRule: "周一到周五",
 		Lines: lines, Tasks: tasks, Milestones: milestones,
 		Progress: toProgress(domain.Summarize(items, today)), Unscheduled: unscheduled,
+		People: planPeople(members),
 	}, nil
 }
 
@@ -415,10 +445,7 @@ func (s *Service) planWrite(ctx context.Context, q *storedb.Queries, actor Actor
 		return membership{}, storedb.Version{}, err
 	}
 	if manage {
-		if v := domain.CanDeleteLine(m.Role, m.Agent); v != nil {
-			return membership{}, storedb.Version{}, v
-		}
-		if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
+		if err := m.managePlan("delete a line"); err != nil {
 			return membership{}, storedb.Version{}, err
 		}
 	} else if err := m.can(domain.ActionPlan, false); err != nil {
@@ -776,7 +803,7 @@ func planCSV(plan Plan) (string, error) {
 			formulaCell(task.Line),
 			task.StartsOn,
 			formulaCell(strings.Join(preds, ";")),
-			task.Status,
+			taskStatusZh(task.Status),
 		}
 		if err := w.Write(row); err != nil {
 			return "", err
@@ -870,7 +897,7 @@ func changeSentence(label string, before, after planSnap) string {
 	if before.due != after.due {
 		parts = append(parts, "截止日期从 "+showPlan(before.due)+" 改到 "+showPlan(after.due))
 	}
-	if before.preds != after.preds {
+	if planPredsChanged(before, after) {
 		parts = append(parts, "前置从 "+showPlan(before.preds)+" 改到 "+showPlan(after.preds))
 	}
 	if len(parts) == 0 {
@@ -880,7 +907,7 @@ func changeSentence(label string, before, after planSnap) string {
 }
 
 type planSnap struct {
-	wbs, line, start, due, preds string
+	wbs, line, start, due, preds, predKey string
 }
 
 func (s *Service) snapPlan(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, row storedb.Task) (planSnap, error) {
@@ -899,8 +926,101 @@ func (s *Service) snapPlan(ctx context.Context, q *storedb.Queries, projectID uu
 	}
 	return planSnap{
 		wbs: idx.wbs[row.ID], line: line, start: shortPlanDay(row.StartsOn), due: shortPlanDay(row.DueOn),
-		preds: predText(idx, idx.preds[row.ID]),
+		preds: predText(idx, idx.preds[row.ID]), predKey: depPredKey(idx.preds[row.ID]),
 	}, nil
+}
+
+func planPredsChanged(before, after planSnap) bool {
+	if before.predKey != "" || after.predKey != "" {
+		return before.predKey != after.predKey
+	}
+	return before.preds != after.preds
+}
+
+func depPredKey(deps []storedb.ListTaskDepsForVersionRow) string {
+	if len(deps) == 0 {
+		return ""
+	}
+	parts := make([]string, len(deps))
+	for i, dep := range deps {
+		parts[i] = dep.PredecessorID.String() + "/" + dep.Kind
+	}
+	slices.Sort(parts)
+	return strings.Join(parts, ",")
+}
+
+func planPeople(members []storedb.ListProjectMembersRow) []PlanPerson {
+	out := make([]PlanPerson, 0)
+	for _, member := range members {
+		if !memberActive(member) || member.Kind != string(KindHuman) || member.UserID == nil {
+			continue
+		}
+		out = append(out, PlanPerson{ID: *member.UserID, Name: member.DisplayName})
+	}
+	slices.SortFunc(out, func(a, b PlanPerson) int {
+		if a.Name != b.Name {
+			return strings.Compare(a.Name, b.Name)
+		}
+		return strings.Compare(a.ID.String(), b.ID.String())
+	})
+	return out
+}
+
+func taskStatusZh(status string) string {
+	switch status {
+	case "not_started":
+		return "待认领"
+	case "in_progress":
+		return "进行中"
+	case "pending_review":
+		return "已完成"
+	case "passed":
+		return "已验收"
+	case "cancelled":
+		return "已取消"
+	default:
+		return status
+	}
+}
+
+func findPlanLine(ctx context.Context, q *storedb.Queries, version storedb.Version, ref string) (storedb.PlanLine, error) {
+	lines, err := q.ListPlanLines(ctx, version.ID)
+	if err != nil {
+		return storedb.PlanLine{}, err
+	}
+	if id, err := uuid.Parse(ref); err == nil {
+		for _, line := range lines {
+			if line.ID == id {
+				return line, nil
+			}
+		}
+		return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("no line %s in %s", ref, version.Code))
+	}
+	var found *storedb.PlanLine
+	for i := range lines {
+		if domain.SameLineName(lines[i].Name, ref) {
+			if found != nil {
+				return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("%s matches more than one line in %s", ref, version.Code))
+			}
+			found = &lines[i]
+		}
+	}
+	if found == nil {
+		return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("no line %s in %s", ref, version.Code))
+	}
+	return *found, nil
+}
+
+func planTag(ref, name string) string {
+	ref = strings.TrimSpace(ref)
+	name = strings.TrimSpace(name)
+	if ref == "" {
+		return name
+	}
+	if name == "" {
+		return ref
+	}
+	return ref + " " + name
 }
 
 func predText(idx planIndex, deps []storedb.ListTaskDepsForVersionRow) string {

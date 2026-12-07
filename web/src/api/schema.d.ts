@@ -3863,6 +3863,7 @@ export interface components {
         Plan: {
             lines: components["schemas"]["PlanLineView"][];
             milestones: components["schemas"]["MilestoneView"][];
+            people: components["schemas"]["PlanPerson"][];
             progress: components["schemas"]["PlanProgress"];
             tasks: components["schemas"]["PlanTask"][];
             today: string;
@@ -3917,6 +3918,10 @@ export interface components {
             ref: string;
             status: string;
             wbs?: string;
+        };
+        PlanPerson: {
+            id: string;
+            name: string;
         };
         PlanProgress: {
             /** Format: int64 */

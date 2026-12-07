@@ -218,7 +218,7 @@ func TestPlanEditCycleMoveAndDelete(t *testing.T) {
 	for _, task := range made {
 		byName[task.Name] = task
 	}
-	_, err = svc.UpdateTaskPlans(ctx, admin, "shop", []TaskPlanUpdate{
+	_, err = svc.UpdateTaskPlans(ctx, admin, "shop", "", []TaskPlanUpdate{
 		{Task: byName["甲"].Ref, DueOn: later},
 		{Task: byName["乙"].Ref, Predecessors: both("1.1 FS", "1.1 SS")},
 	})
@@ -229,7 +229,7 @@ func TestPlanEditCycleMoveAndDelete(t *testing.T) {
 	if err != nil || again.DueOn != "2026-12-08" {
 		t.Fatalf("first edit stuck: %+v %v", again, err)
 	}
-	_, err = svc.UpdateTaskPlans(ctx, admin, "shop", []TaskPlanUpdate{{Task: byName["甲"].Ref, Predecessors: both("1.2 FS")}})
+	_, err = svc.UpdateTaskPlans(ctx, admin, "shop", "", []TaskPlanUpdate{{Task: byName["甲"].Ref, Predecessors: both("1.2 FS")}})
 	if err == nil || !strings.Contains(err.Error(), "1.1") {
 		t.Fatalf("cycle on update: %v", err)
 	}

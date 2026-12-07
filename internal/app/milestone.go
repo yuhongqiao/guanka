@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,28 +16,36 @@ import (
 )
 
 // MilestoneInput creates a milestone. Date is required. OwnerID empty means no owner.
+// OwnerToken is the MCP form: a uuid, a person's name, or an email. HTTP leaves it empty.
 type MilestoneInput struct {
-	Version  string
-	Name     string
-	Date     *time.Time
-	OwnerID  *uuid.UUID
-	Criteria string
-	Tasks    []string
+	Version    string
+	Name       string
+	Date       *time.Time
+	OwnerID    *uuid.UUID
+	OwnerToken string
+	Criteria   string
+	Tasks      []string
 }
 
 // MilestonePatch changes a milestone. A nil tasks slice leaves the links.
 // Changing the date requires Reason. UseCurrent skips the row version, which
 // the MCP tool does because it has no rowVersion argument.
+// Scoped is set by MCP. Then the id may be a code such as M3, and Version picks
+// the version (empty means the latest open one). HTTP leaves Scoped false.
+// OwnerToken is the MCP form of the owner: a uuid, a name, or an email.
 type MilestonePatch struct {
 	Name       *string
 	Date       *time.Time
 	OwnerID    *uuid.UUID
+	OwnerToken string
 	ClearOwner bool
 	Criteria   *string
 	Tasks      *[]string
 	Reason     string
 	RowVersion int
 	UseCurrent bool
+	Version    string
+	Scoped     bool
 }
 
 // ReachInput marks a milestone reached. Date empty means today.
@@ -69,7 +78,12 @@ func (s *Service) CreateMilestone(ctx context.Context, actor Actor, project stri
 		if err != nil {
 			return err
 		}
-		owner, err := s.planOwner(ctx, q, m.Project.ID, in.OwnerID)
+		var owner *uuid.UUID
+		if strings.TrimSpace(in.OwnerToken) != "" {
+			owner, err = s.resolvePlanOwner(ctx, q, m.Project.ID, in.OwnerToken)
+		} else {
+			owner, err = s.planOwner(ctx, q, m.Project.ID, in.OwnerID)
+		}
 		if err != nil {
 			return err
 		}
@@ -101,12 +115,35 @@ func (s *Service) CreateMilestone(ctx context.Context, actor Actor, project stri
 
 // UpdateMilestone changes the name, date, owner, criteria, or linked tasks.
 func (s *Service) UpdateMilestone(ctx context.Context, actor Actor, project, milestoneID string, in MilestonePatch) (MilestoneView, error) {
-	id, err := uuid.Parse(strings.TrimSpace(milestoneID))
-	if err != nil {
-		return MilestoneView{}, invalid("path.milestoneId", "invalid id")
+	ref := strings.TrimSpace(milestoneID)
+	if !in.Scoped {
+		if _, err := uuid.Parse(ref); err != nil {
+			return MilestoneView{}, invalid("path.milestoneId", "invalid id")
+		}
 	}
 	var out MilestoneView
-	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		var id uuid.UUID
+		if in.Scoped {
+			entered, err := s.enter(ctx, q, actor, project)
+			if err != nil {
+				return err
+			}
+			if err := entered.can(domain.ActionPlan, false); err != nil {
+				return err
+			}
+			version, err := s.planVersion(ctx, q, entered.Project.ID, in.Version)
+			if err != nil {
+				return err
+			}
+			found, err := s.findMilestone(ctx, q, entered.Project.ID, version, ref)
+			if err != nil {
+				return err
+			}
+			id = found.ID
+		} else {
+			id, _ = uuid.Parse(ref)
+		}
 		m, row, err := s.milestoneForEdit(ctx, q, actor, project, id, false)
 		if err != nil {
 			return err
@@ -133,6 +170,11 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor Actor, project, mil
 		owner := row.OwnerID
 		if in.ClearOwner {
 			owner = nil
+		} else if strings.TrimSpace(in.OwnerToken) != "" {
+			owner, err = s.resolvePlanOwner(ctx, q, m.Project.ID, in.OwnerToken)
+			if err != nil {
+				return err
+			}
 		} else if in.OwnerID != nil {
 			owner, err = s.planOwner(ctx, q, m.Project.ID, in.OwnerID)
 			if err != nil {
@@ -160,7 +202,7 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor Actor, project, mil
 				return err
 			}
 		}
-		changed := name != row.Name || in.Criteria != nil || in.ClearOwner || in.OwnerID != nil || in.Tasks != nil
+		changed := name != row.Name || in.Criteria != nil || in.ClearOwner || in.OwnerID != nil || strings.TrimSpace(in.OwnerToken) != "" || in.Tasks != nil
 		if changed {
 			if err := s.record(ctx, q, actor, ActivityInput{
 				ProjectID: &m.Project.ID, Action: "milestone.updated", ObjectType: "milestone", ObjectID: &row.ID,
@@ -252,8 +294,8 @@ func (s *Service) UnreachMilestone(ctx context.Context, actor Actor, project, mi
 		if err != nil {
 			return err
 		}
-		if v := domain.CanUnreachMilestone(m.Role, m.Agent); v != nil {
-			return v
+		if err := m.managePlan("undo a reached milestone"); err != nil {
+			return err
 		}
 		if row.ReachedOn == nil {
 			return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "the milestone is not reached"}
@@ -296,8 +338,8 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor Actor, project, mil
 		if err != nil {
 			return err
 		}
-		if v := domain.CanDeleteMilestone(m.Role, m.Agent); v != nil {
-			return v
+		if err := m.managePlan("delete a milestone"); err != nil {
+			return err
 		}
 		if err := q.DeleteMilestoneTasks(ctx, row.ID); err != nil {
 			return err
@@ -375,6 +417,13 @@ func (s *Service) recordMilestoneDate(ctx context.Context, q *storedb.Queries, a
 		return err
 	}
 	impact := after.Name + "：" + showPlan(formatDate(&before.PlannedOn)) + " → " + showPlan(formatDate(&after.PlannedOn))
+	if actor.Kind == KindAgent {
+		agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: actor.AgentID, ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		impact += "（AI 代理「" + agent.Name + "」改的）"
+	}
 	if _, err := s.insertOwnedDecision(ctx, q, actor, m.Project.ID, "调整里程碑："+version.Code+" "+after.Code, reason, impact); err != nil {
 		return err
 	}
@@ -399,16 +448,17 @@ func (s *Service) linkMilestone(ctx context.Context, q *storedb.Queries, m membe
 		byWBS[code] = idx.byID[id]
 	}
 	seen := map[uuid.UUID]bool{}
-	for _, ref := range refs {
+	for i, ref := range refs {
 		text := strings.TrimSpace(ref)
+		field := fmt.Sprintf("tasks[%d]", i)
 		if text == "" {
-			return invalid("body.tasks", "enter a task")
+			return planInvalid(-1, field, "enter a task")
 		}
 		task, _, err := s.findTask(ctx, q, m.Project.ID, text)
 		if errors.Is(err, ErrNotFound) {
 			found, ok := byWBS[text]
 			if !ok {
-				return ErrNotFound
+				return planInvalid(-1, field, fmt.Sprintf("no task %s in %s", text, version.Code))
 			}
 			task = found
 			err = nil
@@ -417,10 +467,10 @@ func (s *Service) linkMilestone(ctx context.Context, q *storedb.Queries, m membe
 			return err
 		}
 		if task.VersionID != row.VersionID {
-			return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "a milestone can only link a task in the same version"}
+			return planInvalid(-1, field, fmt.Sprintf("no task %s in %s", text, version.Code))
 		}
 		if seen[task.ID] {
-			return invalid("body.tasks", "that task is listed twice")
+			return planInvalid(-1, field, fmt.Sprintf("that task is listed twice: %s", text))
 		}
 		seen[task.ID] = true
 		if err := q.InsertMilestoneTask(ctx, storedb.InsertMilestoneTaskParams{
@@ -644,6 +694,100 @@ func (s *Service) attachBoardMilestones(ctx context.Context, q *storedb.Queries,
 		}
 	}
 	return nil
+}
+
+func (s *Service) findMilestone(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, version storedb.Version, ref string) (storedb.Milestone, error) {
+	rows, err := q.ListMilestonesForVersion(ctx, version.ID)
+	if err != nil {
+		return storedb.Milestone{}, err
+	}
+	ref = strings.TrimSpace(ref)
+	var id uuid.UUID
+	if parsed, err := uuid.Parse(ref); err == nil {
+		found := false
+		for _, row := range rows {
+			if row.ID == parsed {
+				found = true
+				id = row.ID
+				break
+			}
+		}
+		if !found {
+			return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ref, version.Code))
+		}
+	} else {
+		matched := -1
+		for i := range rows {
+			if strings.EqualFold(rows[i].Code, ref) {
+				if matched >= 0 {
+					return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("%s matches more than one milestone in %s", ref, version.Code))
+				}
+				matched = i
+			}
+		}
+		if matched < 0 {
+			return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ref, version.Code))
+		}
+		id = rows[matched].ID
+	}
+	row, err := q.GetMilestoneForUpdate(ctx, storedb.GetMilestoneForUpdateParams{ID: id, ProjectID: projectID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ref, version.Code))
+	}
+	return row, err
+}
+
+func (s *Service) resolvePlanOwner(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, token string) (*uuid.UUID, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, nil
+	}
+	members, err := q.ListProjectMembers(ctx, projectID)
+	if err != nil {
+		return nil, err
+	}
+	people := make([]storedb.ListProjectMembersRow, 0)
+	for _, member := range members {
+		if !memberActive(member) || member.Kind != string(KindHuman) || member.UserID == nil {
+			continue
+		}
+		people = append(people, member)
+	}
+	slices.SortFunc(people, func(a, b storedb.ListProjectMembersRow) int {
+		if a.DisplayName != b.DisplayName {
+			return strings.Compare(a.DisplayName, b.DisplayName)
+		}
+		return strings.Compare(a.UserID.String(), b.UserID.String())
+	})
+	names := make([]string, len(people))
+	for i, person := range people {
+		names[i] = person.DisplayName
+	}
+	listed := strings.Join(names, ", ")
+	refuse := func(message string) error {
+		return invalid("body.ownerId", message)
+	}
+	if id, err := uuid.Parse(token); err == nil {
+		for _, person := range people {
+			if *person.UserID == id {
+				return person.UserID, nil
+			}
+		}
+		return nil, refuse(fmt.Sprintf("no person %s; choose from %s", token, listed))
+	}
+	hits := make([]storedb.ListProjectMembersRow, 0)
+	for _, person := range people {
+		if strings.EqualFold(person.DisplayName, token) || strings.EqualFold(person.Email, token) {
+			hits = append(hits, person)
+		}
+	}
+	if len(hits) == 0 {
+		return nil, refuse(fmt.Sprintf("no person %s; choose from %s", token, listed))
+	}
+	if len(hits) > 1 {
+		return nil, refuse(fmt.Sprintf("%s matches more than one person; choose from %s", token, listed))
+	}
+	return hits[0].UserID, nil
 }
 
 func milestoneName(name string) (string, error) {

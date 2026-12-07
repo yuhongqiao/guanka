@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strconv"
 	"strings"
 	"time"
@@ -366,6 +367,10 @@ func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor
 		versionID = &target.ID
 		versionCode = target.Code
 	}
+	leftPlan, err := s.detachRequirementPlan(ctx, q, row.ID)
+	if err != nil {
+		return Requirement{}, err
+	}
 	if target != nil {
 		if err := q.ClearRequirementTaskSprints(ctx, &row.ID); err != nil {
 			return Requirement{}, err
@@ -389,13 +394,89 @@ func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor
 		updated.AppendedAt = nil
 		updated.ExemptPhases = []string{}
 	}
+	detail := map[string]any{"from": fromCode, "to": versionCode}
+	if leftPlan > 0 {
+		fromName := fromCode
+		if fromName == "" {
+			fromName = "需求池"
+		}
+		detail["reason"] = fmt.Sprintf("%s 的 %d 个任务移出了 %s 的进度计划", row.Code, leftPlan, fromName)
+	}
 	if err := s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &m.Project.ID, Action: "requirement.moved", ObjectType: "requirement", ObjectID: &row.ID, Label: row.Code,
-		Detail: map[string]any{"from": fromCode, "to": versionCode},
+		Detail: detail,
 	}); err != nil {
 		return Requirement{}, err
 	}
 	return s.requirementByRow(ctx, q, m, updated, true)
+}
+
+// detachRequirementPlan takes every task of a requirement off the version's plan
+// before the requirement's version changes. Dates stay. §22.2 rule 13.
+// A task counts as in the plan when it has a line, a date, a predecessor either
+// way, or a milestone link.
+func (s *Service) detachRequirementPlan(ctx context.Context, q *storedb.Queries, requirementID uuid.UUID) (int, error) {
+	tasks, err := q.ListTasksByRequirement(ctx, &requirementID)
+	if err != nil || len(tasks) == 0 {
+		return 0, err
+	}
+	ids := make([]uuid.UUID, len(tasks))
+	for i, task := range tasks {
+		ids[i] = task.ID
+	}
+	deps, err := q.ListDepsTouchingTasks(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
+	links, err := q.ListMilestoneTasksByTask(ctx, ids)
+	if err != nil {
+		return 0, err
+	}
+	touched := map[uuid.UUID]bool{}
+	for _, dep := range deps {
+		touched[dep.TaskID] = true
+		touched[dep.PredecessorID] = true
+	}
+	linked := map[uuid.UUID]bool{}
+	for _, id := range links {
+		linked[id] = true
+	}
+	count := 0
+	lines := map[uuid.UUID]struct{}{}
+	for _, task := range tasks {
+		if task.LineID != nil || task.StartsOn != nil || task.DueOn != nil || touched[task.ID] || linked[task.ID] {
+			count++
+		}
+		if task.LineID != nil {
+			lines[*task.LineID] = struct{}{}
+			if err := q.ClearTaskLine(ctx, task.ID); err != nil {
+				return 0, err
+			}
+		}
+	}
+	if err := q.DeleteDepsTouchingTasks(ctx, ids); err != nil {
+		return 0, err
+	}
+	if err := q.DeleteMilestoneTasksByTask(ctx, ids); err != nil {
+		return 0, err
+	}
+	for lineID := range lines {
+		id := lineID
+		left, err := q.ListTasksOnLine(ctx, &id)
+		if err != nil {
+			return 0, err
+		}
+		if err := q.OffsetTaskLinePositions(ctx, &id); err != nil {
+			return 0, err
+		}
+		for i, row := range left {
+			pos := int32(i + 1)
+			if err := q.SetTaskLine(ctx, storedb.SetTaskLineParams{ID: row.ID, LineID: &id, LinePosition: &pos}); err != nil {
+				return 0, err
+			}
+		}
+	}
+	return count, nil
 }
 
 func requirementUpdate(row storedb.Requirement, versionID *uuid.UUID) storedb.UpdateRequirementParams {

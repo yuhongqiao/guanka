@@ -62,7 +62,7 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, project, ref stri
 		if hasPlacement(in) {
 			name := linePtr(in)
 			if err := s.editPlans(ctx, q, actor, m, row.VersionID, []planEdit{{
-				id: row.ID, line: name, clearLine: in.ClearLine, after: in.After, first: in.First, preds: in.Predecessors,
+				at: -1, id: row.ID, line: name, clearLine: in.ClearLine, after: in.After, first: in.First, preds: in.Predecessors,
 			}}, false); err != nil {
 				return Task{}, err
 			}
@@ -76,13 +76,13 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, project, ref stri
 			if err != nil {
 				return Task{}, err
 			}
-			actLabel := after.wbs
-			if actLabel == "" {
-				actLabel = label
+			sentenceLabel := after.wbs
+			if sentenceLabel == "" {
+				sentenceLabel = label
 			}
-			if sentence := changeSentence(actLabel, before, after); sentence != "" {
+			if sentence := changeSentence(sentenceLabel, before, after); sentence != "" {
 				if err := s.record(ctx, q, actor, ActivityInput{
-					ProjectID: &m.Project.ID, Action: "task.updated", ObjectType: "task", ObjectID: &row.ID, Label: actLabel,
+					ProjectID: &m.Project.ID, Action: "task.updated", ObjectType: "task", ObjectID: &row.ID, Label: planTag(label, row.Name),
 					Detail: map[string]any{"reason": sentence},
 				}); err != nil {
 					return Task{}, err
@@ -506,7 +506,7 @@ func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor A
 		return Task{}, err
 	}
 	if !in.DeferPlan && hasPlanFields(in) {
-		if err := s.placePending(ctx, q, actor, m, []pendingPlan{{id: row.ID, in: in}}); err != nil {
+		if err := s.placePending(ctx, q, actor, m, []pendingPlan{{at: -1, id: row.ID, in: in}}); err != nil {
 			return Task{}, err
 		}
 		row, err = q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
@@ -548,7 +548,9 @@ func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row sto
 		Due: in.DueOn, ClearDue: in.ClearDue, Start: in.StartsOn, ClearStart: in.ClearStart,
 	})
 	if v != nil {
-		return row, false, v
+		return row, false, planDateInvalid(planEdit{
+			at: -1, start: in.StartsOn, clearStart: in.ClearStart, due: in.DueOn, clearDue: in.ClearDue,
+		}, row.StartsOn, row.DueOn)
 	}
 	changed := priority != row.Priority || !sameDay(due, row.DueOn) || !sameFloat(estimate, row.EstimateHours) || !sameDay(start, row.StartsOn)
 	if !changed {
