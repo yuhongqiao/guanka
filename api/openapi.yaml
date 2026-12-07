@@ -424,6 +424,8 @@ components:
         lintOpen:
           format: int64
           type: integer
+        milestones:
+          $ref: "#/components/schemas/BoardMilestones"
         pendingMine:
           format: int64
           type: integer
@@ -452,6 +454,7 @@ components:
         - repoBound
         - lintOpen
         - environments
+        - milestones
       type: object
     BoardCredential:
       additionalProperties: false
@@ -497,6 +500,47 @@ components:
         - deployedVersion
         - deployedCommit
         - credentials
+      type: object
+    BoardMilestone:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        date:
+          type: string
+        days:
+          format: int64
+          type: integer
+        done:
+          format: int64
+          type: integer
+        id:
+          type: string
+        linked:
+          format: int64
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - code
+        - name
+        - date
+        - days
+        - done
+        - linked
+      type: object
+    BoardMilestones:
+      additionalProperties: false
+      properties:
+        next:
+          $ref: "#/components/schemas/BoardMilestone"
+        overdue:
+          items:
+            $ref: "#/components/schemas/BoardMilestone"
+          type: array
+      required:
+        - overdue
       type: object
     BoardRow:
       additionalProperties: false
@@ -2822,6 +2866,119 @@ components:
         - digestAt
         - reviewRemindDays
       type: object
+    MilestoneBody:
+      additionalProperties: false
+      properties:
+        criteria:
+          type: string
+        date:
+          description: YYYY-MM-DD. This first date is the original date.
+          type: string
+        name:
+          type: string
+        ownerId:
+          description: An active person in this project. Omit for none.
+          type: string
+        tasks:
+          description: Task refs, uuids, or WBS codes in this version.
+          items:
+            type: string
+          type: array
+        version:
+          type: string
+      required:
+        - name
+        - date
+      type: object
+    MilestonePatchBody:
+      additionalProperties: false
+      properties:
+        criteria:
+          type: string
+        date:
+          description: YYYY-MM-DD. Changing the date requires reason.
+          type: string
+        name:
+          type: string
+        ownerId:
+          description: Empty string clears the owner.
+          type: string
+        reason:
+          description: Required when the date changes.
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+        tasks:
+          description: Replaces the linked tasks. An empty list clears them.
+          items:
+            type: string
+          type: array
+      required:
+        - rowVersion
+      type: object
+    MilestoneView:
+      additionalProperties: false
+      properties:
+        changes:
+          items:
+            $ref: "#/components/schemas/PlanChange"
+          type: array
+        code:
+          type: string
+        criteria:
+          type: string
+        date:
+          type: string
+        done:
+          format: int64
+          type: integer
+        id:
+          type: string
+        linked:
+          format: int64
+          type: integer
+        name:
+          type: string
+        originalOn:
+          type: string
+        overdueDays:
+          format: int64
+          type: integer
+        ownerId:
+          type: string
+        ownerName:
+          type: string
+        reachedNote:
+          type: string
+        reachedOn:
+          type: string
+        ready:
+          type: boolean
+        rowVersion:
+          format: int64
+          type: integer
+        status:
+          type: string
+        tasks:
+          items:
+            $ref: "#/components/schemas/PlanLink"
+          type: array
+      required:
+        - id
+        - code
+        - name
+        - date
+        - originalOn
+        - status
+        - rowVersion
+        - done
+        - linked
+        - ready
+        - overdueDays
+        - tasks
+        - changes
+      type: object
     MoveBody:
       additionalProperties: false
       properties:
@@ -3523,6 +3680,42 @@ components:
         - phases
         - statuses
       type: object
+    Plan:
+      additionalProperties: false
+      properties:
+        lines:
+          items:
+            $ref: "#/components/schemas/PlanLineView"
+          type: array
+        milestones:
+          items:
+            $ref: "#/components/schemas/MilestoneView"
+          type: array
+        progress:
+          $ref: "#/components/schemas/PlanProgress"
+        tasks:
+          items:
+            $ref: "#/components/schemas/PlanTask"
+          type: array
+        today:
+          type: string
+        unscheduled:
+          format: int64
+          type: integer
+        version:
+          type: string
+        workdayRule:
+          type: string
+      required:
+        - version
+        - today
+        - workdayRule
+        - lines
+        - tasks
+        - milestones
+        - progress
+        - unscheduled
+      type: object
     PlanChange:
       additionalProperties: false
       properties:
@@ -3539,6 +3732,12 @@ components:
         id:
           type: string
         kind:
+          type: string
+        milestoneCode:
+          type: string
+        milestoneId:
+          type: string
+        milestoneName:
           type: string
         newPlanned:
           type: string
@@ -3563,6 +3762,170 @@ components:
         - changedBy
         - createdAt
         - kind
+      type: object
+    PlanLineBody:
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        version:
+          description: Version code. Omit to use the latest open version.
+          type: string
+      required:
+        - name
+      type: object
+    PlanLinePatchBody:
+      additionalProperties: false
+      properties:
+        after:
+          description: Place this line after another line's id. Omit with first to leave the order.
+          type: string
+        first:
+          description: Place this line first.
+          type: boolean
+        name:
+          type: string
+      type: object
+    PlanLineView:
+      additionalProperties: false
+      properties:
+        color:
+          format: int64
+          type: integer
+        id:
+          type: string
+        name:
+          type: string
+        position:
+          format: int64
+          type: integer
+        progress:
+          $ref: "#/components/schemas/PlanProgress"
+      required:
+        - id
+        - position
+        - name
+        - color
+        - progress
+      type: object
+    PlanLink:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        ref:
+          type: string
+        status:
+          type: string
+        wbs:
+          type: string
+      required:
+        - id
+        - ref
+        - name
+        - status
+      type: object
+    PlanProgress:
+      additionalProperties: false
+      properties:
+        done:
+          format: int64
+          type: integer
+        dueCount:
+          format: int64
+          type: integer
+        end:
+          type: string
+        overdue:
+          format: int64
+          type: integer
+        percent:
+          format: int64
+          type: integer
+        start:
+          type: string
+        total:
+          format: int64
+          type: integer
+      required:
+        - done
+        - total
+        - percent
+        - dueCount
+        - overdue
+      type: object
+    PlanTask:
+      additionalProperties: false
+      properties:
+        assignee:
+          type: string
+        code:
+          type: string
+        conflicts:
+          items:
+            type: string
+          type: array
+        doneWhen:
+          type: string
+        dueOn:
+          type: string
+        estimate:
+          type: string
+        id:
+          type: string
+        line:
+          type: string
+        lineId:
+          type: string
+        name:
+          type: string
+        overdueDays:
+          format: int64
+          type: integer
+        phase:
+          type: string
+        predecessors:
+          items:
+            $ref: "#/components/schemas/PlanLink"
+          type: array
+        ref:
+          type: string
+        requirement:
+          type: string
+        startsOn:
+          type: string
+        status:
+          type: string
+        successors:
+          items:
+            $ref: "#/components/schemas/PlanLink"
+          type: array
+        unfinished:
+          items:
+            type: string
+          type: array
+        wbs:
+          type: string
+        workdays:
+          format: int64
+          type: integer
+      required:
+        - id
+        - ref
+        - code
+        - name
+        - phase
+        - status
+        - workdays
+        - predecessors
+        - successors
+        - conflicts
+        - unfinished
+        - overdueDays
       type: object
     Portfolio:
       additionalProperties: false
@@ -3771,6 +4134,21 @@ components:
           type: integer
       required:
         - index
+      type: object
+    ReachBody:
+      additionalProperties: false
+      properties:
+        date:
+          description: YYYY-MM-DD. Omit to use today. Cannot be after today.
+          type: string
+        note:
+          description: Required when a linked task is not done.
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
       type: object
     Reactivate-bugRequest:
       additionalProperties: false
@@ -4926,6 +5304,10 @@ components:
           type: string
         code:
           type: string
+        conflicts:
+          items:
+            type: string
+          type: array
         doneWhen:
           type: string
         dueOn:
@@ -4937,12 +5319,26 @@ components:
           type: string
         id:
           type: string
+        line:
+          type: string
+        lineId:
+          type: string
+        linePosition:
+          format: int64
+          type: integer
         name:
           type: string
         overdue:
           type: boolean
+        overdueDays:
+          format: int64
+          type: integer
         phase:
           type: string
+        predecessors:
+          items:
+            $ref: "#/components/schemas/PlanLink"
+          type: array
         priority:
           format: int64
           type: integer
@@ -4961,10 +5357,25 @@ components:
           type: number
         sprint:
           type: string
+        startsOn:
+          type: string
         status:
           type: string
+        successors:
+          items:
+            $ref: "#/components/schemas/PlanLink"
+          type: array
+        unfinished:
+          items:
+            type: string
+          type: array
         version:
           type: string
+        wbs:
+          type: string
+        workdays:
+          format: int64
+          type: integer
       required:
         - id
         - code
@@ -4982,6 +5393,9 @@ components:
     TaskBody:
       additionalProperties: false
       properties:
+        after:
+          description: Place the task after this WBS code, task ref, or uuid.
+          type: string
         assigneeAgentId:
           type: string
         assigneeUserId:
@@ -4994,13 +5408,30 @@ components:
         estimateHours:
           format: double
           type: number
+        first:
+          description: Place the task first on its line.
+          type: boolean
+        line:
+          description: Line name. A missing line is created.
+          type: string
         name:
           type: string
         phase:
           type: string
+        predecessors:
+          description: Each item is a WBS code or task ref, optionally followed by FS or SS.
+          items:
+            type: string
+          type: array
         priority:
           format: int64
           type: integer
+        startsOn:
+          description: YYYY-MM-DD. A start requires a due date.
+          type: string
+        wbs:
+          description: Label used by predecessors in the same batch. The stored number is computed.
+          type: string
       required:
         - phase
         - name
@@ -5012,6 +5443,10 @@ components:
           items:
             $ref: "#/components/schemas/TaskImportLine"
           type: array
+        newLines:
+          items:
+            type: string
+          type: array
         tasks:
           items:
             $ref: "#/components/schemas/Task"
@@ -5019,6 +5454,7 @@ components:
       required:
         - lines
         - tasks
+        - newLines
       type: object
     TaskImportBody:
       additionalProperties: false
@@ -5045,15 +5481,25 @@ components:
         line:
           format: int64
           type: integer
+        lineName:
+          type: string
         name:
           type: string
         ok:
           type: boolean
         phase:
           type: string
+        predecessors:
+          type: string
         reason:
           type: string
         requirement:
+          type: string
+        start:
+          type: string
+        wbs:
+          type: string
+        wbsNote:
           type: string
       required:
         - line
@@ -5069,18 +5515,40 @@ components:
     TaskPatchBody:
       additionalProperties: false
       properties:
+        after:
+          description: Place the task after this WBS code, task ref, or uuid.
+          type: string
         clearDue:
           type: boolean
         clearEstimate:
+          type: boolean
+        clearLine:
+          description: Remove the task from its line.
+          type: boolean
+        clearStart:
           type: boolean
         dueOn:
           type: string
         estimateHours:
           format: double
           type: number
+        first:
+          description: Place the task first on its line.
+          type: boolean
+        line:
+          description: Line name. A missing line is created. Empty removes the line when clearLine is also set.
+          type: string
+        predecessors:
+          description: Replaces predecessors. An empty list clears them. Each item is a WBS code or task ref, optionally followed by FS or SS.
+          items:
+            type: string
+          type: array
         priority:
           format: int64
           type: integer
+        startsOn:
+          description: YYYY-MM-DD. A start requires a due date. Empty clears it.
+          type: string
       type: object
     TemplateItem:
       additionalProperties: false
@@ -5348,6 +5816,19 @@ components:
         - executed
         - passRate
         - openBugs
+      type: object
+    Unreach-milestoneRequest:
+      additionalProperties: false
+      properties:
+        reason:
+          description: Why the reached mark is undone.
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - reason
+        - rowVersion
       type: object
     Update-departmentRequest:
       additionalProperties: false
@@ -8957,6 +9438,165 @@ paths:
           description: Error
       tags:
         - projects
+  /api/projects/{project}/milestones:
+    post:
+      operationId: create-milestone
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MilestoneBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MilestoneView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+  /api/projects/{project}/milestones/{milestoneId}:
+    delete:
+      operationId: delete-milestone
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: milestoneId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+    patch:
+      operationId: update-milestone
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: milestoneId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MilestonePatchBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MilestoneView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+  /api/projects/{project}/milestones/{milestoneId}/reach:
+    post:
+      operationId: reach-milestone
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: milestoneId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReachBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MilestoneView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+  /api/projects/{project}/milestones/{milestoneId}/unreach:
+    post:
+      operationId: unreach-milestone
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: milestoneId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Unreach-milestoneRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MilestoneView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
   /api/projects/{project}/onboarding:
     get:
       description: "Progress of an existing project being brought in: repository sync, imported requirements, backfilled phases, and external dependencies. instructions is the text to give an AI. allowedActions includes backfill and finish while a person who manages the project still has the window open, and download for anyone who can view it."
@@ -9102,6 +9742,157 @@ paths:
           description: Error
       tags:
         - projects
+  /api/projects/{project}/plan:
+    get:
+      operationId: get-plan
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - description: Version code. Omit to use the latest open version.
+          explode: false
+          in: query
+          name: version
+          schema:
+            description: Version code. Omit to use the latest open version.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Plan"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+  /api/projects/{project}/plan-export:
+    get:
+      operationId: export-plan
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - description: Version code. Omit to use the latest open version.
+          explode: false
+          in: query
+          name: version
+          schema:
+            description: Version code. Omit to use the latest open version.
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CsvFile"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+  /api/projects/{project}/plan-lines:
+    post:
+      operationId: create-plan-line
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanLineBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanLineView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+  /api/projects/{project}/plan-lines/{lineId}:
+    delete:
+      operationId: delete-plan-line
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lineId
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
+    patch:
+      operationId: update-plan-line
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: lineId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PlanLinePatchBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanLineView"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - plan
   /api/projects/{project}/repo:
     get:
       description: Returns the bound repository. bound is false when none is saved. The credential and the webhook secret are not included.
