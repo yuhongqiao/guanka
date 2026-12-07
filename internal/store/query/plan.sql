@@ -118,3 +118,28 @@ INSERT INTO milestone_task (milestone_id, task_id, version_id) VALUES ($1, $2, $
 SELECT milestone_id, task_id, version_id
 FROM milestone_task
 WHERE milestone_id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: ListTasksByRequirement :many
+SELECT * FROM task WHERE requirement_id = $1 ORDER BY number, id;
+
+-- name: ListTasksOnLine :many
+SELECT * FROM task WHERE line_id = $1 ORDER BY line_position, number, id;
+
+-- name: ListDepsTouchingTasks :many
+SELECT d.task_id, d.predecessor_id
+FROM task_dependency d
+JOIN (SELECT unnest(sqlc.arg('ids')::uuid[]) AS id) touched
+  ON d.task_id = touched.id OR d.predecessor_id = touched.id;
+
+-- name: DeleteDepsTouchingTasks :exec
+DELETE FROM task_dependency d
+USING (SELECT unnest(sqlc.arg('ids')::uuid[]) AS id) touched
+WHERE d.task_id = touched.id OR d.predecessor_id = touched.id;
+
+-- name: ListMilestoneTasksByTask :many
+SELECT task_id FROM milestone_task
+WHERE task_id = ANY(sqlc.arg('ids')::uuid[]);
+
+-- name: DeleteMilestoneTasksByTask :exec
+DELETE FROM milestone_task
+WHERE task_id = ANY(sqlc.arg('ids')::uuid[]);

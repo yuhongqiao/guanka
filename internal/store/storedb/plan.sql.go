@@ -43,6 +43,17 @@ func (q *Queries) CountTasksOnLine(ctx context.Context, lineID *uuid.UUID) (int6
 	return column_1, err
 }
 
+const deleteDepsTouchingTasks = `-- name: DeleteDepsTouchingTasks :exec
+DELETE FROM task_dependency d
+USING (SELECT unnest($1::uuid[]) AS id) touched
+WHERE d.task_id = touched.id OR d.predecessor_id = touched.id
+`
+
+func (q *Queries) DeleteDepsTouchingTasks(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteDepsTouchingTasks, ids)
+	return err
+}
+
 const deleteMilestone = `-- name: DeleteMilestone :exec
 DELETE FROM milestone WHERE id = $1 AND project_id = $2
 `
@@ -63,6 +74,16 @@ DELETE FROM milestone_task WHERE milestone_id = $1
 
 func (q *Queries) DeleteMilestoneTasks(ctx context.Context, milestoneID uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteMilestoneTasks, milestoneID)
+	return err
+}
+
+const deleteMilestoneTasksByTask = `-- name: DeleteMilestoneTasksByTask :exec
+DELETE FROM milestone_task
+WHERE task_id = ANY($1::uuid[])
+`
+
+func (q *Queries) DeleteMilestoneTasksByTask(ctx context.Context, ids []uuid.UUID) error {
+	_, err := q.db.Exec(ctx, deleteMilestoneTasksByTask, ids)
 	return err
 }
 
@@ -262,6 +283,38 @@ func (q *Queries) InsertTaskDependency(ctx context.Context, arg InsertTaskDepend
 	return err
 }
 
+const listDepsTouchingTasks = `-- name: ListDepsTouchingTasks :many
+SELECT d.task_id, d.predecessor_id
+FROM task_dependency d
+JOIN (SELECT unnest($1::uuid[]) AS id) touched
+  ON d.task_id = touched.id OR d.predecessor_id = touched.id
+`
+
+type ListDepsTouchingTasksRow struct {
+	TaskID        uuid.UUID
+	PredecessorID uuid.UUID
+}
+
+func (q *Queries) ListDepsTouchingTasks(ctx context.Context, ids []uuid.UUID) ([]ListDepsTouchingTasksRow, error) {
+	rows, err := q.db.Query(ctx, listDepsTouchingTasks, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDepsTouchingTasksRow
+	for rows.Next() {
+		var i ListDepsTouchingTasksRow
+		if err := rows.Scan(&i.TaskID, &i.PredecessorID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMilestoneTasks = `-- name: ListMilestoneTasks :many
 SELECT milestone_id, task_id, version_id
 FROM milestone_task
@@ -287,6 +340,31 @@ func (q *Queries) ListMilestoneTasks(ctx context.Context, ids []uuid.UUID) ([]Li
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMilestoneTasksByTask = `-- name: ListMilestoneTasksByTask :many
+SELECT task_id FROM milestone_task
+WHERE task_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListMilestoneTasksByTask(ctx context.Context, ids []uuid.UUID) ([]uuid.UUID, error) {
+	rows, err := q.db.Query(ctx, listMilestoneTasksByTask, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []uuid.UUID
+	for rows.Next() {
+		var task_id uuid.UUID
+		if err := rows.Scan(&task_id); err != nil {
+			return nil, err
+		}
+		items = append(items, task_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -400,12 +478,114 @@ func (q *Queries) ListTaskDepsForVersion(ctx context.Context, versionID uuid.UUI
 	return items, nil
 }
 
+const listTasksByRequirement = `-- name: ListTasksByRequirement :many
+SELECT id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id, line_id, line_position, starts_on FROM task WHERE requirement_id = $1 ORDER BY number, id
+`
+
+func (q *Queries) ListTasksByRequirement(ctx context.Context, requirementID *uuid.UUID) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listTasksByRequirement, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.VersionID,
+			&i.Phase,
+			&i.RequirementID,
+			&i.Number,
+			&i.Code,
+			&i.Name,
+			&i.DoneWhen,
+			&i.AssigneeKind,
+			&i.AssigneeUserID,
+			&i.AssigneeAgentID,
+			&i.Status,
+			&i.Evidence,
+			&i.CancelReason,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Priority,
+			&i.DueOn,
+			&i.EstimateHours,
+			&i.SpentHours,
+			&i.RemainingHours,
+			&i.SprintID,
+			&i.LineID,
+			&i.LinePosition,
+			&i.StartsOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTasksForVersion = `-- name: ListTasksForVersion :many
 SELECT id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id, line_id, line_position, starts_on FROM task WHERE version_id = $1 ORDER BY number, id
 `
 
 func (q *Queries) ListTasksForVersion(ctx context.Context, versionID uuid.UUID) ([]Task, error) {
 	rows, err := q.db.Query(ctx, listTasksForVersion, versionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.VersionID,
+			&i.Phase,
+			&i.RequirementID,
+			&i.Number,
+			&i.Code,
+			&i.Name,
+			&i.DoneWhen,
+			&i.AssigneeKind,
+			&i.AssigneeUserID,
+			&i.AssigneeAgentID,
+			&i.Status,
+			&i.Evidence,
+			&i.CancelReason,
+			&i.Version,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Priority,
+			&i.DueOn,
+			&i.EstimateHours,
+			&i.SpentHours,
+			&i.RemainingHours,
+			&i.SprintID,
+			&i.LineID,
+			&i.LinePosition,
+			&i.StartsOn,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasksOnLine = `-- name: ListTasksOnLine :many
+SELECT id, version_id, phase, requirement_id, number, code, name, done_when, assignee_kind, assignee_user_id, assignee_agent_id, status, evidence, cancel_reason, version, created_at, updated_at, priority, due_on, estimate_hours, spent_hours, remaining_hours, sprint_id, line_id, line_position, starts_on FROM task WHERE line_id = $1 ORDER BY line_position, number, id
+`
+
+func (q *Queries) ListTasksOnLine(ctx context.Context, lineID *uuid.UUID) ([]Task, error) {
+	rows, err := q.db.Query(ctx, listTasksOnLine, lineID)
 	if err != nil {
 		return nil, err
 	}
