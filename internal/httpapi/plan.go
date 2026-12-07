@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -261,9 +262,16 @@ func reachInput(body reachBody) (app.ReachInput, error) {
 }
 
 func parseDate(value, location string) (time.Time, error) {
-	parsed, err := time.Parse("2006-01-02", strings.TrimSpace(value))
+	text := strings.TrimSpace(value)
+	parsed, err := time.Parse("2006-01-02", text)
 	if err != nil {
-		return time.Time{}, &app.ValidationError{Fields: []app.FieldError{{Location: location, Message: "use YYYY-MM-DD"}}}
+		shown := text
+		if shown == "" {
+			shown = "empty"
+		}
+		return time.Time{}, &app.ValidationError{Fields: []app.FieldError{{
+			Location: location, Message: fmt.Sprintf("got %s; use YYYY-MM-DD", shown),
+		}}}
 	}
 	return parsed, nil
 }

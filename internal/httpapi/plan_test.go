@@ -40,7 +40,7 @@ func TestPlanAPI(t *testing.T) {
 	if !strings.Contains(patched, `"wbs":"1.2"`) || !strings.Contains(patched, "2026-12-15") {
 		t.Fatalf("patch %s", patched)
 	}
-	expectCode(t, handler, dev, http.MethodPatch, "/api/projects/shop/tasks/"+first, `{"predecessors":["1.2 FS"]}`, http.StatusConflict, "STATUS_NOT_ALLOWED")
+	expectCode(t, handler, dev, http.MethodPatch, "/api/projects/shop/tasks/"+first, `{"predecessors":["1.2 FS"]}`, http.StatusConflict, "PLAN_CYCLE")
 	plan := string(callOK(t, handler, guest, http.MethodGet, "/api/projects/shop/plan?version=v1.0", ""))
 	if !strings.Contains(plan, `"wbs":"1.2"`) || !strings.Contains(plan, "就开始了") {
 		t.Fatalf("plan %s", plan)

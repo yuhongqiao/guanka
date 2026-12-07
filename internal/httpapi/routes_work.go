@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -473,6 +474,23 @@ func requirementFilter(version string, pool bool, phase, priority, query, ownerI
 	}, nil
 }
 
+func parsePlanTime(value *string, location string) (*time.Time, bool, error) {
+	if value == nil {
+		return nil, false, nil
+	}
+	text := strings.TrimSpace(*value)
+	if text == "" {
+		return nil, true, nil
+	}
+	parsed, err := time.Parse("2006-01-02", text)
+	if err != nil {
+		return nil, false, &app.ValidationError{Fields: []app.FieldError{{
+			Location: location, Message: fmt.Sprintf("got %s; use YYYY-MM-DD", text),
+		}}}
+	}
+	return &parsed, false, nil
+}
+
 func parseOptionalTime(value *string, location string) (*time.Time, bool, error) {
 	if value == nil {
 		return nil, false, nil
@@ -799,7 +817,7 @@ func (b taskBody) input() (app.TaskInput, error) {
 		Phase: b.Phase, Name: b.Name, DoneWhen: b.DoneWhen, Priority: b.Priority, Estimate: b.EstimateHours,
 	}
 	if b.DueOn != nil {
-		due, clear, err := parseOptionalTime(b.DueOn, "body.dueOn")
+		due, clear, err := parsePlanTime(b.DueOn, "body.dueOn")
 		if err != nil {
 			return in, err
 		}
@@ -825,7 +843,7 @@ func (b taskBody) input() (app.TaskInput, error) {
 	in.After = strings.TrimSpace(b.After)
 	in.First = b.First
 	in.WBS = strings.TrimSpace(b.WBS)
-	start, clear, err := parseOptionalTime(b.StartsOn, "body.startsOn")
+	start, clear, err := parsePlanTime(b.StartsOn, "body.startsOn")
 	if err != nil {
 		return in, err
 	}
@@ -862,7 +880,7 @@ func (b taskPatchBody) input() (app.TaskInput, error) {
 	if b.ClearDue != nil {
 		in.ClearDue = *b.ClearDue
 	}
-	due, clear, err := parseOptionalTime(b.DueOn, "body.dueOn")
+	due, clear, err := parsePlanTime(b.DueOn, "body.dueOn")
 	if err != nil {
 		return in, err
 	}
@@ -883,7 +901,7 @@ func (b taskPatchBody) input() (app.TaskInput, error) {
 	if b.First != nil {
 		in.First = *b.First
 	}
-	start, clearStart, err := parseOptionalTime(b.StartsOn, "body.startsOn")
+	start, clearStart, err := parsePlanTime(b.StartsOn, "body.startsOn")
 	if err != nil {
 		return in, err
 	}
