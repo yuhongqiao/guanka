@@ -13,15 +13,15 @@ import (
 )
 
 func registerTools(server *sdkmcp.Server) {
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, unfinished external dependencies, recent deployments, and environments (id, name, purpose, url, login note, current version and commit, plus the id, name, and kind of test credentials an AI may read, without the secret)."}, getBoard)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_board", Description: "Project board: version, gates, requirements, blockers, unfinished external dependencies, recent deployments, environments (id, name, purpose, url, login note, current version and commit, plus the id, name, and kind of test credentials an AI may read, without the secret), and milestones (overdue ones, and the next unreached one with its date, days remaining, and linked-task progress)."}, getBoard)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_requirement", Description: "Requirement detail, its tasks, related external dependencies, environments it is deployed to, and the latest comments."}, getRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "list_tasks", Description: "List tasks. requirement=none lists version-level tasks. assignee=me lists yours. sprint=current lists the sprint in progress."}, listTasks)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, and this project's gate criteria."}, getRules)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_rules", Description: "Where files go, this project's gate criteria, and the progress-plan rules: what an AI may change and what it may not."}, getRules)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_requirement", Description: "Register a requirement. pool=true puts it in the backlog. If the named version has already passed the requirement gate, the requirement is placed in the backlog instead and placementNote says a project manager decides whether to add it to the version. related and relation link a supplement or a change in the same call; affectedDocs names the master documents it touches. Returns its code and the default document path."}, createRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "update_requirement", Description: "Change a requirement's name, body, acceptance criteria, or document path."}, updateRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "move_requirement", Description: "Move a requirement to a version, or to the backlog when version is empty. After the requirement gate, only a project manager can move a requirement into or out of that version, and a reason is required. An agent is refused."}, moveRequirement)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "start_phase", Description: "Start a requirement phase that is not started."}, startPhase)
-	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction; that call returns {tasks: [...]}. When tasks is set, omit phase and name."}, createTask)
+	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "create_task", Description: "Create a task on a requirement phase. Omit requirement to create a version-level task. Pass tasks to create several in one transaction; that call returns {tasks: [...]}. When tasks is set, omit phase and name. line is a line name and is created when missing. startsOn and dueOn are YYYY-MM-DD; a start requires a due date. wbs is a label for predecessors in this same call, not the stored number. predecessors are WBS labels or task refs, optionally followed by FS or SS; a bare code is FS. The result includes each task's computed WBS code. One failure creates nothing."}, createTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "claim_task", Description: "Claim a task by uuid or REQ-012/T3 or v1.0/T1."}, claimTask)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "log_effort", Description: "Log hours on a task. Updates spent hours and, when set, remaining hours."}, logEffort)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{Name: "get_doc", Description: "Read an online document or a repository document by its path. Returns Markdown or text, not HTML."}, getDoc)
@@ -38,6 +38,7 @@ func registerTools(server *sdkmcp.Server) {
 	registerCaseTools(server)
 	registerEnvTools(server)
 	registerMasterTools(server)
+	registerPlanTools(server)
 }
 
 type versionIn struct {
@@ -106,6 +107,7 @@ func listTasks(ctx context.Context, req *sdkmcp.CallToolRequest, in taskFilterIn
 type rulesOut struct {
 	FileRules []string          `json:"fileRules"`
 	Phases    []app.PhaseConfig `json:"phases"`
+	PlanRules []string          `json:"planRules"`
 }
 
 func getRules(ctx context.Context, req *sdkmcp.CallToolRequest, _ struct{}) (*sdkmcp.CallToolResult, any, error) {
@@ -124,7 +126,7 @@ func getRules(ctx context.Context, req *sdkmcp.CallToolRequest, _ struct{}) (*sd
 		"开发记录放在 docs/4_开发",
 		"测试放在 docs/5_测试",
 		"上线放在 docs/6_上线",
-	}, Phases: phases}, done(ctx, req, who, nil)
+	}, Phases: phases, PlanRules: planRules()}, done(ctx, req, who, nil)
 }
 
 type createRequirementIn struct {
@@ -231,20 +233,30 @@ func startPhase(ctx context.Context, req *sdkmcp.CallToolRequest, in startPhaseI
 }
 
 type createTaskItem struct {
-	Requirement string `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
-	Version     string `json:"version,omitempty" jsonschema:"required for a version-level task"`
-	Phase       string `json:"phase"`
-	Name        string `json:"name"`
-	DoneWhen    string `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
+	Requirement  string   `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
+	Version      string   `json:"version,omitempty" jsonschema:"required for a version-level task"`
+	Phase        string   `json:"phase"`
+	Name         string   `json:"name"`
+	DoneWhen     string   `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
+	Line         string   `json:"line,omitempty" jsonschema:"line name; created when missing"`
+	StartsOn     string   `json:"startsOn,omitempty" jsonschema:"YYYY-MM-DD; requires dueOn"`
+	DueOn        string   `json:"dueOn,omitempty" jsonschema:"YYYY-MM-DD"`
+	WBS          string   `json:"wbs,omitempty" jsonschema:"label for predecessors in this call; the stored number is computed"`
+	Predecessors []string `json:"predecessors,omitempty" jsonschema:"WBS labels or task refs, optionally followed by FS or SS"`
 }
 
 type createTaskIn struct {
-	Requirement string           `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
-	Version     string           `json:"version,omitempty" jsonschema:"required for a version-level task"`
-	Phase       string           `json:"phase,omitempty" jsonschema:"建一条时必填；用 tasks 时不填"`
-	Name        string           `json:"name,omitempty" jsonschema:"建一条时必填；用 tasks 时不填"`
-	DoneWhen    string           `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
-	Tasks       []createTaskItem `json:"tasks,omitempty" jsonschema:"create all of these in one transaction; a failure creates none"`
+	Requirement  string           `json:"requirement,omitempty" jsonschema:"omit to create a version-level task"`
+	Version      string           `json:"version,omitempty" jsonschema:"required for a version-level task"`
+	Phase        string           `json:"phase,omitempty" jsonschema:"建一条时必填；用 tasks 时不填"`
+	Name         string           `json:"name,omitempty" jsonschema:"建一条时必填；用 tasks 时不填"`
+	DoneWhen     string           `json:"doneWhen,omitempty" jsonschema:"how to tell the task is done; omit if it is not known yet"`
+	Line         string           `json:"line,omitempty" jsonschema:"line name; created when missing"`
+	StartsOn     string           `json:"startsOn,omitempty" jsonschema:"YYYY-MM-DD; requires dueOn"`
+	DueOn        string           `json:"dueOn,omitempty" jsonschema:"YYYY-MM-DD"`
+	WBS          string           `json:"wbs,omitempty" jsonschema:"label for predecessors in this call; the stored number is computed"`
+	Predecessors []string         `json:"predecessors,omitempty" jsonschema:"WBS labels or task refs, optionally followed by FS or SS"`
+	Tasks        []createTaskItem `json:"tasks,omitempty" jsonschema:"create all of these in one transaction; a failure creates none"`
 }
 
 func createTask(ctx context.Context, req *sdkmcp.CallToolRequest, in createTaskIn) (*sdkmcp.CallToolResult, any, error) {
@@ -261,10 +273,13 @@ func createTask(ctx context.Context, req *sdkmcp.CallToolRequest, in createTaskI
 		}
 		drafts := make([]app.TaskDraft, 0, len(in.Tasks))
 		for _, item := range in.Tasks {
-			drafts = append(drafts, app.TaskDraft{
-				Requirement: item.Requirement, Version: item.Version,
-				Input: app.TaskInput{Phase: item.Phase, Name: item.Name, DoneWhen: item.DoneWhen},
-			})
+			input, err := planTaskInput(item.Phase, item.Name, item.DoneWhen, item.Line, item.StartsOn, item.DueOn, item.WBS, item.Predecessors)
+			if err != nil {
+				return nil, struct {
+					Tasks []app.Task `json:"tasks"`
+				}{}, done(ctx, req, who, err)
+			}
+			drafts = append(drafts, app.TaskDraft{Requirement: item.Requirement, Version: item.Version, Input: input})
 		}
 		tasks, err := who.svc.CreateTasks(ctx, who.actor, who.project, drafts)
 		// A bare list cannot be structuredContent. The TypeScript SDK only accepts an object.
@@ -278,7 +293,10 @@ func createTask(ctx context.Context, req *sdkmcp.CallToolRequest, in createTaskI
 	if strings.TrimSpace(in.Phase) == "" || strings.TrimSpace(in.Name) == "" {
 		return nil, app.Task{}, done(ctx, req, who, taskShapeError(false))
 	}
-	input := app.TaskInput{Phase: in.Phase, Name: in.Name, DoneWhen: in.DoneWhen}
+	input, err := planTaskInput(in.Phase, in.Name, in.DoneWhen, in.Line, in.StartsOn, in.DueOn, in.WBS, in.Predecessors)
+	if err != nil {
+		return nil, app.Task{}, done(ctx, req, who, err)
+	}
 	var task app.Task
 	if in.Requirement == "" {
 		task, err = who.svc.CreateVersionTask(ctx, who.actor, who.project, in.Version, input)
