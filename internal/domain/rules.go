@@ -43,6 +43,7 @@ const (
 	CodePhaseAlreadyStarted    RuleCode = "PHASE_ALREADY_STARTED"     // the requirement's current phase is no longer not started
 	CodeSprintsUnfinished      RuleCode = "SPRINTS_UNFINISHED"        // rule 10: a version cannot close while a sprint still has work
 	CodeVersionHasUnfinished   RuleCode = "VERSION_HAS_UNFINISHED"    // rule 10: a version cannot close while a requirement is unfinished
+	CodePlanCycle              RuleCode = "PLAN_CYCLE"                // §22.2 rule 4: predecessors form a cycle
 )
 
 // Detail is one fact a client translates. Location is a stable key such as

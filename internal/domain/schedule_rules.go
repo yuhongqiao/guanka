@@ -270,7 +270,7 @@ func FindCycle(edges []DepEdge, label func(id string) string) *Violation {
 			for i, item := range cycle {
 				names[i] = label(item)
 			}
-			return &Violation{Code: CodeStatusNotAllowed, Message: strings.Join(names, " → ")}
+			return &Violation{Code: CodePlanCycle, Message: strings.Join(names, " → ")}
 		}
 	}
 	return nil

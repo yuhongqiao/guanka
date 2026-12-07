@@ -141,7 +141,7 @@ func TestFindCycle(t *testing.T) {
 		t.Fatalf("duplicate: %v", v)
 	}
 	v := FindCycle([]DepEdge{{Task: "2.1", Pred: "2.3"}, {Task: "2.3", Pred: "2.1"}}, label)
-	if v == nil || v.Message != "2.1 → 2.3 → 2.1" {
+	if v == nil || v.Code != CodePlanCycle || v.Message != "2.1 → 2.3 → 2.1" {
 		t.Fatalf("cycle: %v", v)
 	}
 	if v := FindCycle([]DepEdge{{Task: "2.1", Pred: "2.2"}, {Task: "2.2", Pred: "2.3"}}, label); v != nil {
@@ -156,7 +156,7 @@ func TestFindCycle(t *testing.T) {
 		}
 		return "2.3"
 	})
-	if mixed == nil || mixed.Message != "2.1 → 2.3 → 2.1" {
+	if mixed == nil || mixed.Code != CodePlanCycle || mixed.Message != "2.1 → 2.3 → 2.1" {
 		t.Fatalf("labeled cycle: %v", mixed)
 	}
 }
