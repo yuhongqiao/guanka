@@ -13,6 +13,7 @@ import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
+import TaskImportDialog from '@/components/TaskImportDialog.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -39,8 +40,6 @@ const hint = ref('')
 const showCreate = ref(false)
 const freshId = ref('')
 const showImport = ref(false)
-const importText = ref('')
-const preview = ref<ImportLine[]>([])
 const dragging = ref('')
 const completeID = ref('')
 const evidence = ref('')
@@ -140,15 +139,6 @@ const draft = reactive({
   due: '',
 })
 
-type ImportLine = {
-  line: number
-  ok: boolean
-  reason?: string
-  name: string
-  requirement: string
-  phase: string
-}
-
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'project']),
   queryFn: () =>
@@ -228,8 +218,6 @@ const requirementOptions = computed(() => {
   const version = versionCode(filters.value.version)
   return (requirements.value?.items ?? []).filter((item) => !version || item.version === version)
 })
-const canCommit = computed(() => preview.value.length > 0 && preview.value.every((line) => line.ok))
-
 watch(
   versions,
   (value) => {
@@ -242,14 +230,6 @@ watch(
 
 function hours(value?: number) {
   return value == null ? '—' : String(value)
-}
-
-function reasonText(code: string) {
-  const specific = String(t(`tasks.reasons.${code}`))
-  if (specific !== `tasks.reasons.${code}`) return specific
-  const generic = String(t(`errors.${code}`))
-  if (generic !== `errors.${code}`) return generic
-  return code
 }
 
 function columnItems(status: string) {
@@ -350,39 +330,6 @@ async function download() {
     link.download = file.filename
     link.click()
     URL.revokeObjectURL(link.href)
-  } catch (err) {
-    error.value = err
-  }
-}
-
-async function readFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  importText.value = await file.text()
-}
-
-async function runImport(commit: boolean) {
-  error.value = null
-  try {
-    const result = await call(
-      api.POST(
-        commit
-          ? '/api/projects/{project}/task-imports/commit'
-          : '/api/projects/{project}/task-imports',
-        {
-          params: { path: { project: project.value } },
-          body: { version: versionCode(filters.value.version), text: importText.value },
-        },
-      ),
-    )
-    preview.value = result.lines
-    if (commit) {
-      showImport.value = false
-      preview.value = []
-      importText.value = ''
-      succeeded(translate('tasks.imported'))
-      await refresh()
-    }
   } catch (err) {
     error.value = err
   }
@@ -776,37 +723,14 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     </template>
   </Dialog>
 
-  <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
-    <form class="grid gap-3" @submit.prevent="runImport(false)">
-      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-      <Label for="task-import">{{ t('tasks.columns') }}</Label>
-      <Textarea id="task-import" v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
-      <Label for="task-import-file">{{ t('tasks.paste') }}</Label>
-      <input
-        id="task-import-file"
-        type="file"
-        accept=".csv,text/csv,text/plain"
-        @change="readFile"
-      />
-    </form>
-    <ul v-if="preview.length" class="mt-4 space-y-1 text-sm">
-      <li v-for="line in preview" :key="line.line">
-        {{ t('tasks.line', { line: line.line }) }} {{ line.name }} —
-        {{ line.ok ? t('tasks.importOk') : reasonText(line.reason || '') }}
-      </li>
-    </ul>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showImport = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button type="button" variant="ghost" @click="runImport(false)">{{
-        t('tasks.preview')
-      }}</Button>
-      <Button type="button" :disabled="!canCommit" @click="runImport(true)">{{
-        t('tasks.confirm')
-      }}</Button>
-    </template>
-  </Dialog>
+  <TaskImportDialog
+    :open="showImport"
+    :project="project"
+    :version="versionCode(filters.version)"
+    :title="t('tasks.import')"
+    @close="showImport = false"
+    @imported="refresh"
+  />
 
   <Dialog :open="completeID !== ''" :title="t('tasks.evidenceTitle')" @close="completeID = ''">
     <form id="task-evidence" class="grid gap-3" @submit.prevent="act(completeID, 'complete')">

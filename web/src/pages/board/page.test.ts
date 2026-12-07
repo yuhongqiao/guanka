@@ -993,4 +993,53 @@ describe('board page', () => {
       chinese.unmount()
     }
   })
+
+  it('shows overdue and the next milestone, and hides the block when there are none', async () => {
+    const milestones = {
+      overdue: [
+        {
+          id: '00000000-0000-0000-0000-0000000000c1',
+          code: 'M1',
+          name: '功能冻结',
+          date: '2026-12-01',
+          days: 6,
+          done: 1,
+          linked: 2,
+        },
+      ],
+      next: {
+        id: '00000000-0000-0000-0000-0000000000c2',
+        code: 'M2',
+        name: '试营业',
+        date: '2026-12-20',
+        days: 13,
+        done: 0,
+        linked: 1,
+      },
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) return json({ ...board, milestones })
+      return page(url, init, 'data')
+    })
+    const shown = await mountApp('/projects/shop')
+    await vi.waitFor(() =>
+      expect(shown.get('[data-testid="board-milestones"]').text()).toContain('功能冻结'),
+    )
+    const block = shown.get('[data-testid="board-milestones"]')
+    expect(block.text()).toContain('逾期 6 天')
+    expect(block.find('.text-danger').text()).toContain('M1')
+    expect(block.text()).toContain('试营业')
+    expect(block.text()).toContain('2026-12-20')
+    expect(block.text()).toContain('还有 13 天')
+    expect(block.text()).toContain('关联任务 0/1')
+    expect(block.get('a').attributes('href')).toBe('/projects/shop/plan?version=v1.0')
+    expect(block.get('a').text()).toContain('查看进度计划')
+    shown.unmount()
+
+    stubFetch((url, init) => page(url, init, 'data'))
+    const hidden = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(hidden.text()).toContain('REQ-001'))
+    expect(hidden.find('[data-testid="board-milestones"]').exists()).toBe(false)
+    hidden.unmount()
+  })
 })

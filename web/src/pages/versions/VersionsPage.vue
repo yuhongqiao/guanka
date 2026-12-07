@@ -15,6 +15,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { planDay, showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES, projectWritable } from '@/lib/phases'
@@ -418,6 +419,23 @@ async function save(item: Version) {
               </p>
               <p class="whitespace-pre-wrap">{{ change.reason }}</p>
               <p class="text-muted">{{ change.changedBy }}</p>
+            </template>
+            <template v-else-if="change.kind === 'milestone'">
+              <p>
+                {{
+                  t('versions.milestoneChange', {
+                    code: change.milestoneCode,
+                    name: change.milestoneName,
+                    from: planDay(change.oldPlanned),
+                    to: planDay(change.newPlanned),
+                  })
+                }}
+              </p>
+              <p class="whitespace-pre-wrap">{{ change.reason }}</p>
+              <p class="text-muted">
+                {{ change.changedBy }}
+                {{ showWhen(change.createdAt, new Date(), t('time.yesterday')) }}
+              </p>
             </template>
             <template v-else>
               <p>

@@ -153,4 +153,60 @@ describe('versions page', () => {
     expect(reopened).toEqual({ status: 'open' })
     page.unmount()
   })
+
+  it('lists a milestone date change with the phase date changes', async () => {
+    const openVersion = {
+      id: 'v1',
+      code: 'v1',
+      scope: '第一版',
+      status: 'open',
+      phases: [],
+      allowedActions: ['edit'],
+    }
+    stubFetch((url) => {
+      if (url.pathname.endsWith('/plan-changes')) {
+        return json({
+          items: [
+            {
+              id: 'c1',
+              kind: 'milestone',
+              phase: '',
+              milestoneCode: 'M1',
+              milestoneName: '功能冻结',
+              oldPlanned: '2026-12-11',
+              newPlanned: '2026-12-12',
+              reason: '联调顺延',
+              changedBy: '林夏',
+              createdAt: '2026-12-07T01:00:00Z',
+            },
+            {
+              id: 'c2',
+              kind: 'phase',
+              phase: 'development',
+              oldPlanned: '2026-12-15',
+              newPlanned: '2026-12-16',
+              reason: '开发顺延',
+              changedBy: '周宁',
+              createdAt: '2026-12-06T01:00:00Z',
+            },
+          ],
+          total: 2,
+        })
+      }
+      if (url.pathname.endsWith('/versions')) return json({ items: [openVersion], total: 1 })
+      if (url.pathname.endsWith('/requirements')) return json({ items: [], total: 0 })
+      return shell(url)
+    })
+    const page = await mountApp('/projects/shop/versions')
+    await vi.waitFor(() => expect(page.text()).toContain('v1'))
+    await page.get('[data-testid="plan-history"]').trigger('click')
+    await vi.waitFor(() => expect(page.text()).toContain('里程碑 M1 功能冻结：12-11 → 12-12'))
+    expect(page.text()).toContain('联调顺延')
+    expect(page.text()).toContain('林夏')
+    expect(page.text()).toContain('开发')
+    expect(page.text()).toContain('2026-12-15')
+    expect(page.text()).toContain('2026-12-16')
+    expect(page.text()).toContain('开发顺延')
+    page.unmount()
+  })
 })

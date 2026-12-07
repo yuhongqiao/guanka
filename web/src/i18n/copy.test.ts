@@ -14,6 +14,11 @@ const chineseAllow = [
     text: '原型预览地址会过期',
     why: 'Matches the Chinese validation detail from the server. It is not a label.',
   },
+  {
+    file: 'pages/tasks/importReason.ts',
+    text: '表里是',
+    why: 'Matches the Chinese WBS note the server writes on an import preview. It is not a label.',
+  },
 ]
 
 type Rule =
@@ -49,6 +54,7 @@ const rules: Record<string, Rule> = {
       'backlog',
       'requirements',
       'versions',
+      'plan',
       'sprints',
       'tasks',
       'bugs',

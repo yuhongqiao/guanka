@@ -292,4 +292,79 @@ describe('task page', () => {
     expect(row?.find('a').exists()).toBe(false)
     page.unmount()
   })
+
+  it('shows the line, the start, and the predecessor links, and saves them', async () => {
+    const bodies: string[] = []
+    const detailed = {
+      ...task,
+      line: '收银',
+      wbs: '1.2',
+      startsOn: '2026-12-08',
+      allowedActions: ['edit'],
+      predecessors: [
+        {
+          id: '00000000-0000-0000-0000-0000000000b1',
+          ref: 'v1/T1',
+          wbs: '1.1',
+          name: '结账',
+          status: 'in_progress',
+          kind: 'fs',
+        },
+      ],
+      successors: [
+        {
+          id: '00000000-0000-0000-0000-0000000000b3',
+          ref: 'v1/T3',
+          wbs: '1.3',
+          name: '小票',
+          status: 'not_started',
+          kind: 'ss',
+        },
+      ],
+    }
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/comments')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/activity')) return json({ items: [], total: 0 })
+      if (url.pathname.endsWith('/efforts')) return json([])
+      if (url.pathname.includes('/tasks/') && init?.method === 'PATCH') {
+        bodies.push(String(init.body ?? ''))
+        return json(detailed)
+      }
+      if (url.pathname.includes('/tasks/')) return json(detailed)
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/tasks/00000000-0000-0000-0000-000000000021')
+    await vi.waitFor(() => expect(page.get('[data-testid="task-line"]').text()).toContain('收银'))
+    expect(page.get('[data-testid="task-line"]').text()).toContain('1.2')
+    expect(page.get('[data-testid="task-facts"]').text()).toContain('2026-12-08')
+    const preds = page.get('[data-testid="task-preds"]')
+    expect(preds.text()).toContain('1.1 结账')
+    expect(preds.text()).toContain('进行中')
+    expect(preds.get('a').attributes('href')).toBe(
+      '/projects/shop/tasks/00000000-0000-0000-0000-0000000000b1',
+    )
+    const succs = page.get('[data-testid="task-succs"]')
+    expect(succs.text()).toContain('1.3 小票')
+    expect(succs.text()).toContain('待认领')
+    expect(succs.get('a').attributes('href')).toBe(
+      '/projects/shop/tasks/00000000-0000-0000-0000-0000000000b3',
+    )
+    await page.get('#plan-start').setValue('2026-12-09')
+    await page.get('#plan-preds').setValue('1.1 SS')
+    page
+      .get('#plan-line')
+      .element.closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    await vi.waitFor(() => expect(bodies.length).toBeGreaterThan(0))
+    expect(JSON.parse(bodies[0] ?? '{}')).toMatchObject({
+      line: '收银',
+      startsOn: '2026-12-09',
+      predecessors: ['1.1 SS'],
+    })
+    page.unmount()
+  })
 })

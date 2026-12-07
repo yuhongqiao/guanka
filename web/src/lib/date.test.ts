@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { showDate, showDateTime, showWhen } from './date'
+import { planDay, showDate, showDateTime, showWhen } from './date'
 
 const now = new Date(2026, 10, 30, 15, 4, 0)
 
@@ -18,6 +18,14 @@ describe('showWhen', () => {
 
   it('uses the caller’s word for yesterday', () => {
     expect(showWhen(at(29, 8, 0), now, 'Yesterday')).toBe('Yesterday')
+  })
+})
+
+describe('planDay', () => {
+  it('drops the year and the leading zero on the month', () => {
+    expect(planDay('2026-12-11')).toBe('12-11')
+    expect(planDay('2026-01-05')).toBe('1-05')
+    expect(planDay('12-11')).toBe('12-11')
   })
 })
 

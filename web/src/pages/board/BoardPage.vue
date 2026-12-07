@@ -166,6 +166,12 @@ const openTasks = computed(() =>
   ),
 )
 const openBlockers = computed(() => board.value?.blockers?.length ?? 0)
+const milestoneBlock = computed(() => board.value?.milestones)
+const showMilestones = computed(() => {
+  const value = milestoneBlock.value
+  if (!value) return false
+  return (value.overdue?.length ?? 0) > 0 || value.next != null
+})
 const extraDependencies = computed(() => {
   const linked = new Set(
     (board.value?.blockers ?? []).flatMap((item) => (item.dependencyId ? [item.dependencyId] : [])),
@@ -685,6 +691,34 @@ async function asked(id: string) {
         </div>
       </template>
       <template v-if="board?.version" #aside>
+        <section
+          v-if="showMilestones && milestoneBlock"
+          class="rounded-lg border border-line bg-white p-5"
+          data-testid="board-milestones"
+        >
+          <h2 class="text-base font-semibold">{{ t('board.milestones') }}</h2>
+          <ul class="mt-3 space-y-2 text-sm">
+            <li v-for="item in milestoneBlock.overdue" :key="item.id" class="text-danger">
+              {{ item.code }} {{ item.name }} {{ t('board.overdueDays', { count: item.days }) }}
+            </li>
+            <li v-if="milestoneBlock.next">
+              {{ milestoneBlock.next.code }} {{ milestoneBlock.next.name }}
+              {{ milestoneBlock.next.date }}
+              {{ t('board.daysLeft', { count: milestoneBlock.next.days }) }}
+              {{
+                t('board.linkedDone', {
+                  done: milestoneBlock.next.done,
+                  total: milestoneBlock.next.linked,
+                })
+              }}
+            </li>
+          </ul>
+          <RouterLink
+            class="mt-3 inline-block text-sm underline"
+            :to="`/projects/${code}/plan?version=${board.version.code}`"
+            >{{ t('board.viewPlan') }}</RouterLink
+          >
+        </section>
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('board.blockers') }}</h2>
           <p v-if="board.blockers.length === 0" class="mt-2 text-sm text-muted">

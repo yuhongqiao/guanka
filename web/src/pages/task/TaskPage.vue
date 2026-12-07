@@ -38,7 +38,7 @@ const assignee = ref('')
 const reason = ref('')
 const optimistic = ref('')
 const effort = reactive({ hours: '', spentOn: '', remaining: '', note: '' })
-const plan = reactive({ priority: '3', due: '', estimate: '' })
+const plan = reactive({ priority: '3', due: '', estimate: '', line: '', start: '', preds: '' })
 
 const {
   data: task,
@@ -114,6 +114,11 @@ watch(
     plan.priority = String(value.priority)
     plan.due = value.dueOn ?? ''
     plan.estimate = value.estimateHours == null ? '' : String(value.estimateHours)
+    plan.line = value.line ?? ''
+    plan.start = value.startsOn ?? ''
+    plan.preds = (value.predecessors ?? [])
+      .map((link) => `${link.wbs || link.ref} ${(link.kind ?? 'FS').toUpperCase()}`)
+      .join('；')
   },
   { immediate: true },
 )
@@ -160,6 +165,14 @@ async function savePlan() {
           clearDue: plan.due === '',
           estimateHours: plan.estimate === '' ? undefined : Number(plan.estimate),
           clearEstimate: plan.estimate === '',
+          line: plan.line || undefined,
+          clearLine: plan.line === '',
+          startsOn: plan.start || undefined,
+          clearStart: plan.start === '',
+          predecessors: plan.preds
+            .split(/[;；,，、]/)
+            .map((item) => item.trim())
+            .filter((item) => item !== ''),
         },
       }),
     )
@@ -483,6 +496,44 @@ async function cancel() {
               </dd>
             </div>
             <div>
+              <dt class="text-muted">{{ t('task.line') }}</dt>
+              <dd data-testid="task-line">
+                {{ task.line ? `${task.line} ${task.wbs ?? ''}`.trim() : t('task.unassignedLine') }}
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('task.start') }}</dt>
+              <dd>{{ task.startsOn || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('task.predecessors') }}</dt>
+              <dd data-testid="task-preds">
+                <template v-if="(task.predecessors ?? []).length === 0">—</template>
+                <RouterLink
+                  v-for="item in task.predecessors ?? []"
+                  :key="item.id"
+                  class="block underline"
+                  :to="`/projects/${project}/tasks/${item.id}`"
+                  >{{ item.wbs || item.ref }} {{ item.name }}
+                  {{ t(`taskStatus.${item.status}`) }}</RouterLink
+                >
+              </dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('task.successors') }}</dt>
+              <dd data-testid="task-succs">
+                <template v-if="(task.successors ?? []).length === 0">—</template>
+                <RouterLink
+                  v-for="item in task.successors ?? []"
+                  :key="item.id"
+                  class="block underline"
+                  :to="`/projects/${project}/tasks/${item.id}`"
+                  >{{ item.wbs || item.ref }} {{ item.name }}
+                  {{ t(`taskStatus.${item.status}`) }}</RouterLink
+                >
+              </dd>
+            </div>
+            <div>
               <dt class="text-muted">{{ t('tasks.priority') }}</dt>
               <dd>{{ task.priority ?? '—' }}</dd>
             </div>
@@ -519,6 +570,13 @@ async function cancel() {
             <Input id="plan-due" v-model="plan.due" type="date" />
             <Label for="plan-estimate">{{ t('tasks.estimate') }}</Label>
             <Input id="plan-estimate" v-model="plan.estimate" />
+            <Label for="plan-line">{{ t('task.line') }}</Label>
+            <Input id="plan-line" v-model="plan.line" />
+            <Label for="plan-start">{{ t('task.start') }}</Label>
+            <Input id="plan-start" v-model="plan.start" type="date" />
+            <Label for="plan-preds">{{ t('task.predecessors') }}</Label>
+            <Input id="plan-preds" v-model="plan.preds" />
+            <p class="text-xs text-muted">{{ t('task.predHint') }}</p>
             <Button class="justify-self-start" type="submit">{{ t('actions.save') }}</Button>
           </form>
         </div>

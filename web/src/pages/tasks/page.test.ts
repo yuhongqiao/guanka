@@ -114,6 +114,77 @@ describe('tasks page', () => {
     expect(data.text()).toContain('需求不存在')
   })
 
+  it('previews the plan columns of an import', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json(project)
+      if (url.pathname.endsWith('/versions')) {
+        return json({
+          items: [{ id: 'v1', code: 'v1', status: 'open', scope: '', phases: [] }],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/task-imports')) {
+        return json({
+          newLines: ['收银'],
+          tasks: [],
+          lines: [
+            {
+              line: 2,
+              ok: true,
+              name: '结账',
+              requirement: '',
+              phase: 'development',
+              assignee: '',
+              doneWhen: '',
+              due: '2026-12-12',
+              estimate: '',
+              wbs: '1.1',
+              wbsNote: '表里是 2.1，导入后是 1.1',
+              lineName: '收银',
+              start: '2026-12-08',
+              predecessors: '1.2 SS',
+            },
+            {
+              line: 3,
+              ok: false,
+              name: '找零',
+              requirement: '',
+              phase: 'development',
+              assignee: '',
+              doneWhen: '',
+              due: '',
+              estimate: '',
+              reason: 'unknown predecessor 9.9 in this version',
+            },
+          ],
+        })
+      }
+      if (url.pathname.endsWith('/tasks')) return json({ items: [], total: 0 })
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/tasks?version=v1')
+    await vi.waitFor(() => expect(page.text()).toContain('还没有任务'))
+    const importButton = page.findAll('button').find((button) => button.text() === '批量导入')
+    await importButton?.trigger('click')
+    await page.find('textarea').setValue('development,结账')
+    const preview = page.findAll('button').find((button) => button.text() === '预览')
+    await preview?.trigger('click')
+    await flushPromises()
+    const table = page.get('[data-testid="import-preview"]')
+    expect(page.text()).toContain('导入到 v1')
+    expect(page.text()).toContain('会新建主线：收银')
+    expect(table.text()).toContain('WBS')
+    expect(table.text()).toContain('1.1')
+    expect(table.text()).toContain('表里是 2.1')
+    expect(table.text()).toContain('收银')
+    expect(table.text()).toContain('2026-12-08')
+    expect(table.text()).toContain('1.2 SS')
+    expect(table.text()).toContain('找不到前置 9.9')
+    page.unmount()
+  })
+
   it('drags a card to claim, release, and complete, and leaves it when the drop is refused', async () => {
     const waiting = {
       ...task,

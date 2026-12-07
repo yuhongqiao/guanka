@@ -1,0 +1,26 @@
+type Translate = (key: string, values?: Record<string, unknown>) => string
+
+/** Turn an import preview reason into a sentence. A cycle path is shown as written. */
+export function importReason(t: Translate, reason: string): string {
+  const text = reason.trim()
+  if (text.includes('→')) return t('tasks.reasons.cycle', { path: text })
+  const unknown = /^unknown predecessor (.+) in /.exec(text)
+  if (unknown?.[1]) return t('tasks.reasons.unknown_predecessor', { ref: unknown[1] })
+  const self = /^a task cannot depend on itself: (.+)$/.exec(text)
+  if (self?.[1]) return t('tasks.reasons.self_predecessor', { ref: self[1] })
+  const duplicate = /^a predecessor is listed twice: (.+)$/.exec(text)
+  if (duplicate?.[1]) return t('tasks.reasons.duplicate_predecessor', { ref: duplicate[1] })
+  if (text === 'bad_start' || text.startsWith('start ') || text.startsWith('a start date')) {
+    return t('tasks.reasons.bad_start')
+  }
+  const key = `tasks.reasons.${text}`
+  const specific = t(key)
+  if (specific !== key) return specific
+  return t('tasks.reasons.not_importable')
+}
+
+/** The WBS code the sheet wrote, when the imported number differs. */
+export function sheetCode(note: string | undefined): string {
+  if (!note) return ''
+  return /表里是 ([^，]+)/.exec(note)?.[1] ?? ''
+}
