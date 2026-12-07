@@ -14,7 +14,7 @@ import (
 func registerPlanTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_plan",
-		Description: "Read one version's progress plan. version empty uses the latest open version. Returns lines (position, name, progress), tasks (ref, WBS, name, line, start, due, workdays, assignee, status, predecessors, schedule conflicts, unfinished predecessors, overdue days), milestones (code, name, date, original date, owner, criteria, linked tasks and how many are done, status, overdue days), people (id and name of each active person in the project), the workday rule, and today's date. Conflicts and unfinished predecessors are warnings. They do not block a save.",
+		Description: "Read one version's progress plan. version empty uses the latest open version. Returns lines (position, name, progress), tasks (ref, WBS, name, line, start, due, workdays, assignee, status, predecessors, schedule conflicts, unfinished predecessors, overdue days), milestones (code, name, date, original date, owner, criteria, linked tasks and how many are done, status, overdue days), people (id and name of each active person; a shared name includes the email), allowedActions (edit, reach, manage; empty when the plan is read-only; an agent has edit only), the workday rule, and today's date. Conflicts and unfinished predecessors are warnings. They do not block a save.",
 	}, getPlan)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "update_task_plan",
@@ -237,7 +237,7 @@ func parsePlanDate(value, location string) (*time.Time, bool, error) {
 	}
 	parsed, err := time.Parse("2006-01-02", text)
 	if err != nil {
-		return nil, false, &app.ValidationError{Fields: []app.FieldError{{Location: location, Message: fmt.Sprintf("got %s; use YYYY-MM-DD", text)}}}
+		return nil, false, &app.ValidationError{Fields: []app.FieldError{{Location: location, Message: fmt.Sprintf("got %s; use YYYY-MM-DD", app.ClipEcho(text))}}}
 	}
 	return &parsed, false, nil
 }

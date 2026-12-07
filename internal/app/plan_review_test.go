@@ -206,6 +206,49 @@ func TestPlanPositionDoesNotRewritePredecessors(t *testing.T) {
 	}
 }
 
+func TestSameLineNameKeepsThePlace(t *testing.T) {
+	svc := newTestService(t)
+	admin := bootAdmin(t, svc)
+	ctx := context.Background()
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店收银"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	due := planDate(t, "2026-12-12")
+	created, err := svc.CreateTasks(ctx, admin, "shop", []TaskDraft{
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "结账", Line: "收银", WBS: "1.1", DueOn: due}},
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "找零", Line: "收银", WBS: "1.2", DueOn: due}},
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "小票", Line: "收银", WBS: "1.3", DueOn: due}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first Task
+	for _, task := range created {
+		if task.Name == "结账" {
+			first = task
+		}
+	}
+	later := planDate(t, "2026-12-19")
+	if _, err := svc.UpdateTask(ctx, admin, "shop", first.Ref, TaskInput{Line: "收银", DueOn: later}); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := svc.GetPlan(ctx, admin, "shop", "v1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(plan.Tasks))
+	for _, task := range plan.Tasks {
+		got = append(got, task.WBS+" "+task.Name)
+	}
+	want := "1.1 结账,1.2 找零,1.3 小票"
+	if strings.Join(got, ",") != want {
+		t.Fatalf("order %v, want %s", got, want)
+	}
+}
+
 func TestPlanManageBySystemAdmin(t *testing.T) {
 	svc := newTestService(t)
 	admin := bootAdmin(t, svc)
@@ -411,13 +454,31 @@ func TestPlanWriteErrorsNameTheItem(t *testing.T) {
 	if loc != "body.tasks[0].predecessors[0]" || !strings.Contains(msg, "9.9") {
 		t.Fatalf("pred %s %s", loc, msg)
 	}
+	if _, err = svc.CreateTasks(ctx, admin, "shop", []TaskDraft{
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "对账", Line: "收银", WBS: "1.3", DueOn: due}},
+	}); err != nil {
+		t.Fatal(err)
+	}
 	both := []string{"1.2 FS"}
+	other := []string{"1.2 FS"}
 	_, err = svc.UpdateTaskPlans(ctx, admin, "shop", "v1.0", []TaskPlanUpdate{
 		{Task: "1.2", DueOn: due},
 		{Task: "1.1", Predecessors: &both},
+		{Task: "1.3", Predecessors: &other},
 	})
-	if !isCode(err, domain.CodePlanCycle) || !strings.Contains(err.Error(), "第 2 条") || !strings.Contains(err.Error(), "→") {
+	var cycle *domain.Violation
+	if !errors.As(err, &cycle) || cycle.Code != domain.CodePlanCycle || strings.Contains(cycle.Message, "第") || !strings.Contains(cycle.Message, "→") || strings.Contains(cycle.Message, "1.3") {
 		t.Fatalf("cycle %v", err)
+	}
+	if len(cycle.Details) != 1 || cycle.Details[0].Location != "body.tasks[1].predecessors" || !strings.Contains(cycle.Details[0].Message, "→") {
+		t.Fatalf("cycle detail %+v", cycle.Details)
+	}
+	long := strings.Repeat("甲", 61)
+	longPred := []string{long}
+	_, err = svc.UpdateTaskPlans(ctx, admin, "shop", "v1.0", []TaskPlanUpdate{{Task: "1.1", Predecessors: &longPred}})
+	loc, msg = validationOf(t, err)
+	if loc != "body.tasks[0].predecessors[0]" || !strings.Contains(msg, strings.Repeat("甲", 60)) || strings.Contains(msg, long) {
+		t.Fatalf("clip %s %s", loc, msg)
 	}
 	_, err = svc.CreateTasks(ctx, admin, "shop", []TaskDraft{
 		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "甲", WBS: "甲", DueOn: due}},

@@ -265,7 +265,7 @@ func parseDate(value, location string) (time.Time, error) {
 	text := strings.TrimSpace(value)
 	parsed, err := time.Parse("2006-01-02", text)
 	if err != nil {
-		shown := text
+		shown := app.ClipEcho(text)
 		if shown == "" {
 			shown = "empty"
 		}

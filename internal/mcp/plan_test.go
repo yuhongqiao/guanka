@@ -66,8 +66,8 @@ func TestPlanTools(t *testing.T) {
 		t.Fatalf("partial edit %v %s", err, toolText(refused))
 	}
 	plan := toolValue[app.Plan](t, ctx, session, "get_plan", map[string]any{"version": "v1.0"})
-	if plan.Progress.Total != 3 || plan.Progress.Done != 0 || len(plan.Lines) != 2 {
-		t.Fatalf("progress %+v lines %d", plan.Progress, len(plan.Lines))
+	if plan.Progress.Total != 3 || plan.Progress.Done != 0 || len(plan.Lines) != 2 || len(plan.AllowedActions) != 1 || plan.AllowedActions[0] != "edit" {
+		t.Fatalf("progress %+v lines %d actions %v", plan.Progress, len(plan.Lines), plan.AllowedActions)
 	}
 	for _, task := range plan.Tasks {
 		if task.Ref == batch.Tasks[0].Ref && task.DueOn != due {

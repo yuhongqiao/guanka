@@ -72,13 +72,18 @@ type editTask struct {
 }
 
 type editState struct {
-	version uuid.UUID
-	code    string
-	lines   []*editLine
-	tasks   map[uuid.UUID]*editTask
-	wbs     map[string]uuid.UUID
-	refs    map[string]uuid.UUID
-	cycleAt int
+	version   uuid.UUID
+	code      string
+	lines     []*editLine
+	tasks     map[uuid.UUID]*editTask
+	wbs       map[string]uuid.UUID
+	refs      map[string]uuid.UUID
+	predEdits []predTouch
+}
+
+type predTouch struct {
+	at int
+	id uuid.UUID
 }
 
 // UpdateTaskPlans applies every edit in one transaction. One failure changes nothing.
@@ -111,7 +116,7 @@ func (s *Service) UpdateTaskPlans(ctx context.Context, actor Actor, project, ver
 		for i, edit := range edits {
 			id, ok := state.resolve(edit.Task)
 			if !ok {
-				return planInvalid(i, "task", fmt.Sprintf("no task %s in %s", strings.TrimSpace(edit.Task), ver.Code))
+				return planInvalid(i, "task", fmt.Sprintf("no task %s in %s", ClipEcho(edit.Task), ver.Code))
 			}
 			task := state.tasks[id]
 			if v := domain.CanEditTaskPlan(domain.TaskStatus(task.row.Status)); v != nil {
@@ -174,7 +179,7 @@ func (s *Service) editPlans(ctx context.Context, q *storedb.Queries, actor Actor
 
 func newEditState(graph planGraph, code string, versionID uuid.UUID) *editState {
 	state := &editState{
-		version: versionID, code: code, cycleAt: -1,
+		version: versionID, code: code,
 		tasks: map[uuid.UUID]*editTask{}, wbs: map[string]uuid.UUID{}, refs: map[string]uuid.UUID{},
 	}
 	byLine := map[uuid.UUID][]storedb.Task{}
@@ -260,7 +265,7 @@ func (st *editState) apply(edit planEdit) error {
 		if err := st.replacePreds(edit.at, task, *edit.preds); err != nil {
 			return err
 		}
-		st.cycleAt = edit.at
+		st.predEdits = append(st.predEdits, predTouch{at: edit.at, id: task.row.ID})
 	}
 	task.touched = true
 	return nil
@@ -286,12 +291,19 @@ func (st *editState) ensureLine(name string) *editLine {
 }
 
 func (st *editState) placeOn(at int, taskID uuid.UUID, line *editLine, first bool, after string) error {
+	// Detach happens before PlaceIDs, so an item already on this line would look
+	// new and land at the end. Leaving the line name unchanged means "keep the place".
+	if !first && strings.TrimSpace(after) == "" {
+		if task, ok := st.tasks[taskID]; ok && task.line != nil && *task.line == line.id {
+			return nil
+		}
+	}
 	st.detach(taskID)
 	afterID := ""
 	if strings.TrimSpace(after) != "" {
 		id, ok := st.resolve(after)
 		if !ok {
-			return planInvalid(at, "after", fmt.Sprintf("no task %s in %s", strings.TrimSpace(after), st.code))
+			return planInvalid(at, "after", fmt.Sprintf("no task %s in %s", ClipEcho(after), st.code))
 		}
 		afterID = id.String()
 	}
@@ -359,7 +371,7 @@ func (st *editState) resolve(ref string) (uuid.UUID, bool) {
 func (st *editState) replacePreds(at int, task *editTask, raw []string) error {
 	tokens, v := domain.ParsePredecessors(strings.Join(raw, ";"))
 	if v != nil {
-		return planInvalid(at, "predecessors", fmt.Sprintf("%s: %s", v.Message, strings.Join(raw, ";")))
+		return planInvalid(at, "predecessors", fmt.Sprintf("%s: %s", v.Message, ClipEcho(strings.Join(raw, ";"))))
 	}
 	seen := map[uuid.UUID]bool{}
 	preds := make([]predLink, 0, len(tokens))
@@ -367,13 +379,13 @@ func (st *editState) replacePreds(at int, task *editTask, raw []string) error {
 		field := fmt.Sprintf("predecessors[%d]", j)
 		id, ok := st.resolve(token.Ref)
 		if !ok {
-			return planInvalid(at, field, fmt.Sprintf("unknown predecessor %s in %s", token.Ref, st.code))
+			return planInvalid(at, field, fmt.Sprintf("unknown predecessor %s in %s", ClipEcho(token.Ref), st.code))
 		}
 		if id == task.row.ID {
-			return planInvalid(at, field, fmt.Sprintf("a task cannot depend on itself: %s", token.Ref))
+			return planInvalid(at, field, fmt.Sprintf("a task cannot depend on itself: %s", ClipEcho(token.Ref)))
 		}
 		if seen[id] {
-			return planInvalid(at, field, fmt.Sprintf("a predecessor is listed twice: %s", token.Ref))
+			return planInvalid(at, field, fmt.Sprintf("a predecessor is listed twice: %s", ClipEcho(token.Ref)))
 		}
 		seen[id] = true
 		preds = append(preds, predLink{id: id, kind: token.Kind})
@@ -402,10 +414,39 @@ func (st *editState) cycle() *domain.Violation {
 		}
 		return id
 	})
-	if v != nil && v.Code == domain.CodePlanCycle && st.cycleAt >= 0 {
-		v.Message = fmt.Sprintf("第 %d 条：%s", st.cycleAt+1, v.Message)
+	if v == nil || v.Code != domain.CodePlanCycle {
+		return v
+	}
+	onCycle := map[uuid.UUID]bool{}
+	for _, name := range strings.Split(v.Message, " → ") {
+		if id, ok := st.idByLabel(name); ok {
+			onCycle[id] = true
+		}
+	}
+	for _, touch := range st.predEdits {
+		if touch.at < 0 || !onCycle[touch.id] {
+			continue
+		}
+		v.Details = []domain.Detail{{
+			Location: fmt.Sprintf("body.tasks[%d].predecessors", touch.at),
+			Message:  v.Message,
+		}}
+		break
 	}
 	return v
+}
+
+func (st *editState) idByLabel(name string) (uuid.UUID, bool) {
+	name = strings.TrimSpace(name)
+	for id := range st.tasks {
+		if st.currentWBS(id) == name {
+			return id, true
+		}
+		if st.tasks[id].ref == name {
+			return id, true
+		}
+	}
+	return st.resolve(name)
 }
 
 func (st *editState) currentWBS(id uuid.UUID) string {
@@ -792,12 +833,74 @@ func assignPending(graph planGraph, version string, pending []pendingPlan, skip 
 			known[label] = true
 		}
 	}
+	var blocked error
+	cycleAt := -1
+	cycleMsg := ""
+	cycleSet := false
 	for i, place := range places {
-		if place.Reason != "" {
-			return nil, nil, planPlaceError(pending[i].at, version, place.Reason, pending[i].in, known)
+		if place.Reason == "" {
+			continue
+		}
+		if strings.Contains(place.Reason, "→") {
+			name := strings.TrimSpace(place.WBS)
+			if name == "" {
+				name = strings.TrimSpace(pending[i].in.WBS)
+			}
+			on := labelOnCycle(place.Reason, name)
+			set := predsSet(pending[i].in.Predecessors)
+			if cycleMsg == "" || (set && on && !cycleSet) {
+				cycleAt = pending[i].at
+				cycleMsg = place.Reason
+				cycleSet = set && on
+			}
+			continue
+		}
+		if blocked == nil {
+			blocked = planPlaceError(pending[i].at, version, place.Reason, pending[i].in, known)
 		}
 	}
+	if blocked != nil {
+		return nil, nil, blocked
+	}
+	if cycleMsg != "" {
+		return nil, nil, cycleViolation(cycleAt, cycleMsg)
+	}
 	return places, newLines, nil
+}
+
+func labelOnCycle(reason, name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, part := range strings.Split(reason, " → ") {
+		if strings.TrimSpace(part) == name {
+			return true
+		}
+	}
+	return false
+}
+
+func predsSet(values *[]string) bool {
+	if values == nil {
+		return false
+	}
+	for _, item := range *values {
+		if strings.TrimSpace(item) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+func cycleViolation(at int, message string) *domain.Violation {
+	v := &domain.Violation{Code: domain.CodePlanCycle, Message: message}
+	if at >= 0 {
+		v.Details = []domain.Detail{{
+			Location: fmt.Sprintf("body.tasks[%d].predecessors", at),
+			Message:  message,
+		}}
+	}
+	return v
 }
 
 func taskRow(graph planGraph, id uuid.UUID) (storedb.Task, bool) {
@@ -862,22 +965,18 @@ func planPlaceError(at int, version, reason string, in TaskInput, known map[stri
 		return planInvalid(at, "startsOn", startProblem(in.StartsOn, in.DueOn))
 	case "unknown_predecessor":
 		j, ref := unknownPred(raw, known)
-		return planInvalid(at, fmt.Sprintf("predecessors[%d]", j), fmt.Sprintf("unknown predecessor %s in %s", ref, version))
+		return planInvalid(at, fmt.Sprintf("predecessors[%d]", j), fmt.Sprintf("unknown predecessor %s in %s", ClipEcho(ref), version))
 	case "self_predecessor":
 		_, ref := firstPred(raw)
-		return planInvalid(at, "predecessors[0]", fmt.Sprintf("a task cannot depend on itself: %s", ref))
+		return planInvalid(at, "predecessors[0]", fmt.Sprintf("a task cannot depend on itself: %s", ClipEcho(ref)))
 	case "duplicate_predecessor":
 		_, ref := firstPred(raw)
-		return planInvalid(at, "predecessors[0]", fmt.Sprintf("a predecessor is listed twice: %s", ref))
+		return planInvalid(at, "predecessors[0]", fmt.Sprintf("a predecessor is listed twice: %s", ClipEcho(ref)))
 	case "duplicate_wbs":
-		return planInvalid(at, "wbs", "a WBS label is used twice in this batch: "+strings.TrimSpace(in.WBS))
+		return planInvalid(at, "wbs", "a WBS label is used twice in this batch: "+ClipEcho(in.WBS))
 	default:
 		if strings.Contains(reason, "→") {
-			msg := reason
-			if at >= 0 {
-				msg = fmt.Sprintf("第 %d 条：%s", at+1, reason)
-			}
-			return &domain.Violation{Code: domain.CodePlanCycle, Message: msg}
+			return cycleViolation(at, reason)
 		}
 		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: reason}
 	}

@@ -3861,6 +3861,7 @@ export interface components {
             statuses: ("not_started" | "in_progress" | "pending_review" | "passed" | "blocked" | "skipped")[];
         };
         Plan: {
+            allowedActions: string[];
             lines: components["schemas"]["PlanLineView"][];
             milestones: components["schemas"]["MilestoneView"][];
             people: components["schemas"]["PlanPerson"][];

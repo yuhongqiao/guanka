@@ -36,18 +36,33 @@ func TestPlanToolErrorsNameTheItem(t *testing.T) {
 	assertPlanText(t, toolErr(t, ctx, session, "update_task_plan", map[string]any{
 		"tasks": []map[string]any{{"task": "1.2", "predecessors": []string{"9.9"}}},
 	}), "VALIDATION_FAILED", "tasks[0].predecessors[0]", "9.9")
-	assertPlanText(t, toolErr(t, ctx, session, "update_task_plan", map[string]any{
+	third := toolValue[struct {
+		Tasks []app.Task `json:"tasks"`
+	}](t, ctx, session, "create_task", map[string]any{
+		"tasks": []map[string]any{
+			{"version": "v1.0", "phase": "development", "name": "对账", "line": "收银", "wbs": "1.3", "dueOn": "2026-12-14"},
+		},
+	})
+	if len(third.Tasks) != 1 || third.Tasks[0].WBS != "1.3" {
+		t.Fatalf("third %+v", third.Tasks)
+	}
+	cycleText := toolErr(t, ctx, session, "update_task_plan", map[string]any{
 		"tasks": []map[string]any{
 			{"task": "1.2", "dueOn": "2026-12-15"},
 			{"task": "1.1", "predecessors": []string{"1.2 FS"}},
+			{"task": "1.3", "predecessors": []string{"1.2 FS"}},
 		},
-	}), "PLAN_CYCLE", "第 2 条", "→", "去掉这条环上的一个前置")
+	})
+	assertPlanText(t, cycleText, "PLAN_CYCLE", "tasks[1].predecessors", "→", "remove one predecessor on this cycle")
+	if strings.Contains(cycleText, "第") {
+		t.Fatalf("cycle still names a row in Chinese: %s", cycleText)
+	}
 	milestone := toolValue[app.MilestoneView](t, ctx, session, "create_milestone", map[string]any{
 		"version": "v1.0", "name": "上线", "date": "2026-12-20",
 	})
 	assertPlanText(t, toolErr(t, ctx, session, "update_milestone", map[string]any{
 		"id": milestone.ID.String(), "date": "2026-12-22",
-	}), "REASON_REQUIRED", "带上 reason 再调用一次")
+	}), "REASON_REQUIRED", "call update_milestone again with a reason")
 	assertPlanText(t, toolErr(t, ctx, session, "create_task", map[string]any{
 		"tasks": []map[string]any{
 			{"version": "v1.0", "phase": "development", "name": "甲", "wbs": "甲", "dueOn": "2026-12-08"},
@@ -119,7 +134,7 @@ func TestPlanToolsAcceptCodesAndNames(t *testing.T) {
 	}), "VALIDATION_FAILED", "ownerId", "没有这个人", "周宁")
 	assertPlanText(t, toolErr(t, ctx, session, "create_milestone", map[string]any{
 		"version": "v1.0", "name": "再来", "date": "2026-12-28", "ownerId": "林夏",
-	}), "VALIDATION_FAILED", "ownerId", "matches more than one", "林夏")
+	}), "VALIDATION_FAILED", "ownerId", "matches more than one", "lin1@example.com", "lin2@example.com")
 	renamed := toolValue[app.PlanLineView](t, ctx, session, "save_plan_line", map[string]any{
 		"version": "v1.0", "id": " pay ", "name": "收银",
 	})
@@ -144,8 +159,22 @@ func TestPlanToolsAcceptCodesAndNames(t *testing.T) {
 		}
 		names[person.Name] = true
 	}
-	if !names["周宁"] || !names["ada"] {
+	lin1 := ""
+	labeled := ""
+	for _, person := range plan.People {
+		if strings.Contains(person.Name, "lin1@example.com") {
+			lin1 = person.ID.String()
+			labeled = person.Name
+		}
+	}
+	if !names["周宁"] || !names["ada"] || !names["林夏 <lin1@example.com>"] || !names["林夏 <lin2@example.com>"] || lin1 == "" {
 		t.Fatalf("people %+v", plan.People)
+	}
+	picked := toolValue[app.MilestoneView](t, ctx, session, "update_milestone", map[string]any{
+		"version": "v1.0", "id": "M1", "ownerId": labeled, "reason": "换成带邮箱的名字",
+	})
+	if picked.OwnerID != lin1 || picked.OwnerName != "林夏" {
+		t.Fatalf("labeled owner %+v", picked)
 	}
 }
 

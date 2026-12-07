@@ -441,18 +441,37 @@ func (s *Service) annotateImport(ctx context.Context, q *storedb.Queries, m memb
 }
 
 func importCommitError(result TaskImport) error {
+	cycleAt := -1
+	cycleMsg := ""
+	cycleSet := false
 	for i, line := range result.Lines {
 		if line.Reason == "" {
 			continue
 		}
 		if strings.Contains(line.Reason, "→") {
-			return &domain.Violation{Code: domain.CodePlanCycle, Message: fmt.Sprintf("第 %d 条：%s", i+1, line.Reason)}
+			on := labelOnCycle(line.Reason, line.WBS)
+			set := strings.TrimSpace(line.Predecessors) != ""
+			if cycleMsg == "" || (set && on && !cycleSet) {
+				cycleAt = i
+				cycleMsg = line.Reason
+				cycleSet = set && on
+			}
+			continue
 		}
 		if strings.HasPrefix(line.Reason, "unknown predecessor") {
 			return invalid(fmt.Sprintf("body.lines[%d].predecessors[0]", i), line.Reason)
 		}
 		if strings.HasPrefix(line.Reason, "start ") || line.Reason == "bad_start" {
 			return invalid(fmt.Sprintf("body.lines[%d].startsOn", i), line.Reason)
+		}
+	}
+	if cycleMsg != "" {
+		return &domain.Violation{
+			Code: domain.CodePlanCycle, Message: cycleMsg,
+			Details: []domain.Detail{{
+				Location: fmt.Sprintf("body.lines[%d].predecessors", cycleAt),
+				Message:  cycleMsg,
+			}},
 		}
 	}
 	return invalid("body.text", "one or more rows cannot be imported")
@@ -463,15 +482,15 @@ func explainImportReason(reason, version string, draft TaskDraft) string {
 	switch reason {
 	case "unknown_predecessor":
 		_, ref := firstPred(raw)
-		return fmt.Sprintf("unknown predecessor %s in %s", ref, version)
+		return fmt.Sprintf("unknown predecessor %s in %s", ClipEcho(ref), version)
 	case "bad_start":
 		return startProblem(draft.Input.StartsOn, draft.Input.DueOn)
 	case "self_predecessor":
 		_, ref := firstPred(raw)
-		return fmt.Sprintf("a task cannot depend on itself: %s", ref)
+		return fmt.Sprintf("a task cannot depend on itself: %s", ClipEcho(ref))
 	case "duplicate_predecessor":
 		_, ref := firstPred(raw)
-		return fmt.Sprintf("a predecessor is listed twice: %s", ref)
+		return fmt.Sprintf("a predecessor is listed twice: %s", ClipEcho(ref))
 	default:
 		return reason
 	}

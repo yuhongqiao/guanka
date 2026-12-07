@@ -19,15 +19,16 @@ import (
 
 // Plan is one version's progress plan (模块设计 §22.6).
 type Plan struct {
-	Version     string          `json:"version"`
-	Today       string          `json:"today"`
-	WorkdayRule string          `json:"workdayRule"`
-	Lines       []PlanLineView  `json:"lines"`
-	Tasks       []PlanTask      `json:"tasks"`
-	Milestones  []MilestoneView `json:"milestones"`
-	Progress    PlanProgress    `json:"progress"`
-	Unscheduled int             `json:"unscheduled"`
-	People      []PlanPerson    `json:"people"`
+	Version        string          `json:"version"`
+	Today          string          `json:"today"`
+	WorkdayRule    string          `json:"workdayRule"`
+	Lines          []PlanLineView  `json:"lines"`
+	Tasks          []PlanTask      `json:"tasks"`
+	Milestones     []MilestoneView `json:"milestones"`
+	Progress       PlanProgress    `json:"progress"`
+	Unscheduled    int             `json:"unscheduled"`
+	People         []PlanPerson    `json:"people"`
+	AllowedActions []string        `json:"allowedActions"`
 }
 
 // PlanPerson is an active person on the project. An agent uses the id or the name
@@ -298,7 +299,7 @@ func (s *Service) UpdatePlanLine(ctx context.Context, actor Actor, project, line
 					if err != nil {
 						return err
 					}
-					return invalid("body.after", fmt.Sprintf("no line %s in %s", strings.TrimSpace(in.After), code))
+					return invalid("body.after", fmt.Sprintf("no line %s in %s", ClipEcho(in.After), code))
 				}
 				after = found.String()
 			}
@@ -421,8 +422,30 @@ func (s *Service) assemblePlan(ctx context.Context, q *storedb.Queries, m member
 		Version: version.Code, Today: today.Format("2006-01-02"), WorkdayRule: "周一到周五",
 		Lines: lines, Tasks: tasks, Milestones: milestones,
 		Progress: toProgress(domain.Summarize(items, today)), Unscheduled: unscheduled,
-		People: planPeople(members),
+		People: planPeople(members), AllowedActions: planActions(m, version.Status == "closed"),
 	}, nil
+}
+
+// planActions is what this caller may do on the plan page. edit creates and
+// changes lines, task plan fields, and milestones. reach marks a milestone
+// reached. manage deletes a line, undoes a reach, or deletes a milestone.
+// An agent never gets reach or manage. A paused or closed project, or a closed
+// version, is read-only. The slice is empty, never nil.
+func planActions(m membership, versionClosed bool) []string {
+	if versionClosed || domain.ProjectAcceptsWrite(m.Project.Status) != nil {
+		return []string{}
+	}
+	out := make([]string, 0, 3)
+	if m.can(domain.ActionPlan, false) == nil {
+		out = append(out, "edit")
+		if !m.Agent {
+			out = append(out, "reach")
+		}
+	}
+	if !m.Agent && m.can(domain.ActionManage, false) == nil {
+		out = append(out, "manage")
+	}
+	return out
 }
 
 func (s *Service) planVersion(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, code string) (storedb.Version, error) {
@@ -898,7 +921,7 @@ func changeSentence(label string, before, after planSnap) string {
 		parts = append(parts, "截止日期从 "+showPlan(before.due)+" 改到 "+showPlan(after.due))
 	}
 	if planPredsChanged(before, after) {
-		parts = append(parts, "前置从 "+showPlan(before.preds)+" 改到 "+showPlan(after.preds))
+		parts = append(parts, predPhrase(before.preds, after.preds))
 	}
 	if len(parts) == 0 {
 		return ""
@@ -950,20 +973,87 @@ func depPredKey(deps []storedb.ListTaskDepsForVersionRow) string {
 }
 
 func planPeople(members []storedb.ListProjectMembersRow) []PlanPerson {
-	out := make([]PlanPerson, 0)
+	people := activePeople(members)
+	labels := planChoiceLabels(people)
+	out := make([]PlanPerson, len(people))
+	for i, person := range people {
+		out[i] = PlanPerson{ID: *person.UserID, Name: labels[i]}
+	}
+	return out
+}
+
+func activePeople(members []storedb.ListProjectMembersRow) []storedb.ListProjectMembersRow {
+	out := make([]storedb.ListProjectMembersRow, 0)
 	for _, member := range members {
 		if !memberActive(member) || member.Kind != string(KindHuman) || member.UserID == nil {
 			continue
 		}
-		out = append(out, PlanPerson{ID: *member.UserID, Name: member.DisplayName})
+		out = append(out, member)
 	}
-	slices.SortFunc(out, func(a, b PlanPerson) int {
-		if a.Name != b.Name {
-			return strings.Compare(a.Name, b.Name)
+	slices.SortFunc(out, func(a, b storedb.ListProjectMembersRow) int {
+		if a.DisplayName != b.DisplayName {
+			return strings.Compare(a.DisplayName, b.DisplayName)
 		}
-		return strings.Compare(a.ID.String(), b.ID.String())
+		return strings.Compare(a.UserID.String(), b.UserID.String())
 	})
 	return out
+}
+
+// planChoiceLabels names each person. A display name used once stays as it is.
+// A shared name gains the email, so an agent can tell the two people apart.
+func planChoiceLabels(people []storedb.ListProjectMembersRow) []string {
+	counts := map[string]int{}
+	for _, person := range people {
+		counts[person.DisplayName]++
+	}
+	labels := make([]string, len(people))
+	for i, person := range people {
+		labels[i] = personChoice(person.DisplayName, person.Email, counts[person.DisplayName] > 1)
+	}
+	return labels
+}
+
+func personChoice(name, email string, duplicated bool) string {
+	name = ClipEcho(name)
+	if !duplicated {
+		return name
+	}
+	return name + " <" + ClipEcho(email) + ">"
+}
+
+// ownerToken accepts the label an agent copied back, "林夏 <lin1@example.com>".
+func ownerToken(token string) string {
+	token = strings.TrimSpace(token)
+	if open := strings.LastIndex(token, "<"); open >= 0 && strings.HasSuffix(token, ">") {
+		email := strings.TrimSpace(token[open+1 : len(token)-1])
+		if strings.Contains(email, "@") {
+			return email
+		}
+	}
+	return token
+}
+
+// ClipEcho limits one value echoed from a progress-plan write (开发规范 §10).
+func ClipEcho(value string) string {
+	return clip(strings.TrimSpace(value), 60)
+}
+
+// predPhrase is the activity clause for predecessors. An empty list is 「（无）」,
+// and the parenthesis sits against 「改到」.
+func predPhrase(before, after string) string {
+	to := showPred(after)
+	gap := " "
+	if strings.HasPrefix(to, "（") {
+		gap = ""
+	}
+	return "前置从 " + showPred(before) + " 改到" + gap + to
+}
+
+func showPred(value string) string {
+	if strings.TrimSpace(value) == "" {
+		return "（无）"
+	}
+	return value
 }
 
 func taskStatusZh(status string) string {
@@ -994,19 +1084,19 @@ func findPlanLine(ctx context.Context, q *storedb.Queries, version storedb.Versi
 				return line, nil
 			}
 		}
-		return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("no line %s in %s", ref, version.Code))
+		return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("no line %s in %s", ClipEcho(ref), version.Code))
 	}
 	var found *storedb.PlanLine
 	for i := range lines {
 		if domain.SameLineName(lines[i].Name, ref) {
 			if found != nil {
-				return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("%s matches more than one line in %s", ref, version.Code))
+				return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("%s matches more than one line in %s", ClipEcho(ref), version.Code))
 			}
 			found = &lines[i]
 		}
 	}
 	if found == nil {
-		return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("no line %s in %s", ref, version.Code))
+		return storedb.PlanLine{}, invalid("body.id", fmt.Sprintf("no line %s in %s", ClipEcho(ref), version.Code))
 	}
 	return *found, nil
 }

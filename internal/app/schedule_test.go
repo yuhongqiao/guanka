@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -321,8 +322,9 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 	tester := Human(testUser.ID, SourceWeb)
 	biz := Human(bizUser.ID, SourceWeb)
 	guest := Human(guestUser.ID, SourceWeb)
-	if _, err := svc.GetPlan(ctx, guest, "shop", "v1.0"); err != nil {
-		t.Fatal(err)
+	guestPlan, err := svc.GetPlan(ctx, guest, "shop", "v1.0")
+	if err != nil || len(guestPlan.AllowedActions) != 0 {
+		t.Fatalf("guest plan %+v %v", guestPlan.AllowedActions, err)
 	}
 	if _, err := svc.CreatePlanLine(ctx, guest, "shop", PlanLineInput{Version: "v1.0", Name: "访客线"}); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("guest create %v", err)
@@ -333,6 +335,14 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 	line, err := svc.CreatePlanLine(ctx, dev, "shop", PlanLineInput{Version: "v1.0", Name: "后端"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	devPlan, err := svc.GetPlan(ctx, dev, "shop", "v1.0")
+	if err != nil || !slices.Equal(devPlan.AllowedActions, []string{"edit", "reach"}) {
+		t.Fatalf("developer actions %+v %v", devPlan.AllowedActions, err)
+	}
+	adminPlan, err := svc.GetPlan(ctx, admin, "shop", "v1.0")
+	if err != nil || !slices.Equal(adminPlan.AllowedActions, []string{"edit", "reach", "manage"}) {
+		t.Fatalf("manager actions %+v %v", adminPlan.AllowedActions, err)
 	}
 	if _, err := svc.CreatePlanLine(ctx, tester, "shop", PlanLineInput{Version: "v1.0", Name: "测试"}); err != nil {
 		t.Fatal(err)
@@ -371,6 +381,18 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 	}
 	if err := svc.DeletePlanLine(ctx, ai, "shop", line.ID.String()); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "only a person can delete a line") {
 		t.Fatalf("ai delete line %v", err)
+	}
+	aiPlan, err := svc.GetPlan(ctx, ai, "shop", "v1.0")
+	if err != nil || !slices.Equal(aiPlan.AllowedActions, []string{"edit"}) {
+		t.Fatalf("agent actions %+v %v", aiPlan.AllowedActions, err)
+	}
+	boss, err := svc.CreateAccount(ctx, admin, AccountInput{Email: "boss@example.com", Name: "总管", Password: "correct-horse-2", GlobalRole: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bossPlan, err := svc.GetPlan(ctx, Human(boss.ID, SourceWeb), "shop", "v1.0")
+	if err != nil || !slices.Equal(bossPlan.AllowedActions, []string{"manage"}) {
+		t.Fatalf("oversight actions %+v %v", bossPlan.AllowedActions, err)
 	}
 	if _, err := svc.UpdateMilestone(ctx, ai, "shop", ms.ID.String(), MilestonePatch{Date: planDate(t, "2026-12-22"), UseCurrent: true}); !isCode(err, domain.CodeReasonRequired) {
 		t.Fatalf("date without reason %v", err)
@@ -424,8 +446,9 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 	if _, err := svc.CreatePlanLine(ctx, admin, "shop", PlanLineInput{Version: "v9", Name: "关掉的"}); !isCode(err, domain.CodeVersionClosed) {
 		t.Fatalf("closed version %v", err)
 	}
-	if _, err := svc.GetPlan(ctx, guest, "shop", "v9"); err != nil {
-		t.Fatal(err)
+	closedPlan, err := svc.GetPlan(ctx, admin, "shop", "v9")
+	if err != nil || len(closedPlan.AllowedActions) != 0 {
+		t.Fatalf("closed actions %+v %v", closedPlan.AllowedActions, err)
 	}
 	paused := "paused"
 	if _, err := svc.PatchProject(ctx, admin, "shop", ProjectPatch{Status: &paused}); err != nil {
@@ -433,6 +456,53 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 	}
 	if _, err := svc.CreatePlanLine(ctx, admin, "shop", PlanLineInput{Version: "v1.0", Name: "暂停后"}); !isCode(err, domain.CodeProjectNotActive) {
 		t.Fatalf("paused %v", err)
+	}
+	pausedPlan, err := svc.GetPlan(ctx, admin, "shop", "v1.0")
+	if err != nil || len(pausedPlan.AllowedActions) != 0 {
+		t.Fatalf("paused actions %+v %v", pausedPlan.AllowedActions, err)
+	}
+}
+
+func TestClearingPredecessorsSaysNone(t *testing.T) {
+	svc := newTestService(t)
+	admin := bootAdmin(t, svc)
+	ctx := context.Background()
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店收银"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	due := planDate(t, "2026-12-08")
+	first := []string{"1.1 FS"}
+	created, err := svc.CreateTasks(ctx, admin, "shop", []TaskDraft{
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "开户", Line: "收银", WBS: "1.1", DueOn: due}},
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "商品", Line: "收银", DueOn: due, Predecessors: &first}},
+	})
+	if err != nil || len(created) != 2 {
+		t.Fatal(err)
+	}
+	empty := []string{}
+	if _, err := svc.UpdateTask(ctx, admin, "shop", created[1].Ref, TaskInput{Predecessors: &empty}); err != nil {
+		t.Fatal(err)
+	}
+	feed, err := svc.ListActivity(ctx, admin, "shop", ActivityFilter{Limit: 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range feed.Items {
+		if item.Note == nil || !strings.Contains(item.Note.Reason, "前置") {
+			continue
+		}
+		if strings.Contains(item.Note.Reason, "改到（无）") && !strings.Contains(item.Note.Reason, "未定") && !strings.Contains(item.Note.Reason, "改到 （") {
+			found = true
+		} else {
+			t.Fatalf("sentence %s", item.Note.Reason)
+		}
+	}
+	if !found {
+		t.Fatal("missing predecessor sentence")
 	}
 }
 

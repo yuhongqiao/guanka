@@ -3,6 +3,7 @@ package httpapi
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func TestPlanAPI(t *testing.T) {
 	}
 	expectCode(t, handler, dev, http.MethodPatch, "/api/projects/shop/tasks/"+first, `{"predecessors":["1.2 FS"]}`, http.StatusConflict, "PLAN_CYCLE")
 	plan := string(callOK(t, handler, guest, http.MethodGet, "/api/projects/shop/plan?version=v1.0", ""))
-	if !strings.Contains(plan, `"wbs":"1.2"`) || !strings.Contains(plan, "就开始了") {
+	if !strings.Contains(plan, `"wbs":"1.2"`) || !strings.Contains(plan, "就开始了") || !strings.Contains(plan, `"allowedActions":[]`) {
 		t.Fatalf("plan %s", plan)
 	}
 	front := decodeID(t, callOK(t, handler, qa, http.MethodPost, "/api/projects/shop/plan-lines", `{"version":"v1.0","name":"终端"}`))
@@ -116,6 +117,8 @@ type milestoneJSON struct {
 	Status     string `json:"status"`
 	RowVersion int    `json:"rowVersion"`
 	Linked     int    `json:"linked"`
+	OwnerID    string `json:"ownerId"`
+	OwnerName  string `json:"ownerName"`
 	Changes    []struct {
 		Kind          string `json:"kind"`
 		MilestoneCode string `json:"milestoneCode"`
@@ -130,6 +133,76 @@ func decodeMilestone(t *testing.T, raw []byte) milestoneJSON {
 		t.Fatalf("milestone %s", raw)
 	}
 	return body
+}
+
+func TestPlanAllowedActionsAndClearOwner(t *testing.T) {
+	handler, admin := deskAdmin(t)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店收银"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v9"}`)
+	dev := account(t, handler, admin, "dev@example.com", "开发", "user")
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/members", `{"email":"dev@example.com","role":"developer"}`)
+	guest := account(t, handler, admin, "guest@example.com", "访客", "user")
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/members", `{"email":"guest@example.com","role":"guest"}`)
+	boss := account(t, handler, admin, "boss@example.com", "总管", "admin")
+
+	if got := planActionsOf(t, callOK(t, handler, guest, http.MethodGet, "/api/projects/shop/plan?version=v1.0", "")); len(got) != 0 {
+		t.Fatalf("guest %v", got)
+	}
+	if got := planActionsOf(t, callOK(t, handler, dev, http.MethodGet, "/api/projects/shop/plan?version=v1.0", "")); !slices.Equal(got, []string{"edit", "reach"}) {
+		t.Fatalf("developer %v", got)
+	}
+	if got := planActionsOf(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/plan?version=v1.0", "")); !slices.Equal(got, []string{"edit", "reach", "manage"}) {
+		t.Fatalf("manager %v", got)
+	}
+	if got := planActionsOf(t, callOK(t, handler, boss, http.MethodGet, "/api/projects/shop/plan?version=v1.0", "")); !slices.Equal(got, []string{"manage"}) {
+		t.Fatalf("oversight %v", got)
+	}
+
+	var plan struct {
+		People []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"people"`
+	}
+	mustJSON(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/plan?version=v1.0", ""), &plan)
+	owner := ""
+	for _, person := range plan.People {
+		if person.Name == "开发" {
+			owner = person.ID
+		}
+	}
+	if owner == "" {
+		t.Fatalf("people %+v", plan.People)
+	}
+	ms := decodeMilestone(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/milestones", `{"version":"v1.0","name":"上线","date":"2026-12-20","ownerId":"`+owner+`"}`))
+	if ms.OwnerName != "开发" {
+		t.Fatalf("owner %+v", ms)
+	}
+	cleared := decodeMilestone(t, callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop/milestones/"+ms.ID, `{"ownerId":"","date":"2026-12-22","reason":"改期并清空","rowVersion":`+strconv.Itoa(ms.RowVersion)+`}`))
+	if cleared.Date != "2026-12-22" || cleared.OwnerName != "" || cleared.OwnerID != "" {
+		t.Fatalf("cleared %+v", cleared)
+	}
+	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop/versions/v9", `{"status":"closed"}`)
+	if got := planActionsOf(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/plan?version=v9", "")); len(got) != 0 {
+		t.Fatalf("closed %v", got)
+	}
+	callOK(t, handler, admin, http.MethodPatch, "/api/projects/shop", `{"status":"paused"}`)
+	if got := planActionsOf(t, callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/plan?version=v1.0", "")); len(got) != 0 {
+		t.Fatalf("paused %v", got)
+	}
+}
+
+func planActionsOf(t *testing.T, raw []byte) []string {
+	t.Helper()
+	var body struct {
+		AllowedActions []string `json:"allowedActions"`
+	}
+	mustJSON(t, raw, &body)
+	if body.AllowedActions == nil {
+		t.Fatalf("allowedActions is null: %s", raw)
+	}
+	return body.AllowedActions
 }
 
 func taskID(t *testing.T, raw []byte) string {

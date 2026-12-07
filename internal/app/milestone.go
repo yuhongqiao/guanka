@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 	"time"
 
@@ -458,7 +457,7 @@ func (s *Service) linkMilestone(ctx context.Context, q *storedb.Queries, m membe
 		if errors.Is(err, ErrNotFound) {
 			found, ok := byWBS[text]
 			if !ok {
-				return planInvalid(-1, field, fmt.Sprintf("no task %s in %s", text, version.Code))
+				return planInvalid(-1, field, fmt.Sprintf("no task %s in %s", ClipEcho(text), version.Code))
 			}
 			task = found
 			err = nil
@@ -467,10 +466,10 @@ func (s *Service) linkMilestone(ctx context.Context, q *storedb.Queries, m membe
 			return err
 		}
 		if task.VersionID != row.VersionID {
-			return planInvalid(-1, field, fmt.Sprintf("no task %s in %s", text, version.Code))
+			return planInvalid(-1, field, fmt.Sprintf("no task %s in %s", ClipEcho(text), version.Code))
 		}
 		if seen[task.ID] {
-			return planInvalid(-1, field, fmt.Sprintf("that task is listed twice: %s", text))
+			return planInvalid(-1, field, fmt.Sprintf("that task is listed twice: %s", ClipEcho(text)))
 		}
 		seen[task.ID] = true
 		if err := q.InsertMilestoneTask(ctx, storedb.InsertMilestoneTaskParams{
@@ -713,26 +712,26 @@ func (s *Service) findMilestone(ctx context.Context, q *storedb.Queries, project
 			}
 		}
 		if !found {
-			return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ref, version.Code))
+			return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ClipEcho(ref), version.Code))
 		}
 	} else {
 		matched := -1
 		for i := range rows {
 			if strings.EqualFold(rows[i].Code, ref) {
 				if matched >= 0 {
-					return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("%s matches more than one milestone in %s", ref, version.Code))
+					return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("%s matches more than one milestone in %s", ClipEcho(ref), version.Code))
 				}
 				matched = i
 			}
 		}
 		if matched < 0 {
-			return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ref, version.Code))
+			return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ClipEcho(ref), version.Code))
 		}
 		id = rows[matched].ID
 	}
 	row, err := q.GetMilestoneForUpdate(ctx, storedb.GetMilestoneForUpdateParams{ID: id, ProjectID: projectID})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ref, version.Code))
+		return storedb.Milestone{}, invalid("body.id", fmt.Sprintf("no milestone %s in %s", ClipEcho(ref), version.Code))
 	}
 	return row, err
 }
@@ -746,46 +745,32 @@ func (s *Service) resolvePlanOwner(ctx context.Context, q *storedb.Queries, proj
 	if err != nil {
 		return nil, err
 	}
-	people := make([]storedb.ListProjectMembersRow, 0)
-	for _, member := range members {
-		if !memberActive(member) || member.Kind != string(KindHuman) || member.UserID == nil {
-			continue
-		}
-		people = append(people, member)
-	}
-	slices.SortFunc(people, func(a, b storedb.ListProjectMembersRow) int {
-		if a.DisplayName != b.DisplayName {
-			return strings.Compare(a.DisplayName, b.DisplayName)
-		}
-		return strings.Compare(a.UserID.String(), b.UserID.String())
-	})
-	names := make([]string, len(people))
-	for i, person := range people {
-		names[i] = person.DisplayName
-	}
-	listed := strings.Join(names, ", ")
+	people := activePeople(members)
+	listed := strings.Join(planChoiceLabels(people), ", ")
+	shown := ClipEcho(token)
+	look := ownerToken(token)
 	refuse := func(message string) error {
 		return invalid("body.ownerId", message)
 	}
-	if id, err := uuid.Parse(token); err == nil {
+	if id, err := uuid.Parse(look); err == nil {
 		for _, person := range people {
 			if *person.UserID == id {
 				return person.UserID, nil
 			}
 		}
-		return nil, refuse(fmt.Sprintf("no person %s; choose from %s", token, listed))
+		return nil, refuse(fmt.Sprintf("no person %s; choose from %s", shown, listed))
 	}
 	hits := make([]storedb.ListProjectMembersRow, 0)
 	for _, person := range people {
-		if strings.EqualFold(person.DisplayName, token) || strings.EqualFold(person.Email, token) {
+		if strings.EqualFold(person.DisplayName, look) || strings.EqualFold(person.Email, look) {
 			hits = append(hits, person)
 		}
 	}
 	if len(hits) == 0 {
-		return nil, refuse(fmt.Sprintf("no person %s; choose from %s", token, listed))
+		return nil, refuse(fmt.Sprintf("no person %s; choose from %s", shown, listed))
 	}
 	if len(hits) > 1 {
-		return nil, refuse(fmt.Sprintf("%s matches more than one person; choose from %s", token, listed))
+		return nil, refuse(fmt.Sprintf("%s matches more than one person; choose from %s", shown, listed))
 	}
 	return hits[0].UserID, nil
 }

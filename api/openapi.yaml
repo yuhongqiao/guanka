@@ -3683,6 +3683,10 @@ components:
     Plan:
       additionalProperties: false
       properties:
+        allowedActions:
+          items:
+            type: string
+          type: array
         lines:
           items:
             $ref: "#/components/schemas/PlanLineView"
@@ -3720,6 +3724,7 @@ components:
         - progress
         - unscheduled
         - people
+        - allowedActions
       type: object
     PlanChange:
       additionalProperties: false
