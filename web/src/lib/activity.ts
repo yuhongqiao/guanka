@@ -45,6 +45,9 @@ export function activityPhrase(
     if (phaseName && te(`${base}_phase`)) return t(`${base}_phase`, values)
     if (te(`${base}_only`)) return t(`${base}_only`, values)
   }
+  if (action === 'requirement.moved' && note?.reason && te(base)) {
+    return `${t(base, values)}。${note.reason}`
+  }
   if (action === 'repo.synced' && note?.ok === false) {
     const sentence = syncFailureText(note.reason, '', t, te)
     if (sentence) {
