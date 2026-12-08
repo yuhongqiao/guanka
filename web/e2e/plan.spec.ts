@@ -36,6 +36,10 @@ function planRow(page: Page, wbs: string) {
   return page.getByRole('row', { name: new RegExp(`^${escaped}\\s`) })
 }
 
+function milestoneCard(page: Page, name: string) {
+  return page.locator('button.plan-card').filter({ hasText: name })
+}
+
 async function shoot(page: Page) {
   if (process.env.E2E_SCREENSHOTS !== '1') return
   await expect(page.locator('.toast')).toHaveCount(0)
@@ -118,22 +122,43 @@ test('a progress plan from MCP through the page, in Chinese and English', async 
 
   await side(page).getByRole('link', { name: '进度计划', exact: true }).click()
   await expect(page.getByRole('heading', { name: '进度计划', exact: true })).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await shoot(page)
+  await page.getByRole('button', { name: '显示日期和前置', exact: true }).click()
   await expect(planRow(page, '1.1')).toContainText('结账')
   await expect(planRow(page, '1.2')).toContainText('1.1 FS')
   await expect(planRow(page, '1.3')).toContainText('1.2 SS')
   await expect(page.getByText('收银').first()).toBeVisible()
   await expect(page.getByText('包装').first()).toBeVisible()
   await expect(page.getByText('配送').first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /花材到齐/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /周末开业/ })).toBeVisible()
+  await expect(milestoneCard(page, '花材到齐')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'M1 花材到齐 12-18', exact: true })).toBeVisible()
+  await expect(milestoneCard(page, '周末开业')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'M2 周末开业 12-28', exact: true })).toBeVisible()
 
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await shoot(page)
+  await page.setViewportSize({ width: 1280, height: 600 })
+  const gantt = page.getByTestId('plan-gantt')
+  await gantt.scrollIntoViewIfNeeded()
+  await expect
+    .poll(async () => gantt.evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeGreaterThan(20)
+  await gantt.evaluate((el) => {
+    el.scrollTop = el.scrollHeight
+  })
+  const guideBottom = await page
+    .locator('.plan-guide')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().bottom)
+  const rowBottom = await page
+    .getByRole('row')
+    .last()
+    .evaluate((el) => el.getBoundingClientRect().bottom)
+  expect(guideBottom).toBeGreaterThanOrEqual(rowBottom - 2)
   await page.setViewportSize({ width: 1440, height: 900 })
 
   const checkout = page.getByRole('row').filter({ hasText: '结账' })
-  await checkout.getByRole('button', { name: '编辑', exact: true }).click()
-  const edit = dialog(page, '改计划')
+  await checkout.getByRole('button', { name: '编辑 1.1 结账', exact: true }).click()
+  const edit = dialog(page, '改计划：1.1 结账')
   await edit.getByLabel('截止').fill('2026-12-19')
   await edit.getByRole('button', { name: '保存计划', exact: true }).click()
   await expect(page.getByText('已保存计划')).toBeVisible()
@@ -141,13 +166,13 @@ test('a progress plan from MCP through the page, in Chinese and English', async 
   await expect(edit).toBeHidden()
   await expect(page.getByRole('row').filter({ hasText: '结账' })).toContainText('2026-12-19')
 
-  await page.getByRole('button', { name: /花材到齐/ }).click()
+  await milestoneCard(page, '花材到齐').click()
   const milestone = dialog(page, 'M1 花材到齐')
   await milestone.getByLabel('说明').fill('花材改由邻店调入')
   await milestone.getByRole('button', { name: '标为已达成', exact: true }).click()
   await expect(page.getByText('已标为达成')).toBeVisible()
   await milestone.getByRole('button', { name: '取消', exact: true }).click()
-  await expect(page.getByRole('button', { name: /花材到齐/ })).toContainText('已达成')
+  await expect(milestoneCard(page, '花材到齐')).toContainText('已达成')
 
   await side(page).getByRole('link', { name: '看板', exact: true }).click()
   const block = page.getByTestId('board-milestones')
@@ -160,14 +185,15 @@ test('a progress plan from MCP through the page, in Chinese and English', async 
   await expect(page.getByRole('heading', { name: 'Progress plan', exact: true })).toBeVisible()
   await expect(planRow(page, '1.1')).toContainText('结账')
   await expect(page.getByText('收银').first()).toBeVisible()
-  await expect(page.getByRole('button', { name: /花材到齐/ })).toContainText('Reached')
+  await expect(milestoneCard(page, '花材到齐')).toContainText('Reached')
   const change = page.getByRole('row').filter({ hasText: '找零' })
-  await change.getByRole('button', { name: 'Edit', exact: true }).click()
-  const englishEdit = dialog(page, 'Edit plan')
+  await change.getByRole('button', { name: 'Edit 1.2 找零', exact: true }).click()
+  const englishEdit = dialog(page, 'Edit plan: 1.2 找零')
   await englishEdit.getByLabel('Due').fill('2026-12-18')
   await englishEdit.getByRole('button', { name: 'Save plan', exact: true }).click()
   await expect(page.getByText('Plan saved')).toBeVisible()
   await englishEdit.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await page.getByRole('button', { name: 'Show dates and predecessors', exact: true }).click()
   await expect(page.getByRole('row').filter({ hasText: '找零' })).toContainText('2026-12-18')
 
   await page
