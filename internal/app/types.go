@@ -719,19 +719,21 @@ type CreatedAgent struct {
 
 // Board is the project board for one version.
 type Board struct {
-	Version      *Version           `json:"version"`
-	Versions     []Version          `json:"versions"`
-	Gates        []Gate             `json:"gates"`
-	CurrentPhase string             `json:"currentPhase"`
-	Requirements []BoardRow         `json:"requirements"`
-	Blockers     []Blocker          `json:"blockers"`
-	Dependencies []DependencyRef    `json:"dependencies"`
-	Deployments  []Deployment       `json:"deployments"`
-	PendingMine  int                `json:"pendingMine"`
-	RepoBound    bool               `json:"repoBound"`
-	LintOpen     int                `json:"lintOpen"`
-	Environments []BoardEnvironment `json:"environments"`
-	Milestones   BoardMilestones    `json:"milestones"`
+	Version          *Version           `json:"version"`
+	Versions         []Version          `json:"versions"`
+	Gates            []Gate             `json:"gates"`
+	CurrentPhase     string             `json:"currentPhase"`
+	Requirements     []BoardRow         `json:"requirements"`
+	Blockers         []Blocker          `json:"blockers"`
+	Dependencies     []DependencyRef    `json:"dependencies"`
+	Deployments      []Deployment       `json:"deployments"`
+	PendingMine      int                `json:"pendingMine"`
+	VersionTaskDone  int                `json:"versionTaskDone"`
+	VersionTaskTotal int                `json:"versionTaskTotal"`
+	RepoBound        bool               `json:"repoBound"`
+	LintOpen         int                `json:"lintOpen"`
+	Environments     []BoardEnvironment `json:"environments"`
+	Milestones       BoardMilestones    `json:"milestones"`
 }
 
 // BoardMilestones is the milestone block on the board. Overdue is every

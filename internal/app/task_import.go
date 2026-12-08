@@ -38,7 +38,7 @@ func (s *Service) CreateTasks(ctx context.Context, actor Actor, project string, 
 			draft.Input.DeferPlan = true
 			task, err := s.insertDraft(ctx, q, actor, m, draft)
 			if err != nil {
-				return err
+				return withTaskIndex(err, i)
 			}
 			pending = append(pending, pendingPlan{at: i, id: task.ID, in: draft.Input, ref: task.Ref})
 		}
@@ -160,6 +160,22 @@ func (s *Service) importTasks(ctx context.Context, actor Actor, project, version
 		result.NewLines = []string{}
 	}
 	return result, err
+}
+
+// withTaskIndex points a phase-closed refusal at the batch row that caused it.
+func withTaskIndex(err error, index int) error {
+	var closed *PhaseClosedError
+	if !errors.As(err, &closed) || closed.Violation == nil {
+		return err
+	}
+	copyV := *closed.Violation
+	copyV.Details = append([]domain.Detail(nil), closed.Violation.Details...)
+	for i := range copyV.Details {
+		if copyV.Details[i].Location == "body.phase" {
+			copyV.Details[i].Location = fmt.Sprintf("body.tasks[%d].phase", index)
+		}
+	}
+	return &PhaseClosedError{Violation: &copyV, Version: closed.Version}
 }
 
 func (s *Service) insertDraft(ctx context.Context, q *storedb.Queries, actor Actor, m membership, draft TaskDraft) (Task, error) {
@@ -505,6 +521,8 @@ func importReason(err error) string {
 		switch {
 		case strings.Contains(violation.Message, "backlog"):
 			return "backlog"
+		case strings.Contains(violation.Message, "takes no new tasks"):
+			return violation.Message
 		case strings.Contains(violation.Message, "new tasks"):
 			return "phase_closed"
 		default:

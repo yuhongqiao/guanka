@@ -2558,6 +2558,10 @@ export interface components {
             repoBound: boolean;
             requirements: components["schemas"]["BoardRow"][];
             version: components["schemas"]["Version"];
+            /** Format: int64 */
+            versionTaskDone: number;
+            /** Format: int64 */
+            versionTaskTotal: number;
             versions: components["schemas"]["Version"][];
         };
         BoardCredential: {

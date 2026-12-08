@@ -9,6 +9,37 @@ import (
 	"testing"
 )
 
+func TestBoardCountsVersionTasks(t *testing.T) {
+	handler, admin := deskAdmin(t)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions", `{"code":"v1.0"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements", `{"name":"退货","priority":"medium","version":"v1.0","pool":false}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/requirements/REQ-001/tasks", `{"phase":"requirement","name":"写标准"}`)
+	done := taskID(t, callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions/v1.0/tasks", `{"phase":"development","name":"已做完"}`))
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/versions/v1.0/tasks", `{"phase":"development","name":"还没做"}`)
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/tasks/"+done+"/claim", "{}")
+	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/tasks/"+done+"/complete", `{"evidence":"go test"}`)
+	body := callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/board?version=v1.0", "")
+	var board struct {
+		VersionTaskDone  int `json:"versionTaskDone"`
+		VersionTaskTotal int `json:"versionTaskTotal"`
+		Requirements     []struct {
+			Code      string `json:"code"`
+			TaskDone  int    `json:"taskDone"`
+			TaskTotal int    `json:"taskTotal"`
+		} `json:"requirements"`
+	}
+	if err := json.Unmarshal(body, &board); err != nil {
+		t.Fatal(err)
+	}
+	if board.VersionTaskDone != 1 || board.VersionTaskTotal != 2 {
+		t.Fatalf("version tasks %+v", board)
+	}
+	if len(board.Requirements) != 1 || board.Requirements[0].Code != "REQ-001" || board.Requirements[0].TaskDone != 0 || board.Requirements[0].TaskTotal != 1 {
+		t.Fatalf("requirement row %+v", board.Requirements)
+	}
+}
+
 func TestPlanAPI(t *testing.T) {
 	handler, admin := deskAdmin(t)
 	callOK(t, handler, admin, http.MethodPost, "/api/projects", `{"code":"shop","name":"门店收银"}`)

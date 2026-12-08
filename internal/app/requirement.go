@@ -837,6 +837,15 @@ func (s *Service) Board(ctx context.Context, actor Actor, project, versionCode s
 		if err != nil {
 			return err
 		}
+		for _, task := range tasks {
+			if task.RequirementID != nil || task.VersionID != version.ID || task.Status == string(domain.TaskStatusCancelled) {
+				continue
+			}
+			out.VersionTaskTotal++
+			if task.Status == string(domain.TaskStatusPendingReview) || task.Status == string(domain.TaskStatusPassed) {
+				out.VersionTaskDone++
+			}
+		}
 		phaseRows, err := q.ListRequirementPhasesForVersion(ctx, &version.ID)
 		if err != nil {
 			return err

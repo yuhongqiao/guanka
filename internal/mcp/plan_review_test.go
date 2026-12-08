@@ -71,6 +71,41 @@ func TestPlanToolErrorsNameTheItem(t *testing.T) {
 	}), "VALIDATION_FAILED", "tasks[1].predecessors[0]", "9.9")
 }
 
+func TestCreateTaskNamesAClosedPhase(t *testing.T) {
+	svc, session, ctx := planReviewDesk(t)
+	admin := planReviewAdmin(t, svc)
+	req, err := svc.RegisterRequirement(ctx, admin, "shop", app.RequirementInput{Name: "退货", Version: "v1.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowVersion := 0
+	for _, phase := range req.Phases {
+		if phase.Phase == "prototype" {
+			rowVersion = phase.RowVersion
+		}
+	}
+	if _, err := svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", app.PhaseChange{RowVersion: &rowVersion, Reason: "这版不做"}); err != nil {
+		t.Fatal(err)
+	}
+	text := toolErr(t, ctx, session, "create_task", map[string]any{
+		"tasks": []map[string]any{
+			{"version": "v1.0", "phase": "development", "name": "甲"},
+			{"version": "v1.0", "phase": "prototype", "name": "乙"},
+		},
+	})
+	assertPlanText(t, text,
+		"STATUS_NOT_ALLOWED",
+		"tasks[1].phase",
+		"phase prototype of v1.0 is skipped and takes no new tasks",
+		"phases that still take new tasks: requirement, design, development, testing, release",
+		"Next: use a phase the message lists",
+	)
+	tasks, err := svc.ListTasks(ctx, admin, "shop", app.TaskFilter{})
+	if err != nil || tasks.Total != 0 {
+		t.Fatalf("created %d %v", tasks.Total, err)
+	}
+}
+
 func TestPlanToolsAcceptCodesAndNames(t *testing.T) {
 	svc, session, ctx := planReviewDesk(t)
 	admin := planReviewAdmin(t, svc)

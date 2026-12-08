@@ -159,6 +159,10 @@ func serverError(err error) bool {
 }
 
 func explain(err error) error {
+	var closed *app.PhaseClosedError
+	if errors.As(err, &closed) && closed.Violation != nil {
+		return errors.New(explainPhaseClosed(closed))
+	}
 	var violation *domain.Violation
 	if errors.As(err, &violation) {
 		return errors.New(explainViolation(violation))
@@ -201,6 +205,19 @@ func syncFailureNext(reason string) string {
 	default:
 		return "the server log has the details"
 	}
+}
+
+func explainPhaseClosed(closed *app.PhaseClosedError) string {
+	v := closed.Violation
+	loc := "phase"
+	if len(v.Details) > 0 {
+		loc = toolLocation(v.Details[0].Location)
+	}
+	next := nextStep(domain.CodeStatusNotAllowed)
+	if closed.Version {
+		next = "Next: use a phase the message lists"
+	}
+	return string(v.Code) + ": " + loc + " " + v.Message + ". " + next
 }
 
 func explainViolation(v *domain.Violation) string {

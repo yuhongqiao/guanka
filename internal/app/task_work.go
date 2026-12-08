@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -435,8 +436,9 @@ func (s *Service) prepareRequirementTask(ctx context.Context, q *storedb.Queries
 	if err != nil {
 		return storedb.Requirement{}, storedb.Version{}, err
 	}
-	if v := domain.CanAddTaskToPhase(domain.Status(locked.Status)); v != nil {
-		return storedb.Requirement{}, storedb.Version{}, v
+	status := domain.Status(locked.Status)
+	if domain.CanAddTaskToPhase(status) != nil {
+		return storedb.Requirement{}, storedb.Version{}, phaseClosedError(false, version.Code, req.Code, phase, status, phasesOpenForRequirement(phases))
 	}
 	if v := domain.CanCreateTask(gate, false, m.Role == domain.RoleManager, m.Agent, ""); v != nil {
 		return storedb.Requirement{}, storedb.Version{}, annotateBlockingPhase(v, phases, domain.Phase(phase))
@@ -483,16 +485,94 @@ func (s *Service) prepareVersionTask(ctx context.Context, q *storedb.Queries, m 
 	if err != nil {
 		return storedb.Version{}, err
 	}
+	status := versionPhaseStatus(rows, phase)
+	if domain.CanAddTaskToPhase(status) != nil {
+		return storedb.Version{}, phaseClosedError(true, locked.Code, "", phase, status, phasesOpenForVersion(rows))
+	}
+	return locked, nil
+}
+
+// PhaseClosedError is a phase that takes no new tasks. Version is true for a
+// version-level task, so MCP can point at the phases named in the message.
+// Unwrap keeps the HTTP status on the violation.
+type PhaseClosedError struct {
+	Violation *domain.Violation
+	Version   bool
+}
+
+func (e *PhaseClosedError) Error() string {
+	if e == nil || e.Violation == nil {
+		return "phase closed"
+	}
+	return e.Violation.Error()
+}
+
+func (e *PhaseClosedError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Violation
+}
+
+func phaseClosedError(versionLevel bool, versionCode, requirement, phase string, status domain.Status, open []domain.Phase) *PhaseClosedError {
+	list := "none"
+	if len(open) > 0 {
+		names := make([]string, len(open))
+		for i, item := range open {
+			names[i] = string(item)
+		}
+		list = strings.Join(names, ", ")
+	}
+	message := fmt.Sprintf("phase %s of %s is %s and takes no new tasks; phases that still take new tasks: %s", phase, versionCode, status, list)
+	if requirement != "" {
+		message = fmt.Sprintf("phase %s of %s in %s is %s and takes no new tasks; phases that still take new tasks: %s", phase, requirement, versionCode, status, list)
+	}
+	return &PhaseClosedError{
+		Version: versionLevel,
+		Violation: &domain.Violation{
+			Code:    domain.CodeStatusNotAllowed,
+			Message: message,
+			Details: []domain.Detail{{Location: "body.phase", Message: phase}},
+		},
+	}
+}
+
+func versionPhaseStatus(rows []storedb.ListRequirementPhasesForVersionRow, phase string) domain.Status {
 	var statuses []domain.Status
 	for _, row := range rows {
 		if row.Phase == phase {
 			statuses = append(statuses, domain.Status(row.Status))
 		}
 	}
-	if v := domain.CanAddTaskToPhase(domain.SummarizePhase(statuses)); v != nil {
-		return storedb.Version{}, v
+	return domain.SummarizePhase(statuses)
+}
+
+func phasesOpenForVersion(rows []storedb.ListRequirementPhasesForVersionRow) []domain.Phase {
+	var open []domain.Phase
+	for _, phase := range domain.AllPhases() {
+		if domain.CanAddTaskToPhase(versionPhaseStatus(rows, string(phase))) == nil {
+			open = append(open, phase)
+		}
 	}
-	return locked, nil
+	return open
+}
+
+func phasesOpenForRequirement(phases []storedb.RequirementPhase) []domain.Phase {
+	statusOf := map[string]domain.Status{}
+	for _, row := range phases {
+		statusOf[row.Phase] = domain.Status(row.Status)
+	}
+	var open []domain.Phase
+	for _, phase := range domain.AllPhases() {
+		status, ok := statusOf[string(phase)]
+		if !ok {
+			status = domain.StatusNotStarted
+		}
+		if domain.CanAddTaskToPhase(status) == nil {
+			open = append(open, phase)
+		}
+	}
+	return open
 }
 
 func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Task, label string, in TaskInput) (Task, error) {

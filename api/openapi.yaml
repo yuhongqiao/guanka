@@ -437,6 +437,12 @@ components:
           type: array
         version:
           $ref: "#/components/schemas/Version"
+        versionTaskDone:
+          format: int64
+          type: integer
+        versionTaskTotal:
+          format: int64
+          type: integer
         versions:
           items:
             $ref: "#/components/schemas/Version"
@@ -451,6 +457,8 @@ components:
         - dependencies
         - deployments
         - pendingMine
+        - versionTaskDone
+        - versionTaskTotal
         - repoBound
         - lintOpen
         - environments
