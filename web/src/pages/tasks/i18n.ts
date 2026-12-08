@@ -74,6 +74,11 @@ const messages: LocaleMessages = {
       missing_version: '版本级任务要先选版本',
       backlog: '需求还在需求池，先排进版本',
       phase_closed: '这个阶段已经不能加任务',
+      phaseClosed: '{version} 的{phase}阶段{status}，不能再加任务。还能加任务的阶段：{open}',
+      phaseClosedOf:
+        '{version} 的需求 {requirement} 的{phase}阶段{status}，不能再加任务。还能加任务的阶段：{open}',
+      phaseClosedNone: '没有',
+      phaseJoin: '、',
       not_importable: '这一行不能导入',
       duplicate_wbs: 'WBS 编号重复',
       bad_predecessor: '前置写得不对',
@@ -158,6 +163,12 @@ const messages: LocaleMessages = {
       missing_version: 'A version task needs a version',
       backlog: 'That requirement is still in the backlog',
       phase_closed: 'That phase cannot take new tasks',
+      phaseClosed:
+        'Phase {phase} of {version} is {status} and takes no new tasks. Phases that still take new tasks: {open}',
+      phaseClosedOf:
+        'Phase {phase} of {requirement} in {version} is {status} and takes no new tasks. Phases that still take new tasks: {open}',
+      phaseClosedNone: 'none',
+      phaseJoin: ', ',
       not_importable: 'This row cannot be imported',
       duplicate_wbs: 'Duplicate WBS code',
       bad_predecessor: 'Predecessor is not written as a code and FS or SS',

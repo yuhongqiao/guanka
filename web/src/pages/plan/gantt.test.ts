@@ -59,8 +59,14 @@ function stubWidth(wide: boolean) {
   })
 }
 
+function visibleText(node: { element: Element }) {
+  const copy = node.element.cloneNode(true) as HTMLElement
+  for (const hidden of copy.querySelectorAll('.sr-only')) hidden.remove()
+  return (copy.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
 function headers(wrapper: VueWrapper) {
-  return wrapper.findAll('[role="columnheader"]').map((node) => node.text())
+  return wrapper.findAll('[role="columnheader"]').map((node) => visibleText(node))
 }
 
 function milestone(code: string, name: string, date: string) {
@@ -169,7 +175,10 @@ describe('plan gantt', () => {
       },
       global: { plugins: [i18n, router] },
     })
-    expect(headers(wrapper)).toEqual(['WBS', '工作包', '负责人', '状态', '编辑'])
+    expect(headers(wrapper)).toEqual(['WBS', '工作包', '负责人', '状态', ''])
+    const editHead = wrapper.get('[role="columnheader"][data-column="edit"]')
+    expect(editHead.get('.sr-only').text()).toBe('编辑')
+    expect(visibleText(editHead)).toBe('')
     const toggle = wrapper.get('[data-testid="plan-dates"]')
     expect(toggle.attributes('aria-pressed')).toBe('false')
     expect(wrapper.get('[data-testid="plan-edit"]').attributes('aria-label')).toBe(
@@ -186,7 +195,7 @@ describe('plan gantt', () => {
       '工作日',
       '前置',
       '状态',
-      '编辑',
+      '',
     ])
     const marks = wrapper.findAll('[data-testid="plan-mark"]')
     expect(marks[0]?.text()).toContain('M1')
@@ -229,7 +238,7 @@ describe('plan gantt', () => {
       '工作日',
       '前置',
       '状态',
-      '编辑',
+      '',
     ])
     expect(wrapper.find('.plan-time').exists()).toBe(false)
     expect(wrapper.find('.plan-guide').exists()).toBe(false)
@@ -261,6 +270,13 @@ describe('plan gantt', () => {
       },
       global: { plugins: [i18n, router] },
     })
+    const editHead = wrapper.get('[role="columnheader"][data-column="edit"]')
+    expect(editHead.get('.sr-only').text()).toBe('Edit')
+    expect(visibleText(editHead)).toBe('')
+    const who = wrapper.get('[role="cell"][data-column="who"]')
+    expect(who.get('.sr-only').text()).toBe('Unclaimed')
+    expect(who.attributes('title')).toBe('Unclaimed')
+    expect(visibleText(who)).toBe('—')
     const status = wrapper.get('[role="cell"][data-column="status"]')
     expect(status.text()).toContain('4 days overdue')
     expect(status.attributes('style')).toContain(`width: ${columnWidth.status}px`)
@@ -270,6 +286,62 @@ describe('plan gantt', () => {
     expect(days.text()).toBe('Workdays')
     expect(days.attributes('style')).toContain(`width: ${columnWidth.days}px`)
     expect(latinFits('Workdays', columnWidth.days)).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('sticks each month name to the right of the pinned columns', async () => {
+    stubWidth(true)
+    const css = readFileSync(resolve('src/styles/main.css'), 'utf8')
+    expect(css).toMatch(/\.plan-month-name \{[^}]*position:\s*sticky;/)
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/:pathMatch(.*)*', component: { template: '<div />' } }],
+    })
+    await router.push('/')
+    await router.isReady()
+    const quiet = task(2)
+    quiet.status = 'not_started'
+    const named = task(3)
+    named.assignee = '林夏'
+    const wrapper = mount(WbsGantt, {
+      props: {
+        project: 'shop',
+        tasks: [task(1), quiet, named],
+        lines: [line],
+        milestones: [milestone('M1', '到货', '2026-12-07')],
+        today: '2026-12-08',
+        scale: 'day',
+        canEdit: true,
+      },
+      global: { plugins: [i18n, router] },
+    })
+    const pinned =
+      columnWidth.wbs + columnWidth.name + columnWidth.who + columnWidth.status + columnWidth.edit
+    const opened =
+      pinned + columnWidth.start + columnWidth.due + columnWidth.days + columnWidth.preds
+    const names = () => wrapper.findAll('.plan-month-name')
+    expect(names().length).toBeGreaterThan(1)
+    for (const name of names()) {
+      expect(name.classes()).toContain('plan-month-name')
+      expect(name.attributes('style')).toContain(`left: ${pinned}px`)
+    }
+    const empty = wrapper.get('[role="cell"][data-column="who"]')
+    expect(empty.get('.sr-only').text()).toBe('待认领')
+    expect(empty.attributes('title')).toBe('待认领')
+    expect(visibleText(empty)).toBe('—')
+    const status = wrapper.findAll('[role="cell"][data-column="status"]')
+    expect(status[1]?.text()).toBe('待认领')
+    expect(visibleText(status[1]!)).toBe('待认领')
+    const people = wrapper.findAll('[role="cell"][data-column="who"]')
+    expect(visibleText(people[2]!)).toBe('林夏')
+    expect(people[2]?.find('.sr-only').exists()).toBe(false)
+
+    await wrapper.setProps({ scale: 'week' })
+    expect(names().length).toBeGreaterThan(1)
+    for (const name of names()) expect(name.attributes('style')).toContain(`left: ${pinned}px`)
+
+    await wrapper.get('[data-testid="plan-dates"]').trigger('click')
+    for (const name of names()) expect(name.attributes('style')).toContain(`left: ${opened}px`)
     wrapper.unmount()
   })
 })

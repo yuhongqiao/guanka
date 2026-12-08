@@ -119,7 +119,7 @@ export function scaleTicks(range: Range, scale: Scale): Tick[] {
 
 export const columnWidth = {
   wbs: 56,
-  name: 200,
+  name: 240,
   who: 80,
   start: 100,
   due: 100,

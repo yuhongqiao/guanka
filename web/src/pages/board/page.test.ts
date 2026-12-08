@@ -1042,4 +1042,18 @@ describe('board page', () => {
     expect(hidden.find('[data-testid="board-milestones"]').exists()).toBe(false)
     hidden.unmount()
   })
+
+  it('counts version-level tasks that are not done', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/board')) {
+        return json({ ...board, versionTaskDone: 1, versionTaskTotal: 2 })
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('未完成任务'))
+    const label = wrapper.findAll('.metric-label').find((item) => item.text() === '未完成任务')
+    expect(label?.element.nextElementSibling?.textContent?.trim()).toBe('2')
+    wrapper.unmount()
+  })
 })

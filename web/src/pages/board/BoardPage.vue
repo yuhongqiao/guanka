@@ -159,12 +159,17 @@ const severeTwo = bugCount('2')
 const severe = computed(
   () => (severeOne.data.value?.total ?? 0) + (severeTwo.data.value?.total ?? 0),
 )
-const openTasks = computed(() =>
-  (board.value?.requirements ?? []).reduce(
+const openTasks = computed(() => {
+  const rows = (board.value?.requirements ?? []).reduce(
     (sum, row) => sum + Math.max(0, row.taskTotal - row.taskDone),
     0,
-  ),
-)
+  )
+  const version = Math.max(
+    0,
+    (board.value?.versionTaskTotal ?? 0) - (board.value?.versionTaskDone ?? 0),
+  )
+  return rows + version
+})
 const openBlockers = computed(() => board.value?.blockers?.length ?? 0)
 const milestoneBlock = computed(() => board.value?.milestones)
 const showMilestones = computed(() => {

@@ -407,6 +407,52 @@ describe('plan page', () => {
     wrapper.unmount()
   })
 
+  it('names the remove-predecessor button for that row', async () => {
+    stubFetch((url, init) => page(url, init, 'data', [], { on: false }))
+    const wrapper = await mountApp('/projects/shop/plan')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('找零'))
+    const edit = wrapper.findAll('[data-testid="plan-edit"]')[1]
+    expect(edit).toBeTruthy()
+    await edit?.trigger('click')
+    await flushPromises()
+    const drawer = overlayPanel(wrapper.element, '改计划：1.2 找零')
+    const named = drawer.querySelector('button[aria-label="去掉前置 1.1"]')
+    expect(named).toBeTruthy()
+    expect(named?.getAttribute('title')).toBe('去掉前置 1.1')
+    expect(named?.textContent?.trim()).toBe('')
+    expect(named?.querySelector('svg')).toBeTruthy()
+    await click(drawer, '加一条前置')
+    const empty = drawer.querySelector('button[aria-label="去掉这一行"]')
+    expect(empty).toBeTruthy()
+    expect(empty?.getAttribute('title')).toBe('去掉这一行')
+    const blank = [...drawer.querySelectorAll('select')].find((item) => {
+      if (!(item instanceof HTMLSelectElement) || item.value !== '') return false
+      return [...item.options].some((option) => option.value === 'v1/T9')
+    })
+    expect(blank).toBeTruthy()
+    if (blank instanceof HTMLSelectElement) {
+      blank.value = 'v1/T9'
+      blank.dispatchEvent(new Event('change', { bubbles: true }))
+    }
+    await flushPromises()
+    const code = drawer.querySelector('button[aria-label="去掉前置 v1/T9"]')
+    expect(code).toBeTruthy()
+    expect(code?.getAttribute('title')).toBe('去掉前置 v1/T9')
+    wrapper.unmount()
+
+    localStorage.setItem('guanka.locale', 'en')
+    i18n.global.locale.value = 'en'
+    const english = await mountApp('/projects/shop/plan')
+    await vi.waitFor(() => expect(english.text()).toContain('找零'))
+    await english.findAll('[data-testid="plan-edit"]')[1]?.trigger('click')
+    await flushPromises()
+    const panel = overlayPanel(english.element, 'Edit plan: 1.2 找零')
+    expect(panel.querySelector('button[aria-label="Remove predecessor 1.1"]')).toBeTruthy()
+    await click(panel, 'Add a predecessor')
+    expect(panel.querySelector('button[aria-label="Remove this row"]')).toBeTruthy()
+    english.unmount()
+  })
+
   it('renames, moves, creates, and deletes a line', async () => {
     const writes: { method: string; path: string; body: string }[] = []
     const cycle = { on: false }

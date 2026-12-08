@@ -16,6 +16,7 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
+import { X } from '@lucide/vue'
 import { planDay } from '@/lib/date'
 import { confirm } from '@/lib/confirm'
 import { plainError } from '@/lib/errors'
@@ -195,6 +196,10 @@ function openEdit(task: PlanTask) {
 
 function addPred() {
   draft.preds.push({ ref: '', kind: 'FS' })
+}
+
+function removePredName(ref: string) {
+  return ref ? t('plan.removePredOf', { label: ref }) : t('plan.removePredRow')
 }
 
 async function savePlan() {
@@ -689,10 +694,12 @@ async function download() {
         <Button
           type="button"
           variant="ghost"
-          :aria-label="t('plan.removePred')"
+          class="shrink-0 px-2"
+          :aria-label="removePredName(pred.ref)"
+          :title="String(removePredName(pred.ref))"
           @click="draft.preds.splice(index, 1)"
         >
-          {{ t('plan.removePred') }}
+          <X :size="16" :stroke-width="1.5" aria-hidden="true" />
         </Button>
       </div>
       <Button type="button" variant="ghost" class="justify-self-start" @click="addPred">{{

@@ -381,17 +381,21 @@ function cellStyle(column: Column) {
         :data-column="column.key"
         :style="cellStyle(column)"
       >
-        <span :title="String(header(column.key))">{{ header(column.key) }}</span>
+        <span v-if="column.key === 'edit'" class="sr-only">{{ header(column.key) }}</span>
+        <span v-else :title="String(header(column.key))">{{ header(column.key) }}</span>
       </div>
       <div v-if="wide && range" class="plan-time plan-head-time" :style="{ width: `${width}px` }">
         <div class="plan-months">
           <span
             v-for="month in months"
             :key="`${month.year}-${month.month}`"
-            class="plan-tick"
+            class="plan-month"
             :style="{ width: `${month.days * dayWidth(scale)}px` }"
-            >{{ t('plan.month', { year: month.year, month: month.month }) }}</span
           >
+            <span class="plan-month-name" :style="{ left: `${pinnedWidth}px` }">{{
+              t('plan.month', { year: month.year, month: month.month })
+            }}</span>
+          </span>
         </div>
         <div class="plan-days">
           <span
@@ -481,6 +485,9 @@ function cellStyle(column: Column) {
                 role="cell"
                 :data-column="column.key"
                 :style="cellStyle(column)"
+                :title="
+                  column.key === 'who' && !task.assignee ? String(t('plan.unclaimed')) : undefined
+                "
               >
                 <template v-if="column.key === 'name'">
                   <span class="plan-name">
@@ -520,6 +527,10 @@ function cellStyle(column: Column) {
                 >
                   <Pencil :size="16" :stroke-width="1.5" aria-hidden="true" />
                 </button>
+                <template v-else-if="column.key === 'who' && !task.assignee">
+                  <span aria-hidden="true">—</span>
+                  <span class="sr-only">{{ t('plan.unclaimed') }}</span>
+                </template>
                 <span v-else :title="cellText(task, column.key)">{{
                   cellText(task, column.key)
                 }}</span>

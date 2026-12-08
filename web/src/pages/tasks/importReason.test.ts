@@ -22,6 +22,18 @@ describe('import reasons', () => {
     ).toBe('开始日期要和截止日期一起写，而且不能晚于截止日期')
     expect(importReason(t, '1.1 → 1.2 → 1.1')).toBe('这些前置成环了：1.1 → 1.2 → 1.1')
     expect(importReason(t, 'something_else')).toBe('这一行不能导入')
+    expect(
+      importReason(
+        t,
+        'phase prototype of v1.0 is skipped and takes no new tasks; phases that still take new tasks: requirement, design, development, testing, release',
+      ),
+    ).toBe('v1.0 的原型阶段不做，不能再加任务。还能加任务的阶段：需求、方案、开发、测试、上线')
+    expect(
+      importReason(
+        t,
+        'phase development of REQ-001 in v1.0 is passed and takes no new tasks; phases that still take new tasks: none',
+      ),
+    ).toBe('v1.0 的需求 REQ-001 的开发阶段已通过，不能再加任务。还能加任务的阶段：没有')
   })
 
   it('reads the sheet WBS out of the server note', () => {

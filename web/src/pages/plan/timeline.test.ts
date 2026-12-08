@@ -50,23 +50,23 @@ describe('plan timeline', () => {
     const cases = [
       {
         name: 'mid span',
-        input: { todayOffset: 21, dayPx: 28, days: 49, viewport: 1280, pinned: 504 },
-        left: 329,
+        input: { todayOffset: 21, dayPx: 28, days: 49, viewport: 1280, pinned: 544 },
+        left: 343,
       },
       {
         name: 'outside the axis',
-        input: { todayOffset: null, dayPx: 28, days: 49, viewport: 1280, pinned: 504 },
+        input: { todayOffset: null, dayPx: 28, days: 49, viewport: 1280, pinned: 544 },
         left: 0,
       },
       {
         name: 'already at the start',
-        input: { todayOffset: 0, dayPx: 28, days: 49, viewport: 1280, pinned: 504 },
+        input: { todayOffset: 0, dayPx: 28, days: 49, viewport: 1280, pinned: 544 },
         left: 0,
       },
       {
         name: 'clamped at the end',
-        input: { todayOffset: 48, dayPx: 28, days: 49, viewport: 800, pinned: 504 },
-        left: 1076,
+        input: { todayOffset: 48, dayPx: 28, days: 49, viewport: 800, pinned: 544 },
+        left: 1116,
       },
     ]
     for (const item of cases) {
