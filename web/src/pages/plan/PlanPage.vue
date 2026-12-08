@@ -42,7 +42,7 @@ const showLines = ref(false)
 const newLine = ref('')
 const names = reactive<Record<string, string>>({})
 const editing = ref<PlanTask | null>(null)
-const savedConflicts = ref<string[]>([])
+const savedNotices = ref<string[] | null>(null)
 const draft = reactive({ lineId: '', place: 'keep', startsOn: '', dueOn: '', preds: [] as Pred[] })
 const milestoneOpen = ref(false)
 const current = ref<Milestone | null>(null)
@@ -148,6 +148,12 @@ const siblings = computed(() =>
 const predChoices = computed(() =>
   (plan.value?.tasks ?? []).filter((task) => task.id !== editing.value?.id),
 )
+const notices = computed(() => {
+  if (savedNotices.value) return savedNotices.value
+  const task = editing.value
+  if (!task) return []
+  return [...task.conflicts, ...task.unfinished]
+})
 const dateChanged = computed(() => current.value != null && milestone.date !== milestone.loadedDate)
 const needsReachNote = computed(
   () =>
@@ -182,7 +188,7 @@ function openEdit(task: PlanTask) {
     ref: link.wbs || link.ref,
     kind: link.kind?.toUpperCase() === 'SS' ? 'SS' : 'FS',
   }))
-  savedConflicts.value = []
+  savedNotices.value = null
   formError.value = null
   hint.value = ''
 }
@@ -195,7 +201,6 @@ async function savePlan() {
   const task = editing.value
   if (!task) return
   formError.value = null
-  savedConflicts.value = []
   const body: components['schemas']['TaskPatchBody'] = {
     predecessors: draft.preds.filter((item) => item.ref).map((item) => `${item.ref} ${item.kind}`),
   }
@@ -216,7 +221,7 @@ async function savePlan() {
         body,
       }),
     )
-    savedConflicts.value = saved.conflicts ?? []
+    savedNotices.value = [...(saved.conflicts ?? []), ...(saved.unfinished ?? [])]
     succeeded(translate('plan.saved'))
     await refresh()
   } catch (err) {
@@ -485,17 +490,18 @@ async function download() {
 <template>
   <ListPage :title="t('plan.title')">
     <template #actions>
-      <Label class="sr-only" for="plan-version">{{ t('plan.version') }}</Label>
-      <Select
-        id="plan-version"
-        class="w-40"
-        :model-value="versionQuery"
-        @update:model-value="setQuery({ version: $event })"
-      >
-        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-          {{ item.code }}
-        </option>
-      </Select>
+      <label class="plan-version flex items-center gap-2 text-sm text-muted">
+        <span class="shrink-0">{{ t('plan.version') }}</span>
+        <Select
+          id="plan-version"
+          :model-value="versionQuery"
+          @update:model-value="setQuery({ version: $event })"
+        >
+          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+            {{ item.code }}
+          </option>
+        </Select>
+      </label>
       <Button v-if="allows('edit')" @click="showImport = true">{{ t('plan.importWbs') }}</Button>
       <Button v-if="allows('edit')" variant="ghost" @click="openMilestone(null)">{{
         t('plan.newMilestone')
@@ -610,14 +616,6 @@ async function download() {
             </li>
           </ul>
         </section>
-        <div v-if="axis" class="plan-time flex gap-2">
-          <Button variant="ghost" :aria-pressed="scale === 'day'" @click="scaleChoice = 'day'">{{
-            t('plan.scaleDay')
-          }}</Button>
-          <Button variant="ghost" :aria-pressed="scale === 'week'" @click="scaleChoice = 'week'">{{
-            t('plan.scaleWeek')
-          }}</Button>
-        </div>
         <WbsGantt
           :project="project"
           :tasks="plan.tasks"
@@ -625,8 +623,10 @@ async function download() {
           :milestones="plan.milestones"
           :today="plan.today"
           :scale="scale"
+          :version="plan.version"
           :can-edit="allows('edit')"
           @edit="openEdit"
+          @update:scale="scaleChoice = $event"
         />
         <p v-if="plan.unscheduled > 0">
           <RouterLink :to="`/projects/${project}/tasks?version=${plan.version}`">{{
@@ -637,13 +637,20 @@ async function download() {
     </AsyncState>
   </ListPage>
 
-  <Sheet :open="editing != null" :title="t('plan.editPlan')" @close="editing = null">
+  <Sheet
+    :open="editing != null"
+    :title="
+      editing
+        ? t('plan.editPlanOf', { label: editing.wbs || editing.code, name: editing.name })
+        : t('plan.editPlan')
+    "
+    @close="editing = null"
+  >
+    <p v-if="notices.length" class="text-sm text-warning" data-testid="plan-saved-conflict">
+      <span v-for="line in notices" :key="line" class="block">{{ line }}</span>
+    </p>
     <form id="edit-plan" class="grid gap-3" @submit.prevent="savePlan">
       <Alert v-if="formError">{{ plainError(translate, formError) }}</Alert>
-      <Alert v-if="savedConflicts.length" data-testid="plan-saved-conflict">
-        <p>{{ t('plan.savedConflict') }}</p>
-        <p v-for="line in savedConflicts" :key="line">{{ line }}</p>
-      </Alert>
       <Label for="plan-line">{{ t('plan.line') }}</Label>
       <Select id="plan-line" v-model="draft.lineId" @update:model-value="draft.place = 'keep'">
         <option value="">{{ t('plan.unassigned') }}</option>
@@ -672,7 +679,7 @@ async function download() {
         <Select v-model="pred.ref" :aria-label="t('plan.preds')">
           <option value="">{{ t('plan.tipNone') }}</option>
           <option v-for="task in predChoices" :key="task.id" :value="task.wbs || task.ref">
-            {{ task.wbs }} {{ task.name }}
+            {{ task.wbs || task.ref }} {{ task.name }}
           </option>
         </Select>
         <Select v-model="pred.kind" :aria-label="t('plan.preds')">

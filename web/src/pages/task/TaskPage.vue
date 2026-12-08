@@ -502,8 +502,16 @@ async function cancel() {
               </dd>
             </div>
             <div>
+              <dt class="text-muted">{{ t('tasks.priority') }}</dt>
+              <dd>{{ task.priority ?? '—' }}</dd>
+            </div>
+            <div>
               <dt class="text-muted">{{ t('task.start') }}</dt>
               <dd>{{ task.startsOn || '—' }}</dd>
+            </div>
+            <div>
+              <dt class="text-muted">{{ t('tasks.due') }}</dt>
+              <dd>{{ task.dueOn || '—' }}</dd>
             </div>
             <div>
               <dt class="text-muted">{{ t('task.predecessors') }}</dt>
@@ -532,14 +540,6 @@ async function cancel() {
                   {{ t(`taskStatus.${item.status}`) }}</RouterLink
                 >
               </dd>
-            </div>
-            <div>
-              <dt class="text-muted">{{ t('tasks.priority') }}</dt>
-              <dd>{{ task.priority ?? '—' }}</dd>
-            </div>
-            <div>
-              <dt class="text-muted">{{ t('tasks.due') }}</dt>
-              <dd>{{ task.dueOn || '—' }}</dd>
             </div>
             <div>
               <dt class="text-muted">{{ t('tasks.estimate') }}</dt>

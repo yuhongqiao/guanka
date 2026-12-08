@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
+  columnWidth,
   dateOffset,
   dateToX,
   dayWidth,
   defaultScale,
+  latinFits,
+  milestoneCodeShown,
   padRange,
   scaleTicks,
+  timelineScrollLeft,
   todayFraction,
 } from './timeline'
 
@@ -40,6 +44,61 @@ describe('plan timeline', () => {
     const range = { start: '2026-12-07', end: '2026-12-13', days: 7 }
     expect(scaleTicks(range, 'day')).toHaveLength(7)
     expect(scaleTicks(range, 'week')).toEqual([{ label: '12-07', days: 7, date: '2026-12-07' }])
+  })
+
+  it('scrolls today to about a third of the visible timeline', () => {
+    const cases = [
+      {
+        name: 'mid span',
+        input: { todayOffset: 21, dayPx: 28, days: 49, viewport: 1280, pinned: 504 },
+        left: 329,
+      },
+      {
+        name: 'outside the axis',
+        input: { todayOffset: null, dayPx: 28, days: 49, viewport: 1280, pinned: 504 },
+        left: 0,
+      },
+      {
+        name: 'already at the start',
+        input: { todayOffset: 0, dayPx: 28, days: 49, viewport: 1280, pinned: 504 },
+        left: 0,
+      },
+      {
+        name: 'clamped at the end',
+        input: { todayOffset: 48, dayPx: 28, days: 49, viewport: 800, pinned: 504 },
+        left: 1076,
+      },
+    ]
+    for (const item of cases) {
+      expect(timelineScrollLeft(item.input), item.name).toBe(item.left)
+    }
+  })
+
+  it('drops a later milestone code when the labels would overlap', () => {
+    expect(
+      milestoneCodeShown([
+        { x: 0, code: 'M1' },
+        { x: 80, code: 'M2' },
+      ]),
+    ).toEqual([true, true])
+    expect(
+      milestoneCodeShown([
+        { x: 0, code: 'M1' },
+        { x: 12, code: 'M2' },
+      ]),
+    ).toEqual([true, false])
+    expect(
+      milestoneCodeShown([
+        { x: 10, code: 'M2' },
+        { x: 0, code: 'M1' },
+        { x: 200, code: 'M3' },
+      ]),
+    ).toEqual([false, true, true])
+  })
+
+  it('gives the status and workday columns enough room for the English words', () => {
+    expect(latinFits('4 days overdue', columnWidth.status)).toBe(true)
+    expect(latinFits('Workdays', columnWidth.days)).toBe(true)
   })
 
   it('places today as a fraction of the progress range', () => {

@@ -2154,7 +2154,10 @@ select[aria-invalid='true']:focus-visible {
 }
 
 .plan-cell span,
+.plan-cell a,
 .plan-name {
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2242,13 +2245,36 @@ select[aria-invalid='true']:focus-visible {
     calc(7 * var(--plan-day)) 100%;
 }
 
-.plan-diamond-wrap {
+.plan-marks {
+  position: relative;
+  height: 20px;
+}
+
+.plan-mark {
   position: absolute;
-  top: 32px;
+  top: 2px;
   display: flex;
   gap: 4px;
   align-items: center;
+  height: 16px;
+  border: 0;
+  padding: 0;
+  background: transparent;
   font-size: var(--text-meta);
+  line-height: 16px;
+  transform: translateX(-4px);
+}
+
+.plan-mark span {
+  white-space: nowrap;
+}
+
+.plan-icon {
+  display: inline-flex;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
 }
 
 .plan-diamond {
@@ -2259,10 +2285,14 @@ select[aria-invalid='true']:focus-visible {
   transform: rotate(45deg);
 }
 
+.plan-body {
+  position: relative;
+}
+
 .plan-guides {
   position: absolute;
   z-index: 1;
-  top: 56px;
+  top: 0;
   bottom: 0;
   left: var(--plan-left);
   width: 0;
@@ -2417,8 +2447,18 @@ select[aria-invalid='true']:focus-visible {
   border-color: var(--color-primary);
 }
 
+.plan-version select {
+  width: auto;
+  max-width: 240px;
+}
+
 @media (max-width: 767px) {
   .plan-time {
+    display: none;
+  }
+
+  .plan-guides,
+  .plan-marks {
     display: none;
   }
 }

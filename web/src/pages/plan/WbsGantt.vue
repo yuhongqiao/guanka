@@ -1,16 +1,22 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 import type { components } from '@/api/schema'
-import { TriangleAlert } from '@lucide/vue'
+import { Pencil, TriangleAlert } from '@lucide/vue'
+import Button from '@/components/ui/button.vue'
+import { planDay } from '@/lib/date'
 import {
+  columnWidth,
   dateOffset,
   dateToX,
   dayWidth,
+  milestoneCodeShown,
   monthGroups,
   padRange,
   scaleTicks,
+  timelineScrollLeft,
+  type ColumnKey,
   type Scale,
 } from './timeline'
 
@@ -18,26 +24,7 @@ type PlanTask = components['schemas']['PlanTask']
 type PlanLine = components['schemas']['PlanLineView']
 type Milestone = components['schemas']['MilestoneView']
 type PlanLink = components['schemas']['PlanLink']
-
-const columns = [
-  { key: 'wbs', width: 72 },
-  { key: 'name', width: 176 },
-  { key: 'who', width: 88 },
-  { key: 'start', width: 104 },
-  { key: 'due', width: 104 },
-  { key: 'days', width: 64 },
-  { key: 'preds', width: 132 },
-  { key: 'status', width: 112 },
-  { key: 'edit', width: 72 },
-] as const
-
-const leftWidth = columns.reduce((sum, column) => sum + column.width, 0)
-const offsetOf = Object.fromEntries(
-  columns.map((column, index) => [
-    column.key,
-    columns.slice(0, index).reduce((sum, item) => sum + item.width, 0),
-  ]),
-)
+type Column = { key: ColumnKey; width: number; pinned: boolean; left: number }
 
 const props = defineProps<{
   project: string
@@ -47,11 +34,59 @@ const props = defineProps<{
   today: string
   scale: Scale
   canEdit: boolean
+  version?: string
 }>()
-const emit = defineEmits<{ edit: [PlanTask] }>()
+const emit = defineEmits<{ edit: [PlanTask]; 'update:scale': [Scale] }>()
 const { t } = useI18n()
 const folded = ref<Record<string, boolean>>({})
+const showDates = ref(false)
+const wide = ref(true)
 const tip = ref<{ lines: string[]; x: number; y: number } | null>(null)
+const scroller = ref<HTMLElement | null>(null)
+const follow = ref(true)
+let media: MediaQueryList | null = null
+let placed = ''
+let wanted: number | null = null
+
+function readWide() {
+  return typeof window.matchMedia !== 'function' || window.matchMedia('(min-width: 768px)').matches
+}
+
+function onMedia() {
+  wide.value = readWide()
+}
+
+onMounted(() => {
+  wide.value = readWide()
+  if (typeof window.matchMedia === 'function') {
+    media = window.matchMedia('(min-width: 768px)')
+    media.addEventListener('change', onMedia)
+  }
+  placeToday()
+})
+
+onUnmounted(() => media?.removeEventListener('change', onMedia))
+
+const columns = computed<Column[]>(() => {
+  const keys: ColumnKey[] = ['wbs', 'name', 'who']
+  if (!wide.value || showDates.value) keys.push('start', 'due', 'days', 'preds')
+  keys.push('status')
+  if (props.canEdit) keys.push('edit')
+  let left = 0
+  return keys.map((key) => {
+    const width = columnWidth[key]
+    const pinned = wide.value || key === 'wbs' || key === 'name'
+    const column = { key, width, pinned, left: pinned ? left : 0 }
+    if (pinned) left += width
+    return column
+  })
+})
+const pinnedWidth = computed(() =>
+  columns.value.filter((column) => column.pinned).reduce((sum, column) => sum + column.width, 0),
+)
+const looseWidth = computed(() =>
+  columns.value.filter((column) => !column.pinned).reduce((sum, column) => sum + column.width, 0),
+)
 
 const range = computed(() => {
   const dates: string[] = []
@@ -70,9 +105,48 @@ const scrollStyle = computed(() => {
   return {
     '--plan-day': `${day}px`,
     '--plan-tick': `${props.scale === 'week' ? day * 7 : day}px`,
-    '--plan-left': `${leftWidth}px`,
+    '--plan-left': `${pinnedWidth.value}px`,
   }
 })
+
+function placeToday() {
+  const key = `${props.version ?? ''}|${props.scale}`
+  if (key !== placed) {
+    placed = key
+    follow.value = true
+  }
+  if (!follow.value || !wide.value) return
+  const el = scroller.value
+  const axis = range.value
+  if (!el || !axis) return
+  const offset = dateOffset(axis.start, props.today)
+  const todayOffset = offset != null && offset >= 0 && offset < axis.days ? offset : null
+  const left = timelineScrollLeft({
+    todayOffset,
+    dayPx: dayWidth(props.scale),
+    days: axis.days,
+    viewport: el.clientWidth,
+    pinned: pinnedWidth.value,
+  })
+  wanted = left
+  el.scrollLeft = left
+  wanted = el.scrollLeft
+  follow.value = true
+}
+
+watch(
+  () =>
+    [
+      props.version ?? '',
+      props.scale,
+      range.value?.start ?? '',
+      range.value?.end ?? '',
+      pinnedWidth.value,
+      wide.value,
+    ] as const,
+  () => placeToday(),
+  { flush: 'post' },
+)
 
 type Group = {
   id: string
@@ -111,6 +185,15 @@ const groups = computed<Group[]>(() => {
   return out.map((group) => ({ ...group, bar: rangeBar(group.tasks, group.color) }))
 })
 
+const markShown = computed(() => {
+  const marks = props.milestones.flatMap((item) => {
+    const x = guideX(item.date)
+    return x == null ? [] : [{ id: item.id, x, code: item.code }]
+  })
+  const flags = milestoneCodeShown(marks)
+  return new Map(marks.map((mark, index) => [mark.id, flags[index] === true]))
+})
+
 function lineColor(color: number) {
   const index = (((color % 8) + 8) % 8) + 1
   return `var(--plan-${index})`
@@ -133,6 +216,17 @@ function predText(links: PlanLink[]) {
 function statusText(task: PlanTask) {
   if (task.overdueDays > 0) return String(t('plan.overdueDays', { count: task.overdueDays }))
   return String(t(`taskStatus.${task.status}`))
+}
+
+function cellText(task: PlanTask, key: ColumnKey) {
+  if (key === 'wbs') return task.wbs || '—'
+  if (key === 'who') return task.assignee || String(t('plan.unclaimed'))
+  if (key === 'start') return task.startsOn || '—'
+  if (key === 'due') return task.dueOn || '—'
+  if (key === 'days') return task.startsOn || task.dueOn ? String(task.workdays) : '—'
+  if (key === 'preds') return task.predecessors.length ? predText(task.predecessors) : '—'
+  if (key === 'status') return statusText(task)
+  return ''
 }
 
 function tipLines(task: PlanTask) {
@@ -198,6 +292,10 @@ function guideX(date: string) {
   return dateToX(axis.start, date, props.scale)
 }
 
+function markText(item: Milestone) {
+  return `${item.code} ${item.name} ${planDay(item.date)}`
+}
+
 function toggle(id: string) {
   folded.value = { ...folded.value, [id]: !folded.value[id] }
 }
@@ -214,7 +312,15 @@ function closeTip() {
   tip.value = null
 }
 
-function header(key: string) {
+function onScroll() {
+  closeTip()
+  const el = scroller.value
+  if (!el || wanted == null) return
+  if (Math.abs(el.scrollLeft - wanted) <= 1) return
+  follow.value = false
+}
+
+function header(key: ColumnKey) {
   if (key === 'name') return t('plan.work')
   if (key === 'who') return t('plan.who')
   if (key === 'days') return t('plan.workdays')
@@ -225,30 +331,59 @@ function header(key: string) {
   if (key === 'status') return t('plan.status')
   return t('plan.wbs')
 }
+
+function cellStyle(column: Column) {
+  return {
+    width: `${column.width}px`,
+    left: column.pinned ? `${column.left}px` : undefined,
+  }
+}
 </script>
 
 <template>
+  <div v-if="wide && range" class="mb-3 flex flex-wrap gap-2">
+    <Button
+      variant="ghost"
+      :aria-pressed="scale === 'day' ? 'true' : 'false'"
+      @click="emit('update:scale', 'day')"
+      >{{ t('plan.scaleDay') }}</Button
+    >
+    <Button
+      variant="ghost"
+      :aria-pressed="scale === 'week' ? 'true' : 'false'"
+      @click="emit('update:scale', 'week')"
+      >{{ t('plan.scaleWeek') }}</Button
+    >
+    <Button
+      variant="ghost"
+      :aria-pressed="showDates ? 'true' : 'false'"
+      data-testid="plan-dates"
+      @click="showDates = !showDates"
+      >{{ t('plan.showDates') }}</Button
+    >
+  </div>
   <div
+    ref="scroller"
     class="plan-scroll"
     role="table"
     data-testid="plan-gantt"
     :data-scale="scale"
     :style="scrollStyle"
-    @scroll="closeTip"
+    @scroll="onScroll"
   >
     <div class="plan-row plan-head" role="row">
-      <div class="plan-sticky plan-corner" :style="{ width: `${leftWidth}px` }">
-        <div
-          v-for="column in columns"
-          :key="column.key"
-          class="plan-cell"
-          role="columnheader"
-          :style="{ width: `${column.width}px` }"
-        >
-          {{ header(column.key) }}
-        </div>
+      <div
+        v-for="column in columns"
+        :key="column.key"
+        class="plan-cell"
+        :class="{ 'plan-sticky': column.pinned }"
+        role="columnheader"
+        :data-column="column.key"
+        :style="cellStyle(column)"
+      >
+        <span :title="String(header(column.key))">{{ header(column.key) }}</span>
       </div>
-      <div v-if="range" class="plan-time plan-head-time" :style="{ width: `${width}px` }">
+      <div v-if="wide && range" class="plan-time plan-head-time" :style="{ width: `${width}px` }">
         <div class="plan-months">
           <span
             v-for="month in months"
@@ -267,39 +402,50 @@ function header(key: string) {
             >{{ tick.label }}</span
           >
         </div>
-        <span
+        <div class="plan-marks">
+          <button
+            v-for="item in milestones"
+            v-show="guideX(item.date) != null"
+            :key="item.id"
+            type="button"
+            class="plan-mark"
+            data-testid="plan-mark"
+            :style="{ left: `${guideX(item.date) ?? 0}px` }"
+            :aria-label="markText(item)"
+            @mouseenter="openTip($event, [item.code, item.name, planDay(item.date)])"
+            @focus="openTip($event, [item.code, item.name, planDay(item.date)])"
+            @mouseleave="closeTip"
+            @blur="closeTip"
+          >
+            <i class="plan-diamond" />
+            <span v-if="markShown.get(item.id)">{{ item.code }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+    <div class="plan-body" role="rowgroup">
+      <div v-if="wide && range" class="plan-guides" aria-hidden="true">
+        <div
+          v-if="guideX(today) != null"
+          class="plan-today"
+          data-testid="plan-today"
+          :style="{ left: `${guideX(today)}px` }"
+        />
+        <div
           v-for="item in milestones"
           v-show="guideX(item.date) != null"
           :key="item.id"
-          class="plan-diamond-wrap"
+          class="plan-guide"
+          data-testid="plan-guide"
           :style="{ left: `${guideX(item.date) ?? 0}px` }"
-        >
-          <i class="plan-diamond" />
-          {{ item.code }}
-        </span>
+        />
       </div>
-    </div>
-    <div v-if="range" class="plan-guides" aria-hidden="true">
-      <div
-        v-if="guideX(today) != null"
-        class="plan-today"
-        :style="{ left: `${guideX(today)}px` }"
-      />
-      <div
-        v-for="item in milestones"
-        v-show="guideX(item.date) != null"
-        :key="item.id"
-        class="plan-guide"
-        :style="{ left: `${guideX(item.date) ?? 0}px` }"
-      />
-    </div>
-    <div role="rowgroup">
       <div v-for="group in groups" :key="group.id">
         <div class="plan-row" role="row">
           <button
             type="button"
             class="plan-sticky plan-group"
-            :style="{ width: `${leftWidth}px` }"
+            :style="{ width: `${pinnedWidth}px` }"
             :aria-expanded="!folded[group.id]"
             :aria-label="
               folded[group.id]
@@ -314,7 +460,13 @@ function header(key: string) {
               t('plan.doneCount', { done: group.done, total: group.total })
             }}</span>
           </button>
-          <div class="plan-time plan-lane" aria-hidden="true" :style="{ width: `${width}px` }">
+          <div v-if="looseWidth > 0" aria-hidden="true" :style="{ width: `${looseWidth}px` }" />
+          <div
+            v-if="wide && range"
+            class="plan-time plan-lane"
+            aria-hidden="true"
+            :style="{ width: `${width}px` }"
+          >
             <i v-if="group.bar" class="plan-range" :style="group.bar" />
           </div>
         </div>
@@ -324,34 +476,26 @@ function header(key: string) {
               <div
                 v-for="column in columns"
                 :key="column.key"
-                class="plan-cell plan-sticky"
+                class="plan-cell"
+                :class="{ 'plan-sticky': column.pinned }"
                 role="cell"
-                :style="{ left: `${offsetOf[column.key]}px`, width: `${column.width}px` }"
+                :data-column="column.key"
+                :style="cellStyle(column)"
               >
-                <template v-if="column.key === 'wbs'">{{ task.wbs || '—' }}</template>
-                <template v-else-if="column.key === 'name'">
+                <template v-if="column.key === 'name'">
                   <span class="plan-name">
-                    <RouterLink :to="`/projects/${project}/tasks/${task.id}`">{{
+                    <RouterLink :to="`/projects/${project}/tasks/${task.id}`" :title="task.name">{{
                       task.name
                     }}</RouterLink>
-                    <span class="plan-code">{{ task.code }}</span>
+                    <span class="plan-code" :title="task.code">{{ task.code }}</span>
                   </span>
                 </template>
-                <template v-else-if="column.key === 'who'">{{
-                  task.assignee || t('plan.unclaimed')
-                }}</template>
-                <template v-else-if="column.key === 'start'">{{ task.startsOn || '—' }}</template>
-                <template v-else-if="column.key === 'due'">{{ task.dueOn || '—' }}</template>
-                <template v-else-if="column.key === 'days'">{{
-                  task.startsOn || task.dueOn ? task.workdays : '—'
-                }}</template>
-                <template v-else-if="column.key === 'preds'">{{
-                  task.predecessors.length ? predText(task.predecessors) : '—'
-                }}</template>
                 <template v-else-if="column.key === 'status'">
-                  <span :class="{ 'text-danger': task.overdueDays > 0 }">{{
-                    statusText(task)
-                  }}</span>
+                  <span
+                    :class="{ 'text-danger': task.overdueDays > 0 }"
+                    :title="statusText(task)"
+                    >{{ statusText(task) }}</span
+                  >
                   <button
                     v-if="task.conflicts.length || task.unfinished.length"
                     type="button"
@@ -367,15 +511,25 @@ function header(key: string) {
                   </button>
                 </template>
                 <button
-                  v-else-if="column.key === 'edit' && canEdit"
+                  v-else-if="column.key === 'edit'"
                   type="button"
+                  class="plan-icon"
                   data-testid="plan-edit"
+                  :aria-label="t('plan.editRow', { label: task.wbs || task.code, name: task.name })"
                   @click="emit('edit', task)"
                 >
-                  {{ t('plan.edit') }}
+                  <Pencil :size="16" :stroke-width="1.5" aria-hidden="true" />
                 </button>
+                <span v-else :title="cellText(task, column.key)">{{
+                  cellText(task, column.key)
+                }}</span>
               </div>
-              <div class="plan-time plan-lane" role="cell" :style="{ width: `${width}px` }">
+              <div
+                v-if="wide && range"
+                class="plan-time plan-lane"
+                role="cell"
+                :style="{ width: `${width}px` }"
+              >
                 <button
                   v-if="barStyle(task)"
                   type="button"

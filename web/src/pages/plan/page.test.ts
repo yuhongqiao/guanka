@@ -22,6 +22,7 @@ const lineB = '00000000-0000-0000-0000-0000000000a2'
 const taskA = '00000000-0000-0000-0000-0000000000b1'
 const taskB = '00000000-0000-0000-0000-0000000000b2'
 const taskC = '00000000-0000-0000-0000-0000000000b3'
+const taskD = '00000000-0000-0000-0000-0000000000b4'
 const mileA = '00000000-0000-0000-0000-0000000000c1'
 const mileB = '00000000-0000-0000-0000-0000000000c2'
 const person = '00000000-0000-0000-0000-0000000000d1'
@@ -140,6 +141,12 @@ const plan = {
         { id: taskA, ref: 'v1/T1', wbs: '1.1', name: '结账', status: 'in_progress', kind: 'ss' },
       ],
     }),
+    planTask({
+      id: taskD,
+      code: 'T9',
+      ref: 'v1/T9',
+      name: '散页',
+    }),
   ],
   milestones: [
     {
@@ -237,7 +244,7 @@ function page(
     if (cycle.on) {
       return json({ error: { code: 'PLAN_CYCLE', message: '1.1 → 1.2 → 1.1' } }, 409)
     }
-    return json({ id: taskA, conflicts: ['和 1.2 的日期叠在一起'] })
+    return json({ id: taskA, conflicts: ['保存后的冲突'], unfinished: ['保存后的前置'] })
   }
   if (url.pathname.includes('/milestones/') && url.pathname.endsWith('/reach')) {
     return json({ ...plan.milestones[0], reachedOn: '2026-12-07', ready: true, rowVersion: 5 })
@@ -329,6 +336,9 @@ describe('plan page', () => {
     expect(data.text()).toContain('完成 1/2')
     expect(data.find('[aria-label="到今天应完成"]').exists()).toBe(true)
     expect(data.text()).toContain('逾期 4 天')
+    expect(data.get('label.plan-version').text()).toContain('版本')
+    expect(data.find('label.plan-version select').exists()).toBe(true)
+    await click(data.element, '显示日期和前置')
     expect(data.text()).toContain('1.1 FS')
     expect(data.find('[aria-label="折叠 收银"]').exists()).toBe(true)
     expect(data.get('a[href="/projects/shop/tasks?version=v1"]').text()).toContain(
@@ -361,7 +371,10 @@ describe('plan page', () => {
     expect(edit).toBeTruthy()
     await edit?.trigger('click')
     await flushPromises()
-    const drawer = overlayPanel(wrapper.element, '改计划')
+    const drawer = overlayPanel(wrapper.element, '改计划：1.1 结账')
+    expect(drawer.textContent).toContain('和 1.2 的日期叠在一起')
+    await click(drawer, '加一条前置')
+    expect(drawer.textContent).toContain('v1/T9 散页')
     const due = drawer.querySelector('#plan-due')
     expect(due).toBeTruthy()
     if (due instanceof HTMLInputElement) {
@@ -373,8 +386,9 @@ describe('plan page', () => {
     await vi.waitFor(() =>
       expect(drawer.querySelector('[data-testid="plan-saved-conflict"]')).toBeTruthy(),
     )
-    expect(drawer.textContent).toContain('这一行有排期冲突')
-    expect(drawer.textContent).toContain('和 1.2 的日期叠在一起')
+    expect(drawer.textContent).toContain('保存后的冲突')
+    expect(drawer.textContent).toContain('保存后的前置')
+    expect(drawer.textContent).not.toContain('和 1.2 的日期叠在一起')
     const saved = writes.find((item) => item.method === 'PATCH' && item.path.includes('/tasks/'))
     const body = JSON.parse(saved?.body ?? '{}') as {
       dueOn?: string
@@ -384,12 +398,12 @@ describe('plan page', () => {
     expect(body.dueOn).toBe('2026-12-18')
     expect(body.line).toBe('收银')
     expect(body.predecessors).toEqual([])
-    expect(overlayPanel(wrapper.element, '改计划')).toBeTruthy()
+    expect(overlayPanel(wrapper.element, '改计划：1.1 结账')).toBeTruthy()
 
     cycle.on = true
     await click(drawer, '保存计划')
     await vi.waitFor(() => expect(drawer.textContent).toContain('这些前置成环了：1.1 → 1.2 → 1.1'))
-    expect(overlayPanel(wrapper.element, '改计划')).toBeTruthy()
+    expect(overlayPanel(wrapper.element, '改计划：1.1 结账')).toBeTruthy()
     wrapper.unmount()
   })
 

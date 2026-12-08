@@ -117,6 +117,69 @@ export function scaleTicks(range: Range, scale: Scale): Tick[] {
   return ticks
 }
 
+export const columnWidth = {
+  wbs: 56,
+  name: 200,
+  who: 80,
+  start: 100,
+  due: 100,
+  days: 72,
+  preds: 128,
+  status: 128,
+  edit: 40,
+} as const
+
+export type ColumnKey = keyof typeof columnWidth
+
+/** 14px Latin text plus the 16px of horizontal cell padding. */
+export function latinFits(text: string, width: number): boolean {
+  return text.length * 7 + 16 <= width
+}
+
+const markDiamond = 8
+const markGap = 4
+const markChar = 7
+
+/**
+ * Later milestones drop the code when it would sit on the previous label.
+ * A diamond is 8px, centered on the day, with a 4px gap and about 7px per character.
+ */
+export function milestoneCodeShown(marks: { x: number; code: string }[]): boolean[] {
+  const order = marks
+    .map((mark, index) => ({ ...mark, index }))
+    .sort((left, right) => left.x - right.x || left.index - right.index)
+  const shown = marks.map(() => true)
+  let end = Number.NEGATIVE_INFINITY
+  for (const mark of order) {
+    const origin = mark.x - markDiamond / 2
+    if (origin < end) {
+      shown[mark.index] = false
+      end = Math.max(end, mark.x + markDiamond / 2)
+      continue
+    }
+    end = mark.x + markDiamond / 2 + markGap + mark.code.length * markChar
+  }
+  return shown
+}
+
+/**
+ * Horizontal scroll that puts today about one third across the visible timeline.
+ * todayOffset is null when today is outside the axis. The result is 0 in that case.
+ */
+export function timelineScrollLeft(input: {
+  todayOffset: number | null
+  dayPx: number
+  days: number
+  viewport: number
+  pinned: number
+}): number {
+  if (input.todayOffset == null || input.days <= 0) return 0
+  const visible = Math.max(input.viewport - input.pinned, 0)
+  const max = Math.max(input.days * input.dayPx - visible, 0)
+  const raw = input.todayOffset * input.dayPx - visible / 3
+  return Math.min(max, Math.max(0, Math.round(raw)))
+}
+
 /** Where "due by today" sits on a progress range. This is a date fraction, not a schedule rule. */
 export function todayFraction(
   start: string | undefined,
