@@ -407,7 +407,7 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 	}
 	seen := false
 	for _, item := range history.Items {
-		if item.Kind == "milestone" && item.MilestoneCode == "M1" && item.MilestoneName == "上线" && item.Reason == "门店还没准备好" {
+		if item.Kind == "milestone" && item.MilestoneCode == "M1" && item.MilestoneName == "上线" && item.Reason == "门店还没准备好（AI 代理「助手」改的）" {
 			seen = true
 		}
 	}

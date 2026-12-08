@@ -404,24 +404,27 @@ func (s *Service) recordMilestoneDate(ctx context.Context, q *storedb.Queries, a
 	if decidedBy == uuid.Nil {
 		return forbid("a decision needs the person responsible")
 	}
-	id := after.ID
-	if _, err := q.InsertMilestonePlanChange(ctx, storedb.InsertMilestonePlanChangeParams{
-		ProjectID: m.Project.ID, VersionID: after.VersionID, OldPlanned: &before.PlannedOn, NewPlanned: &after.PlannedOn,
-		Reason: reason, ChangedBy: decidedBy, MilestoneID: &id, MilestoneCode: after.Code, MilestoneName: after.Name,
-	}); err != nil {
-		return err
-	}
-	version, err := s.versionByID(ctx, q, m.Project.ID, after.VersionID)
-	if err != nil {
-		return err
-	}
+	planReason := reason
 	impact := after.Name + "：" + showPlan(formatDate(&before.PlannedOn)) + " → " + showPlan(formatDate(&after.PlannedOn))
 	if actor.Kind == KindAgent {
 		agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: actor.AgentID, ProjectID: m.Project.ID})
 		if err != nil {
 			return err
 		}
-		impact += "（AI 代理「" + agent.Name + "」改的）"
+		note := "（AI 代理「" + agent.Name + "」改的）"
+		planReason += note
+		impact += note
+	}
+	id := after.ID
+	if _, err := q.InsertMilestonePlanChange(ctx, storedb.InsertMilestonePlanChangeParams{
+		ProjectID: m.Project.ID, VersionID: after.VersionID, OldPlanned: &before.PlannedOn, NewPlanned: &after.PlannedOn,
+		Reason: planReason, ChangedBy: decidedBy, MilestoneID: &id, MilestoneCode: after.Code, MilestoneName: after.Name,
+	}); err != nil {
+		return err
+	}
+	version, err := s.versionByID(ctx, q, m.Project.ID, after.VersionID)
+	if err != nil {
+		return err
 	}
 	if _, err := s.insertOwnedDecision(ctx, q, actor, m.Project.ID, "调整里程碑："+version.Code+" "+after.Code, reason, impact); err != nil {
 		return err

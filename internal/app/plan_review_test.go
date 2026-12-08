@@ -383,6 +383,25 @@ func TestAIMilestoneDateNamesTheAgent(t *testing.T) {
 	if !humanSeen || !agentSeen || human.Date != "2026-12-22" {
 		t.Fatalf("decisions %+v human %s", decisions.Items, human.Date)
 	}
+	history, err := svc.ListPlanChanges(ctx, admin, "shop", "v1.0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	humanReason, agentReason := false, false
+	for _, item := range history.Items {
+		if item.Kind != "milestone" {
+			continue
+		}
+		if item.Reason == "门店还没准备好" {
+			humanReason = true
+		}
+		if strings.HasSuffix(item.Reason, "（AI 代理「助手」改的）") && strings.HasPrefix(item.Reason, "再延一周") {
+			agentReason = true
+		}
+	}
+	if !humanReason || !agentReason {
+		t.Fatalf("plan reasons %+v", history.Items)
+	}
 }
 
 func TestPlanExportUsesChineseStatus(t *testing.T) {
