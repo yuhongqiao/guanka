@@ -124,6 +124,23 @@ test('a progress plan from MCP through the page, in Chinese and English', async 
   await expect(page.getByRole('heading', { name: '进度计划', exact: true })).toBeVisible()
   await page.setViewportSize({ width: 1280, height: 900 })
   await shoot(page)
+  const monthLabel = `${new Date().getFullYear()}年${new Date().getMonth() + 1}月`
+  const monthGap = () =>
+    page.evaluate((label) => {
+      const pinned = Array.from(document.querySelectorAll('[role="columnheader"].plan-sticky'))
+      const right = Math.max(...pinned.map((el) => el.getBoundingClientRect().right))
+      const name = Array.from(document.querySelectorAll('.plan-month-name')).find((el) =>
+        el.textContent?.includes(label),
+      )
+      if (!name || pinned.length === 0) return Number.NEGATIVE_INFINITY
+      return name.getBoundingClientRect().left - right
+    }, monthLabel)
+  await expect.poll(monthGap).toBeGreaterThanOrEqual(-1)
+  const gantt = page.getByTestId('plan-gantt')
+  await gantt.evaluate((el) => {
+    el.scrollLeft = 120
+  })
+  await expect.poll(monthGap).toBeGreaterThanOrEqual(-1)
   await page.getByRole('button', { name: '显示日期和前置', exact: true }).click()
   await expect(planRow(page, '1.1')).toContainText('结账')
   await expect(planRow(page, '1.2')).toContainText('1.1 FS')
@@ -137,7 +154,6 @@ test('a progress plan from MCP through the page, in Chinese and English', async 
   await expect(page.getByRole('button', { name: 'M2 周末开业 12-28', exact: true })).toBeVisible()
 
   await page.setViewportSize({ width: 1280, height: 600 })
-  const gantt = page.getByTestId('plan-gantt')
   await gantt.scrollIntoViewIfNeeded()
   await expect
     .poll(async () => gantt.evaluate((el) => el.scrollHeight - el.clientHeight))
