@@ -146,3 +146,27 @@ export async function call<T>(request: Promise<Result<T>>): Promise<T> {
     throw new ApiError(502, 'UNKNOWN', message)
   }
 }
+
+// Multipart uploads use a separate endpoint without a generated JSON request body.
+export function uploadAttachment(
+  project: string,
+  objectType: string,
+  objectId: string,
+  file: File,
+) {
+  const body = new FormData()
+  body.set('objectType', objectType)
+  body.set('objectId', objectId)
+  body.set('file', file)
+  return call(
+    fetch(`/api/projects/${project}/attachments`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Guanka-Upload': '1' },
+      body,
+    }).then(async (response) => ({
+      response,
+      error: response.ok ? undefined : await response.json().catch(() => null),
+    })),
+  )
+}

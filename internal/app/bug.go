@@ -260,35 +260,20 @@ func (s *Service) ListBugs(ctx context.Context, actor Actor, project string, fil
 	if err != nil {
 		return Page[Bug]{}, err
 	}
-	rows, err := s.matchingBugs(ctx, actor, project, filter)
-	if err != nil {
-		return Page[Bug]{}, err
-	}
-	paged := rows
-	if int(offset) < len(rows) {
-		end := int(offset) + int(limit)
-		if end > len(rows) {
-			end = len(rows)
-		}
-		paged = rows[offset:end]
-	} else {
-		paged = nil
-	}
-	if paged == nil {
-		paged = []Bug{}
-	}
-	return Page[Bug]{Items: paged, Total: len(rows)}, nil
+	filter.Limit, filter.Offset = int(limit), int(offset)
+	return s.matchingBugs(ctx, actor, project, filter)
 }
 
 // ExportBugs writes every matching bug as CSV. The list is not paged.
 func (s *Service) ExportBugs(ctx context.Context, actor Actor, project string, filter BugFilter) (string, error) {
+	filter.Limit, filter.Offset = 0, 0
 	rows, err := s.matchingBugs(ctx, actor, project, filter)
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
 	b.WriteString("code,title,severity,priority,kind,status,resolution,assignee,reporter,requirement,version,due,updated\n")
-	for _, item := range rows {
+	for _, item := range rows.Items {
 		b.WriteString(strings.Join([]string{
 			csvCell(item.Code), csvCell(item.Title), strconv.Itoa(item.Severity), strconv.Itoa(item.Priority),
 			csvCell(item.Kind), csvCell(item.Status), csvCell(item.Resolution), csvCell(item.AssigneeName),
@@ -595,12 +580,12 @@ func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor A
 	return updated, nil
 }
 
-func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string, filter BugFilter) ([]Bug, error) {
+func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string, filter BugFilter) (Page[Bug], error) {
 	query, err := cleanBugFilter(filter)
 	if err != nil {
-		return nil, err
+		return Page[Bug]{}, err
 	}
-	var out []Bug
+	var out Page[Bug]
 	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
@@ -629,13 +614,18 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 		slices.SortStableFunc(matched, func(a, b storedb.Bug) int {
 			return bugLess(a, b, query.sort, query.order)
 		})
-		out = make([]Bug, 0, len(matched))
+		out.Total = len(matched)
+		if filter.Limit > 0 {
+			start := min(filter.Offset, len(matched))
+			matched = matched[start:min(start+filter.Limit, len(matched))]
+		}
+		out.Items = make([]Bug, 0, len(matched))
 		for _, row := range matched {
 			view, err := presentBug(ctx, q, m, row, names, false)
 			if err != nil {
 				return err
 			}
-			out = append(out, view)
+			out.Items = append(out.Items, view)
 		}
 		return nil
 	})
@@ -773,7 +763,7 @@ func (s *Service) loadBugNames(ctx context.Context, q *storedb.Queries, projectI
 			owners[*member.AgentID] = member.OwnerName
 		}
 	}
-	reqs, err := q.ListRequirementsByProject(ctx, projectID)
+	reqs, err := q.ListRequirementRefs(ctx, projectID)
 	if err != nil {
 		return bugNames{}, err
 	}

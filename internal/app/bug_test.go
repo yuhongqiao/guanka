@@ -194,6 +194,15 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	pageFilter := BugFilter{Search: "批量", Sort: "number", Order: "asc", Limit: 1, Offset: 1}
+	second, err := svc.ListBugs(ctx, dev, "shop", pageFilter)
+	if err != nil || second.Total != 2 || len(second.Items) != 1 || second.Items[0].Code != right.Code {
+		t.Fatalf("second page: %+v %v", second, err)
+	}
+	exported, err := svc.ExportBugs(ctx, dev, "shop", pageFilter)
+	if err != nil || !strings.Contains(exported, left.Code) || !strings.Contains(exported, right.Code) {
+		t.Fatalf("unpaged export: %s %v", exported, err)
+	}
 	if _, err := svc.AssignBugs(ctx, dev, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion}, {Code: right.Code, RowVersion: 99}}, &devUser.ID, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("batch: %v", err)
 	}

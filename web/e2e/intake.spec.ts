@@ -1,0 +1,51 @@
+import { adminEmail, adminPassword } from './env'
+import { expect, test } from './fixtures'
+import { createProject, dialog, login, projectCode, runId } from './support'
+
+test('record a requirement and link it to a mobile bug report', async ({ page }, info) => {
+  const code = projectCode('b', `${runId(info.config.metadata)}i`)
+  await login(page, adminEmail, adminPassword)
+  await createProject(page, code, '青禾书店')
+  await page.goto(`/projects/${code}/requirements`)
+  await page.getByRole('button', { name: '登记需求', exact: true }).first().click()
+  const sheet = dialog(page, '登记需求')
+  await sheet.getByLabel('名称').fill('按月导出电子账单')
+  await sheet.getByRole('button', { name: '插入用户故事模板' }).click()
+  await expect(sheet.locator('#req-body')).toHaveValue(/用户角色/)
+  await sheet.locator('#req-body').fill('作为门店财务，我希望按月导出电子账单，以便核对收入。')
+  await sheet.getByLabel('验收标准').fill('选择月份后可以下载该月账单\n没有交易时显示空状态')
+  await sheet.getByLabel('来源').selectOption('meeting')
+  await sheet.getByLabel('提出人').fill('财务组')
+  await expect(sheet.getByText('共 2 条')).toBeVisible()
+  await sheet.locator('input[type="file"]').setInputFiles({
+    name: 'notes.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('monthly report'),
+  })
+  await sheet.screenshot({ path: info.outputPath('requirement.png'), animations: 'disabled' })
+  await sheet.getByTestId('req-save').click()
+  await expect(sheet).toBeHidden()
+  await page.goto(`/projects/${code}/requirements/REQ-001`)
+  await page.getByRole('tab', { name: '附件 1' }).click()
+  await expect(page.getByRole('link', { name: 'notes.txt' })).toBeVisible()
+  await expect(page.getByText(/按月导出电子账单/).first()).toBeVisible()
+  await page.getByRole('button', { name: '提缺陷', exact: true }).first().click()
+  const bug = dialog(page, '提缺陷')
+  await bug.getByLabel('标题').fill('选择十一月后导出的账单为空')
+  await bug.getByLabel('重现步骤').fill('进入账单页，选择十一月，点击「导出」。')
+  await bug.getByLabel('预期结果').fill('包含十一月全部交易')
+  await bug.getByLabel('实际结果').fill('只有表头，没有数据')
+  await bug.getByLabel('复现环境').fill('测试环境 · Chrome')
+  await expect(bug.locator('#bug-requirement')).toHaveValue('REQ-001')
+  await bug.locator('#bug-severity').selectOption('2')
+  await bug.screenshot({ path: info.outputPath('bug.png'), animations: 'disabled' })
+  await page.setViewportSize({ width: 375, height: 740 })
+  const body = bug.locator('.overlay-body')
+  expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await bug.screenshot({ path: info.outputPath('mobile.png'), animations: 'disabled' })
+  await bug.getByTestId('bug-save').click()
+  await bug.getByRole('link', { name: /打开详情/ }).click()
+  await expect(page.locator('.bug-steps')).toContainText('包含十一月全部交易')
+  await expect(page.locator('.bug-steps')).toContainText('只有表头，没有数据')
+  await expect(page.locator('.bug-steps')).toContainText('测试环境 · Chrome')
+})

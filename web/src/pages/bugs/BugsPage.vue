@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { ApiError, api, call } from '@/api/client'
+import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import ActorName from '@/components/ActorName.vue'
-import AttachmentList from '@/components/attachments/AttachmentList.vue'
+import BugIntake from './BugIntake.vue'
+import RequirementPicker from './RequirementPicker.vue'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
@@ -21,14 +22,12 @@ import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
-import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
 import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
-import { projectWritable } from '@/lib/phases'
+import { canReportBug, projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 
-type Bug = components['schemas']['Bug']
 type Member = components['schemas']['Member']
 
 const pageSize = 20
@@ -42,25 +41,11 @@ const error = ref<unknown>(null)
 const showCreate = ref(false)
 const showAssign = ref(false)
 const showResolve = ref(false)
-const created = ref<Bug | null>(null)
-const staged = ref<File[]>([])
+const createdId = ref('')
 const pickedCodes = ref<string[]>([])
 const assignTo = ref('')
 const resolution = ref('fixed')
 const duplicateOf = ref('')
-const form = reactive({
-  title: '',
-  steps: '',
-  severity: '3',
-  priority: '3',
-  kind: 'code',
-  version: '',
-  requirement: '',
-  task: '',
-  assignee: '',
-  dueOn: '',
-})
-
 const offset = computed(() => listOffset(route.query.offset))
 const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
@@ -101,21 +86,14 @@ const { data: versions } = useQuery({
       api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
     ),
 })
-const { data: requirements } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/requirements', {
-        params: { path: { project: project.value } },
-      }),
-    ),
-})
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'project']),
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
 })
-const canCreate = computed(() => projectWritable(projectInfo.value?.status))
+const canCreate = computed(
+  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
+)
 const { data: members } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'members']),
   queryFn: () =>
@@ -266,92 +244,6 @@ function toggle(code: string, on: boolean) {
     : pickedCodes.value.filter((item) => item !== code)
 }
 
-function openCreate() {
-  error.value = null
-  created.value = null
-  staged.value = []
-  Object.assign(form, {
-    title: '',
-    steps: '',
-    severity: '3',
-    priority: '3',
-    kind: 'code',
-    version: '',
-    requirement: '',
-    task: '',
-    assignee: '',
-    dueOn: '',
-  })
-  showCreate.value = true
-}
-
-function onPaste(event: ClipboardEvent) {
-  if (!showCreate.value || created.value) return
-  const file = event.clipboardData?.files?.[0]
-  if (!file) return
-  event.preventDefault()
-  staged.value = [...staged.value, file]
-}
-
-onMounted(() => window.addEventListener('paste', onPaste))
-onUnmounted(() => window.removeEventListener('paste', onPaste))
-
-async function uploadFile(objectId: string, file: File) {
-  const body = new FormData()
-  body.set('objectType', 'bug')
-  body.set('objectId', objectId)
-  body.set('file', file)
-  const response = await fetch(`/api/projects/${project.value}/attachments`, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'X-Guanka-Upload': '1' },
-    body,
-  })
-  if (!response.ok) {
-    const payload = (await response.json().catch(() => null)) as {
-      error?: { code?: string; message?: string }
-    } | null
-    throw new ApiError(
-      response.status,
-      payload?.error?.code ?? 'UNKNOWN',
-      payload?.error?.message ?? response.statusText,
-    )
-  }
-}
-
-async function saveBug() {
-  error.value = null
-  try {
-    const bug = await call(
-      api.POST('/api/projects/{project}/bugs', {
-        params: { path: { project: project.value } },
-        body: {
-          title: form.title,
-          steps: form.steps,
-          severity: Number(form.severity),
-          priority: Number(form.priority),
-          kind: form.kind,
-          version: form.version,
-          requirement: form.requirement,
-          task: form.task,
-          dueOn: form.dueOn,
-          ...party(form.assignee),
-        },
-      }),
-    )
-    created.value = bug
-    for (const file of staged.value) await uploadFile(bug.id, file)
-    staged.value = []
-    await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
-    await queryClient.invalidateQueries({
-      queryKey: ['attachments', project.value, 'bug', bug.id],
-    })
-    succeeded(translate('actions.saved'))
-  } catch (err) {
-    error.value = err
-  }
-}
-
 async function download() {
   error.value = null
   try {
@@ -422,7 +314,7 @@ async function runResolve() {
   >
     <template #actions>
       <Button variant="ghost" @click="download">{{ t('bugs.export') }}</Button>
-      <Button v-if="canCreate" @click="openCreate">{{ t('bugs.create') }}</Button>
+      <Button v-if="canCreate" @click="showCreate = true">{{ t('bugs.create') }}</Button>
     </template>
     <template #filters>
       <FilterBar :clearable="filtered" @clear="clearBugFilters">
@@ -501,16 +393,13 @@ async function runResolve() {
                 {{ item.code }}
               </option>
             </Select>
-            <Select
+            <RequirementPicker
+              id="filter-requirement"
+              :project="project"
               :model-value="queryText(route.query.requirement)"
-              :aria-label="t('bugs.requirement')"
+              :placeholder="t('bugs.allRequirement')"
               @update:model-value="setQuery({ requirement: $event || undefined })"
-            >
-              <option value="">{{ t('bugs.allRequirement') }}</option>
-              <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
-                {{ item.code }}
-              </option>
-            </Select>
+            />
           </div>
         </template>
       </FilterBar>
@@ -552,15 +441,11 @@ async function runResolve() {
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>
-          {{
-            filtered
-              ? t('bugs.noMatch')
-              : projectWritable(projectInfo?.status)
-                ? t('bugs.empty')
-                : t('bugs.emptyQuiet')
-          }}
+          {{ filtered ? t('bugs.noMatch') : canCreate ? t('bugs.empty') : t('bugs.emptyQuiet') }}
         </p>
-        <Button v-if="canCreate && !filtered" @click="openCreate">{{ t('bugs.create') }}</Button>
+        <Button v-if="canCreate && !filtered" @click="showCreate = true">{{
+          t('bugs.create')
+        }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">
         <table class="list-table w-full text-sm">
@@ -599,7 +484,7 @@ async function runResolve() {
               v-for="item in rows"
               :key="item.id"
               class="border-b"
-              :class="{ 'row-fresh': item.id === created?.id }"
+              :class="{ 'row-fresh': item.id === createdId }"
             >
               <td class="fit p-2">
                 <input
@@ -673,107 +558,17 @@ async function runResolve() {
     </template>
   </ListPage>
 
-  <Sheet :open="showCreate" :title="t('bugs.create')" @close="showCreate = false">
-    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-    <p v-if="created" class="mt-3 text-sm" role="status">{{ t('bugs.saved') }}</p>
-    <RouterLink
-      v-if="created"
-      class="mt-2 inline-block text-sm underline"
-      :to="`/projects/${project}/bugs/${created.code}`"
-    >
-      {{ created.code }} {{ t('bugs.openDetail') }}
-    </RouterLink>
-    <form v-if="!created" id="bug-form" class="mt-4 space-y-3" @submit.prevent="saveBug">
-      <Label for="bug-title">
-        {{ t('bugs.name') }}
-        <Input id="bug-title" v-model="form.title" data-testid="bug-title" />
-      </Label>
-      <Label for="bug-steps">
-        {{ t('bugs.steps') }}
-        <textarea
-          id="bug-steps"
-          v-model="form.steps"
-          rows="6"
-          class="w-full rounded-lg border border-line px-3 py-2 text-sm"
-        />
-      </Label>
-      <p class="text-sm text-muted">{{ t('bugs.pasteHint') }}</p>
-      <ul v-if="staged.length" class="text-sm">
-        <li v-for="file in staged" :key="file.name">{{ file.name }}</li>
-      </ul>
-      <div class="flex flex-wrap gap-2">
-        <Select id="bug-severity" v-model="form.severity" :aria-label="t('bugs.severity')">
-          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-            {{ t(`bugs.severityLevel.${level}`) }}
-          </option>
-        </Select>
-        <Select id="bug-priority" v-model="form.priority" :aria-label="t('bugs.priority')">
-          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-            {{ level }}
-          </option>
-        </Select>
-        <Select id="bug-kind" v-model="form.kind" :aria-label="t('bugs.kind')">
-          <option
-            v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
-            :key="kind"
-            :value="kind"
-          >
-            {{ t(`bugs.kindValue.${kind}`) }}
-          </option>
-        </Select>
-      </div>
-      <Label for="bug-version">
-        {{ t('bugs.version') }}
-        <Select id="bug-version" v-model="form.version">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </Label>
-      <Label for="bug-requirement">
-        {{ t('bugs.requirement') }}
-        <Select id="bug-requirement" v-model="form.requirement">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </Label>
-      <Label for="bug-task">
-        {{ t('bugs.task') }}
-        <Input id="bug-task" v-model="form.task" />
-      </Label>
-      <Label for="bug-assignee">
-        {{ t('bugs.assignee') }}
-        <Select id="bug-assignee" v-model="form.assignee">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option
-            v-for="member in people"
-            :key="member.id"
-            :value="`${member.kind === 'agent' ? 'agent' : 'user'}:${personValue(member)}`"
-          >
-            {{ member.name }}
-          </option>
-        </Select>
-      </Label>
-      <Label for="bug-due">
-        {{ t('bugs.due') }}
-        <Input id="bug-due" v-model="form.dueOn" type="date" />
-      </Label>
-    </form>
-    <div v-if="created" class="mt-4">
-      <AttachmentList :project="project" object-type="bug" :object-id="created.id" />
-    </div>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showCreate = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button v-if="!created" type="submit" form="bug-form" data-testid="bug-save">{{
-        t('bugs.save')
-      }}</Button>
-    </template>
-  </Sheet>
+  <BugIntake
+    v-if="canCreate"
+    :key="project"
+    v-model="showCreate"
+    :project="project"
+    :people="people"
+    :versions="versions?.items ?? []"
+    :initial-version="queryText(route.query.version)"
+    :initial-requirement="queryText(route.query.requirement)"
+    @created="createdId = $event"
+  />
 
   <Dialog :open="showAssign" :title="t('bugs.batchAssign')" @close="showAssign = false">
     <Alert v-if="error">{{ plainError(translate, error) }}</Alert>

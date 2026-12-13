@@ -29,7 +29,8 @@ import { showDate } from '@/lib/date'
 import { canManageProject, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
-import { canWork, projectWritable } from '@/lib/phases'
+import BugIntake from '@/pages/bugs/BugIntake.vue'
+import { canReportBug, canWork, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const phasePlay = ref(new Set<string>())
@@ -52,6 +53,7 @@ const confirmVia = ref('')
 const confirmedAt = ref('')
 const moveOpen = ref(false)
 const editing = ref(false)
+const reporting = ref(false)
 const blockerOpen = ref(false)
 const reviewOpen = ref(false)
 const copied = ref(false)
@@ -264,6 +266,9 @@ const links = computed(() =>
 )
 const worker = computed(
   () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+)
+const canReport = computed(
+  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
 )
 const canManage = computed(() => canManageProject(projectInfo.value))
 const childPassed = computed(() => {
@@ -692,6 +697,9 @@ async function addComment() {
         <Button v-if="worker" variant="ghost" @click="editing = true">{{
           t('requirement.edit')
         }}</Button>
+        <Button v-if="canReport" variant="ghost" @click="reporting = true">{{
+          t('bugs.create')
+        }}</Button>
         <DropdownMenu v-if="worker">
           <template #trigger>
             <Button variant="ghost" :aria-label="t('requirement.more')">⋯</Button>
@@ -1034,6 +1042,7 @@ async function addComment() {
           v-if="detail.id"
           :project="project"
           object-type="requirement"
+          :paste-enabled="!reporting"
           :object-id="detail.id"
         />
       </div>
@@ -1167,6 +1176,16 @@ async function addComment() {
         </p>
       </template>
     </DetailPage>
+    <BugIntake
+      v-if="detail && canReport"
+      :key="detail.id"
+      v-model="reporting"
+      :project="project"
+      :people="members?.items.filter((item) => item.status === 'active') ?? []"
+      :versions="versions?.items ?? []"
+      :initial-version="detail.version"
+      :initial-requirement="detail.code"
+    />
     <Sheet :open="editing" :title="t('requirement.edit')" @close="editing = false">
       <form v-if="detail" id="edit-requirement" class="grid gap-3" @submit.prevent="save">
         <Label for="req-name">{{ t('board.name') }}</Label>

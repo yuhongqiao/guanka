@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import RequirementIntake from '@/components/RequirementIntake.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
@@ -14,7 +15,6 @@ import PhaseMark from '@/components/templates/PhaseMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
-import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
@@ -37,11 +37,6 @@ const selected = ref<string[]>([])
 const target = ref('')
 const moveReason = ref('')
 const startNote = ref('')
-const regName = ref('')
-const regVersion = ref('')
-const joinMode = ref<'' | 'change' | 'new'>('')
-const joinReason = ref('')
-const freshPlace = ref('')
 const pageSize = 20
 
 function queryText(value: unknown) {
@@ -166,17 +161,6 @@ function versionPassed(code: string) {
   return (versions.value?.items ?? []).some((item) => item.code === code && item.requirementPassed)
 }
 
-const regPassed = computed(() => versionPassed(regVersion.value))
-const freshVersions = computed(() =>
-  openVersions.value.filter((item) => item.code !== regVersion.value && !item.requirementPassed),
-)
-const registerReady = computed(() => {
-  if (regName.value.trim() === '') return false
-  if (!regPassed.value) return true
-  if (joinMode.value === 'change') return joinReason.value.trim() !== ''
-  if (joinMode.value === 'new') return freshPlace.value !== ''
-  return false
-})
 const moveNeedsReason = computed(() => {
   const leaving = items.value.some(
     (item) => selected.value.includes(item.code) && versionPassed(item.version),
@@ -200,53 +184,10 @@ async function refresh() {
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value] })
 }
 
-function openRegister() {
-  regName.value = ''
-  regVersion.value = ''
-  joinMode.value = ''
-  joinReason.value = ''
-  freshPlace.value = ''
-  error.value = null
-  showRegister.value = true
-}
-
 function openMove() {
   moveReason.value = ''
   error.value = null
   showMove.value = true
-}
-
-async function register() {
-  if (!registerReady.value) return
-  error.value = null
-  const placement: { version?: string; pool?: boolean; join?: string; reason?: string } = {}
-  if (!regPassed.value) {
-    if (regVersion.value) placement.version = regVersion.value
-    else placement.pool = true
-  } else if (joinMode.value === 'change') {
-    placement.version = regVersion.value
-    placement.join = 'change'
-    placement.reason = joinReason.value.trim()
-  } else if (freshPlace.value === 'pool') {
-    placement.pool = true
-    placement.join = 'new'
-  } else {
-    placement.version = freshPlace.value
-    placement.join = 'new'
-  }
-  try {
-    const created = await call(
-      api.POST('/api/projects/{project}/requirements', {
-        params: { path: { project: project.value } },
-        body: { name: regName.value.trim(), priority: 'medium', ...placement },
-      }),
-    )
-    showRegister.value = false
-    succeeded(translate('done.registered', { code: created.code }))
-    await refresh()
-  } catch (err) {
-    error.value = err
-  }
 }
 
 async function move() {
@@ -337,7 +278,7 @@ async function download() {
 <template>
   <ListPage :title="t('requirements.title')" :total="page?.total">
     <template #actions>
-      <Button v-if="worker" @click="openRegister">{{ t('board.register') }}</Button>
+      <Button v-if="worker" @click="showRegister = true">{{ t('board.register') }}</Button>
       <Button variant="ghost" @click="download">{{ t('requirements.export') }}</Button>
     </template>
     <template #filters>
@@ -449,7 +390,7 @@ async function download() {
               : t('requirements.emptyQuiet')
           }}
         </p>
-        <Button v-if="worker" @click="openRegister">{{ t('board.register') }}</Button>
+        <Button v-if="worker" @click="showRegister = true">{{ t('board.register') }}</Button>
       </template>
       <div class="overflow-x-auto rounded-lg border bg-white">
         <table class="list-table w-full text-sm">
@@ -566,52 +507,14 @@ async function download() {
         >
       </template>
     </Dialog>
-    <Dialog :open="showRegister" :title="t('board.register')" @close="showRegister = false">
-      <form id="register-requirement" class="space-y-3" @submit.prevent="register">
-        <Label for="reg-name">{{ t('board.name') }}</Label>
-        <Input id="reg-name" v-model="regName" required />
-        <Label for="reg-version">{{ t('requirements.version') }}</Label>
-        <Select id="reg-version" v-model="regVersion">
-          <option value="">{{ t('requirements.pool') }}</option>
-          <option v-for="item in openVersions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-        <fieldset v-if="regPassed" data-testid="join-choice" class="space-y-2 text-sm">
-          <legend>{{ t('scope.join') }}</legend>
-          <label class="flex items-center gap-2">
-            <input v-model="joinMode" type="radio" name="join-mode" value="change" />
-            {{ t('scope.change') }}
-          </label>
-          <label class="flex items-center gap-2">
-            <input v-model="joinMode" type="radio" name="join-mode" value="new" />
-            {{ t('scope.fresh') }}
-          </label>
-        </fieldset>
-        <template v-if="regPassed && joinMode === 'change'">
-          <Label for="join-reason">{{ t('scope.reason') }}</Label>
-          <Textarea id="join-reason" v-model="joinReason" rows="2" />
-        </template>
-        <template v-if="regPassed && joinMode === 'new'">
-          <Label for="fresh-place">{{ t('scope.place') }}</Label>
-          <Select id="fresh-place" v-model="freshPlace">
-            <option value="">{{ t('scope.choose') }}</option>
-            <option value="pool">{{ t('scope.pool') }}</option>
-            <option v-for="item in freshVersions" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
-        </template>
-        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="showRegister = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="submit" form="register-requirement" :disabled="!registerReady">{{
-          t('board.register')
-        }}</Button>
-      </template>
-    </Dialog>
+    <RequirementIntake
+      v-if="worker"
+      :key="project"
+      v-model="showRegister"
+      :project="project"
+      :manager="projectInfo?.myRole === 'manager'"
+      :versions="versions?.items ?? []"
+      :initial-version="filters.version"
+    />
   </ListPage>
 </template>

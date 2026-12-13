@@ -41,6 +41,42 @@ const requirement = {
 }
 
 describe('requirement page', () => {
+  it('reports against the current requirement without attaching pasted files to its own files tab', async () => {
+    const uploads: string[] = []
+    const reports: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole: 'tester' })
+      if (url.pathname.endsWith('/requirements/REQ-001')) return json(requirement)
+      if (url.pathname.endsWith('/versions')) return json({ items: [{ id: 'v', code: 'v1.0' }] })
+      if (url.pathname.endsWith('/bugs') && init?.method === 'POST') {
+        reports.push(String(init.body))
+        return json({ id: 'new-bug', code: 'BUG-7' })
+      }
+      if (url.pathname.endsWith('/attachments') && init?.body instanceof FormData)
+        uploads.push(String(init.body.get('objectId')))
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    document.body.appendChild(page.element)
+    await vi.waitFor(() => expect(page.text()).toContain('提缺陷'))
+    await page
+      .findAll('button')
+      .find((button) => button.text() === '提缺陷')!
+      .trigger('click')
+    await page.get('#bug-title').setValue('提交退货时白屏')
+    await page.get('#bug-steps').trigger('paste', {
+      clipboardData: { files: [new File(['img'], 'step.png', { type: 'image/png' })] },
+    })
+    await flushPromises()
+    expect(uploads).toEqual([])
+    await page.get('[data-testid="bug-save"]').trigger('click')
+    await vi.waitFor(() => expect(uploads).toEqual(['new-bug']))
+    expect(JSON.parse(reports[0]!)).toMatchObject({ version: 'v1.0', requirement: 'REQ-001' })
+    page.unmount()
+  })
+
   it('shows the body, acceptance lines, and the locked supplement', async () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)

@@ -90,6 +90,51 @@ describe('requirements page', () => {
     expect(exported).toBe(true)
   })
 
+  it('keeps a local draft and registers the full requirement once without reloading project metadata', async () => {
+    const bodies: string[] = []
+    let reads = 0
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/members') || url.pathname.endsWith('/versions')) reads++
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+        bodies.push(String(init.body))
+        return json(requirement)
+      }
+      return page(url, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/requirements')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')!
+    await open.trigger('click')
+    await wrapper.get('#req-name').setValue('  自助退货  ')
+    await wrapper.get('#req-body').setValue('用户在订单中申请退货')
+    await wrapper.get('#req-acceptance').setValue('显示退货入口\n生成退货单')
+    await wrapper.get('#req-source').setValue('meeting')
+    await wrapper.get('#req-raised').setValue('小林')
+    await wrapper.get('#req-points').setValue('2.5')
+    await wrapper.get('.sheet-panel .icon-close').trigger('click')
+    await open.trigger('click')
+    expect(wrapper.get('#req-name').element).toHaveProperty('value', '  自助退货  ')
+    const before = reads
+    await wrapper.get('#intake-again').setValue(true)
+    const form = wrapper.get('#intake-form')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    expect(JSON.parse(bodies[0]!)).toMatchObject({
+      name: '自助退货',
+      pool: true,
+      body: '用户在订单中申请退货',
+      acceptance: '显示退货入口\n生成退货单',
+      source: 'meeting',
+      raisedBy: '小林',
+      storyPoints: 2.5,
+    })
+    expect(wrapper.get('#req-name').element).toHaveProperty('value', '')
+    expect(wrapper.get('#req-acceptance').element).toHaveProperty('value', '')
+    expect(reads).toBe(before)
+    wrapper.unmount()
+  })
+
   it('requires a join choice, a move reason, and reports a phase that did not start', async () => {
     const bodies: { path: string; body: string }[] = []
     const openVersion = {
@@ -120,8 +165,8 @@ describe('requirements page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
     const register = wrapper.findAll('button').find((button) => button.text() === '登记需求')
     await register?.trigger('click')
-    await vi.waitFor(() => wrapper.get('#reg-name'))
-    await wrapper.get('#reg-name').setValue('换货')
+    await vi.waitFor(() => wrapper.get('#req-name'))
+    await wrapper.get('#req-name').setValue('换货')
     await wrapper.get('#reg-version').setValue('v1.0')
     await flushPromises()
     expect(wrapper.get('[data-testid="join-choice"]').find('input:checked').exists()).toBe(false)
@@ -130,7 +175,7 @@ describe('requirements page', () => {
       .find((button) => button.text() === '登记需求' && button.attributes('type') === 'submit')
     expect(submit?.attributes('disabled')).toBeDefined()
     await wrapper
-      .get('#reg-name')
+      .get('#req-name')
       .element.closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()
@@ -142,7 +187,7 @@ describe('requirements page', () => {
     await wrapper.get('#join-reason').setValue('范围变了')
     await flushPromises()
     wrapper
-      .get('#reg-name')
+      .get('#req-name')
       .element.closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()

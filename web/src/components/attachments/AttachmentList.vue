@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ApiError, api, call } from '@/api/client'
+import { api, call, uploadAttachment } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import { showWhen } from '@/lib/date'
@@ -10,7 +10,10 @@ import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach, projectWritable } from '@/lib/phases'
 
-const props = defineProps<{ project: string; objectType: string; objectId: string }>()
+const props = withDefaults(
+  defineProps<{ project: string; objectType: string; objectId: string; pasteEnabled?: boolean }>(),
+  { pasteEnabled: true },
+)
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const queryClient = useQueryClient()
@@ -48,27 +51,8 @@ function href(id: string) {
 async function upload(file: File) {
   error.value = null
   busy.value = true
-  const body = new FormData()
-  body.set('objectType', props.objectType)
-  body.set('objectId', props.objectId)
-  body.set('file', file)
   try {
-    const response = await fetch(`/api/projects/${props.project}/attachments`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'X-Guanka-Upload': '1' },
-      body,
-    })
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => null)) as {
-        error?: { code?: string; message?: string }
-      } | null
-      throw new ApiError(
-        response.status,
-        payload?.error?.code ?? 'UNKNOWN',
-        payload?.error?.message ?? response.statusText,
-      )
-    }
+    await uploadAttachment(props.project, props.objectType, props.objectId, file)
     succeeded(translate('done.uploaded'))
     await queryClient.invalidateQueries({
       queryKey: ['attachments', props.project, props.objectType, props.objectId],
@@ -89,7 +73,7 @@ function onFile(event: Event) {
 
 function onPaste(event: ClipboardEvent) {
   const file = event.clipboardData?.files?.[0]
-  if (!file || !canUpload.value) return
+  if (!file || !canUpload.value || !props.pasteEnabled) return
   event.preventDefault()
   void upload(file)
 }

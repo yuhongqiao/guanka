@@ -162,3 +162,22 @@ RETURNING *;
 UPDATE requirement
 SET appended = false, append_reason = '', appended_at = NULL, exempt_phases = '{}'
 WHERE id = $1;
+
+-- name: ListRequirementPhaseDetails :many
+SELECT sqlc.embed(rp), coalesce(v.code, '')::text AS version_code,
+    coalesce(v.status, '')::text AS version_status,
+    coalesce(parent.code, '')::text AS related_code,
+    coalesce(b.summary, '')::text AS blocker_summary,
+    count(t.id)::bigint AS task_count,
+    (count(t.id) FILTER (WHERE t.status <> 'cancelled'))::bigint AS open_tasks
+FROM requirement_phase rp
+JOIN requirement r ON r.id = rp.requirement_id
+LEFT JOIN version v ON v.id = r.version_id AND v.project_id = r.project_id
+LEFT JOIN requirement parent ON parent.id = r.related_requirement_id AND parent.project_id = r.project_id
+LEFT JOIN blocker b ON b.id = rp.blocker_id AND b.project_id = r.project_id
+LEFT JOIN task t ON t.requirement_id = r.id AND t.phase = rp.phase
+WHERE r.project_id = $1 AND r.id = ANY(sqlc.arg('ids')::uuid[])
+GROUP BY rp.id, v.code, v.status, parent.code, b.summary;
+
+-- name: ListRequirementRefs :many
+SELECT id, code FROM requirement WHERE project_id = $1;

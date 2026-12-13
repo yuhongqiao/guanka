@@ -242,6 +242,118 @@ describe('bugs page', () => {
     i18n.global.locale.value = 'zh-CN'
   })
 
+  it('loads requirement choices on demand and retries only unfinished files, not the saved bug', async () => {
+    const requests: string[] = []
+    const bugs: string[] = []
+    const files: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/requirements')) {
+        requests.push(url.search)
+        if (!url.searchParams.has('q')) return json({ items: [], total: 30 })
+        return json({ items: [{ id: 'r', code: 'REQ-008', name: '用户登录' }], total: 1 })
+      }
+      if (url.pathname.endsWith('/bugs') && init?.method === 'POST') bugs.push(String(init.body))
+      if (url.pathname.endsWith('/attachments') && init?.body instanceof FormData) {
+        const file = init.body.get('file')
+        if (file instanceof File) files.push(file.name)
+        if (files.length === 2) return json({ error: { code: 'INTERNAL', message: 'fail' } }, 500)
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    expect(requests).toHaveLength(0)
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '提缺陷')!
+      .trigger('click')
+    await wrapper.get('#bug-title').setValue('   ')
+    await wrapper.get('#intake-form').trigger('submit')
+    expect(bugs).toHaveLength(0)
+    await wrapper.get('#bug-title').setValue('登录后白屏')
+    await wrapper.get('#bug-steps').setValue('点击登录')
+    await wrapper.get('#bug-expected').setValue('进入首页')
+    await wrapper.get('#bug-actual').setValue('页面空白')
+    await wrapper.get('#bug-severity').setValue('2')
+    expect(wrapper.text()).toContain('阻止')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('显示前 20 条'))
+    const search = wrapper.get('input[name="requirement-search"]')
+    await search.setValue('登录')
+    await search.trigger('keydown.enter')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-008'))
+    expect(new URLSearchParams(requests[1]).get('q')).toBe('登录')
+    expect(requests[0]).toContain('limit=20')
+    await wrapper.get('#bug-requirement').setValue('REQ-008')
+    const pasted = ['a.png', 'b.png', 'extra.png'].map(
+      (name) => new File(['img'], name, { type: 'image/png' }),
+    )
+    await wrapper.get('#bug-steps').trigger('paste', { clipboardData: { files: pasted } })
+    await wrapper.get('[data-testid="unstage-file"]').trigger('click')
+    await wrapper.get('[data-testid="bug-save"]').trigger('click')
+    await vi.waitFor(() => expect(files).toEqual(['b.png', 'extra.png']))
+    expect(wrapper.text()).toContain('附件未上传')
+    expect(JSON.parse(bugs[0]!)).toMatchObject({
+      requirement: 'REQ-008',
+      severity: 2,
+      steps: expect.stringMatching(/重现步骤.*点击登录.*预期结果.*进入首页.*实际结果.*页面空白/s),
+    })
+    await wrapper.get('[data-testid="retry-files"]').trigger('click')
+    await flushPromises()
+    expect(bugs).toHaveLength(1)
+    expect(files).toEqual(['b.png', 'extra.png', 'extra.png'])
+    expect(wrapper.text()).toContain('打开详情')
+    wrapper.unmount()
+  })
+
+  it('keeps the report after a failed save and carries only context into another bug', async () => {
+    const posts: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/bugs') && init?.method === 'POST') {
+        posts.push(String(init.body))
+        if (posts.length === 1) return json({ error: { code: 'INTERNAL', message: 'boom' } }, 500)
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/bugs?version=v1.0&requirement=REQ-009')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '提缺陷')!
+      .trigger('click')
+    await wrapper.get('#bug-title').setValue('金额不匹配')
+    await wrapper.get('#bug-actual').setValue('金额为零')
+    await wrapper.get('#bug-environment').setValue('平板')
+    await wrapper.get('#bug-assignee').setValue(member.id)
+    await wrapper.get('#intake-again').setValue(true)
+    await wrapper.get('#intake-form').trigger('submit')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('服务暂时不可用'))
+    expect(wrapper.get('#bug-title').element).toHaveProperty('value', '金额不匹配')
+    await wrapper.get('#intake-form').trigger('submit')
+    await flushPromises()
+    expect(JSON.parse(posts[1]!)).toMatchObject({
+      userId: member.userId,
+      version: 'v1.0',
+      requirement: 'REQ-009',
+    })
+    for (const id of ['title', 'actual', 'assignee'])
+      expect(wrapper.get(`#bug-${id}`).element).toHaveProperty('value', '')
+    expect(wrapper.get('#bug-environment').element).toHaveProperty('value', '平板')
+    expect(wrapper.get('#bug-requirement').element).toHaveProperty('value', 'REQ-009')
+    wrapper.unmount()
+  })
+
+  it('does not invite a guest to report a bug', async () => {
+    stubFetch((url, init) =>
+      url.pathname === '/api/projects/shop'
+        ? json({ ...project, myRole: 'guest' })
+        : page(url, init, 'empty'),
+    )
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('还没有缺陷。'))
+    expect(wrapper.text()).not.toContain('提缺陷')
+    wrapper.unmount()
+  })
+
   it('says nothing matches a filter, and stays quiet on a closed project', async () => {
     stubFetch((url, init) => page(url, init, 'empty'))
     const filtered = await mountApp('/projects/shop/bugs?q=missing')

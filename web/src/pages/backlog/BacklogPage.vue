@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import type { components } from '@/api/schema'
 import { api, call } from '@/api/client'
+import RequirementIntake from '@/components/RequirementIntake.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import ListPage from '@/components/templates/ListPage.vue'
@@ -36,16 +37,6 @@ const selected = ref<string[]>([])
 const target = ref('')
 const planReason = ref('')
 const dragging = ref('')
-const name = ref('')
-const priority = ref('medium')
-const docPath = ref('')
-const ownerId = ref('')
-const body = ref('')
-const acceptance = ref('')
-const points = ref('')
-const source = ref('')
-const raisedBy = ref('')
-
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'project']),
   queryFn: () =>
@@ -106,39 +97,6 @@ async function refresh() {
 
 function toggle(code: string, on: boolean) {
   selected.value = on ? [...selected.value, code] : selected.value.filter((item) => item !== code)
-}
-
-async function register() {
-  error.value = null
-  try {
-    const created = await call(
-      api.POST('/api/projects/{project}/requirements', {
-        params: { path: { project: project.value } },
-        body: {
-          name: name.value,
-          priority: priority.value,
-          pool: true,
-          ...(docPath.value ? { docPath: docPath.value } : {}),
-          ...(ownerId.value ? { ownerId: ownerId.value } : {}),
-          ...(body.value ? { body: body.value } : {}),
-          ...(acceptance.value ? { acceptance: acceptance.value } : {}),
-          ...(source.value ? { source: source.value } : {}),
-          ...(raisedBy.value ? { raisedBy: raisedBy.value } : {}),
-          ...(points.value === '' ? {} : { storyPoints: Number(points.value) }),
-        },
-      }),
-    )
-    showCreate.value = false
-    succeeded(translate('done.registered', { code: created.code }))
-    name.value = ''
-    body.value = ''
-    acceptance.value = ''
-    points.value = ''
-    await refresh()
-    await router.push(`/projects/${project.value}/requirements/${created.code}`)
-  } catch (err) {
-    error.value = err
-  }
 }
 
 function openPlan() {
@@ -320,58 +278,15 @@ async function savePoints(item: Requirement, raw: string) {
         </table>
       </div>
     </AsyncState>
-    <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
-      <form id="pool-register" class="space-y-3" @submit.prevent="register">
-        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-        <Label for="pool-name">{{ t('board.name') }}</Label>
-        <Input id="pool-name" v-model="name" required />
-        <Label for="pool-priority">{{ t('priority.label') }}</Label>
-        <Select id="pool-priority" v-model="priority">
-          <option value="low">{{ t('priority.low') }}</option>
-          <option value="medium">{{ t('priority.medium') }}</option>
-          <option value="high">{{ t('priority.high') }}</option>
-        </Select>
-        <Label for="pool-owner">{{ t('requirement.owner') }}</Label>
-        <Select id="pool-owner" v-model="ownerId">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="member in humans" :key="member.id" :value="member.userId">
-            {{ member.name }}
-          </option>
-        </Select>
-        <Label for="pool-doc">{{ t('requirement.doc') }}</Label>
-        <Input id="pool-doc" v-model="docPath" />
-        <Label for="pool-body">{{ t('requirement.body') }}</Label>
-        <Textarea id="pool-body" v-model="body" rows="4" />
-        <Label for="pool-acceptance">{{ t('requirement.acceptance') }}</Label>
-        <Textarea
-          id="pool-acceptance"
-          v-model="acceptance"
-          rows="3"
-          :placeholder="t('requirement.acceptanceHint')"
-        />
-        <Label for="pool-points">{{ t('requirement.points') }}</Label>
-        <Input id="pool-points" v-model="points" type="number" min="0" step="0.5" />
-        <Label for="pool-source">{{ t('requirement.source') }}</Label>
-        <Select id="pool-source" v-model="source">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option value="contract">{{ t('requirement.sourceContract') }}</option>
-          <option value="meeting">{{ t('requirement.sourceMeeting') }}</option>
-          <option value="chat">{{ t('requirement.sourceChat') }}</option>
-          <option value="email">{{ t('requirement.sourceEmail') }}</option>
-          <option value="verbal">{{ t('requirement.sourceVerbal') }}</option>
-          <option value="other">{{ t('requirement.sourceOther') }}</option>
-          <option value="import">{{ t('requirement.sourceImport') }}</option>
-        </Select>
-        <Label for="pool-raised">{{ t('requirement.raisedBy') }}</Label>
-        <Input id="pool-raised" v-model="raisedBy" />
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="showCreate = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button type="submit" form="pool-register">{{ t('board.register') }}</Button>
-      </template>
-    </Dialog>
+    <RequirementIntake
+      v-if="worker"
+      :key="project"
+      v-model="showCreate"
+      :project="project"
+      :manager="projectInfo?.myRole === 'manager'"
+      :versions="versions?.items ?? []"
+      @registered="router.push(`/projects/${project}/requirements/${$event}`)"
+    />
     <Dialog :open="showPlan" :title="t('backlog.plan')" @close="showPlan = false">
       <form id="pool-plan" class="space-y-3" @submit.prevent="plan">
         <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
