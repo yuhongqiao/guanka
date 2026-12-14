@@ -170,6 +170,23 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || ledger.Total != 1 || len(ledger.Items) != 1 || ledger.Items[0].LatestComment != comment.Body || ledger.Items[0].AttachmentCount != 1 || ledger.Items[0].Steps != opened.Steps || ledger.Items[0].Task != opened.Task {
 		t.Fatalf("ledger: %+v %v", ledger, err)
 	}
+	if len(ledger.Items[0].ImageIDs) != 1 || ledger.Items[0].ImageIDs[0] != file.ID.String() {
+		t.Fatal("missing preview")
+	}
+	if _, err := svc.UploadAttachment(ctx, business, "shop", "bug", opened.ID, "note.txt", "text/plain", strings.NewReader("abc")); err != nil {
+		t.Fatal(err)
+	}
+	images, err := svc.ListBugs(ctx, guest, "shop", BugFilter{HasImage: true, Ledger: true})
+	if err != nil || images.Total != 1 || images.Items[0].AttachmentCount != 2 || len(images.Items[0].ImageIDs) != 1 {
+		t.Fatalf("image filter: %+v %v", images, err)
+	}
+	if err := svc.DeleteAttachment(ctx, business, "shop", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	images, err = svc.ListBugs(ctx, guest, "shop", BugFilter{HasImage: true})
+	if err != nil || images.Total != 0 {
+		t.Fatalf("deleted image: %+v %v", images, err)
+	}
 	if _, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Assignee: "me", Status: "active"}); err != nil {
 		t.Fatal(err)
 	}

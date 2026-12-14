@@ -182,6 +182,7 @@ func registerAttachments(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project      string `path:"project"`
 			AttachmentID string `path:"attachmentId"`
+			Thumbnail    bool   `query:"thumbnail"`
 		}) (*huma.StreamResponse, error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -191,13 +192,20 @@ func registerAttachments(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
-			meta, data, err := svc.OpenAttachment(ctx, who, in.Project, id)
+			open := svc.OpenAttachment
+			if in.Thumbnail {
+				open = svc.OpenThumbnail
+			}
+			meta, data, err := open(ctx, who, in.Project, id)
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
 			return &huma.StreamResponse{Body: func(hctx huma.Context) {
 				header := http.Header{}
 				files.DownloadHeaders(header, meta.Filename, meta.ContentType)
+				if in.Thumbnail {
+					header.Set("Cache-Control", "private, no-cache")
+				}
 				for key, values := range header {
 					for _, value := range values {
 						hctx.SetHeader(key, value)

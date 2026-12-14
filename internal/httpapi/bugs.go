@@ -206,6 +206,7 @@ type bugListQuery struct {
 	Order       string `query:"order"`
 	Open        string `query:"open"`
 	Ledger      bool   `query:"ledger"`
+	HasImage    bool   `query:"hasImage"`
 	Limit       string `query:"limit"`
 	Offset      string `query:"offset"`
 }
@@ -254,7 +255,7 @@ func bugFilter(in *bugListQuery) (app.BugFilter, error) {
 	return app.BugFilter{
 		Search: in.Search, Status: in.Status, Severity: in.Severity, Priority: in.Priority, Kind: in.Kind,
 		Assignee: in.Assignee, Reporter: in.Reporter, Version: in.Version, Requirement: in.Requirement,
-		Sort: in.Sort, Order: in.Order, Open: truthy(in.Open), Ledger: in.Ledger, Limit: limit, Offset: offset,
+		Sort: in.Sort, Order: in.Order, Open: truthy(in.Open), Ledger: in.Ledger, HasImage: in.HasImage, Limit: limit, Offset: offset,
 	}, nil
 }
 

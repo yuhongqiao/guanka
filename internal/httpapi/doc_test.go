@@ -3,6 +3,9 @@ package httpapi
 import (
 	"bytes"
 	"encoding/json"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -17,7 +20,7 @@ import (
 func TestDocAndAttachmentHTTP(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
-	svc.SetFiles(t.TempDir(), 64)
+	svc.SetFiles(t.TempDir(), 1<<20)
 	if _, err := svc.BootstrapAdmin(t.Context(), "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -72,9 +75,46 @@ func TestDocAndAttachmentHTTP(t *testing.T) {
 	if rec.Code != http.StatusUnauthorized || decodeError(t, rec).Code != "UNAUTHENTICATED" {
 		t.Fatalf("anonymous download %d %s", rec.Code, rec.Body.String())
 	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/attachments/"+file.ID+"?thumbnail=true", "", cookie))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("text thumbnail: %d", rec.Code)
+	}
+	var source bytes.Buffer
+	if err := png.Encode(&source, image.NewRGBA(image.Rect(0, 0, 640, 320))); err != nil {
+		t.Fatal(err)
+	}
+	rec = serve(handler, uploadDocFile(t, created.ID, cookie, true, "sample.png", source.Bytes()))
+	if err := json.Unmarshal(rec.Body.Bytes(), &file); err != nil || rec.Code != http.StatusOK {
+		t.Fatal(rec.Body.String())
+	}
+	path := "/api/projects/shop/attachments/" + file.ID + "?thumbnail=true"
+	for range 2 {
+		rec = serve(handler, apiJSON(http.MethodGet, path, "", cookie))
+		cfg, err := jpeg.DecodeConfig(rec.Body)
+		if rec.Code != http.StatusOK || err != nil || cfg.Width != 192 || cfg.Height != 96 || rec.Header().Get("Content-Type") != "image/jpeg" {
+			t.Fatalf("thumbnail: %d %+v %v", rec.Code, cfg, err)
+		}
+	}
+	if r := serve(handler, apiJSON(http.MethodGet, path, "", nil)); r.Code != http.StatusUnauthorized {
+		t.Fatalf("thumbnail without viewer: %d", r.Code)
+	}
+	if r := serve(handler, apiJSON(http.MethodGet, strings.Replace(path, "/shop/", "/other/", 1), "", cookie)); r.Code != http.StatusNotFound {
+		t.Fatalf("wrong project: %d", r.Code)
+	}
+	if r := serve(handler, apiJSON(http.MethodDelete, "/api/projects/shop/attachments/"+file.ID, "{}", cookie)); r.Code != http.StatusNoContent {
+		t.Fatalf("delete %d %s", r.Code, r.Body.String())
+	}
+	if r := serve(handler, apiJSON(http.MethodGet, path, "", cookie)); r.Code != http.StatusNotFound {
+		t.Fatalf("deleted thumbnail: %d", r.Code)
+	}
 }
 
 func attachmentRequest(t *testing.T, docID string, cookie *http.Cookie, header bool) *http.Request {
+	t.Helper()
+	return uploadDocFile(t, docID, cookie, header, "note.txt", []byte("hello"))
+}
+
+func uploadDocFile(t *testing.T, docID string, cookie *http.Cookie, header bool, name string, data []byte) *http.Request {
 	t.Helper()
 	body := &bytes.Buffer{}
 	form := multipart.NewWriter(body)
@@ -84,11 +124,11 @@ func attachmentRequest(t *testing.T, docID string, cookie *http.Cookie, header b
 	if err := form.WriteField("objectId", docID); err != nil {
 		t.Fatal(err)
 	}
-	part, err := form.CreateFormFile("file", "note.txt")
+	part, err := form.CreateFormFile("file", name)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := part.Write([]byte("hello")); err != nil {
+	if _, err := part.Write(data); err != nil {
 		t.Fatal(err)
 	}
 	if err := form.Close(); err != nil {

@@ -621,6 +621,10 @@ components:
           type: string
         id:
           type: string
+        imageIds:
+          items:
+            type: string
+          type: array
         kind:
           type: string
         latestComment:
@@ -6877,6 +6881,11 @@ paths:
           required: true
           schema:
             type: string
+        - explode: false
+          in: query
+          name: thumbnail
+          schema:
+            type: boolean
       responses:
         "200":
           description: OK
@@ -7200,6 +7209,11 @@ paths:
             type: boolean
         - explode: false
           in: query
+          name: hasImage
+          schema:
+            type: boolean
+        - explode: false
+          in: query
           name: limit
           schema:
             type: string
@@ -7324,6 +7338,11 @@ paths:
         - explode: false
           in: query
           name: ledger
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: hasImage
           schema:
             type: boolean
         - explode: false

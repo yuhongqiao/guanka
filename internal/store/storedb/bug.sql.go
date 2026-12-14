@@ -213,7 +213,12 @@ func (q *Queries) CloseBug(ctx context.Context, arg CloseBugParams) (Bug, error)
 }
 
 const filterBugs = `-- name: FilterBugs :many
-WITH ranked AS (
+WITH images AS NOT MATERIALIZED (
+    SELECT a.object_id, a.id, a.created_at
+    FROM attachment a
+    WHERE a.project_id = $2 AND a.object_type = 'bug' AND a.deleted_at IS NULL
+      AND a.content_type IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif')
+), ranked AS (
     SELECT b.id, count(*) OVER () AS total, row_number() OVER (
         ORDER BY
             CASE WHEN $5::text = 'severity' THEN b.severity * $6::int END,
@@ -225,20 +230,21 @@ WITH ranked AS (
     FROM bug b
     WHERE b.project_id = $2
       AND ($7::text = '' OR b.status = $7)
-      AND (NOT $8::boolean OR b.status <> 'closed')
-      AND ($9::int = 0 OR b.severity = $9)
-      AND ($10::int = 0 OR b.priority = $10)
-      AND ($11::text = '' OR b.kind = $11)
-      AND ($12::text = '' OR b.found_version_id IN (
-           SELECT v.id FROM version v WHERE v.project_id = $2 AND v.code = $12))
-      AND ($13::text = '' OR b.requirement_id IN (
-           SELECT r.id FROM requirement r WHERE r.project_id = $2 AND upper(r.code) = upper($13)))
-      AND ($14::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = $14)
-      AND ($15::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = $15)
-      AND ($16::text = '' OR b.assignee_kind = $16)
-      AND ($17::text = '' OR b.reporter_kind = $17)
-      AND ($18::text = '' OR strpos(lower(b.code || ' ' || b.title), lower($18)) > 0
-           OR strpos(lower(b.steps), lower($18)) > 0)
+      AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM images i WHERE i.object_id = b.id))
+      AND (NOT $9::boolean OR b.status <> 'closed')
+      AND ($10::int = 0 OR b.severity = $10)
+      AND ($11::int = 0 OR b.priority = $11)
+      AND ($12::text = '' OR b.kind = $12)
+      AND ($13::text = '' OR b.found_version_id IN (
+           SELECT v.id FROM version v WHERE v.project_id = $2 AND v.code = $13))
+      AND ($14::text = '' OR b.requirement_id IN (
+           SELECT r.id FROM requirement r WHERE r.project_id = $2 AND upper(r.code) = upper($14)))
+      AND ($15::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = $15)
+      AND ($16::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = $16)
+      AND ($17::text = '' OR b.assignee_kind = $17)
+      AND ($18::text = '' OR b.reporter_kind = $18)
+      AND ($19::text = '' OR strpos(lower(b.code || ' ' || b.title), lower($19)) > 0
+           OR strpos(lower(b.steps), lower($19)) > 0)
 )
 SELECT b.id, b.project_id, b.number, b.code, b.title, b.steps, b.severity, b.priority, b.kind, b.status, b.found_version_id, b.requirement_id, b.task_id, b.source_case_id, b.assignee_kind, b.assignee_user_id, b.assignee_agent_id, b.reporter_kind, b.reporter_user_id, b.reporter_agent_id, b.resolution, b.duplicate_of, b.resolved_by, b.resolved_at, b.closed_by, b.closed_at, b.activations, b.due_on, b.version, b.created_at, b.updated_at, b.sprint_id, b.resolver_kind, b.resolver_agent_id, p.total::bigint AS total,
        CASE WHEN $1::boolean THEN coalesce((
@@ -249,7 +255,11 @@ SELECT b.id, b.project_id, b.number, b.code, b.title, b.steps, b.severity, b.pri
        CASE WHEN $1::boolean THEN (
            SELECT count(*) FROM attachment a
            WHERE a.project_id = b.project_id AND a.object_type = 'bug' AND a.object_id = b.id AND a.deleted_at IS NULL
-       ) ELSE 0 END::bigint AS attachment_count
+       ) ELSE 0 END::bigint AS attachment_count,
+       CASE WHEN $1::boolean THEN ARRAY(
+           SELECT i.id::text FROM images i WHERE i.object_id = b.id
+           ORDER BY i.created_at DESC, i.id DESC LIMIT 3
+       ) ELSE '{}' END::text[] AS image_ids
 FROM ranked p
 JOIN bug b ON b.id = p.id AND b.project_id = $2
 WHERE p.position > $3::int
@@ -265,6 +275,7 @@ type FilterBugsParams struct {
 	SortKey      string
 	Direction    int32
 	Status       string
+	HasImage     bool
 	OpenOnly     bool
 	Severity     int32
 	Priority     int32
@@ -283,6 +294,7 @@ type FilterBugsRow struct {
 	Total           int64
 	LatestComment   string
 	AttachmentCount int64
+	ImageIds        []string
 }
 
 func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]FilterBugsRow, error) {
@@ -294,6 +306,7 @@ func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]Filte
 		arg.SortKey,
 		arg.Direction,
 		arg.Status,
+		arg.HasImage,
 		arg.OpenOnly,
 		arg.Severity,
 		arg.Priority,
@@ -351,6 +364,7 @@ func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]Filte
 			&i.Total,
 			&i.LatestComment,
 			&i.AttachmentCount,
+			&i.ImageIds,
 		); err != nil {
 			return nil, err
 		}

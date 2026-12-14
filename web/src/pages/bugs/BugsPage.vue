@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Plus, Rows3, WrapText } from '@lucide/vue'
+import { Download, Images, Plus, Rows3, WrapText } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -61,6 +61,7 @@ const {
     'version',
     'requirement',
     'open',
+    'hasImage',
   ],
   'number',
   'desc',
@@ -97,11 +98,16 @@ useQuickEntry(['bug'], () => {
   showCreate.value = true
 })
 const listQuery = computed(() => {
-  const { q, open } = filters.value
+  const { q, open, hasImage } = filters.value
   const rest: Record<string, string> = { ...query.value }
   delete rest.q
   delete rest.open
-  return { ...rest, search: q, open: open === '1' ? 'true' : undefined }
+  return {
+    ...rest,
+    search: q,
+    hasImage: hasImage === '1' ? true : undefined,
+    open: open === '1' ? 'true' : undefined,
+  }
 })
 const {
   data: list,
@@ -136,12 +142,16 @@ watch(list, (page) => {
 const picked = computed(() => rows.value.filter((b) => selected.value.includes(b.code)))
 const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const bugViews = computed(() =>
-  ['all', 'mine', 'reported', 'open', 'verify'].map((id) => ({ id, label: t(`bugs.${id}`) })),
+  ['all', 'mine', 'reported', 'open', 'verify', 'closed'].map((id) => ({
+    id,
+    label: t(`bugs.${id}`),
+  })),
 )
 const viewId = computed(() => {
   const { assignee, reporter, status, open } = filters.value
   if (assignee === 'me') return 'mine'
   if (reporter === 'me') return 'reported'
+  if (status === 'closed') return 'closed'
   if (status === 'resolved') return 'verify'
   if (open === '1') return 'open'
   return status ? '' : 'all'
@@ -152,7 +162,7 @@ function shortcut(name: string) {
     assignee: name === 'mine' ? 'me' : undefined,
     reporter: name === 'reported' ? 'me' : undefined,
     open: name === 'open' ? '1' : undefined,
-    status: name === 'verify' ? 'resolved' : undefined,
+    status: name === 'verify' ? 'resolved' : name === 'closed' ? 'closed' : undefined,
   })
 }
 function start(which: string, bug?: Bug) {
@@ -242,6 +252,15 @@ async function download() {
             P{{ level }}
           </option>
         </Select>
+        <button
+          type="button"
+          class="image-filter inline-flex h-[34px] items-center gap-1.5 rounded-md border border-line bg-white px-3 text-sm hover:border-primary"
+          :aria-pressed="filters.hasImage === '1'"
+          data-testid="filter-images"
+          @click="setQuery({ hasImage: filters.hasImage === '1' ? undefined : '1' })"
+        >
+          <Images :size="15" aria-hidden="true" />{{ t('bugs.hasImage') }}
+        </button>
         <template #more>
           <Select
             :model-value="filters.assignee"
@@ -416,5 +435,10 @@ async function download() {
 <style scoped>
 .filter-bar input[type='search'] {
   width: clamp(16rem, 25vw, 24rem);
+}
+.image-filter[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
 }
 </style>

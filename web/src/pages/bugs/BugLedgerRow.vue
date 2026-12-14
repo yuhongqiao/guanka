@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, MessageSquarePlus, Paperclip, Pencil } from '@lucide/vue'
+import { ChevronRight, ImageOff, MessageSquarePlus, Paperclip, Pencil } from '@lucide/vue'
 import { computed, ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -8,6 +8,7 @@ import ActorName from '@/components/ActorName.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import { showDate, showDateTime, showWhen } from '@/lib/date'
+import ImagePreview from '@/components/attachments/ImagePreview.vue'
 import BugComments from './BugComments.vue'
 import BugQuickEdit from './BugQuickEdit.vue'
 
@@ -22,6 +23,14 @@ const selected = defineModel<string[]>('selected', { required: true })
 const emit = defineEmits<{ action: [string] }>()
 const { t } = useI18n()
 const expanded = ref(false)
+const preview = ref<{ href: string; name: string }>()
+const broken = ref(new Set<string>())
+function href(id: string) {
+  return `/api/projects/${project}/attachments/${id}`
+}
+function imageName(index: number) {
+  return t('bugs.screenshot', { code: item.code, index: index + 1 })
+}
 const editing = ref(false)
 const attachments = ref<InstanceType<typeof AttachmentList>>()
 async function openNote() {
@@ -105,15 +114,44 @@ const description = computed(() => {
           >
             <span :class="full ? 'whitespace-pre-wrap' : 'line-clamp-2'">{{ description }}</span>
           </button>
-          <button
-            v-if="item.attachmentCount"
-            class="flex items-center gap-1 text-xs text-primary"
-            :title="t('attachments.title')"
-            data-testid="bug-files"
-            @click="expanded = !expanded"
-          >
-            <Paperclip :size="13" />{{ item.attachmentCount }}
-          </button>
+          <div v-if="item.attachmentCount" class="mt-1 flex flex-wrap items-center gap-1.5">
+            <button
+              v-for="(id, index) in item.imageIds"
+              :key="id"
+              type="button"
+              data-testid="bug-thumbnail"
+              class="grid h-10 w-16 cursor-zoom-in place-items-center overflow-hidden rounded border border-line bg-white text-muted hover:border-primary"
+              :aria-label="imageName(index)"
+              :title="broken.has(id) ? t('attachments.unavailable') : imageName(index)"
+              @click="preview = { href: href(id), name: imageName(index) }"
+            >
+              <ImageOff v-if="broken.has(id)" :size="16" />
+              <img
+                v-else
+                :src="href(id) + '?thumbnail=true'"
+                alt=""
+                class="h-full w-full object-contain"
+                loading="lazy"
+                decoding="async"
+                @error="broken.add(id)"
+              />
+            </button>
+            <ImagePreview
+              v-if="preview"
+              :preview="preview.href"
+              :href="preview.href"
+              :name="preview.name"
+              @close="preview = undefined"
+            />
+            <button
+              class="flex items-center gap-1 text-xs text-primary"
+              :title="t('attachments.title')"
+              data-testid="bug-files"
+              @click="expanded = !expanded"
+            >
+              <Paperclip :size="13" />{{ item.attachmentCount }}
+            </button>
+          </div>
         </div>
       </div>
     </td>

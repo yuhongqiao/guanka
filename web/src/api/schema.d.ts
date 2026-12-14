@@ -2494,6 +2494,7 @@ export interface components {
             dueOn?: string;
             duplicateOf?: string;
             id: string;
+            imageIds?: string[];
             kind: string;
             latestComment?: string;
             /** Format: int64 */
@@ -5922,7 +5923,9 @@ export interface operations {
     };
     "download-attachment": {
         parameters: {
-            query?: never;
+            query?: {
+                thumbnail?: boolean;
+            };
             header?: never;
             path: {
                 project: string;
@@ -6266,6 +6269,7 @@ export interface operations {
                 order?: string;
                 open?: string;
                 ledger?: boolean;
+                hasImage?: boolean;
                 limit?: string;
                 offset?: string;
             };
@@ -6348,6 +6352,7 @@ export interface operations {
                 order?: string;
                 open?: string;
                 ledger?: boolean;
+                hasImage?: boolean;
                 limit?: string;
                 offset?: string;
             };

@@ -33,7 +33,12 @@ WHERE project_id = sqlc.arg('project_id')
 ORDER BY number DESC;
 
 -- name: FilterBugs :many
-WITH ranked AS (
+WITH images AS NOT MATERIALIZED (
+    SELECT a.object_id, a.id, a.created_at
+    FROM attachment a
+    WHERE a.project_id = sqlc.arg(project_id) AND a.object_type = 'bug' AND a.deleted_at IS NULL
+      AND a.content_type IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif')
+), ranked AS (
     SELECT b.id, count(*) OVER () AS total, row_number() OVER (
         ORDER BY
             CASE WHEN sqlc.arg(sort_key)::text = 'severity' THEN b.severity * sqlc.arg(direction)::int END,
@@ -45,6 +50,7 @@ WITH ranked AS (
     FROM bug b
     WHERE b.project_id = sqlc.arg(project_id)
       AND (sqlc.arg(status)::text = '' OR b.status = sqlc.arg(status))
+      AND (NOT sqlc.arg(has_image)::boolean OR EXISTS (SELECT 1 FROM images i WHERE i.object_id = b.id))
       AND (NOT sqlc.arg(open_only)::boolean OR b.status <> 'closed')
       AND (sqlc.arg(severity)::int = 0 OR b.severity = sqlc.arg(severity))
       AND (sqlc.arg(priority)::int = 0 OR b.priority = sqlc.arg(priority))
@@ -69,7 +75,11 @@ SELECT sqlc.embed(b), p.total::bigint AS total,
        CASE WHEN sqlc.arg(ledger)::boolean THEN (
            SELECT count(*) FROM attachment a
            WHERE a.project_id = b.project_id AND a.object_type = 'bug' AND a.object_id = b.id AND a.deleted_at IS NULL
-       ) ELSE 0 END::bigint AS attachment_count
+       ) ELSE 0 END::bigint AS attachment_count,
+       CASE WHEN sqlc.arg(ledger)::boolean THEN ARRAY(
+           SELECT i.id::text FROM images i WHERE i.object_id = b.id
+           ORDER BY i.created_at DESC, i.id DESC LIMIT 3
+       ) ELSE '{}' END::text[] AS image_ids
 FROM ranked p
 JOIN bug b ON b.id = p.id AND b.project_id = sqlc.arg(project_id)
 WHERE p.position > sqlc.arg(page_offset)::int

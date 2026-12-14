@@ -25,6 +25,7 @@ type Bug struct {
 	StepsHTML       string    `json:"stepsHtml,omitempty"`
 	LatestComment   string    `json:"latestComment,omitempty"`
 	AttachmentCount int64     `json:"attachmentCount,omitempty"`
+	ImageIDs        []string  `json:"imageIds,omitempty"`
 	Severity        int       `json:"severity"`
 	Priority        int       `json:"priority"`
 	Kind            string    `json:"kind"`
@@ -91,6 +92,7 @@ type BugFilter struct {
 	Order       string
 	Open        bool
 	Ledger      bool
+	HasImage    bool
 	Limit       int
 	Offset      int
 }
@@ -603,6 +605,7 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 			out.Items[i].Steps = row.Bug.Steps
 			out.Items[i].LatestComment = row.LatestComment
 			out.Items[i].AttachmentCount = row.AttachmentCount
+			out.Items[i].ImageIDs = row.ImageIds
 		}
 		return nil
 	})
@@ -887,6 +890,7 @@ func cleanBugFilter(actor Actor, filter BugFilter) (storedb.FilterBugsParams, er
 		return query, err
 	}
 	query.Ledger = filter.Ledger
+	query.HasImage = filter.HasImage
 	query.Status, query.Kind, query.OpenOnly = status, kind, filter.Open
 	query.Severity, query.Priority = int32(severity), int32(priority)
 	query.VersionCode, query.ReqCode, query.Search = trim(filter.Version), trim(filter.Requirement), trim(filter.Search)
