@@ -84,6 +84,21 @@ describe('backlog page', () => {
       return url.includes('/rank')
     })
     expect(ranked).toBe(true)
+    const requests = fetchMock.mock.calls.map(
+      ([item]) => new URL(item instanceof Request ? item.url : String(item), 'http://localhost'),
+    )
+    expect(requests.filter((u) => u.pathname.endsWith('/backlog'))).toHaveLength(2)
+    expect(requests.filter((u) => u.pathname.endsWith('/members'))).toHaveLength(1)
+    expect(requests.filter((u) => u.pathname.endsWith('/reviews'))).toHaveLength(1)
+    expect(data.get('[role="tab"][aria-selected="true"]').text()).toBe('需求池')
+    await data
+      .findAll('[role="tab"]')
+      .find((b) => b.text() === '全部需求')!
+      .trigger('click')
+    await vi.waitFor(() =>
+      expect(data.get('[data-testid="shell-path"]').text()).toBe('/projects/shop/requirements'),
+    )
+    data.unmount()
   })
 
   it('asks for a reason before planning into a version that has passed the gate', async () => {

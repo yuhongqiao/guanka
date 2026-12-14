@@ -6,18 +6,31 @@ import { api, call } from '@/api/client'
 import SearchField from '@/components/SearchField.vue'
 import Select from '@/components/ui/select.vue'
 
-const props = defineProps<{ project: string; id: string; placeholder: string }>()
+const props = defineProps<{
+  project: string
+  id: string
+  placeholder: string
+  label?: string
+  version?: string
+}>()
 const code = defineModel<string>({ required: true })
 const { t } = useI18n()
 const search = ref('')
 const { data, error, refetch, isPending } = useQuery({
-  queryKey: computed(() => ['projects', props.project, 'requirements', 'bug-picker', search.value]),
+  queryKey: computed(() => [
+    'projects',
+    props.project,
+    'requirements',
+    'picker',
+    search.value,
+    props.version,
+  ]),
   queryFn: ({ signal }) =>
     call(
       api.GET('/api/projects/{project}/requirements', {
         params: {
           path: { project: props.project },
-          query: { q: search.value || undefined, limit: '20' },
+          query: { q: search.value || undefined, version: props.version || undefined, limit: '20' },
         },
         signal,
       }),
@@ -36,9 +49,15 @@ const items = computed(() => data.value?.items ?? [])
       :label="t('requirements.search')"
       @search="search = $event.trim()"
     />
-    <Select :id="id" v-model="code" :aria-label="t('bugs.requirement')">
+    <Select :id="id" v-model="code" :aria-label="label || t('bugs.requirement')">
       <option value="">{{ placeholder }}</option>
-      <option v-if="code && !items.some((item) => item.code === code)" :value="code">
+      <slot />
+      <option
+        v-if="
+          code && !(code === 'none' && $slots.default) && !items.some((item) => item.code === code)
+        "
+        :value="code"
+      >
         {{ code }}
       </option>
       <option v-for="item in items" :key="item.id" :value="item.code">

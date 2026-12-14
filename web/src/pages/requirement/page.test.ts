@@ -33,7 +33,7 @@ const requirement = {
   createdAt: '2026-11-28T00:00:00Z',
   updatedAt: '2026-11-28T00:00:00Z',
   children: [{ code: 'REQ-002', name: '退货补充', relation: 'supplement' }],
-  revisions: [{ body: '旧正文', acceptance: '', at: '2026-11-27T00:00:00Z' }],
+  revisions: [{ body: '旧正文', acceptance: '旧标准', at: '2026-11-27T00:00:00Z' }],
   deployments: [
     { environment: '测试环境', deployedAt: '2026-11-26T00:00:00Z', commit: 'abc1234' },
     { environment: '预发环境', deployedAt: '2026-11-27T00:00:00Z', commit: 'def5678' },
@@ -139,7 +139,15 @@ describe('requirement page', () => {
     expect(page.get('[data-testid="req-confirmed-at"]').text()).toContain('2026-11-28')
     expect(page.get('[data-testid="req-registered-at"]').text()).toContain('2026-11-28')
     expect(page.text()).toContain('REQ-002')
-    expect(page.text()).toContain('旧正文')
+    expect(page.find('[data-testid="revision"]').exists()).toBe(false)
+    await page
+      .findAll('[role="tab"]')
+      .find((b) => b.text().includes('修改历史'))!
+      .trigger('click')
+    const revision = page.get('[data-testid="revision"]')
+    expect(revision.text()).toContain('旧正文')
+    expect(revision.text()).toContain('旧标准')
+    expect(revision.text()).toContain('库存回滚')
     const deployed = page.get('[data-testid="req-deployed"]')
     const places = deployed.findAll('.block')
     expect(places).toHaveLength(2)

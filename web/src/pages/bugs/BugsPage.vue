@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { useQuery } from '@tanstack/vue-query'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import ActorName from '@/components/ActorName.vue'
@@ -18,292 +18,142 @@ import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
-import Dialog from '@/components/ui/dialog.vue'
-import Input from '@/components/ui/input.vue'
-import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
-import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import BugAction from './BugAction.vue'
+import { useListAddress, useProjectLists, useQuickEntry, saveCSV } from '@/lib/work-list'
+import { pagerState } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
 import { canReportBug, projectWritable } from '@/lib/phases'
-import { succeeded } from '@/lib/toast'
 
-type Member = components['schemas']['Member']
-
-const pageSize = 20
+type Bug = components['schemas']['Bug']
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
-const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
-const queryClient = useQueryClient()
-const project = computed(() => String(route.params.project ?? ''))
-const error = ref<unknown>(null)
+const project = computed(() => String(route.params.project))
+const error = ref<unknown>()
 const showCreate = ref(false)
-const showAssign = ref(false)
-const showResolve = ref(false)
 const createdId = ref('')
-const pickedCodes = ref<string[]>([])
-const assignTo = ref('')
-const resolution = ref('fixed')
-const duplicateOf = ref('')
-const offset = computed(() => listOffset(route.query.offset))
-const listQuery = computed(() => ({
-  search: queryText(route.query.q) || undefined,
-  status: queryText(route.query.status) || undefined,
-  severity: queryText(route.query.severity) || undefined,
-  priority: queryText(route.query.priority) || undefined,
-  kind: queryText(route.query.kind) || undefined,
-  assignee: queryText(route.query.assignee) || undefined,
-  reporter: queryText(route.query.reporter) || undefined,
-  version: queryText(route.query.version) || undefined,
-  requirement: queryText(route.query.requirement) || undefined,
-  sort: queryText(route.query.sort) || 'number',
-  order: queryText(route.query.order) || 'desc',
-  open: route.query.open === '1' ? 'true' : undefined,
-  limit: String(pageSize),
-  offset: String(offset.value),
-}))
-
+const more = ref(false)
+const action = ref('')
+const single = ref<Bug>()
+const {
+  filters,
+  query,
+  paging,
+  offset,
+  pageSize,
+  selected,
+  setQuery,
+  filtered,
+  clearFilters,
+  setOffset,
+  headerSort,
+  toggleSort,
+} = useListAddress(
+  [
+    'q',
+    'status',
+    'severity',
+    'priority',
+    'kind',
+    'assignee',
+    'reporter',
+    'version',
+    'requirement',
+    'open',
+  ],
+  'number',
+  'desc',
+)
+const { projectInfo, people, versions } = useProjectLists(
+  project,
+  computed(() => more.value || showCreate.value || action.value === 'assign'),
+  computed(() => more.value || showCreate.value),
+)
+const canCreate = computed(
+  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
+)
+useQuickEntry(['bug'], () => {
+  showCreate.value = true
+})
+const listQuery = computed(() => {
+  const { q, open } = filters.value
+  const rest: Record<string, string> = { ...query.value }
+  delete rest.q
+  delete rest.open
+  return { ...rest, search: q, open: open === '1' ? 'true' : undefined }
+})
 const {
   data: list,
   isPending,
   error: loadError,
   refetch,
 } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'bugs', 'list', listQuery.value]),
-  queryFn: () =>
+  queryKey: computed(() => [
+    'projects',
+    project.value,
+    'bugs',
+    'list',
+    listQuery.value,
+    paging.value,
+  ]),
+  queryFn: ({ signal }) =>
     call(
       api.GET('/api/projects/{project}/bugs', {
-        params: { path: { project: project.value }, query: listQuery.value },
+        params: {
+          path: { project: project.value },
+          query: { ...listQuery.value, ...paging.value },
+        },
+        signal,
       }),
     ),
 })
-
-const { data: versions } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'versions']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
-    ),
-})
-const { data: projectInfo } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'project']),
-  queryFn: () =>
-    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
-})
-const canCreate = computed(
-  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
-)
-const { data: members } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'members']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
-    ),
-})
-
-const people = computed(() =>
-  (members.value?.items ?? []).filter((item) => item.status === 'active'),
-)
 const rows = computed(() => list.value?.items ?? [])
-const pickedItems = computed(() =>
-  rows.value
-    .filter((bug) => pickedCodes.value.includes(bug.code))
-    .map((bug) => ({ code: bug.code, rowVersion: bug.rowVersion })),
-)
+watch(list, (page) => {
+  if (page && offset.value && !page.items.length && offset.value >= page.total)
+    setOffset(Math.max(0, Math.ceil(page.total / pageSize) - 1) * pageSize)
+})
+const picked = computed(() => rows.value.filter((b) => selected.value.includes(b.code)))
 const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
-
-function queryText(value: unknown) {
-  return typeof value === 'string' ? value : ''
-}
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  delete next.page
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(nextOffset: number) {
-  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
-}
-
-function currentSort() {
-  return activeSort(queryText(route.query.sort), queryText(route.query.order), 'number', 'desc')
-}
-
-function toggleSort(key: string) {
-  const current = currentSort()
-  setQuery(nextSort(current.sort, current.order, key))
-}
-
-function headerSort(key: string) {
-  const current = currentSort()
-  return ariaSort(current.sort, current.order, key)
-}
-
+const bugViews = computed(() =>
+  ['all', 'mine', 'reported', 'open', 'verify'].map((id) => ({ id, label: t(`bugs.${id}`) })),
+)
+const viewId = computed(() => {
+  const { assignee, reporter, status, open } = filters.value
+  if (assignee === 'me') return 'mine'
+  if (reporter === 'me') return 'reported'
+  if (status === 'resolved') return 'verify'
+  if (open === '1') return 'open'
+  return status ? '' : 'all'
+})
 function shortcut(name: string) {
-  if (name !== 'all' && name !== 'mine' && name !== 'reported' && name !== 'open') return
-  if (name === 'all') {
-    setQuery({
-      q: undefined,
-      assignee: undefined,
-      reporter: undefined,
-      open: undefined,
-      status: undefined,
-      severity: undefined,
-      priority: undefined,
-      kind: undefined,
-      version: undefined,
-      requirement: undefined,
-    })
-    return
-  }
+  if (name === 'all') return clearFilters()
   setQuery({
     assignee: name === 'mine' ? 'me' : undefined,
     reporter: name === 'reported' ? 'me' : undefined,
     open: name === 'open' ? '1' : undefined,
+    status: name === 'verify' ? 'resolved' : undefined,
   })
 }
-
-function shortcutOn(name: string) {
-  const assignee = queryText(route.query.assignee)
-  const reporter = queryText(route.query.reporter)
-  const open = route.query.open === '1'
-  if (name === 'mine') return assignee === 'me' && reporter === '' && !open
-  if (name === 'reported') return reporter === 'me' && assignee === '' && !open
-  if (name === 'open') return open && assignee === '' && reporter === ''
-  return assignee === '' && reporter === '' && !open && queryText(route.query.status) === ''
+function start(which: string, bug?: Bug) {
+  single.value = bug
+  action.value = which
 }
-
-const bugViews = computed(() =>
-  (['all', 'mine', 'reported', 'open'] as const).map((id) => ({ id, label: t(`bugs.${id}`) })),
-)
-const viewId = computed(() => {
-  for (const name of ['mine', 'reported', 'open', 'all'] as const) {
-    if (shortcutOn(name)) return name
-  }
-  return ''
-})
-const hasChips = computed(
-  () =>
-    queryText(route.query.status) !== '' ||
-    queryText(route.query.severity) !== '' ||
-    queryText(route.query.assignee) !== '',
-)
-const filtered = computed(
-  () =>
-    route.query.open === '1' ||
-    [
-      'q',
-      'status',
-      'severity',
-      'priority',
-      'kind',
-      'assignee',
-      'reporter',
-      'version',
-      'requirement',
-    ].some((key) => queryText(route.query[key]) !== ''),
-)
-
-function clearBugFilters() {
-  setQuery({
-    q: undefined,
-    status: undefined,
-    severity: undefined,
-    priority: undefined,
-    kind: undefined,
-    assignee: undefined,
-    version: undefined,
-    requirement: undefined,
-  })
-}
-
-function personValue(member: Member) {
-  if (member.kind === 'agent' && member.agentId) return member.agentId
-  return member.userId ?? ''
-}
-
-function party(value: string) {
-  if (value.startsWith('agent:')) return { agentId: value.slice(6) }
-  if (value.startsWith('user:')) return { userId: value.slice(5) }
-  return {}
-}
-
-function toggle(code: string, on: boolean) {
-  pickedCodes.value = on
-    ? [...pickedCodes.value, code]
-    : pickedCodes.value.filter((item) => item !== code)
-}
-
 async function download() {
   error.value = null
   try {
-    const file = await call(
-      api.GET('/api/projects/{project}/bugs-export', {
-        params: { path: { project: project.value }, query: listQuery.value },
-      }),
+    saveCSV(
+      await call(
+        api.GET('/api/projects/{project}/bugs-export', {
+          params: { path: { project: project.value }, query: listQuery.value },
+        }),
+      ),
     )
-    const blob = new Blob([file.body], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = file.filename
-    link.click()
-    URL.revokeObjectURL(link.href)
-  } catch (err) {
-    error.value = err
-  }
-}
-
-async function runAssign() {
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/bug-batches/assign', {
-        params: { path: { project: project.value } },
-        body: { items: pickedItems.value, ...party(assignTo.value) },
-      }),
-    )
-    pickedCodes.value = []
-    showAssign.value = false
-    succeeded(translate('actions.saved'))
-    await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
-  } catch (err) {
-    error.value = err
-  }
-}
-
-async function runResolve() {
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/bug-batches/resolve', {
-        params: { path: { project: project.value } },
-        body: {
-          items: pickedItems.value,
-          resolution: resolution.value,
-          duplicateOf: resolution.value === 'duplicate' ? duplicateOf.value : undefined,
-        },
-      }),
-    )
-    pickedCodes.value = []
-    showResolve.value = false
-    succeeded(translate('actions.saved'))
-    await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
   } catch (err) {
     error.value = err
   }
 }
 </script>
-
 <template>
   <ListPage
     :title="t('bugs.title')"
@@ -317,18 +167,18 @@ async function runResolve() {
       <Button v-if="canCreate" @click="showCreate = true">{{ t('bugs.create') }}</Button>
     </template>
     <template #filters>
-      <FilterBar :clearable="filtered" @clear="clearBugFilters">
+      <FilterBar v-model:expanded="more" :clearable="filtered" @clear="clearFilters">
         <SearchField
-          :model-value="queryText(route.query.q)"
+          :model-value="filters.q"
           :label="t('bugs.search')"
           testid="bug-search"
           @search="setQuery({ q: $event || undefined })"
         />
         <Select
-          :model-value="queryText(route.query.status)"
+          :model-value="filters.status"
           data-testid="filter-status"
           :aria-label="t('bugs.status')"
-          @update:model-value="setQuery({ status: $event || undefined })"
+          @update:model-value="setQuery({ status: $event || undefined, open: undefined })"
         >
           <option value="">{{ t('bugs.allStatus') }}</option>
           <option value="active">{{ t('bugs.statusValue.active') }}</option>
@@ -336,7 +186,7 @@ async function runResolve() {
           <option value="closed">{{ t('bugs.statusValue.closed') }}</option>
         </Select>
         <Select
-          :model-value="queryText(route.query.severity)"
+          :model-value="filters.severity"
           data-testid="filter-severity"
           :aria-label="t('bugs.severity')"
           @update:model-value="setQuery({ severity: $event || undefined })"
@@ -349,18 +199,22 @@ async function runResolve() {
         <template #more>
           <div class="grid gap-2">
             <Select
-              :model-value="queryText(route.query.assignee)"
+              :model-value="filters.assignee"
               :aria-label="t('bugs.assignee')"
               @update:model-value="setQuery({ assignee: $event || undefined })"
             >
               <option value="">{{ t('bugs.allAssignee') }}</option>
               <option value="me">{{ t('bugs.mine') }}</option>
-              <option v-for="member in people" :key="member.id" :value="personValue(member)">
+              <option
+                v-for="member in people"
+                :key="member.id"
+                :value="member.agentId || member.userId"
+              >
                 {{ member.name }}
               </option>
             </Select>
             <Select
-              :model-value="queryText(route.query.priority)"
+              :model-value="filters.priority"
               :aria-label="t('bugs.priority')"
               @update:model-value="setQuery({ priority: $event || undefined })"
             >
@@ -370,7 +224,7 @@ async function runResolve() {
               </option>
             </Select>
             <Select
-              :model-value="queryText(route.query.kind)"
+              :model-value="filters.kind"
               :aria-label="t('bugs.kind')"
               @update:model-value="setQuery({ kind: $event || undefined })"
             >
@@ -384,7 +238,7 @@ async function runResolve() {
               </option>
             </Select>
             <Select
-              :model-value="queryText(route.query.version)"
+              :model-value="filters.version"
               :aria-label="t('bugs.version')"
               @update:model-value="setQuery({ version: $event || undefined })"
             >
@@ -396,7 +250,7 @@ async function runResolve() {
             <RequirementPicker
               id="filter-requirement"
               :project="project"
-              :model-value="queryText(route.query.requirement)"
+              :model-value="filters.requirement ?? ''"
               :placeholder="t('bugs.allRequirement')"
               @update:model-value="setQuery({ requirement: $event || undefined })"
             />
@@ -404,40 +258,48 @@ async function runResolve() {
         </template>
       </FilterBar>
     </template>
-    <template v-if="hasChips" #chips>
+    <template v-if="filters.status || filters.severity || filters.assignee" #chips>
       <button
-        v-if="queryText(route.query.status)"
+        v-if="filters.status"
         type="button"
         class="chip"
         @click="setQuery({ status: undefined })"
       >
-        {{ t('bugs.status') }}={{ t(`bugs.statusValue.${queryText(route.query.status)}`) }} ✕
+        {{ t('bugs.status') }}={{ t(`bugs.statusValue.${filters.status}`) }} ✕
       </button>
       <button
-        v-if="queryText(route.query.severity)"
+        v-if="filters.severity"
         type="button"
         class="chip"
         @click="setQuery({ severity: undefined })"
       >
-        {{ t('bugs.severity') }}={{ queryText(route.query.severity) }} ✕
+        {{ t('bugs.severity') }}={{ filters.severity }} ✕
       </button>
       <button
-        v-if="queryText(route.query.assignee)"
+        v-if="filters.assignee"
         type="button"
         class="chip"
         @click="setQuery({ assignee: undefined })"
       >
-        {{ t('bugs.assignee') }}={{ queryText(route.query.assignee) }} ✕
+        {{ t('bugs.assignee') }}={{ filters.assignee }} ✕
       </button>
     </template>
-    <template v-if="canCreate && pickedItems.length" #batch>
-      <span class="text-sm">{{ t('bugs.selected', { count: pickedItems.length }) }}</span>
-      <Button variant="ghost" @click="showAssign = true">{{ t('bugs.batchAssign') }}</Button>
-      <Button variant="ghost" @click="showResolve = true">{{ t('bugs.batchResolve') }}</Button>
+    <template v-if="canCreate && picked.length" #batch>
+      <span class="text-sm">{{ t('bugs.selected', { count: picked.length }) }}</span>
+      <Button
+        v-if="picked.every((b) => b.allowedActions.includes('assign'))"
+        variant="ghost"
+        @click="start('assign')"
+        >{{ t('bugs.batchAssign') }}</Button
+      >
+      <Button
+        v-if="picked.every((b) => b.allowedActions.includes('resolve'))"
+        variant="ghost"
+        @click="start('resolve')"
+        >{{ t('bugs.batchResolve') }}</Button
+      >
     </template>
-    <Alert v-if="error && !showCreate && !showAssign && !showResolve">{{
-      plainError(translate, error)
-    }}</Alert>
+    <Alert v-if="error && !showCreate">{{ plainError(t, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>
@@ -448,7 +310,7 @@ async function runResolve() {
         }}</Button>
       </EmptyState>
       <div v-else class="overflow-x-auto" data-testid="bug-list">
-        <table class="list-table w-full text-sm">
+        <table class="list-table bug-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
               <th class="fit p-2"></th>
@@ -472,9 +334,16 @@ async function runResolve() {
               </SortHeader>
               <th class="fit p-2">{{ t('bugs.status') }}</th>
               <th class="fit p-2">{{ t('bugs.assignee') }}</th>
-              <th class="fit p-2">{{ t('bugs.reporter') }}</th>
+              <th v-if="viewId === 'verify'" class="fit p-2">{{ t('bugs.resolution') }}</th>
+              <th v-else class="fit p-2">{{ t('bugs.reporter') }}</th>
               <th class="fit p-2">{{ t('bugs.requirement') }}</th>
-              <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
+              <th v-if="viewId === 'verify'" class="fit p-2">{{ t('bugs.verify') }}</th>
+              <SortHeader
+                v-else
+                class="fit"
+                :order="headerSort('updated')"
+                @sort="toggleSort('updated')"
+              >
                 {{ t('bugs.updated') }}
               </SortHeader>
             </tr>
@@ -488,10 +357,15 @@ async function runResolve() {
             >
               <td class="fit p-2">
                 <input
+                  v-if="
+                    canCreate &&
+                    (item.allowedActions?.includes('assign') ||
+                      item.allowedActions?.includes('resolve'))
+                  "
+                  v-model="selected"
                   type="checkbox"
-                  :checked="pickedCodes.includes(item.code)"
+                  :value="item.code"
                   :aria-label="item.code"
-                  @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
                 />
               </td>
               <td class="fit p-2">
@@ -502,20 +376,25 @@ async function runResolve() {
                 >
               </td>
               <td class="primary p-2">
-                <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+                <RouterLink
+                  class="cell-clip quiet-link hover:text-primary"
+                  :to="`/projects/${project}/bugs/${item.code}`"
+                  :title="item.title"
+                  >{{ item.title }}</RouterLink
+                >
               </td>
               <td class="fit p-2">
                 <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
                 {{ t(`bugs.severityLevel.${item.severity}`) }}
               </td>
-              <td class="fit p-2">{{ item.priority }}</td>
+              <td class="fit p-2"><span class="md:hidden">P</span>{{ item.priority }}</td>
               <td class="fit p-2">
                 <span class="status" :data-status="item.status">
                   <StatusIcon :status="item.status" />
                   {{ t(`bugs.statusValue.${item.status}`) }}
                 </span>
               </td>
-              <td class="fit p-2">
+              <td class="fit p-2 max-md:ml-auto">
                 <ActorName
                   v-if="item.assigneeName"
                   :name="item.assigneeName"
@@ -523,7 +402,10 @@ async function runResolve() {
                   :owner="item.assigneeOwner"
                 />
               </td>
-              <td class="fit p-2">
+              <td v-if="viewId === 'verify'" class="fit p-2">
+                {{ item.resolution ? t(`bugs.resolutionValue.${item.resolution}`) : '—' }}
+              </td>
+              <td v-else class="fit p-2 max-md:hidden">
                 <ActorName
                   v-if="item.reporterName"
                   :name="item.reporterName"
@@ -540,7 +422,27 @@ async function runResolve() {
                   {{ item.requirement }}
                 </RouterLink>
               </td>
-              <td class="fit p-2">
+              <td
+                v-if="viewId === 'verify'"
+                class="fit p-2 max-md:ml-auto max-md:flex max-md:gap-3"
+              >
+                <button
+                  v-if="item.allowedActions?.includes('close')"
+                  data-testid="verify-bug"
+                  class="mr-2 text-primary hover:underline max-md:min-h-10"
+                  @click="start('close', item)"
+                >
+                  {{ t('bug.close') }}
+                </button>
+                <button
+                  v-if="item.allowedActions?.includes('reactivate')"
+                  class="text-muted hover:text-primary max-md:min-h-10"
+                  @click="start('reactivate', item)"
+                >
+                  {{ t('bug.reactivate') }}
+                </button>
+              </td>
+              <td v-else class="fit p-2 max-md:ml-auto max-md:text-muted">
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
               </td>
             </tr>
@@ -565,61 +467,18 @@ async function runResolve() {
     :project="project"
     :people="people"
     :versions="versions?.items ?? []"
-    :initial-version="queryText(route.query.version)"
-    :initial-requirement="queryText(route.query.requirement)"
+    :initial-version="filters.version"
+    :initial-requirement="filters.requirement"
     @created="createdId = $event"
   />
 
-  <Dialog :open="showAssign" :title="t('bugs.batchAssign')" @close="showAssign = false">
-    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-    <Label class="sr-only" for="assign-person">{{ t('bugs.assignee') }}</Label>
-    <Select id="assign-person" v-model="assignTo" class="mt-3" data-testid="assign-person">
-      <option value="">{{ t('states.notSet') }}</option>
-      <option
-        v-for="member in people"
-        :key="member.id"
-        :value="`${member.kind === 'agent' ? 'agent' : 'user'}:${personValue(member)}`"
-      >
-        {{ member.name }}
-      </option>
-    </Select>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showAssign = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button @click="runAssign">{{ t('bugs.save') }}</Button>
-    </template>
-  </Dialog>
-
-  <Dialog :open="showResolve" :title="t('bugs.batchResolve')" @close="showResolve = false">
-    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-    <Label class="sr-only" for="resolve-kind">{{ t('bugs.batchResolve') }}</Label>
-    <Select id="resolve-kind" v-model="resolution" class="mt-3" data-testid="resolve-kind">
-      <option
-        v-for="item in [
-          'fixed',
-          'wontfix',
-          'duplicate',
-          'by_design',
-          'not_repro',
-          'deferred',
-          'external',
-        ]"
-        :key="item"
-        :value="item"
-      >
-        {{ t(`bugs.resolutionValue.${item}`) }}
-      </option>
-    </Select>
-    <Label v-if="resolution === 'duplicate'" class="mt-3" for="bug-duplicate">
-      {{ t('bugs.duplicate') }}
-      <Input id="bug-duplicate" v-model="duplicateOf" />
-    </Label>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showResolve = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button @click="runResolve">{{ t('bugs.save') }}</Button>
-    </template>
-  </Dialog>
+  <BugAction
+    v-if="action"
+    v-model="action"
+    :project="project"
+    :items="single ? [single] : picked"
+    :batch="!single"
+    :people="people"
+    @saved="selected = []"
+  />
 </template>

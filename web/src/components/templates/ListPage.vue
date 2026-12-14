@@ -19,13 +19,17 @@ defineEmits<{ 'update:view': [string] }>()
         <slot name="actions" />
       </div>
     </header>
-    <div v-if="views?.length" class="flex gap-4 border-b border-line" role="tablist">
+    <div
+      v-if="views?.length"
+      class="flex gap-3 overflow-x-auto border-b border-line sm:gap-4"
+      role="tablist"
+    >
       <button
         v-for="item in views"
         :key="item.id"
         type="button"
         role="tab"
-        class="border-b-2 px-1 pb-2 text-sm"
+        class="shrink-0 border-b-2 px-1 pb-2 text-sm hover:text-primary"
         :class="
           view === item.id
             ? 'border-primary font-medium text-primary'

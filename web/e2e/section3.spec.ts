@@ -569,7 +569,9 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
         content: picture.toString('base64'),
       })
 
-      await side(pm).getByRole('link', { name: '需求池', exact: true }).click()
+      await side(pm).getByRole('link', { name: '需求', exact: true }).click()
+      await pm.getByRole('tab', { name: '需求池', exact: true }).click()
+      await expect(pm.getByRole('button', { name: '下移', exact: true }).first()).toBeVisible()
       const pool = pm.locator('tbody')
       await expect(pool.locator('tr').first().getByRole('link')).toHaveText('REQ-001')
       await pool.locator('tr').first().getByRole('button', { name: '下移', exact: true }).click()

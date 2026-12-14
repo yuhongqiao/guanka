@@ -66,7 +66,17 @@ const rules: Record<string, Rule> = {
     ],
   },
   'bugs.{}': {
-    values: ['all', 'mine', 'reported', 'open', 'environment', 'steps', 'expected', 'actual'],
+    values: [
+      'all',
+      'mine',
+      'reported',
+      'open',
+      'verify',
+      'environment',
+      'steps',
+      'expected',
+      'actual',
+    ],
   },
   'bugs.kindValue.{}': {
     values: ['code', 'design', 'config', 'performance', 'security', 'other'],

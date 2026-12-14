@@ -11,6 +11,31 @@ afterEach(() => {
 })
 
 describe('shell', () => {
+  it.each([
+    ['manager', 'active', 5],
+    ['business', 'active', 1],
+    ['guest', 'active', 0],
+    ['developer', 'paused', 0],
+    ['tester', 'closed', 0],
+  ] as const)('limits quick entry for %s in %s projects', async (myRole, status, count) => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole, status })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.find('h1').exists()).toBe(true))
+    await flushPromises()
+    const open = wrapper.find('[data-testid="new-item"]')
+    expect(open.exists()).toBe(count > 0)
+    expect(wrapper.findAll('[data-kind]')).toHaveLength(0)
+    if (count) {
+      await open.trigger('click')
+      await vi.waitFor(() => expect(wrapper.findAll('[data-kind]')).toHaveLength(count))
+      expect(wrapper.get('[data-kind="bug"]').text()).toContain('缺陷')
+    }
+    wrapper.unmount()
+  })
   it('shows the menu, hides organization for a non-admin, and jumps to a requirement code', async () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json({ ...me, isAdmin: false })
@@ -95,7 +120,7 @@ describe('shell', () => {
     const back = card.get('a.go-person')
     expect(back.attributes('href')).toBe('/projects')
     expect(back.text()).toContain('回到项目列表')
-    expect(missing.text()).not.toContain('需求池')
+    expect(missing.find('a[href="/projects/shop/requirements"]').exists()).toBe(false)
     expect(missing.text()).not.toContain('重试')
     expect(missing.text()).toContain('选择项目')
     missing.unmount()
@@ -112,7 +137,8 @@ describe('shell', () => {
     const failed = await mountApp('/projects/shop')
     await vi.waitFor(() => expect(failed.text()).toContain('重试'))
     expect(failed.find('[data-testid="project-missing"]').exists()).toBe(false)
-    expect(failed.text()).toContain('需求池')
+    expect(failed.find('a[href="/projects/shop/requirements"]').exists()).toBe(true)
+    expect(failed.find('a[href="/projects/shop/backlog"]').exists()).toBe(false)
     failed.unmount()
   })
 

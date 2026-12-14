@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, reactive, watch } from 'vue'
+import { computed, reactive, watch, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
+import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
 import IntakeSheet from '@/components/IntakeSheet.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
@@ -18,6 +19,7 @@ const props = defineProps<{
   versions: components['schemas']['Version'][]
   initialVersion?: string
   manager: boolean
+  mode?: string
 }>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ registered: [code: string] }>()
@@ -41,7 +43,17 @@ const humans = computed(() =>
 const versions = computed(() => props.versions.filter((v) => v.status !== 'closed'))
 const fresh = computed(() => versions.value.filter((v) => !v.requirementPassed))
 const sources = ['contract', 'meeting', 'chat', 'email', 'verbal', 'other', 'import']
+const change = computed(() => props.mode === 'change')
+const improvement = computed(() => props.mode === 'improvement')
+const title = computed(() =>
+  change.value
+    ? t('requirement.addChange')
+    : improvement.value
+      ? t('requirements.improve')
+      : t('board.register'),
+)
 const blank = {
+  related: '',
   name: '',
   body: '',
   acceptance: '',
@@ -53,7 +65,9 @@ const blank = {
   place: '',
 }
 const form = reactive({ ...blank, version: '', source: '', raisedBy: '', ownerId: '' })
+const affected = ref<string[]>([])
 function reset(keepContext: boolean) {
+  affected.value = []
   Object.assign(form, blank)
   if (!keepContext)
     Object.assign(form, {
@@ -71,9 +85,20 @@ watch(
     form.place = ''
   },
 )
+watch(versions, (items, previous) => {
+  if (
+    open.value &&
+    props.initialVersion &&
+    !form.version &&
+    !previous.length &&
+    items.some((v) => v.code === props.initialVersion)
+  )
+    form.version = props.initialVersion
+})
 const version = computed(() => versions.value.find((v) => v.code === form.version))
 const passed = computed(() => version.value?.requirementPassed)
 const ready = computed(() => {
+  if (change.value && (!form.related || !affected.value.length)) return false
   if (!form.name.trim() || (form.version && !version.value)) return false
   if (!passed.value) return true
   if (form.join === 'change') return props.manager && !!form.reason.trim()
@@ -95,7 +120,12 @@ function register() {
     api.POST('/api/projects/{project}/requirements', {
       params: { path: { project: props.project } },
       body: {
-        name: form.name.trim(),
+        name: improvement.value
+          ? t('requirements.improvementTitle', { name: form.name.trim() })
+          : form.name.trim(),
+        ...(change.value
+          ? { related: form.related, relation: 'change', affectedDocs: affected.value }
+          : {}),
         priority: form.priority,
         ...(target ? { version: target } : { pool: true }),
         join,
@@ -119,7 +149,7 @@ function register() {
     v-model="open"
     :project="project"
     kind="requirement"
-    :title="t('board.register')"
+    :title="title"
     :ready="ready"
     :create="register"
     @registered="emit('registered', $event)"
@@ -130,6 +160,40 @@ function register() {
         >{{ t('board.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
       >
       <Input id="req-name" v-model="form.name" required :placeholder="t('requirements.nameHint')" />
+    </div>
+    <div v-if="change" class="space-y-2 rounded-md bg-canvas p-3 text-sm">
+      <Label for="req-origin">{{ t('requirements.origin') }}</Label>
+      <RequirementPicker
+        id="req-origin"
+        v-model="form.related"
+        :label="t('requirements.origin')"
+        :placeholder="t('scope.choose')"
+        :project="project"
+        @update:model-value="markEdited"
+      />
+      <fieldset class="flex flex-wrap gap-x-3 gap-y-1">
+        <legend class="mb-1">{{ t('requirement.affected') }}</legend>
+        <label
+          v-for="doc in ['requirements', 'prototype', 'design', 'test_plan', 'none']"
+          :key="doc"
+          class="inline-flex items-center gap-1"
+        >
+          <input
+            v-model="affected"
+            type="checkbox"
+            :value="doc"
+            @change="
+              affected =
+                doc === 'none'
+                  ? affected.includes('none')
+                    ? ['none']
+                    : []
+                  : affected.filter((k) => k !== 'none')
+            "
+          />
+          {{ doc === 'none' ? t('requirement.affectedNone') : t(`master-docs.kind.${doc}`) }}
+        </label>
+      </fieldset>
     </div>
     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
       <div class="col-span-2 space-y-1 sm:col-span-1">
@@ -208,7 +272,13 @@ function register() {
         id="req-body"
         v-model="form.body"
         rows="4"
-        :placeholder="t('requirements.bodyHint')"
+        :placeholder="
+          change
+            ? t('requirements.changeHint')
+            : improvement
+              ? t('requirements.improvementHint')
+              : t('requirements.bodyHint')
+        "
       />
     </div>
     <div class="space-y-1">

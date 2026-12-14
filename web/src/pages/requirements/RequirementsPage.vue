@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import MoveRequirements from './MoveRequirements.vue'
 import RequirementIntake from '@/components/RequirementIntake.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ListPager from '@/components/ListPager.vue'
@@ -14,15 +15,13 @@ import ListPage from '@/components/templates/ListPage.vue'
 import PhaseMark from '@/components/templates/PhaseMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
-import Dialog from '@/components/ui/dialog.vue'
-import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
-import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { pagerState } from '@/lib/list-query'
+import { useListAddress, useProjectLists, saveCSV, useQuickEntry } from '@/lib/work-list'
 import { succeeded } from '@/lib/toast'
-import { PHASES, canWork, projectWritable } from '@/lib/phases'
+import { PHASES, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,186 +30,57 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
-const showMove = ref(false)
 const showRegister = ref(false)
-const selected = ref<string[]>([])
-const target = ref('')
-const moveReason = ref('')
+const mode = ref('requirement')
+function register(kind = 'requirement') {
+  mode.value = kind
+  showRegister.value = true
+}
+useQuickEntry(['requirement', 'improvement', 'change'], register)
+const { projectInfo, worker, versions, people } = useProjectLists(project)
+const humans = computed(() => people.value.filter((m) => m.kind === 'human'))
 const startNote = ref('')
-const pageSize = 20
-
-function queryText(value: unknown) {
-  return typeof value === 'string' ? value : ''
-}
-
-const filters = computed(() => ({
-  q: queryText(route.query.q),
-  version: queryText(route.query.version),
-  phase: queryText(route.query.phase),
-  priority: queryText(route.query.priority),
-  ownerId: queryText(route.query.ownerId),
-  sort: queryText(route.query.sort),
-  order: queryText(route.query.order) === 'desc' ? 'desc' : 'asc',
-}))
-const offset = computed(() => listOffset(route.query.offset))
-const filtered = computed(
-  () =>
-    filters.value.q !== '' ||
-    filters.value.version !== '' ||
-    filters.value.phase !== '' ||
-    filters.value.priority !== '' ||
-    filters.value.ownerId !== '',
-)
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function clearFilters() {
-  setQuery({
-    q: undefined,
-    version: undefined,
-    phase: undefined,
-    priority: undefined,
-    ownerId: undefined,
-  })
-}
-
-function toggleSort(key: string) {
-  setQuery(nextSort(filters.value.sort, queryText(route.query.order), key))
-}
-
-function headerSort(key: string) {
-  return ariaSort(filters.value.sort, queryText(route.query.order), key)
-}
-
-function setOffset(next: number) {
-  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
-}
-
-const { data: projectInfo } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'project']),
-  queryFn: () =>
-    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
-})
+const {
+  filters,
+  filtered,
+  query,
+  paging,
+  pageSize,
+  offset,
+  selected,
+  setQuery,
+  clearFilters,
+  setOffset,
+  toggleSort,
+  headerSort,
+} = useListAddress(['q', 'version', 'phase', 'priority', 'ownerId'])
 const {
   data: page,
   isPending,
   error: loadError,
   refetch,
 } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'requirements', route.query]),
-  queryFn: () =>
+  queryKey: computed(() => [
+    'projects',
+    project.value,
+    'requirements',
+    'list',
+    query.value,
+    paging.value,
+  ]),
+  queryFn: ({ signal }) =>
     call(
       api.GET('/api/projects/{project}/requirements', {
-        params: {
-          path: { project: project.value },
-          query: {
-            q: filters.value.q || undefined,
-            version: filters.value.version || undefined,
-            phase: filters.value.phase || undefined,
-            priority: filters.value.priority || undefined,
-            ownerId: filters.value.ownerId || undefined,
-            sort: filters.value.sort || undefined,
-            order: filters.value.sort ? filters.value.order : undefined,
-            limit: String(pageSize),
-            offset: offset.value ? String(offset.value) : undefined,
-          },
-        },
+        params: { path: { project: project.value }, query: { ...query.value, ...paging.value } },
+        signal,
       }),
     ),
 })
-const { data: versions } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'versions']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
-    ),
-})
-const { data: members } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'members']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
-    ),
-})
-
-const worker = computed(
-  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
-)
-const openVersions = computed(() =>
-  (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
-)
-const humans = computed(() =>
-  (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
-)
 const items = computed(() => page.value?.items ?? [])
 const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
-
-function versionPassed(code: string) {
-  if (!code) return false
-  return (versions.value?.items ?? []).some((item) => item.code === code && item.requirementPassed)
-}
-
-const moveNeedsReason = computed(() => {
-  const leaving = items.value.some(
-    (item) => selected.value.includes(item.code) && versionPassed(item.version),
-  )
-  return leaving || versionPassed(target.value)
-})
-
-function ownerName(id?: string) {
-  return humans.value.find((item) => item.userId === id)?.name ?? ''
-}
-
+const owners = computed(() => new Map(humans.value.map((m) => [m.userId, m.name])))
 function phaseStatus(item: (typeof items.value)[number], phase: string) {
   return item.phases.find((row) => row.phase === phase)?.status ?? 'not_started'
-}
-
-function toggle(code: string, on: boolean) {
-  selected.value = on ? [...selected.value, code] : selected.value.filter((item) => item !== code)
-}
-
-async function refresh() {
-  await queryClient.invalidateQueries({ queryKey: ['projects', project.value] })
-}
-
-function openMove() {
-  moveReason.value = ''
-  error.value = null
-  showMove.value = true
-}
-
-async function move() {
-  if (moveNeedsReason.value && moveReason.value.trim() === '') return
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/requirements/batch-move', {
-        params: { path: { project: project.value } },
-        body: {
-          codes: selected.value,
-          ...(target.value ? { version: target.value } : {}),
-          ...(moveNeedsReason.value ? { reason: moveReason.value.trim() } : {}),
-        },
-      }),
-    )
-    showMove.value = false
-    selected.value = []
-    succeeded(translate('done.moved'))
-    await refresh()
-  } catch (err) {
-    error.value = err
-  }
 }
 
 function startFailureLine(item: { code: string; error: string; status?: string }) {
@@ -240,7 +110,11 @@ async function startNext() {
     } else {
       selected.value = []
     }
-    await refresh()
+    await queryClient.invalidateQueries({
+      queryKey: ['projects', project.value],
+      predicate: (q) =>
+        ['requirements', 'board', 'activity', 'requirement'].includes(String(q.queryKey[2])),
+    })
   } catch (err) {
     error.value = err
   }
@@ -253,22 +127,11 @@ async function download() {
       api.GET('/api/projects/{project}/requirements-export', {
         params: {
           path: { project: project.value },
-          query: {
-            q: filters.value.q || undefined,
-            version: filters.value.version || undefined,
-            phase: filters.value.phase || undefined,
-            priority: filters.value.priority || undefined,
-            ownerId: filters.value.ownerId || undefined,
-          },
+          query: filters.value,
         },
       }),
     )
-    const blob = new Blob([file.body], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = file.filename
-    link.click()
-    URL.revokeObjectURL(link.href)
+    saveCSV(file)
   } catch (err) {
     error.value = err
   }
@@ -276,9 +139,18 @@ async function download() {
 </script>
 
 <template>
-  <ListPage :title="t('requirements.title')" :total="page?.total">
+  <ListPage
+    :title="t('requirements.title')"
+    :total="page?.total"
+    :views="[
+      { id: 'all', label: t('requirements.allItems') },
+      { id: 'pool', label: t('backlog.title') },
+    ]"
+    view="all"
+    @update:view="$event === 'pool' && router.push({ name: 'backlog', params: { project } })"
+  >
     <template #actions>
-      <Button v-if="worker" @click="showRegister = true">{{ t('board.register') }}</Button>
+      <Button v-if="worker" @click="register()">{{ t('board.register') }}</Button>
       <Button variant="ghost" @click="download">{{ t('requirements.export') }}</Button>
     </template>
     <template #filters>
@@ -289,7 +161,8 @@ async function download() {
           @search="setQuery({ q: $event || undefined })"
         />
         <Select
-          :model-value="filters.version"
+          :model-value="filters.version ?? ''"
+          :aria-label="t('requirements.version')"
           name="version"
           @update:model-value="setQuery({ version: $event || undefined })"
         >
@@ -300,6 +173,7 @@ async function download() {
         </Select>
         <Select
           :model-value="filters.phase"
+          :aria-label="t('requirements.phase')"
           name="phase"
           @update:model-value="setQuery({ phase: $event || undefined })"
         >
@@ -337,7 +211,7 @@ async function download() {
         {{ filters.q }} ✕
       </button>
       <button
-        v-if="filters.version"
+        v-if="filters.version ?? ''"
         type="button"
         class="chip"
         @click="setQuery({ version: undefined })"
@@ -366,15 +240,20 @@ async function download() {
         class="chip"
         @click="setQuery({ ownerId: undefined })"
       >
-        {{ ownerName(filters.ownerId) || filters.ownerId }} ✕
+        {{ owners.get(filters.ownerId) || filters.ownerId }} ✕
       </button>
     </template>
     <template v-if="worker && selected.length" #batch>
       <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
       <Button variant="ghost" @click="startNext">{{ t('scope.startNext') }}</Button>
-      <Button variant="ghost" @click="openMove">{{ t('requirements.move') }}</Button>
+      <MoveRequirements
+        v-model="selected"
+        :project="project"
+        :versions="versions?.items ?? []"
+        :items="items"
+      />
     </template>
-    <Alert v-if="error && !showMove && !showRegister">{{ plainError(translate, error) }}</Alert>
+    <Alert v-if="error && !showRegister">{{ plainError(translate, error) }}</Alert>
     <Alert v-if="startNote" data-testid="start-next-failed">{{ startNote }}</Alert>
     <AsyncState
       :pending="isPending"
@@ -385,12 +264,14 @@ async function download() {
       <template #empty>
         <p>
           {{
-            projectWritable(projectInfo?.status)
-              ? t('requirements.empty')
-              : t('requirements.emptyQuiet')
+            filtered
+              ? t('requirements.noMatch')
+              : projectWritable(projectInfo?.status)
+                ? t('requirements.empty')
+                : t('requirements.emptyQuiet')
           }}
         </p>
-        <Button v-if="worker" @click="showRegister = true">{{ t('board.register') }}</Button>
+        <Button v-if="worker" @click="register()">{{ t('board.register') }}</Button>
       </template>
       <div class="overflow-x-auto rounded-lg border bg-white">
         <table class="list-table w-full text-sm">
@@ -437,10 +318,10 @@ async function download() {
             <tr v-for="item in items" :key="item.code" class="border-b">
               <td class="fit p-2">
                 <input
+                  v-model="selected"
                   type="checkbox"
                   :aria-label="item.code"
-                  :checked="selected.includes(item.code)"
-                  @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
+                  :value="item.code"
                 />
               </td>
               <td class="fit p-2">
@@ -452,7 +333,12 @@ async function download() {
                 </RouterLink>
               </td>
               <td class="primary p-2">
-                <span class="cell-clip" :title="item.name">{{ item.name }}</span>
+                <RouterLink
+                  class="cell-clip quiet-link hover:text-primary"
+                  :to="`/projects/${project}/requirements/${item.code}`"
+                  :title="item.name"
+                  >{{ item.name }}</RouterLink
+                >
               </td>
               <td class="fit p-2">{{ item.version || t('requirements.pool') }}</td>
               <td class="fit p-2">
@@ -462,7 +348,7 @@ async function download() {
                 <PhaseMark :status="phaseStatus(item, phase)" :label="t(`phase.${phase}`)" />
               </td>
               <td class="fit p-2">{{ t(`priority.${item.priority}`) }}</td>
-              <td class="fit p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
+              <td class="fit p-2">{{ owners.get(item.ownerId) || t('states.none') }}</td>
               <td class="fit p-2">{{ item.taskCount }}</td>
               <td class="fit p-2">
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
@@ -480,41 +366,16 @@ async function download() {
         @update:offset="setOffset"
       />
     </template>
-    <Dialog :open="showMove" :title="t('requirements.move')" @close="showMove = false">
-      <form id="move-requirements" class="space-y-3" @submit.prevent="move">
-        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-        <Label for="move-version">{{ t('requirements.version') }}</Label>
-        <Select id="move-version" v-model="target">
-          <option value="">{{ t('requirements.pool') }}</option>
-          <option v-for="item in openVersions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-        <template v-if="moveNeedsReason">
-          <Label for="move-reason">{{ t('scope.reason') }}</Label>
-          <Textarea id="move-reason" v-model="moveReason" rows="2" />
-        </template>
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="showMove = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button
-          type="submit"
-          form="move-requirements"
-          :disabled="moveNeedsReason && moveReason.trim() === ''"
-          >{{ t('requirements.move') }}</Button
-        >
-      </template>
-    </Dialog>
-    <RequirementIntake
-      v-if="worker"
-      :key="project"
-      v-model="showRegister"
-      :project="project"
-      :manager="projectInfo?.myRole === 'manager'"
-      :versions="versions?.items ?? []"
-      :initial-version="filters.version"
-    />
+    <KeepAlive :key="project"
+      ><RequirementIntake
+        v-if="worker"
+        :key="mode"
+        v-model="showRegister"
+        :mode="mode"
+        :project="project"
+        :manager="projectInfo?.myRole === 'manager'"
+        :versions="versions?.items ?? []"
+        :initial-version="filters.version ?? ''"
+    /></KeepAlive>
   </ListPage>
 </template>

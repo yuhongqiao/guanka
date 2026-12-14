@@ -330,6 +330,18 @@ const primary = computed(() => {
   if (phase.allowedActions.includes('create_task')) return 'task'
   return ''
 })
+const revisionIndex = ref(0)
+const comparison = computed(() => {
+  const row = detail.value
+  if (!row?.revisions.length) return
+  const index = Math.max(0, row.revisions.length - 1 - revisionIndex.value)
+  const before = row.revisions[index]!
+  const after = row.revisions[index + 1] ?? row
+  return [
+    { label: t('requirement.body'), before: before.body, after: after.body },
+    { label: t('requirement.acceptance'), before: before.acceptance, after: after.acceptance },
+  ].filter((field) => field.before !== field.after)
+})
 const tabs = computed(() => [
   { id: 'summary', label: t('requirement.overview') },
   { id: 'tasks', label: `${t('requirement.tasks')} ${tasks.value?.total ?? 0}` },
@@ -1088,15 +1100,42 @@ async function addComment() {
           @send="addComment"
         />
       </div>
-      <div v-show="tab === 'history'" class="space-y-2">
-        <article
-          v-for="(revision, index) in detail.revisions"
-          :key="index"
-          class="rounded-lg border border-line p-3 text-sm"
-        >
-          <p class="text-muted">{{ revision.at }}</p>
-          <p class="whitespace-pre-wrap">{{ revision.body }}</p>
-        </article>
+      <div v-if="tab === 'history'" class="space-y-4" data-testid="revision">
+        <template v-if="comparison">
+          <label class="flex flex-wrap items-center gap-2 text-sm font-medium">
+            {{ t('requirement.history') }}
+            <select
+              v-model="revisionIndex"
+              class="max-w-full rounded-md border bg-white px-2 py-1.5"
+            >
+              <option
+                v-for="(revision, i) in [...detail.revisions].reverse()"
+                :key="revision.at"
+                :value="i"
+              >
+                V{{ detail.revisions.length - i }} → V{{ detail.revisions.length - i + 1 }} ·
+                {{ new Date(revision.at).toLocaleString() }}
+              </option>
+            </select>
+          </label>
+          <section
+            v-for="field in comparison"
+            :key="field.label"
+            class="border-t border-line pt-3 text-sm"
+          >
+            <h3 class="mb-2 font-semibold">{{ field.label }}</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="min-w-0 border-l-2 border-danger pl-3">
+                <p class="mb-1 text-xs text-muted">{{ t('requirement.before') }}</p>
+                <p class="whitespace-pre-wrap break-words">{{ field.before || '—' }}</p>
+              </div>
+              <div class="min-w-0 border-l-2 border-success pl-3">
+                <p class="mb-1 text-xs text-muted">{{ t('requirement.after') }}</p>
+                <p class="whitespace-pre-wrap break-words">{{ field.after || '—' }}</p>
+              </div>
+            </div>
+          </section>
+        </template>
         <p v-if="detail.revisions.length === 0" class="text-sm text-muted">
           {{ t('requirement.emptyHistory') }}
         </p>

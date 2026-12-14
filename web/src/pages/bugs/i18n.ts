@@ -14,6 +14,7 @@ const messages: LocaleMessages = {
     mine: '指派给我',
     reported: '我报告的',
     open: '未关闭',
+    verify: '待复核',
     openMine: '指派给我的缺陷 {count}',
     status: '状态',
     severity: '严重程度',
@@ -81,6 +82,7 @@ const messages: LocaleMessages = {
     },
   },
   en: {
+    verify: 'To verify',
     title: 'Bugs',
     name: 'Title',
     empty: 'Bugs live here. Report one when you find it.',

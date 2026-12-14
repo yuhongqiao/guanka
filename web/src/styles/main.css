@@ -287,6 +287,21 @@ summary::-webkit-details-marker {
   padding: 0 1.25rem;
 }
 
+@media (max-width: 767px) {
+  .app-toolbar {
+    gap: 0.35rem;
+    padding: 0 0.55rem;
+  }
+  .app-toolbar .lookup {
+    width: clamp(3rem, 18vw, 9rem);
+  }
+  .app-toolbar .menu-trigger {
+    padding-inline: 0.25rem;
+  }
+  .app-toolbar .brand {
+    gap: 0;
+  }
+}
 .app-main {
   grid-area: main;
   min-width: 0;
@@ -653,6 +668,50 @@ summary::-webkit-details-marker {
 .app-main table.list-table th.fit,
 .app-main table.list-table td.fit {
   white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .app-main .bug-table,
+  .bug-table thead,
+  .bug-table tbody {
+    display: block;
+  }
+
+  .bug-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    padding: 0.75rem;
+    background: white;
+  }
+
+  .app-main .bug-table :is(th, td) {
+    height: auto;
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .bug-table thead tr {
+    padding-block: 0.5rem;
+  }
+
+  .bug-table th:not(:has(button)),
+  .bug-table td:empty {
+    display: none;
+  }
+
+  .bug-table .primary {
+    min-width: 7rem;
+    flex: 1 1 60%;
+    font-weight: 600;
+  }
+
+  .bug-table .cell-clip {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
 }
 
 /* Selected segmented controls: project cards/table and the burndown metric. */
@@ -1631,6 +1690,11 @@ input[type='radio'] {
   min-width: 0;
 }
 
+.page-frame.page-enter-active:has([data-overlay]) {
+  opacity: 1;
+  transition: none;
+}
+
 .page-enter-active,
 .fade-enter-active,
 .fade-leave-active {
@@ -1778,6 +1842,15 @@ input[type='radio'] {
   right: 16px;
   display: grid;
   gap: 0.5rem;
+  pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .toast-stack {
+    top: auto;
+    bottom: 5rem;
+    max-width: calc(100% - 32px);
+  }
 }
 
 .toast {
@@ -1793,6 +1866,7 @@ input[type='radio'] {
 }
 
 .toast-undo {
+  pointer-events: auto;
   color: var(--color-primary);
   font-size: var(--text-body);
   font-weight: 600;

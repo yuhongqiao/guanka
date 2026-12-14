@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { Plus, Bug, ClipboardList, FilePlus2, Sparkles, GitPullRequest } from '@lucide/vue'
+import { canReportBug, canWork, projectWritable } from '@/lib/phases'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,6 +25,8 @@ const lookup = ref('')
 const lookupNote = ref('')
 const switcher = ref<HTMLDetailsElement | null>(null)
 const switcherOpen = ref(false)
+const quick = ref<HTMLDetailsElement | null>(null)
+const quickOpen = ref(false)
 const account = ref<HTMLDetailsElement | null>(null)
 const help = ref<HTMLDetailsElement | null>(null)
 const lookupInput = ref<HTMLInputElement | null>(null)
@@ -142,7 +146,7 @@ const projectGroups = computed<Group[]>(() => {
         ...((projects.value?.items ?? []).find((item) => item.code === code)?.onboarding
           ? [link('onboarding', `/projects/${code}/onboarding`, 'onboarding')]
           : []),
-        link('backlog', `/projects/${code}/backlog`, 'backlog'),
+
         link('requirements', `/projects/${code}/requirements`, 'requirements'),
         link('versions', `/projects/${code}/versions`, 'versions'),
         link('sprints', `/projects/${code}/sprints`, 'sprints'),
@@ -188,6 +192,49 @@ const projectGroups = computed<Group[]>(() => {
   ]
 })
 
+const entries = computed(() => {
+  const value = projectRecord.data.value
+  if (!value || !projectWritable(value.status) || !canReportBug(value.myRole)) return []
+  const bug = { kind: 'bug', path: 'bugs', title: t('nav.bugs'), icon: Bug, style: 'text-danger' }
+  if (!canWork(value.myRole)) return [bug]
+  return [
+    {
+      kind: 'requirement',
+      path: 'requirements',
+      title: t('nav.requirements'),
+      icon: FilePlus2,
+      style: 'text-primary',
+    },
+    bug,
+    {
+      kind: 'improvement',
+      path: 'requirements',
+      title: t('nav.improvement'),
+      icon: Sparkles,
+      style: 'text-success',
+    },
+    {
+      kind: 'change',
+      path: 'requirements',
+      title: t('requirement.change'),
+      icon: GitPullRequest,
+      style: 'text-warning',
+    },
+    {
+      kind: 'task',
+      path: 'tasks',
+      title: t('nav.tasks'),
+      icon: ClipboardList,
+      style: 'text-muted',
+    },
+  ]
+})
+function entryTo(path: string, create: string) {
+  const target = `/projects/${project.value}/${path}`
+  const query = route.path === target ? route.query : {}
+  const requirement = path === 'bugs' && route.name === 'requirement' ? route.params.req : undefined
+  return { path: target, query: { ...query, ...(requirement ? { requirement } : {}), create } }
+}
 function readRecent() {
   return (localStorage.getItem('guanka.recent') ?? '').split(',').filter(Boolean)
 }
@@ -214,6 +261,7 @@ function remember(code: string) {
 
 function isOn(to: string, exact = false) {
   if (exact) return route.path === to
+  if (route.name === 'backlog' && to.endsWith('/requirements')) return true
   if (route.path === to || route.path.startsWith(`${to}/`)) return true
   return to.endsWith('/docs') && route.path.includes('/repo-docs')
 }
@@ -242,6 +290,7 @@ function closeMenus() {
   navOpen.value = false
   if (switcher.value) switcher.value.open = false
   if (account.value) account.value.open = false
+  if (quick.value) quick.value.open = false
   if (help.value) help.value.open = false
 }
 
@@ -249,6 +298,7 @@ function onMenuToggle(event: Event) {
   const details = event.currentTarget
   if (!(details instanceof HTMLDetailsElement)) return
   if (details === switcher.value) switcherOpen.value = details.open
+  if (details === quick.value) quickOpen.value = details.open
   if (details.open) {
     void nextTick(() => {
       details
@@ -264,6 +314,7 @@ function onDocumentClick(event: MouseEvent) {
   const target = event.target
   if (!(target instanceof Node)) return
   if (switcher.value && !switcher.value.contains(target)) switcher.value.open = false
+  if (quick.value && !quick.value.contains(target)) quick.value.open = false
   if (account.value && !account.value.contains(target)) account.value.open = false
   if (help.value && !help.value.contains(target)) help.value.open = false
 }
@@ -349,11 +400,11 @@ async function jump() {
       </button>
       <RouterLink class="brand" to="/my">
         <BrandMark />
-        <span>{{ brandName }}</span>
+        <span class="hidden sm:inline">{{ brandName }}</span>
       </RouterLink>
-      <details ref="switcher" class="menu" @toggle="onMenuToggle">
+      <details ref="switcher" class="menu min-w-0" @toggle="onMenuToggle">
         <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
-        <summary class="menu-trigger" role="button" data-testid="project-switch">
+        <summary class="menu-trigger w-full" role="button" data-testid="project-switch">
           <span class="min-w-0 truncate">{{ currentName }}</span>
           <LineIcon name="chevron" />
         </summary>
@@ -382,7 +433,7 @@ async function jump() {
           }}</RouterLink>
         </div>
       </details>
-      <form class="lookup" @submit.prevent="jump">
+      <form class="lookup min-w-0" @submit.prevent="jump">
         <input
           ref="lookupInput"
           v-model="lookup"
@@ -394,6 +445,34 @@ async function jump() {
         <p v-if="lookupNote" class="lookup-note" role="status">{{ lookupNote }}</p>
       </form>
       <span class="flex-1" />
+      <details v-if="entries.length" ref="quick" class="menu shrink-0" @toggle="onMenuToggle">
+        <summary
+          role="button"
+          data-testid="new-item"
+          :aria-label="t('nav.newItem')"
+          :title="t('nav.newItem')"
+          class="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md bg-primary px-2 text-sm font-medium text-white hover:bg-primary-hover sm:px-3"
+        >
+          <Plus :size="17" aria-hidden="true" /><span class="hidden lg:inline">{{
+            t('nav.newItem')
+          }}</span>
+        </summary>
+        <div v-if="quickOpen" class="menu-panel right-0 w-44">
+          <RouterLink
+            v-for="item in entries"
+            :key="item.kind"
+            :data-kind="item.kind"
+            class="menu-item justify-start gap-3"
+            :to="entryTo(item.path, item.kind)"
+            @click="closeMenus"
+          >
+            <component :is="item.icon" :size="16" :class="item.style" aria-hidden="true" /><span
+              class="flex-1"
+              >{{ item.title }}</span
+            >
+          </RouterLink>
+        </div>
+      </details>
       <button v-if="!props.me" type="button" class="text-sm text-muted" @click="toggleLocale">
         {{ t('app.switchLanguage') }}
       </button>

@@ -36,7 +36,7 @@ const bug = {
   reporterName: 'Ada',
   updatedAt: '2026-11-28T00:00:00Z',
   createdAt: '2026-11-28T00:00:00Z',
-  allowedActions: ['edit'],
+  allowedActions: ['edit', 'assign', 'resolve'],
 }
 
 function page(url: URL, init: RequestInit | undefined, mode: 'empty' | 'data' | 'error' | 'hang') {
@@ -89,6 +89,49 @@ afterEach(() => {
 })
 
 describe('bugs page', () => {
+  it('selects only the visible page, resets conflicting filters, and loads pickers on demand', async () => {
+    const calls: URL[] = []
+    stubFetch((url, init) => {
+      calls.push(url)
+      if (url.searchParams.get('status') === 'resolved')
+        return json({
+          items: [
+            {
+              ...bug,
+              status: 'resolved',
+              allowedActions: ['close', 'reactivate'],
+              resolution: 'fixed',
+            },
+          ],
+          total: 1,
+        })
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/bugs?open=1&status=active&offset=20&version=v1.0',
+    )
+    await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    expect(calls.some((u) => /\/(members|versions|requirements)$/.test(u.pathname))).toBe(false)
+    await check(wrapper)
+    await wrapper
+      .findAll('[role="tab"]')
+      .find((b) => b.text() === '待复核')!
+      .trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('[data-testid="verify-bug"]').exists()).toBe(true))
+    expect(wrapper.find('tbody input:checked').exists()).toBe(false)
+    const target = calls.find((u) => u.searchParams.get('status') === 'resolved')!
+    expect(target.searchParams.get('version')).toBe('v1.0')
+    expect(target.searchParams.has('open')).toBe(false)
+    expect(target.searchParams.has('offset')).toBe(false)
+    await wrapper.get('[data-testid="verify-bug"]').trigger('click')
+    expect(wrapper.get('[role="dialog"]').text()).toContain('BUG-1')
+    expect(calls.some((u) => u.pathname.endsWith('/close'))).toBe(false)
+    await wrapper.get('.overlay-foot .bg-danger').trigger('click')
+    await vi.waitFor(() =>
+      expect(calls.some((u) => u.pathname.endsWith('/BUG-1/close'))).toBe(true),
+    )
+    wrapper.unmount()
+  })
   it('shows loading, an empty list, and an error', async () => {
     stubFetch((url, init) => page(url, init, 'hang'))
     const loading = await mountApp('/projects/shop/bugs')
@@ -323,6 +366,7 @@ describe('bugs page', () => {
     await wrapper.get('#bug-title').setValue('金额不匹配')
     await wrapper.get('#bug-actual').setValue('金额为零')
     await wrapper.get('#bug-environment').setValue('平板')
+    await vi.waitFor(() => expect(wrapper.get('#bug-assignee').text()).toContain('开发'))
     await wrapper.get('#bug-assignee').setValue(member.id)
     await wrapper.get('#intake-again').setValue(true)
     await wrapper.get('#intake-form').trigger('submit')

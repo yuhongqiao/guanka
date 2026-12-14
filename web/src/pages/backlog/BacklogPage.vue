@@ -12,15 +12,13 @@ import ListPage from '@/components/templates/ListPage.vue'
 import StatusMark from '@/components/StatusMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
-import Dialog from '@/components/ui/dialog.vue'
 import Input from '@/components/ui/input.vue'
-import Label from '@/components/ui/label.vue'
-import Select from '@/components/ui/select.vue'
-import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { canWork, projectWritable } from '@/lib/phases'
+import MoveRequirements from '@/pages/requirements/MoveRequirements.vue'
+import { useProjectLists } from '@/lib/work-list'
+import { projectWritable } from '@/lib/phases'
 
 type Requirement = components['schemas']['Requirement']
 
@@ -32,16 +30,9 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
 const showCreate = ref(false)
-const showPlan = ref(false)
 const selected = ref<string[]>([])
-const target = ref('')
-const planReason = ref('')
 const dragging = ref('')
-const { data: projectInfo } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'project']),
-  queryFn: () =>
-    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
-})
+const { projectInfo, versions, people, worker } = useProjectLists(project)
 const {
   data: backlog,
   isPending,
@@ -54,78 +45,22 @@ const {
       api.GET('/api/projects/{project}/backlog', { params: { path: { project: project.value } } }),
     ),
 })
-const { data: versions } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'versions']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
-    ),
-})
-const { data: members } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'members']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
-    ),
-})
-
-const worker = computed(
-  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
-)
-const openVersions = computed(() =>
-  (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
-)
-const humans = computed(() =>
-  (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
-)
 const items = computed(() => backlog.value?.items ?? [])
-const planNeedsReason = computed(
-  () => openVersions.value.find((item) => item.code === target.value)?.requirementPassed === true,
+const owners = computed(
+  () => new Map(people.value.filter((m) => m.kind === 'human').map((m) => [m.userId, m.name])),
 )
-
-function ownerName(id?: string) {
-  return humans.value.find((item) => item.userId === id)?.name ?? ''
-}
-
 function requirementPhase(item: Requirement) {
   return item.phases.find((phase) => phase.phase === 'requirement')?.status ?? 'not_started'
 }
 
 async function refresh() {
-  await queryClient.invalidateQueries({ queryKey: ['projects', project.value] })
-}
-
-function toggle(code: string, on: boolean) {
-  selected.value = on ? [...selected.value, code] : selected.value.filter((item) => item !== code)
-}
-
-function openPlan() {
-  planReason.value = ''
-  target.value = openVersions.value.length === 1 ? (openVersions.value[0]?.code ?? '') : ''
-  showPlan.value = true
-}
-
-async function plan() {
-  if (planNeedsReason.value && planReason.value.trim() === '') return
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/requirements/batch-move', {
-        params: { path: { project: project.value } },
-        body: {
-          codes: selected.value,
-          version: target.value,
-          ...(planNeedsReason.value ? { reason: planReason.value.trim() } : {}),
-        },
-      }),
-    )
-    showPlan.value = false
-    selected.value = []
-    succeeded(translate('backlog.planned'))
-    await refresh()
-  } catch (err) {
-    error.value = err
-  }
+  await queryClient.invalidateQueries({
+    queryKey: ['projects', project.value],
+    predicate: (q) =>
+      ['backlog', 'requirements', 'requirement', 'board', 'activity'].includes(
+        String(q.queryKey[2]),
+      ),
+  })
 }
 
 async function rank(code: string, index: number) {
@@ -147,7 +82,7 @@ async function rank(code: string, index: number) {
 function drop(index: number) {
   const code = dragging.value
   dragging.value = ''
-  if (code) void rank(code, index)
+  if (worker.value && code) void rank(code, index)
 }
 
 async function savePoints(item: Requirement, raw: string) {
@@ -168,15 +103,30 @@ async function savePoints(item: Requirement, raw: string) {
 </script>
 
 <template>
-  <ListPage :title="t('backlog.title')" :total="backlog?.total">
+  <ListPage
+    :title="t('requirements.title')"
+    :total="backlog?.total"
+    :views="[
+      { id: 'all', label: t('requirements.allItems') },
+      { id: 'pool', label: t('backlog.title') },
+    ]"
+    view="pool"
+    @update:view="$event === 'all' && router.push({ name: 'requirements', params: { project } })"
+  >
     <template v-if="worker" #actions>
       <Button @click="showCreate = true">{{ t('board.register') }}</Button>
     </template>
     <template v-if="worker && selected.length" #batch>
       <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
-      <Button variant="ghost" @click="openPlan">{{ t('backlog.plan') }}</Button>
+      <MoveRequirements
+        v-model="selected"
+        pool
+        :project="project"
+        :versions="versions?.items ?? []"
+        :items="items"
+      />
     </template>
-    <Alert v-if="error && !showCreate && !showPlan">{{ plainError(translate, error) }}</Alert>
+    <Alert v-if="error && !showCreate">{{ plainError(translate, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="items.length === 0">
         <p>
@@ -206,17 +156,19 @@ async function savePoints(item: Requirement, raw: string) {
               :key="item.code"
               class="border-b"
               :class="{ 'is-dragging': dragging === item.code }"
-              draggable="true"
+              :draggable="worker"
+              @dragend="dragging = ''"
               @dragstart="dragging = item.code"
               @dragover.prevent
               @drop="drop(index)"
             >
               <td class="fit p-2">
                 <input
+                  v-if="worker"
+                  v-model="selected"
                   type="checkbox"
                   :aria-label="item.code"
-                  :checked="selected.includes(item.code)"
-                  @change="toggle(item.code, ($event.target as HTMLInputElement).checked)"
+                  :value="item.code"
                 />
               </td>
               <td class="fit p-2">{{ index + 1 }}</td>
@@ -251,7 +203,7 @@ async function savePoints(item: Requirement, raw: string) {
                   :label="t(`status.${requirementPhase(item)}`)"
                 />
               </td>
-              <td class="fit p-2">{{ ownerName(item.ownerId) || t('states.none') }}</td>
+              <td class="fit p-2">{{ owners.get(item.ownerId) || t('states.none') }}</td>
               <td class="fit p-2">
                 {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
               </td>
@@ -287,32 +239,5 @@ async function savePoints(item: Requirement, raw: string) {
       :versions="versions?.items ?? []"
       @registered="router.push(`/projects/${project}/requirements/${$event}`)"
     />
-    <Dialog :open="showPlan" :title="t('backlog.plan')" @close="showPlan = false">
-      <form id="pool-plan" class="space-y-3" @submit.prevent="plan">
-        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-        <Label for="pool-version">{{ t('requirements.version') }}</Label>
-        <Select id="pool-version" v-model="target" required>
-          <option value="" disabled>{{ t('backlog.pickVersion') }}</option>
-          <option v-for="item in openVersions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-        <template v-if="planNeedsReason">
-          <Label for="plan-reason">{{ t('scope.reason') }}</Label>
-          <Textarea id="plan-reason" v-model="planReason" rows="2" />
-        </template>
-      </form>
-      <template #footer>
-        <Button variant="ghost" type="button" @click="showPlan = false">{{
-          t('actions.cancel')
-        }}</Button>
-        <Button
-          type="submit"
-          form="pool-plan"
-          :disabled="planNeedsReason && planReason.trim() === ''"
-          >{{ t('backlog.plan') }}</Button
-        >
-      </template>
-    </Dialog>
   </ListPage>
 </template>

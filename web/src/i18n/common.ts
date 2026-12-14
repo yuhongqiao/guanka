@@ -4,6 +4,8 @@ export const common = {
     app: { name: '关卡', switchLanguage: 'English' },
     nav: {
       menu: '主导航',
+      newItem: '新建事项',
+      improvement: '优化',
       my: '工作台',
       portfolio: '项目',
       board: '看板',
@@ -427,6 +429,8 @@ export const common = {
   en: {
     app: { name: 'Guanka', switchLanguage: '中文' },
     nav: {
+      newItem: 'New item',
+      improvement: 'Improvement',
       menu: 'Main',
       my: 'Workbench',
       portfolio: 'Projects',

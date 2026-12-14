@@ -40,11 +40,15 @@ const edited = ref(false)
 const restored = ref(false)
 const error = ref<unknown>()
 
-watch(open, (value) => {
-  if (!value) return
-  restored.value = edited.value
-  if (!edited.value && !saved.value) emit('reset', false)
-})
+watch(
+  open,
+  (value) => {
+    if (!value) return
+    restored.value = edited.value
+    if (!edited.value && !saved.value) emit('reset', false)
+  },
+  { immediate: true },
+)
 
 function markEdited() {
   edited.value = true
@@ -98,7 +102,7 @@ async function submit() {
       const affected =
         props.kind === 'bug'
           ? ['bugs', 'board', 'activity']
-          : ['requirements', 'backlog', 'board', 'activity']
+          : ['requirements', 'requirement', 'backlog', 'board', 'activity']
       void client.invalidateQueries({
         queryKey: ['projects', props.project],
         predicate: (query) => affected.includes(String(query.queryKey[2])),
@@ -118,7 +122,7 @@ async function submit() {
 </script>
 
 <template>
-  <Sheet :open="open" :title="title" @close="close">
+  <Sheet v-if="open" :open="open" :title="title" @close="close">
     <form
       id="intake-form"
       ref="form"

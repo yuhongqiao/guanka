@@ -1,19 +1,18 @@
 <script setup lang="ts">
-import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/button.vue'
 
 defineProps<{ clearable?: boolean }>()
+const open = defineModel<boolean>('expanded', { default: false })
 const emit = defineEmits<{ clear: [] }>()
 const { t } = useI18n()
-const open = ref(false)
 </script>
 
 <template>
   <div class="filter-bar flex flex-wrap items-center gap-2">
     <slot />
-    <div v-if="$slots.more" class="relative">
-      <Button variant="ghost" type="button" @click="open = !open">{{
+    <div v-if="$slots.more" class="relative" @keydown.esc="open = false">
+      <Button variant="ghost" :aria-expanded="open" type="button" @click="open = !open">{{
         t('nav.moreFilters')
       }}</Button>
       <div

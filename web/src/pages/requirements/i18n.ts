@@ -2,7 +2,14 @@ import type { LocaleMessages } from '@/i18n'
 
 const messages: LocaleMessages = {
   'zh-CN': {
-    title: '需求',
+    title: '需求管理',
+    allItems: '全部需求',
+    improve: '登记优化',
+    improvementTitle: '【优化】{name}',
+    origin: '原需求',
+    changeHint: '原来的规则是什么？改成什么，为什么？',
+    improvementHint: '哪里不方便？希望改成什么样？',
+    noMatch: '没有符合条件的需求。',
     nameHint: '用一句话说明要做什么，例如：支持按月导出账单',
     bodyHint: '谁遇到了什么问题？希望如何解决？支持 Markdown。',
     useStory: '插入用户故事模板',
@@ -31,6 +38,13 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Requirements',
+    allItems: 'All requirements',
+    improve: 'Add improvement',
+    improvementTitle: '[Improvement] {name}',
+    origin: 'Original requirement',
+    changeHint: 'What changes, and why?',
+    improvementHint: 'What should be easier? Describe the expected result.',
+    noMatch: 'No matching requirements.',
     nameHint: 'One sentence, e.g. Export monthly statements',
     bodyHint: 'Who has the problem? What should change? Markdown supported.',
     useStory: 'Insert user story',

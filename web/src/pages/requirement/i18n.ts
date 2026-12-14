@@ -39,6 +39,8 @@ const messages: LocaleMessages = {
     noChildren: '还没有补充或变更。',
     noLinks: '还没有产物。申请验收时填的产物链接会列在这里。',
     history: '修改历史',
+    before: '修改前',
+    after: '修改后',
     move: '移到版本',
     backToPool: '移回需求池',
     locked: '需求阶段已通过，正文和验收标准已锁定。要改内容，请登记补充或变更。',
@@ -117,6 +119,8 @@ const messages: LocaleMessages = {
     noChildren: 'No supplements or changes yet.',
     noLinks: 'No artifacts yet. Links added when requesting a review show up here.',
     history: 'History',
+    before: 'Before',
+    after: 'After',
     move: 'Move to a version',
     backToPool: 'Move back to the backlog',
     locked:
