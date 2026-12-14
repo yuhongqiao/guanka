@@ -57,9 +57,19 @@ WITH ranked AS (
       AND (sqlc.narg(reporter)::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = sqlc.narg(reporter))
       AND (sqlc.arg(assignee_kind)::text = '' OR b.assignee_kind = sqlc.arg(assignee_kind))
       AND (sqlc.arg(reporter_kind)::text = '' OR b.reporter_kind = sqlc.arg(reporter_kind))
-      AND (sqlc.arg(search)::text = '' OR strpos(lower(b.code || ' ' || b.title), lower(sqlc.arg(search))) > 0)
+      AND (sqlc.arg(search)::text = '' OR strpos(lower(b.code || ' ' || b.title), lower(sqlc.arg(search))) > 0
+           OR strpos(lower(b.steps), lower(sqlc.arg(search))) > 0)
 )
-SELECT sqlc.embed(b), p.total::bigint AS total
+SELECT sqlc.embed(b), p.total::bigint AS total,
+       CASE WHEN sqlc.arg(ledger)::boolean THEN coalesce((
+           SELECT left(c.body, 160) FROM comment c
+           WHERE c.project_id = b.project_id AND c.bug_id = b.id
+           ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+       ), '') ELSE '' END::text AS latest_comment,
+       CASE WHEN sqlc.arg(ledger)::boolean THEN (
+           SELECT count(*) FROM attachment a
+           WHERE a.project_id = b.project_id AND a.object_type = 'bug' AND a.object_id = b.id AND a.deleted_at IS NULL
+       ) ELSE 0 END::bigint AS attachment_count
 FROM ranked p
 JOIN bug b ON b.id = p.id AND b.project_id = sqlc.arg(project_id)
 WHERE p.position > sqlc.arg(page_offset)::int

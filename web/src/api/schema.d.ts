@@ -2485,6 +2485,8 @@ export interface components {
             assigneeKind?: string;
             assigneeName?: string;
             assigneeOwner?: string;
+            /** Format: int64 */
+            attachmentCount?: number;
             closedAt?: string;
             closerName?: string;
             code: string;
@@ -2493,6 +2495,7 @@ export interface components {
             duplicateOf?: string;
             id: string;
             kind: string;
+            latestComment?: string;
             /** Format: int64 */
             priority: number;
             reporterId?: string;
@@ -6262,6 +6265,7 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 open?: string;
+                ledger?: boolean;
                 limit?: string;
                 offset?: string;
             };
@@ -6343,6 +6347,7 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 open?: string;
+                ledger?: boolean;
                 limit?: string;
                 offset?: string;
             };

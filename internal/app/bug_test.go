@@ -166,6 +166,10 @@ func TestBugWorkflow(t *testing.T) {
 		t.Fatalf("attachment: %+v %v", file, err)
 	}
 
+	ledger, err := svc.ListBugs(ctx, guest, "shop", BugFilter{Search: "加粗", Ledger: true})
+	if err != nil || ledger.Total != 1 || len(ledger.Items) != 1 || ledger.Items[0].LatestComment != comment.Body || ledger.Items[0].AttachmentCount != 1 || ledger.Items[0].Steps != opened.Steps || ledger.Items[0].Task != opened.Task {
+		t.Fatalf("ledger: %+v %v", ledger, err)
+	}
 	if _, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Assignee: "me", Status: "active"}); err != nil {
 		t.Fatal(err)
 	}

@@ -18,42 +18,44 @@ import (
 
 // Bug is one defect. StepsHTML is set on the detail, not on the list.
 type Bug struct {
-	ID             uuid.UUID `json:"id"`
-	Code           string    `json:"code"`
-	Title          string    `json:"title"`
-	Steps          string    `json:"steps,omitempty"`
-	StepsHTML      string    `json:"stepsHtml,omitempty"`
-	Severity       int       `json:"severity"`
-	Priority       int       `json:"priority"`
-	Kind           string    `json:"kind"`
-	Status         string    `json:"status"`
-	Resolution     string    `json:"resolution,omitempty"`
-	DuplicateOf    string    `json:"duplicateOf,omitempty"`
-	Version        string    `json:"version,omitempty"`
-	Sprint         string    `json:"sprint,omitempty"`
-	Requirement    string    `json:"requirement,omitempty"`
-	Task           string    `json:"task,omitempty"`
-	SourceCase     string    `json:"sourceCase,omitempty"`
-	AssigneeKind   string    `json:"assigneeKind,omitempty"`
-	AssigneeName   string    `json:"assigneeName,omitempty"`
-	AssigneeOwner  string    `json:"assigneeOwner,omitempty"`
-	AssigneeID     string    `json:"assigneeId,omitempty"`
-	ReporterKind   string    `json:"reporterKind"`
-	ReporterName   string    `json:"reporterName,omitempty"`
-	ReporterOwner  string    `json:"reporterOwner,omitempty"`
-	ReporterID     string    `json:"reporterId,omitempty"`
-	DueOn          string    `json:"dueOn,omitempty"`
-	Activations    int       `json:"activations"`
-	RowVersion     int       `json:"rowVersion"`
-	AllowedActions []string  `json:"allowedActions"`
-	ResolverKind   string    `json:"resolverKind,omitempty"`
-	ResolverName   string    `json:"resolverName,omitempty"`
-	ResolverOwner  string    `json:"resolverOwner,omitempty"`
-	ResolvedAt     string    `json:"resolvedAt,omitempty"`
-	CloserName     string    `json:"closerName,omitempty"`
-	ClosedAt       string    `json:"closedAt,omitempty"`
-	CreatedAt      string    `json:"createdAt"`
-	UpdatedAt      string    `json:"updatedAt"`
+	ID              uuid.UUID `json:"id"`
+	Code            string    `json:"code"`
+	Title           string    `json:"title"`
+	Steps           string    `json:"steps,omitempty"`
+	StepsHTML       string    `json:"stepsHtml,omitempty"`
+	LatestComment   string    `json:"latestComment,omitempty"`
+	AttachmentCount int64     `json:"attachmentCount,omitempty"`
+	Severity        int       `json:"severity"`
+	Priority        int       `json:"priority"`
+	Kind            string    `json:"kind"`
+	Status          string    `json:"status"`
+	Resolution      string    `json:"resolution,omitempty"`
+	DuplicateOf     string    `json:"duplicateOf,omitempty"`
+	Version         string    `json:"version,omitempty"`
+	Sprint          string    `json:"sprint,omitempty"`
+	Requirement     string    `json:"requirement,omitempty"`
+	Task            string    `json:"task,omitempty"`
+	SourceCase      string    `json:"sourceCase,omitempty"`
+	AssigneeKind    string    `json:"assigneeKind,omitempty"`
+	AssigneeName    string    `json:"assigneeName,omitempty"`
+	AssigneeOwner   string    `json:"assigneeOwner,omitempty"`
+	AssigneeID      string    `json:"assigneeId,omitempty"`
+	ReporterKind    string    `json:"reporterKind"`
+	ReporterName    string    `json:"reporterName,omitempty"`
+	ReporterOwner   string    `json:"reporterOwner,omitempty"`
+	ReporterID      string    `json:"reporterId,omitempty"`
+	DueOn           string    `json:"dueOn,omitempty"`
+	Activations     int       `json:"activations"`
+	RowVersion      int       `json:"rowVersion"`
+	AllowedActions  []string  `json:"allowedActions"`
+	ResolverKind    string    `json:"resolverKind,omitempty"`
+	ResolverName    string    `json:"resolverName,omitempty"`
+	ResolverOwner   string    `json:"resolverOwner,omitempty"`
+	ResolvedAt      string    `json:"resolvedAt,omitempty"`
+	CloserName      string    `json:"closerName,omitempty"`
+	ClosedAt        string    `json:"closedAt,omitempty"`
+	CreatedAt       string    `json:"createdAt"`
+	UpdatedAt       string    `json:"updatedAt"`
 }
 
 // BugInput creates or edits a bug. Empty version, requirement, task, and due
@@ -88,6 +90,7 @@ type BugFilter struct {
 	Sort        string
 	Order       string
 	Open        bool
+	Ledger      bool
 	Limit       int
 	Offset      int
 }
@@ -245,7 +248,7 @@ func (s *Service) ListBugs(ctx context.Context, actor Actor, project string, fil
 
 // ExportBugs writes every matching bug as CSV. The list is not paged.
 func (s *Service) ExportBugs(ctx context.Context, actor Actor, project string, filter BugFilter) (string, error) {
-	filter.Limit, filter.Offset = 0, 0
+	filter.Limit, filter.Offset, filter.Ledger = 0, 0, false
 	rows, err := s.matchingBugs(ctx, actor, project, filter)
 	if err != nil {
 		return "", err
@@ -593,7 +596,15 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 			bugs[i] = rows[i].Bug
 		}
 		out.Items, err = bugViews(ctx, q, m, bugs, false)
-		return err
+		if err != nil || !filter.Ledger {
+			return err
+		}
+		for i, row := range rows {
+			out.Items[i].Steps = row.Bug.Steps
+			out.Items[i].LatestComment = row.LatestComment
+			out.Items[i].AttachmentCount = row.AttachmentCount
+		}
+		return nil
 	})
 	return out, err
 }
@@ -758,7 +769,6 @@ func bugViews(ctx context.Context, q *storedb.Queries, m membership, rows []stor
 		ref := byID[row.ID]
 		views[i] = presentBug(m, row, names, ref)
 		if full {
-			views[i].Task = ref.TaskCode
 			views[i].Steps = row.Steps
 			views[i].StepsHTML, err = render.HTML(row.Steps)
 			if err != nil {
@@ -794,7 +804,7 @@ func presentBug(m membership, row storedb.Bug, names bugNames, ref storedb.BugRe
 	return Bug{
 		ID: row.ID, Code: row.Code, Title: row.Title,
 		Severity: int(row.Severity), Priority: int(row.Priority), Kind: row.Kind, Status: row.Status,
-		Resolution: row.Resolution, DuplicateOf: ref.DuplicateCode, Version: ref.VersionCode, Sprint: ref.SprintCode, Requirement: ref.RequirementCode, SourceCase: ref.CaseCode,
+		Resolution: row.Resolution, DuplicateOf: ref.DuplicateCode, Version: ref.VersionCode, Sprint: ref.SprintCode, Requirement: ref.RequirementCode, Task: ref.TaskCode, SourceCase: ref.CaseCode,
 		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeOwner: assigneeOwner, AssigneeID: assigneeID,
 		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterOwner: reporterOwner, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),
@@ -876,6 +886,7 @@ func cleanBugFilter(actor Actor, filter BugFilter) (storedb.FilterBugsParams, er
 	if err != nil {
 		return query, err
 	}
+	query.Ledger = filter.Ledger
 	query.Status, query.Kind, query.OpenOnly = status, kind, filter.Open
 	query.Severity, query.Priority = int32(severity), int32(priority)
 	query.VersionCode, query.ReqCode, query.Search = trim(filter.Version), trim(filter.Requirement), trim(filter.Search)

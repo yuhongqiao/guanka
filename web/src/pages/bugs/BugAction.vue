@@ -42,6 +42,7 @@ const title = computed(() => {
 const invalid = computed(
   () =>
     !items.length ||
+    (action.value === 'assign' && !assignee.value) ||
     (action.value === 'reactivate' && !reason.value.trim()) ||
     (action.value === 'resolve' && resolution.value === 'duplicate' && !duplicate.value.trim()),
 )

@@ -165,8 +165,8 @@ describe('bugs page', () => {
     await wrapper.get('[data-testid="filter-status"]').setValue('active')
     await flushPromises()
     const search = wrapper.get('[data-testid="bug-search"]')
-    expect(search.attributes('placeholder')).toBe('搜索编号或标题')
-    expect(search.attributes('aria-label')).toBe('搜索编号或标题')
+    expect(search.attributes('placeholder')).toBe('搜索编号、标题或描述')
+    expect(search.attributes('aria-label')).toBe('搜索编号、标题或描述')
     await search.setValue('收银台')
     await search.trigger('keydown.enter')
     await flushPromises()
@@ -394,6 +394,92 @@ describe('bugs page', () => {
     expect(wrapper.get('#bug-requirement').element).toHaveProperty('value', 'REQ-009')
     wrapper.unmount()
   })
+
+  it('keeps a failed inline edit, protects the displayed revision and preserves all links', async () => {
+    const edits: string[] = []
+    const calls: URL[] = []
+    const linked = {
+      ...bug,
+      version: 'v1.0',
+      task: 'REQ-002/T1',
+      requirement: 'REQ-002',
+      latestComment: '复核失败',
+      attachmentCount: 2,
+      steps: '**Actual result**\n\n白屏 <b>text</b>',
+    }
+    stubFetch((url, init) => {
+      calls.push(url)
+      if (url.pathname.endsWith('/bugs'))
+        return json({
+          items: [edits.length >= 2 ? { ...linked, rowVersion: 2 } : linked],
+          total: 1,
+        })
+      if (init?.method === 'PATCH') {
+        edits.push(String(init.body))
+        if (edits.length === 1) return json({ error: { code: 'INTERNAL', message: 'fail' } }, 500)
+        return json({ error: { code: 'CONFLICT', message: 'stale' } }, 409)
+      }
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('复核失败'))
+    expect(calls.some((u) => u.searchParams.get('ledger') === 'true')).toBe(true)
+    expect(wrapper.text()).toContain('白屏 <b>text</b>')
+    expect(wrapper.text()).not.toContain('Actual result')
+    expect(wrapper.get('[data-testid="bug-files"]').text()).toBe('2')
+    expect(calls.some((u) => /\/(comments|attachments)$/.test(u.pathname))).toBe(false)
+    await wrapper.get('[data-testid="quick-edit"]').trigger('click')
+    await wrapper.get('[data-testid="edit-priority"]').setValue('1')
+    const form = wrapper.get('[data-testid="bug-quick-edit"]')
+    await form.trigger('submit')
+    await vi.waitFor(() => expect(form.text()).toContain('服务暂时不可用'))
+    expect(form.get('select[data-testid="edit-priority"]').element).toHaveProperty('value', '1')
+    expect(JSON.parse(edits[0]!)).toMatchObject({
+      title: bug.title,
+      kind: bug.kind,
+      steps: linked.steps,
+      version: 'v1.0',
+      task: linked.task,
+      requirement: linked.requirement,
+      rowVersion: 1,
+      priority: 1,
+      severity: 1,
+    })
+    await form.trigger('submit')
+    await vi.waitFor(() => expect(form.text()).toContain('被别人改过'))
+    await vi.waitFor(() =>
+      expect(form.get('button[type="submit"]').attributes('disabled')).toBeDefined(),
+    )
+    await form.trigger('submit')
+    expect(edits).toHaveLength(2)
+    wrapper.unmount()
+  })
+
+  it.each([{ myRole: 'guest' }, { status: 'paused' }, { status: 'closed' }])(
+    'keeps the ledger read-only for %o',
+    async (restriction) => {
+      stubFetch((url, init) =>
+        url.pathname === '/api/projects/shop'
+          ? json({ ...project, ...restriction })
+          : page(url, init, 'data'),
+      )
+      const wrapper = await mountApp('/projects/shop/bugs')
+      await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+      await wrapper.get('[data-testid="expand-bug"]').trigger('click')
+      await vi.waitFor(() =>
+        expect(wrapper.find('[data-testid="comments-empty"]').exists()).toBe(true),
+      )
+      expect(
+        wrapper
+          .find(
+            'tbody input[type=checkbox], [data-testid="quick-edit"],[data-testid="comment-body"],[data-testid="attachment-field"]',
+          )
+          .exists(),
+      ).toBe(false)
+      expect(wrapper.get('tbody').text()).not.toContain('指派')
+      wrapper.unmount()
+    },
+  )
 
   it('does not invite a guest to report a bug', async () => {
     stubFetch((url, init) =>

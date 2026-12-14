@@ -59,6 +59,12 @@ function href(id: string) {
   return `/api/projects/${props.project}/attachments/${id}`
 }
 
+function refresh(project: string, objectType: string, objectId: string) {
+  if (objectType === 'bug')
+    void queryClient.invalidateQueries({ queryKey: ['projects', project, 'bugs'] })
+  return queryClient.invalidateQueries({ queryKey: ['attachments', project, objectType, objectId] })
+}
+
 async function upload() {
   if (busy.value || !canUpload.value) return
   error.value = null
@@ -68,22 +74,24 @@ async function upload() {
   try {
     if (await queue.upload(project, objectType, objectId)) succeeded(translate('done.uploaded'))
     if (queue.files.length < count) {
-      await queryClient.invalidateQueries({
-        queryKey: ['attachments', project, objectType, objectId],
-      })
+      await refresh(project, objectType, objectId)
     }
   } finally {
     busy.value = false
   }
 }
 
-function onPaste(event: ClipboardEvent) {
-  if (!canUpload.value || !props.pasteEnabled || busy.value || queue.files.length) return
+function paste(event: ClipboardEvent) {
+  if (!canUpload.value || busy.value || queue.files.length) return
   const layer = section.value?.closest<HTMLElement>('[data-overlay]')
   if (Number(layer?.dataset.overlayOrder ?? 0) !== topOverlayOrder()) return
   if (queue.take(event)) void upload()
 }
 
+defineExpose({ paste })
+function onPaste(event: ClipboardEvent) {
+  if (props.pasteEnabled) paste(event)
+}
 onMounted(() => window.addEventListener('paste', onPaste))
 onUnmounted(() => window.removeEventListener('paste', onPaste))
 
@@ -104,9 +112,7 @@ async function remove(id: string, name: string) {
       }),
     )
     succeeded(translate('done.deleted'))
-    await queryClient.invalidateQueries({
-      queryKey: ['attachments', props.project, props.objectType, props.objectId],
-    })
+    await refresh(props.project, props.objectType, props.objectId)
   } catch (err) {
     error.value = err
   } finally {

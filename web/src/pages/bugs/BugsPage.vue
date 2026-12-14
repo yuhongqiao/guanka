@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { Download, Plus } from '@lucide/vue'
+import { Download, Plus, Rows3, WrapText } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
-import ActorName from '@/components/ActorName.vue'
+import BugLedgerRow from './BugLedgerRow.vue'
 import BugIntake from './BugIntake.vue'
 import RequirementPicker from './RequirementPicker.vue'
 import ListPager from '@/components/ListPager.vue'
@@ -15,12 +15,10 @@ import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
-import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
 import Select from '@/components/ui/select.vue'
-import { showWhen } from '@/lib/date'
 import BugAction from './BugAction.vue'
 import { useListAddress, useProjectLists, useQuickEntry, saveCSV } from '@/lib/work-list'
 import { pagerState } from '@/lib/list-query'
@@ -35,6 +33,7 @@ const error = ref<unknown>()
 const showCreate = ref(false)
 const createdId = ref('')
 const more = ref(false)
+const fullText = ref(false)
 const action = ref('')
 const single = ref<Bug>()
 const {
@@ -77,7 +76,7 @@ const { projectInfo, people, versions } = useProjectLists(
   ),
   computed(() => more.value || showCreate.value),
 )
-const extraKeys = ['assignee', 'priority', 'kind', 'version', 'requirement'] as const
+const extraKeys = ['assignee', 'kind', 'version', 'requirement'] as const
 const extraFilters = computed(() =>
   extraKeys.filter(
     (key) => filters.value[key] && !(key === 'assignee' && filters.value.assignee === 'me'),
@@ -89,7 +88,6 @@ function filterValue(key: (typeof extraKeys)[number]) {
   if (key === 'assignee')
     label = people.value.find((member) => (member.agentId || member.userId) === value)?.name
   if (key === 'kind') label = t(`bugs.kindValue.${value}`)
-  if (key === 'priority') label = `P${value}`
   return label ? `: ${label}` : ''
 }
 const canCreate = computed(
@@ -115,7 +113,7 @@ const {
     'projects',
     project.value,
     'bugs',
-    'list',
+    'ledger',
     listQuery.value,
     paging.value,
   ]),
@@ -124,7 +122,7 @@ const {
       api.GET('/api/projects/{project}/bugs', {
         params: {
           path: { project: project.value },
-          query: { ...listQuery.value, ...paging.value },
+          query: { ...listQuery.value, ...paging.value, ledger: true },
         },
         signal,
       }),
@@ -185,6 +183,13 @@ async function download() {
     @update:view="shortcut"
   >
     <template #actions>
+      <Button variant="ghost" :aria-pressed="fullText" @click="fullText = !fullText">
+        <span class="flex items-center gap-2"
+          ><Rows3 v-if="fullText" :size="16" /><WrapText v-else :size="16" />{{
+            fullText ? t('bugs.collapseAll') : t('bugs.expandAll')
+          }}</span
+        >
+      </Button>
       <Button variant="ghost" @click="download"
         ><span class="flex items-center gap-2"
           ><Download :size="15" aria-hidden="true" />{{ t('bugs.export') }}</span
@@ -226,6 +231,17 @@ async function download() {
             {{ t(`bugs.severityLevel.${level}`) }}
           </option>
         </Select>
+        <Select
+          :model-value="filters.priority"
+          data-testid="filter-priority"
+          :aria-label="t('bugs.priority')"
+          @update:model-value="setQuery({ priority: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.allPriority') }}</option>
+          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+            P{{ level }}
+          </option>
+        </Select>
         <template #more>
           <Select
             :model-value="filters.assignee"
@@ -242,16 +258,7 @@ async function download() {
               {{ member.name }}
             </option>
           </Select>
-          <Select
-            :model-value="filters.priority"
-            :aria-label="t('bugs.priority')"
-            @update:model-value="setQuery({ priority: $event || undefined })"
-          >
-            <option value="">{{ t('bugs.allPriority') }}</option>
-            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-              P{{ level }}
-            </option>
-          </Select>
+
           <Select
             :model-value="filters.kind"
             :aria-label="t('bugs.kind')"
@@ -330,7 +337,7 @@ async function download() {
               <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                 {{ t('bugs.code') }}
               </SortHeader>
-              <th data-primary class="primary p-2">{{ t('bugs.name') }}</th>
+              <th data-primary class="primary p-2">{{ t('bugs.description') }}</th>
               <SortHeader
                 class="fit"
                 :order="headerSort('severity')"
@@ -346,119 +353,30 @@ async function download() {
                 {{ t('bugs.priority') }}
               </SortHeader>
               <th class="fit p-2">{{ t('bugs.status') }}</th>
-              <th class="fit p-2">{{ t('bugs.assignee') }}</th>
-              <th v-if="viewId === 'verify'" class="fit p-2">{{ t('bugs.resolution') }}</th>
-              <th v-else class="fit p-2">{{ t('bugs.reporter') }}</th>
-              <th class="fit p-2">{{ t('bugs.requirement') }}</th>
-              <th v-if="viewId === 'verify'" class="fit p-2">{{ t('bugs.verify') }}</th>
+              <th class="fit p-2">{{ t('bugs.owner') }}</th>
+              <th class="fit">{{ t('bugs.schedule') }}</th>
               <SortHeader
-                v-else
                 class="fit"
                 :order="headerSort('updated')"
                 @sort="toggleSort('updated')"
+                >{{ t('bugs.updated') }}</SortHeader
               >
-                {{ t('bugs.updated') }}
-              </SortHeader>
+              <th class="fit">{{ t('bugs.notes') }}</th>
+              <th v-if="canCreate" class="fit">{{ t('bugs.actions') }}</th>
             </tr>
           </thead>
           <tbody>
-            <tr
+            <BugLedgerRow
               v-for="item in rows"
               :key="item.id"
-              class="border-b"
-              :class="{ 'row-fresh': item.id === createdId }"
-            >
-              <td class="fit p-2">
-                <input
-                  v-if="
-                    canCreate &&
-                    (item.allowedActions?.includes('assign') ||
-                      item.allowedActions?.includes('resolve'))
-                  "
-                  v-model="selected"
-                  type="checkbox"
-                  :value="item.code"
-                  :aria-label="item.code"
-                />
-              </td>
-              <td class="fit p-2">
-                <RouterLink
-                  class="cell-fit underline"
-                  :to="`/projects/${project}/bugs/${item.code}`"
-                  >{{ item.code }}</RouterLink
-                >
-              </td>
-              <td class="primary p-2">
-                <RouterLink
-                  class="cell-clip quiet-link font-medium hover:text-primary"
-                  :to="`/projects/${project}/bugs/${item.code}`"
-                  :title="item.title"
-                  >{{ item.title }}</RouterLink
-                >
-              </td>
-              <td class="fit p-2">
-                <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
-                {{ t(`bugs.severityLevel.${item.severity}`) }}
-              </td>
-              <td class="fit p-2"><span>P</span>{{ item.priority }}</td>
-              <td class="fit p-2">
-                <span class="status" :data-status="item.status">
-                  <StatusIcon :status="item.status" />
-                  {{ t(`bugs.statusValue.${item.status}`) }}
-                </span>
-              </td>
-              <td class="fit p-2 max-md:ml-auto">
-                <ActorName
-                  v-if="item.assigneeName"
-                  :name="item.assigneeName"
-                  :kind="item.assigneeKind"
-                  :owner="item.assigneeOwner"
-                />
-              </td>
-              <td v-if="viewId === 'verify'" class="fit p-2">
-                {{ item.resolution ? t(`bugs.resolutionValue.${item.resolution}`) : '—' }}
-              </td>
-              <td v-else class="fit p-2 max-md:hidden">
-                <ActorName
-                  v-if="item.reporterName"
-                  :name="item.reporterName"
-                  :kind="item.reporterKind"
-                  :owner="item.reporterOwner"
-                />
-              </td>
-              <td class="fit p-2">
-                <RouterLink
-                  v-if="item.requirement"
-                  class="cell-fit underline"
-                  :to="`/projects/${project}/requirements/${item.requirement}`"
-                >
-                  {{ item.requirement }}
-                </RouterLink>
-              </td>
-              <td
-                v-if="viewId === 'verify'"
-                class="fit p-2 max-md:ml-auto max-md:flex max-md:gap-3"
-              >
-                <button
-                  v-if="item.allowedActions?.includes('close')"
-                  data-testid="verify-bug"
-                  class="mr-2 text-primary hover:underline max-md:min-h-10"
-                  @click="start('close', item)"
-                >
-                  {{ t('bug.close') }}
-                </button>
-                <button
-                  v-if="item.allowedActions?.includes('reactivate')"
-                  class="text-muted hover:text-primary max-md:min-h-10"
-                  @click="start('reactivate', item)"
-                >
-                  {{ t('bug.reactivate') }}
-                </button>
-              </td>
-              <td v-else class="fit p-2 max-md:ml-auto max-md:text-muted">
-                {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
-              </td>
-            </tr>
+              v-model:selected="selected"
+              :project="project"
+              :item="item"
+              :fresh="item.id === createdId"
+              :writable="canCreate"
+              :full-text="fullText"
+              @action="start($event, item)"
+            />
           </tbody>
         </table>
       </div>
@@ -495,3 +413,8 @@ async function download() {
     @saved="selected = []"
   />
 </template>
+<style scoped>
+.filter-bar input[type='search'] {
+  width: clamp(16rem, 25vw, 24rem);
+}
+</style>

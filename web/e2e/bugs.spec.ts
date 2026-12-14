@@ -19,7 +19,8 @@ test('bug moves from report through assign, resolve, and close', async ({ page }
   await expect(detail(page, '状态')).toContainText('激活')
   await expect(detail(page, '报告人')).toContainText(adminName)
 
-  await page.getByRole('button', { name: '指派', exact: true }).click()
+  const detailActions = page.locator('.work-detail header')
+  await detailActions.getByRole('button', { name: '指派', exact: true }).click()
   const assign = dialog(page, '指派')
   await assign.locator('#assign-person').selectOption({ label: adminName })
   await assign.locator('.overlay-foot').getByRole('button', { name: '指派' }).click()
@@ -27,7 +28,7 @@ test('bug moves from report through assign, resolve, and close', async ({ page }
   await expect(detail(page, '状态')).toContainText('激活')
   await expect(detail(page, '指派给')).toContainText(adminName)
 
-  await page.getByRole('button', { name: '解决', exact: true }).click()
+  await detailActions.getByRole('button', { name: '解决', exact: true }).click()
   const resolve = dialog(page, '解决')
   await expect(resolve.locator('#resolve-kind').locator('option:checked')).toHaveText('已修复')
   await resolve.locator('.overlay-foot').getByRole('button', { name: '解决' }).click()
@@ -35,7 +36,7 @@ test('bug moves from report through assign, resolve, and close', async ({ page }
   await expect(detail(page, '状态')).toContainText('已解决')
   await expect(page.getByTestId('bug-resolver')).toContainText(adminName)
 
-  await page.getByRole('button', { name: '关闭', exact: true }).click()
+  await detailActions.getByRole('button', { name: '关闭', exact: true }).click()
   const close = dialog(page, '关闭')
   await close.locator('.overlay-foot').getByRole('button', { name: '关闭' }).click()
   await expect(close).toBeHidden()

@@ -8,7 +8,7 @@ import BugAction from '@/pages/bugs/BugAction.vue'
 import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
 import { useProjectLists } from '@/lib/work-list'
 import ActorName from '@/components/ActorName.vue'
-import CommentBox from '@/components/CommentBox.vue'
+import BugComments from '@/pages/bugs/BugComments.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -31,7 +31,6 @@ const queryClient = useQueryClient()
 const project = computed(() => String(route.params.project ?? ''))
 const code = computed(() => String(route.params.bugId ?? ''))
 const error = ref<unknown>(null)
-const comment = ref('')
 const action = ref('')
 const showEdit = ref(false)
 const { projectInfo, people, versions } = useProjectLists(
@@ -66,17 +65,6 @@ const {
     ),
 })
 
-const { data: comments } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'comments', 'bug', code.value]),
-  enabled: computed(() => Boolean(bug.value?.id)),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/comments', {
-        params: { path: { project: project.value }, query: { target: `bug:${code.value}` } },
-      }),
-    ),
-})
-
 const { data: history } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'activity', 'bug', bug.value?.id]),
   enabled: computed(() => Boolean(bug.value?.id)),
@@ -105,9 +93,6 @@ function actionText(action: string) {
 async function refresh() {
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bug', code.value] })
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
-  await queryClient.invalidateQueries({
-    queryKey: ['projects', project.value, 'comments', 'bug', code.value],
-  })
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'activity'] })
 }
 
@@ -149,23 +134,6 @@ async function saveEdit() {
     )
     showEdit.value = false
     succeeded(translate('actions.saved'))
-    await refresh()
-  } catch (err) {
-    error.value = err
-  }
-}
-
-async function sendComment() {
-  error.value = null
-  try {
-    await call(
-      api.POST('/api/projects/{project}/comments', {
-        params: { path: { project: project.value } },
-        body: { target: `bug:${code.value}`, body: comment.value },
-      }),
-    )
-    comment.value = ''
-    succeeded(translate('done.commented'))
     await refresh()
   } catch (err) {
     error.value = err
@@ -216,34 +184,13 @@ async function sendComment() {
           {{ t('bug.resolution') }}：{{ t(`bug.resolutionValue.${bug.resolution}`) }}
           <span v-if="bug.duplicateOf">{{ bug.duplicateOf }}</span>
         </p>
-        <h2 class="text-base font-semibold">{{ t('bug.comment') }}</h2>
-        <ul class="space-y-2">
-          <li
-            v-for="item in comments?.items ?? []"
-            :key="item.id"
-            class="rounded-lg border border-line p-3"
-          >
-            <p class="text-sm font-medium">
-              <ActorName :name="item.authorName" :kind="item.authorKind" :owner="item.ownerName" />
-            </p>
-            <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ item.body }}</p>
-          </li>
-        </ul>
-        <p
-          v-if="comments && comments.items.length === 0"
-          class="text-sm text-muted"
-          data-testid="comments-empty"
-        >
-          {{ t('bug.noComments') }}
-        </p>
-        <CommentBox
-          v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
-          v-model="comment"
-          hide-label
-          :label="t('bug.comment')"
-          input-id="bug-comment"
-          testid="comment-body"
-          @send="sendComment"
+        <BugComments
+          :key="bug.id"
+          :project="project"
+          :code="code"
+          :writable="
+            !!projectInfo && projectWritable(projectInfo.status) && projectInfo.myRole !== 'guest'
+          "
         />
         <h2 class="text-base font-semibold">{{ t('bug.history') }}</h2>
         <ul class="space-y-1 text-sm">

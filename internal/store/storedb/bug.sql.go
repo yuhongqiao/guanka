@@ -216,38 +216,49 @@ const filterBugs = `-- name: FilterBugs :many
 WITH ranked AS (
     SELECT b.id, count(*) OVER () AS total, row_number() OVER (
         ORDER BY
-            CASE WHEN $4::text = 'severity' THEN b.severity * $5::int END,
-            CASE WHEN $4 = 'priority' THEN b.priority * $5 END,
-            CASE WHEN $4 = 'updated' AND $5 = 1 THEN b.updated_at END ASC,
-            CASE WHEN $4 = 'updated' AND $5 = -1 THEN b.updated_at END DESC,
-            b.number * $5
+            CASE WHEN $5::text = 'severity' THEN b.severity * $6::int END,
+            CASE WHEN $5 = 'priority' THEN b.priority * $6 END,
+            CASE WHEN $5 = 'updated' AND $6 = 1 THEN b.updated_at END ASC,
+            CASE WHEN $5 = 'updated' AND $6 = -1 THEN b.updated_at END DESC,
+            b.number * $6
     ) AS position
     FROM bug b
-    WHERE b.project_id = $1
-      AND ($6::text = '' OR b.status = $6)
-      AND (NOT $7::boolean OR b.status <> 'closed')
-      AND ($8::int = 0 OR b.severity = $8)
-      AND ($9::int = 0 OR b.priority = $9)
-      AND ($10::text = '' OR b.kind = $10)
-      AND ($11::text = '' OR b.found_version_id IN (
-           SELECT v.id FROM version v WHERE v.project_id = $1 AND v.code = $11))
-      AND ($12::text = '' OR b.requirement_id IN (
-           SELECT r.id FROM requirement r WHERE r.project_id = $1 AND upper(r.code) = upper($12)))
-      AND ($13::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = $13)
-      AND ($14::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = $14)
-      AND ($15::text = '' OR b.assignee_kind = $15)
-      AND ($16::text = '' OR b.reporter_kind = $16)
-      AND ($17::text = '' OR strpos(lower(b.code || ' ' || b.title), lower($17)) > 0)
+    WHERE b.project_id = $2
+      AND ($7::text = '' OR b.status = $7)
+      AND (NOT $8::boolean OR b.status <> 'closed')
+      AND ($9::int = 0 OR b.severity = $9)
+      AND ($10::int = 0 OR b.priority = $10)
+      AND ($11::text = '' OR b.kind = $11)
+      AND ($12::text = '' OR b.found_version_id IN (
+           SELECT v.id FROM version v WHERE v.project_id = $2 AND v.code = $12))
+      AND ($13::text = '' OR b.requirement_id IN (
+           SELECT r.id FROM requirement r WHERE r.project_id = $2 AND upper(r.code) = upper($13)))
+      AND ($14::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = $14)
+      AND ($15::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = $15)
+      AND ($16::text = '' OR b.assignee_kind = $16)
+      AND ($17::text = '' OR b.reporter_kind = $17)
+      AND ($18::text = '' OR strpos(lower(b.code || ' ' || b.title), lower($18)) > 0
+           OR strpos(lower(b.steps), lower($18)) > 0)
 )
-SELECT b.id, b.project_id, b.number, b.code, b.title, b.steps, b.severity, b.priority, b.kind, b.status, b.found_version_id, b.requirement_id, b.task_id, b.source_case_id, b.assignee_kind, b.assignee_user_id, b.assignee_agent_id, b.reporter_kind, b.reporter_user_id, b.reporter_agent_id, b.resolution, b.duplicate_of, b.resolved_by, b.resolved_at, b.closed_by, b.closed_at, b.activations, b.due_on, b.version, b.created_at, b.updated_at, b.sprint_id, b.resolver_kind, b.resolver_agent_id, p.total::bigint AS total
+SELECT b.id, b.project_id, b.number, b.code, b.title, b.steps, b.severity, b.priority, b.kind, b.status, b.found_version_id, b.requirement_id, b.task_id, b.source_case_id, b.assignee_kind, b.assignee_user_id, b.assignee_agent_id, b.reporter_kind, b.reporter_user_id, b.reporter_agent_id, b.resolution, b.duplicate_of, b.resolved_by, b.resolved_at, b.closed_by, b.closed_at, b.activations, b.due_on, b.version, b.created_at, b.updated_at, b.sprint_id, b.resolver_kind, b.resolver_agent_id, p.total::bigint AS total,
+       CASE WHEN $1::boolean THEN coalesce((
+           SELECT left(c.body, 160) FROM comment c
+           WHERE c.project_id = b.project_id AND c.bug_id = b.id
+           ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+       ), '') ELSE '' END::text AS latest_comment,
+       CASE WHEN $1::boolean THEN (
+           SELECT count(*) FROM attachment a
+           WHERE a.project_id = b.project_id AND a.object_type = 'bug' AND a.object_id = b.id AND a.deleted_at IS NULL
+       ) ELSE 0 END::bigint AS attachment_count
 FROM ranked p
-JOIN bug b ON b.id = p.id AND b.project_id = $1
-WHERE p.position > $2::int
-  AND ($3::int = 0 OR p.position <= $2::bigint + $3)
+JOIN bug b ON b.id = p.id AND b.project_id = $2
+WHERE p.position > $3::int
+  AND ($4::int = 0 OR p.position <= $3::bigint + $4)
 ORDER BY p.position
 `
 
 type FilterBugsParams struct {
+	Ledger       bool
 	ProjectID    uuid.UUID
 	PageOffset   int32
 	PageSize     int32
@@ -268,12 +279,15 @@ type FilterBugsParams struct {
 }
 
 type FilterBugsRow struct {
-	Bug   Bug
-	Total int64
+	Bug             Bug
+	Total           int64
+	LatestComment   string
+	AttachmentCount int64
 }
 
 func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]FilterBugsRow, error) {
 	rows, err := q.db.Query(ctx, filterBugs,
+		arg.Ledger,
 		arg.ProjectID,
 		arg.PageOffset,
 		arg.PageSize,
@@ -335,6 +349,8 @@ func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]Filte
 			&i.Bug.ResolverKind,
 			&i.Bug.ResolverAgentID,
 			&i.Total,
+			&i.LatestComment,
+			&i.AttachmentCount,
 		); err != nil {
 			return nil, err
 		}

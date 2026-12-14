@@ -44,6 +44,14 @@ func TestBugHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "BUG-1") {
 		t.Fatalf("list %d %s", rec.Code, rec.Body.String())
 	}
+	if strings.Contains(rec.Body.String(), `"steps"`) {
+		t.Fatal("normal list should not include the body")
+	}
+	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/bugs?ledger=true&search=ALERT", "", cookie))
+	var ledger app.Page[app.Bug]
+	if err := json.Unmarshal(rec.Body.Bytes(), &ledger); err != nil || rec.Code != http.StatusOK || ledger.Total != 1 || len(ledger.Items) != 1 || ledger.Items[0].Steps != created.Steps || ledger.Items[0].StepsHTML != "" {
+		t.Fatalf("ledger %d %s", rec.Code, rec.Body.String())
+	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/bugs-export", "", cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "BUG-1") {
 		t.Fatalf("export %d %s", rec.Code, rec.Body.String())
