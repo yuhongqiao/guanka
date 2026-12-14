@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { CircleCheck, Paperclip } from '@lucide/vue'
+import { Bug, FileText, CircleCheck, Paperclip } from '@lucide/vue'
 import { useQueryClient } from '@tanstack/vue-query'
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { components } from '@/api/schema'
 import AttachmentField from '@/components/attachments/AttachmentField.vue'
@@ -30,6 +30,12 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const client = useQueryClient()
+const projectName = computed(
+  () =>
+    (open.value &&
+      client.getQueryData<{ name: string }>(['projects', props.project, 'project'])?.name) ||
+    props.project,
+)
 const form = ref<HTMLFormElement>()
 const picker = ref<InstanceType<typeof AttachmentField>>()
 const queue = useAttachmentQueue()
@@ -122,11 +128,21 @@ async function submit() {
 </script>
 
 <template>
-  <Sheet v-if="open" :open="open" :title="title" @close="close">
+  <Sheet v-if="open" :open="open" :title="title" editor @close="close">
+    <template #icon>
+      <Bug v-if="kind === 'bug'" class="shrink-0 text-danger" :size="19" aria-hidden="true" />
+      <FileText v-else class="shrink-0 text-primary" :size="19" aria-hidden="true" />
+    </template>
+    <template #context>
+      <span class="truncate border-l pl-3 text-sm text-muted" :title="projectName">{{
+        projectName
+      }}</span>
+    </template>
     <form
       id="intake-form"
       ref="form"
-      class="space-y-4"
+      class="intake-form"
+      :class="{ 'intake-done': saved }"
       @submit.prevent="submit"
       @paste="takeFiles"
       @dragover="allowFileDrop"
@@ -134,9 +150,9 @@ async function submit() {
       @input="markEdited"
       @change="markEdited"
     >
-      <template v-if="!saved">
+      <div class="intake-content">
         <div
-          v-if="restored"
+          v-if="!saved && restored"
           class="flex items-center justify-between rounded-md bg-canvas px-3 py-2 text-sm text-muted"
         >
           {{ t('actions.draftHere') }}
@@ -144,25 +160,28 @@ async function submit() {
             {{ t('actions.clearDraft') }}
           </button>
         </div>
-        <fieldset class="min-w-0 space-y-4" :disabled="busy">
+        <fieldset v-if="!saved" class="min-w-0 space-y-4" :disabled="busy">
           <slot :error="error" :mark-edited="markEdited" />
         </fieldset>
-      </template>
-      <p v-else-if="queue.files.length && !busy" role="status" class="text-sm text-ink">
-        {{ t('attachments.pending', { code: saved.code, count: queue.files.length }) }}
-      </p>
-      <AttachmentField
-        v-if="!saved || queue.files.length"
-        ref="picker"
-        :queue="queue"
-        :locked="!!saved"
-        :disabled="busy"
-        @added="markEdited"
-        @removed="removed"
-      />
-      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
+        <p v-else-if="queue.files.length && !busy" role="status" class="text-sm text-ink">
+          {{ t('attachments.pending', { code: saved.code, count: queue.files.length }) }}
+        </p>
+        <AttachmentField
+          v-if="!saved || queue.files.length"
+          ref="picker"
+          :queue="queue"
+          :locked="!!saved"
+          :disabled="busy"
+          @added="markEdited"
+          @removed="removed"
+        />
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
+      </div>
+      <fieldset v-if="!saved" class="intake-properties" :disabled="busy">
+        <slot name="properties" :error="error" />
+      </fieldset>
     </form>
-    <div v-if="saved && !queue.files.length && kind === 'bug'" class="space-y-4">
+    <div v-if="saved && !queue.files.length && kind === 'bug'" class="intake-success">
       <p class="flex items-start gap-2 text-sm" role="status">
         <CircleCheck class="text-success" :size="18" aria-hidden="true" />{{ t('bugs.saved') }}
       </p>
@@ -177,7 +196,7 @@ async function submit() {
       <button
         v-if="!saved"
         type="button"
-        class="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-primary hover:bg-primary-soft"
+        class="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-primary hover:bg-primary-soft"
         :disabled="busy"
         :aria-label="
           queue.files.length
@@ -189,7 +208,10 @@ async function submit() {
         <Paperclip :size="16" aria-hidden="true" />
         <span v-if="queue.files.length" role="status">{{ queue.files.length }}</span>
       </button>
-      <label v-if="!saved" class="mr-auto flex items-center gap-1.5 text-sm text-muted">
+      <label
+        v-if="!saved"
+        class="mr-auto flex cursor-pointer items-center gap-2 text-sm text-muted"
+      >
         <input id="intake-again" v-model="again" :disabled="busy" type="checkbox" />{{
           t('actions.keepGoing')
         }}

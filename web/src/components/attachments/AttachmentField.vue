@@ -56,7 +56,7 @@ defineExpose({ show })
     <button
       v-if="!locked"
       type="button"
-      class="flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-3 text-left text-sm hover:border-primary hover:bg-primary-soft disabled:opacity-50"
+      class="attachment-drop flex w-full items-center gap-3 rounded-lg border border-dashed px-3 py-3 text-left text-sm hover:border-primary hover:bg-primary-soft disabled:opacity-50"
       :class="dragging ? 'border-primary bg-primary-soft' : 'border-faint'"
       :disabled="busy"
       data-testid="attachment-upload"

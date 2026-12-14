@@ -358,6 +358,8 @@ export const common = {
       unstage: '移除 {name}',
     },
     actions: {
+      enlarge: '放大编辑区',
+      restoreSize: '还原编辑区',
       keepGoing: '保存后继续填写',
       draftHere: '已恢复本页草稿',
       clearDraft: '清空草稿',
@@ -787,6 +789,8 @@ export const common = {
       unstage: 'Remove {name}',
     },
     actions: {
+      enlarge: 'Expand editor',
+      restoreSize: 'Restore editor size',
       keepGoing: 'Add another',
       draftHere: 'Draft restored on this page',
       clearDraft: 'Clear draft',

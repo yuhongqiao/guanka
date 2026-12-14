@@ -9,32 +9,24 @@ defineEmits<{ 'update:view': [string] }>()
 </script>
 
 <template>
-  <section class="space-y-4">
+  <section class="work-list space-y-4">
     <header class="flex flex-wrap items-center justify-between gap-3">
       <h1 class="text-xl font-semibold text-ink">
         {{ title }}
-        <span v-if="total != null" class="ml-2 text-sm font-normal text-muted">{{ total }}</span>
+        <span v-if="total != null" class="list-count">{{ total }}</span>
       </h1>
       <div class="flex flex-wrap items-center gap-2">
         <slot name="actions" />
       </div>
     </header>
-    <div
-      v-if="views?.length"
-      class="flex gap-3 overflow-x-auto border-b border-line sm:gap-4"
-      role="tablist"
-    >
+    <div v-if="views?.length" class="list-tabs flex overflow-x-auto" role="tablist">
       <button
         v-for="item in views"
         :key="item.id"
         type="button"
         role="tab"
-        class="shrink-0 border-b-2 px-1 pb-2 text-sm hover:text-primary"
-        :class="
-          view === item.id
-            ? 'border-primary font-medium text-primary'
-            : 'border-transparent text-muted'
-        "
+        class="shrink-0 text-sm hover:text-primary"
+        :class="view === item.id ? 'font-medium text-primary' : 'text-muted'"
         :aria-selected="view === item.id"
         @click="$emit('update:view', item.id)"
       >

@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { Plus, Bug, ClipboardList, FilePlus2, Sparkles, GitPullRequest } from '@lucide/vue'
+import {
+  Plus,
+  Bug,
+  ClipboardList,
+  FilePlus2,
+  Sparkles,
+  GitPullRequest,
+  Search,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from '@lucide/vue'
 import { canReportBug, canWork, projectWritable } from '@/lib/phases'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -321,6 +332,7 @@ function onDocumentClick(event: MouseEvent) {
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+  if (document.querySelector('[data-overlay]')) return
   const target = event.target
   if (
     target instanceof HTMLInputElement ||
@@ -391,12 +403,22 @@ async function jump() {
     <header class="app-toolbar">
       <button
         type="button"
-        class="icon-button md:hidden"
+        class="icon-button nav-mobile"
         :aria-label="t('nav.menuButton')"
         :aria-expanded="navOpen"
         @click="navOpen = !navOpen"
       >
         <LineIcon name="panel" :size="18" />
+      </button>
+      <button
+        type="button"
+        class="nav-size icon-button"
+        :aria-label="collapsed ? t('nav.expand') : t('nav.collapse')"
+        :title="collapsed ? t('nav.expand') : t('nav.collapse')"
+        :aria-expanded="!collapsed"
+        @click="toggleCollapsed"
+      >
+        <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="18" aria-hidden="true" />
       </button>
       <RouterLink class="brand" to="/my">
         <BrandMark />
@@ -434,11 +456,12 @@ async function jump() {
         </div>
       </details>
       <form class="lookup min-w-0" @submit.prevent="jump">
+        <Search :size="16" aria-hidden="true" />
         <input
           ref="lookupInput"
           v-model="lookup"
           data-testid="lookup"
-          :placeholder="t('nav.searchPlaceholder')"
+          :placeholder="t('nav.lookupPlaceholder')"
           :aria-label="t('nav.lookup')"
           @input="lookupNote = ''"
         />
@@ -451,7 +474,7 @@ async function jump() {
           data-testid="new-item"
           :aria-label="t('nav.newItem')"
           :title="t('nav.newItem')"
-          class="flex h-8 cursor-pointer list-none items-center gap-1 rounded-md bg-primary px-2 text-sm font-medium text-white hover:bg-primary-hover sm:px-3"
+          class="flex h-[34px] cursor-pointer list-none items-center gap-1 rounded-md bg-primary px-2 text-sm font-medium text-white hover:bg-primary-hover sm:px-3"
         >
           <Plus :size="17" aria-hidden="true" /><span class="hidden lg:inline">{{
             t('nav.newItem')
@@ -507,6 +530,7 @@ async function jump() {
             :class="{ 'side-link-on': isOn('/my', true) }"
             to="/my"
             :title="t('nav.my')"
+            :aria-label="t('nav.my')"
           >
             <LineIcon name="workbench" :size="18" />
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ t('nav.my') }}</span>
@@ -518,21 +542,25 @@ async function jump() {
             :class="{ 'side-link-on': isOn('/projects', true) }"
             to="/projects"
             :title="t('nav.portfolio')"
+            :aria-label="t('nav.portfolio')"
           >
             <LineIcon name="projects" :size="18" />
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ t('nav.portfolio') }}</span>
           </RouterLink>
         </div>
         <template v-if="project && !projectMissing">
-          <p v-if="!collapsed" class="side-label">{{ currentName }}</p>
+          <p v-if="!collapsed" class="side-label side-project" :title="currentName">
+            {{ currentName }}
+          </p>
           <template v-for="group in projectGroups" :key="group.id">
             <button
               v-if="group.label && !collapsed"
               type="button"
               class="side-label w-[calc(100%-1rem)] text-left"
+              :aria-expanded="groupOpen(group.id)"
               @click="toggleGroup(group.id)"
             >
-              {{ group.label }}
+              {{ group.label }}<ChevronDown :size="14" aria-hidden="true" />
             </button>
             <template v-if="!group.label || collapsed || groupOpen(group.id)">
               <div v-for="link in group.items" :key="link.name" class="side-row">
@@ -541,6 +569,7 @@ async function jump() {
                   :class="{ 'side-link-on': isOn(link.to, link.exact) }"
                   :to="link.to"
                   :title="t(`nav.${link.name}`)"
+                  :aria-label="t(`nav.${link.name}`)"
                 >
                   <LineIcon :name="link.icon" :size="18" />
                   <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{
@@ -577,9 +606,10 @@ async function jump() {
             v-if="!collapsed"
             type="button"
             class="side-label w-[calc(100%-1rem)] text-left"
+            :aria-expanded="groupOpen('org')"
             @click="toggleGroup('org')"
           >
-            {{ t('nav.org') }}
+            {{ t('nav.org') }}<ChevronDown :size="14" aria-hidden="true" />
           </button>
           <template v-if="collapsed || groupOpen('org')">
             <div class="side-row">
@@ -588,6 +618,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/org/users') }"
                 to="/org/users"
                 :title="t('nav.users')"
+                :aria-label="t('nav.users')"
               >
                 <LineIcon name="users" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.users') }}</span>
@@ -599,6 +630,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/org/departments') }"
                 to="/org/departments"
                 :title="t('nav.departments')"
+                :aria-label="t('nav.departments')"
               >
                 <LineIcon name="departments" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.departments') }}</span>
@@ -610,6 +642,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/org/activity') }"
                 to="/org/activity"
                 :title="t('nav.company')"
+                :aria-label="t('nav.company')"
               >
                 <LineIcon name="company" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.company') }}</span>
@@ -622,9 +655,10 @@ async function jump() {
             v-if="!collapsed"
             type="button"
             class="side-label w-[calc(100%-1rem)] text-left"
+            :aria-expanded="groupOpen('admin')"
             @click="toggleGroup('admin')"
           >
-            {{ t('nav.admin') }}
+            {{ t('nav.admin') }}<ChevronDown :size="14" aria-hidden="true" />
           </button>
           <template v-if="collapsed || groupOpen('admin')">
             <div class="side-row">
@@ -633,6 +667,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/admin/settings') }"
                 to="/admin/settings"
                 :title="t('nav.adminSettings')"
+                :aria-label="t('nav.adminSettings')"
               >
                 <LineIcon name="settings" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.adminSettings') }}</span>
@@ -644,6 +679,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/admin/system') }"
                 to="/admin/system"
                 :title="t('nav.adminSystem')"
+                :aria-label="t('nav.adminSystem')"
               >
                 <LineIcon name="server" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.adminSystem') }}</span>
@@ -651,15 +687,6 @@ async function jump() {
             </div>
           </template>
         </template>
-        <button
-          type="button"
-          class="side-link mt-2"
-          :aria-label="collapsed ? t('nav.expand') : t('nav.collapse')"
-          @click="toggleCollapsed"
-        >
-          <LineIcon name="panel" :size="18" />
-          <span v-if="!collapsed">{{ t('nav.collapse') }}</span>
-        </button>
       </nav>
     </aside>
     <main class="app-main">

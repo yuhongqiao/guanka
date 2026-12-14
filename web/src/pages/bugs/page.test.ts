@@ -317,7 +317,15 @@ describe('bugs page', () => {
     await wrapper.get('#bug-steps').setValue('点击登录')
     await wrapper.get('#bug-expected').setValue('进入首页')
     await wrapper.get('#bug-actual').setValue('页面空白')
-    await wrapper.get('#bug-severity').setValue('2')
+    expect(wrapper.get('#bug-severity input:checked').attributes('value')).toBe('3')
+    await wrapper.get('#bug-severity input[value="2"]').setValue()
+    await wrapper.get('#bug-priority input[value="1"]').setValue()
+    const expand = wrapper.get('[aria-label="放大编辑区"]')
+    await expand.trigger('click')
+    expect(wrapper.get('.editor-panel').classes()).toContain('editor-expanded')
+    expect(wrapper.get('#bug-title').element).toHaveProperty('value', '登录后白屏')
+    await wrapper.get('[aria-label="还原编辑区"]').trigger('click')
+    expect(wrapper.get('.editor-panel').classes()).not.toContain('editor-expanded')
     expect(wrapper.text()).toContain('阻止')
     await vi.waitFor(() => expect(wrapper.text()).toContain('显示前 20 条'))
     const search = wrapper.get('input[name="requirement-search"]')
@@ -337,6 +345,7 @@ describe('bugs page', () => {
     expect(wrapper.text()).toContain('附件未上传')
     expect(JSON.parse(bugs[0]!)).toMatchObject({
       requirement: 'REQ-008',
+      priority: 1,
       severity: 2,
       steps: expect.stringMatching(/重现步骤.*点击登录.*预期结果.*进入首页.*实际结果.*页面空白/s),
     })

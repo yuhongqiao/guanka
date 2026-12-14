@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Download, Plus } from '@lucide/vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -30,6 +31,7 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>(null)
+const more = ref(false)
 const showRegister = ref(false)
 const mode = ref('requirement')
 function register(kind = 'requirement') {
@@ -150,11 +152,19 @@ async function download() {
     @update:view="$event === 'pool' && router.push({ name: 'backlog', params: { project } })"
   >
     <template #actions>
-      <Button v-if="worker" @click="register()">{{ t('board.register') }}</Button>
-      <Button variant="ghost" @click="download">{{ t('requirements.export') }}</Button>
+      <Button variant="ghost" @click="download"
+        ><span class="flex items-center gap-2"
+          ><Download :size="15" aria-hidden="true" />{{ t('requirements.export') }}</span
+        ></Button
+      >
+      <Button v-if="worker" @click="register()"
+        ><span class="flex items-center gap-1"
+          ><Plus :size="17" aria-hidden="true" />{{ t('board.register') }}</span
+        ></Button
+      >
     </template>
     <template #filters>
-      <FilterBar :clearable="filtered" @clear="clearFilters">
+      <FilterBar v-model:expanded="more" :clearable="filtered" @clear="clearFilters">
         <SearchField
           :model-value="filters.q"
           :label="t('requirements.search')"
@@ -186,6 +196,7 @@ async function download() {
           <Select
             :model-value="filters.priority"
             name="priority"
+            :aria-label="t('priority.label')"
             @update:model-value="setQuery({ priority: $event || undefined })"
           >
             <option value="">{{ t('requirements.allPriority') }}</option>
@@ -196,6 +207,7 @@ async function download() {
           <Select
             :model-value="filters.ownerId"
             name="owner"
+            :aria-label="t('requirement.owner')"
             @update:model-value="setQuery({ ownerId: $event || undefined })"
           >
             <option value="">{{ t('requirements.allOwner') }}</option>
@@ -206,26 +218,7 @@ async function download() {
         </template>
       </FilterBar>
     </template>
-    <template v-if="filtered" #chips>
-      <button v-if="filters.q" type="button" class="chip" @click="setQuery({ q: undefined })">
-        {{ filters.q }} ✕
-      </button>
-      <button
-        v-if="filters.version ?? ''"
-        type="button"
-        class="chip"
-        @click="setQuery({ version: undefined })"
-      >
-        {{ filters.version }} ✕
-      </button>
-      <button
-        v-if="filters.phase"
-        type="button"
-        class="chip"
-        @click="setQuery({ phase: undefined })"
-      >
-        {{ t(`phase.${filters.phase}`) }} ✕
-      </button>
+    <template v-if="!more && (filters.priority || filters.ownerId)" #chips>
       <button
         v-if="filters.priority"
         type="button"
@@ -240,7 +233,7 @@ async function download() {
         class="chip"
         @click="setQuery({ ownerId: undefined })"
       >
-        {{ owners.get(filters.ownerId) || filters.ownerId }} ✕
+        {{ owners.get(filters.ownerId) || t('requirement.owner') }} ✕
       </button>
     </template>
     <template v-if="worker && selected.length" #batch>

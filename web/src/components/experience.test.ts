@@ -17,7 +17,7 @@ import { onAppKey } from '@/lib/keys'
 import { SKELETON_DELAY } from '@/lib/motion'
 import ConfirmHost from '@/components/ConfirmHost.vue'
 import { confirm } from '@/lib/confirm'
-import { clearToasts, defer, dropDeferred, notify, toasts, UNDO_MS } from '@/lib/toast'
+import { clearToasts, defer, dropDeferred, notify, succeeded, toasts, UNDO_MS } from '@/lib/toast'
 
 const Host = defineComponent({
   components: { AppDialog: Dialog, AppSheet: Sheet, PassStamp, ConfirmHost },
@@ -132,6 +132,13 @@ describe('overlay focus', () => {
 })
 
 describe('toast undo', () => {
+  it('combines repeated success notices without losing an undo action', () => {
+    const action = notify('saved', { undo: vi.fn() })
+    succeeded('saved')
+    const latest = succeeded('saved')
+    expect(toasts.value.map((item) => item.id)).toEqual([action, latest])
+  })
+
   it('accepts undo for five seconds and then drops it', async () => {
     vi.useFakeTimers()
     const undo = vi.fn()
@@ -324,8 +331,8 @@ describe('experience rules', () => {
     expect(css).toContain('th,\n.status,\n.tag {\n  white-space: nowrap;\n}')
   })
 
-  it('places toasts under the top bar', () => {
-    expect(css).toContain('top: calc(56px + 12px);\n  right: 16px;')
+  it('centers toasts below the top bar away from page actions', () => {
+    expect(css).toContain('top: calc(56px + 12px);\n  left: 50%;\n  translate: -50% 0;')
   })
 
   it('sizes filter controls in one wrapping row', () => {

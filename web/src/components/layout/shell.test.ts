@@ -167,7 +167,7 @@ describe('shell', () => {
     const wrapper = await mountApp('/projects/shop')
     try {
       await vi.waitFor(() => expect(wrapper.text()).toContain('工作台'))
-      expect(wrapper.get('[aria-label="打开菜单"]').classes()).toContain('md:hidden')
+      expect(wrapper.get('[aria-label="打开菜单"]').attributes('aria-expanded')).toBe('false')
       await wrapper.get('[aria-label="收起菜单"]').trigger('click')
       expect(wrapper.get('.app-grid').attributes('data-collapsed')).toBe('true')
       expect(wrapper.text()).not.toContain('工作台')

@@ -145,7 +145,6 @@ function register() {
 
 <template>
   <IntakeSheet
-    v-slot="{ error, markEdited }"
     v-model="open"
     :project="project"
     kind="requirement"
@@ -155,189 +154,198 @@ function register() {
     @registered="emit('registered', $event)"
     @reset="reset"
   >
-    <div class="space-y-1">
-      <Label for="req-name"
-        >{{ t('board.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
-      >
-      <Input id="req-name" v-model="form.name" required :placeholder="t('requirements.nameHint')" />
-    </div>
-    <div v-if="change" class="space-y-2 rounded-md bg-canvas p-3 text-sm">
-      <Label for="req-origin">{{ t('requirements.origin') }}</Label>
-      <RequirementPicker
-        id="req-origin"
-        v-model="form.related"
-        :label="t('requirements.origin')"
-        :placeholder="t('scope.choose')"
-        :project="project"
-        @update:model-value="markEdited"
-      />
-      <fieldset class="flex flex-wrap gap-x-3 gap-y-1">
-        <legend class="mb-1">{{ t('requirement.affected') }}</legend>
-        <label
-          v-for="doc in ['requirements', 'prototype', 'design', 'test_plan', 'none']"
-          :key="doc"
-          class="inline-flex items-center gap-1"
+    <template #default="{ markEdited }">
+      <div class="space-y-1">
+        <Label for="req-name"
+          >{{ t('board.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
         >
-          <input
-            v-model="affected"
-            type="checkbox"
-            :value="doc"
-            @change="
-              affected =
-                doc === 'none'
-                  ? affected.includes('none')
-                    ? ['none']
-                    : []
-                  : affected.filter((k) => k !== 'none')
-            "
-          />
-          {{ doc === 'none' ? t('requirement.affectedNone') : t(`master-docs.kind.${doc}`) }}
-        </label>
-      </fieldset>
-    </div>
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-      <div class="col-span-2 space-y-1 sm:col-span-1">
-        <Label for="reg-version">{{ t('requirements.version') }}</Label>
-        <Select id="reg-version" v-model="form.version">
-          <option value="">{{ t('requirements.pool') }}</option>
-          <option v-for="item in versions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </div>
-      <div class="space-y-1">
-        <Label for="req-priority">{{ t('priority.label') }}</Label>
-        <Select id="req-priority" v-model="form.priority">
-          <option v-for="priority in ['high', 'medium', 'low']" :key="priority" :value="priority">
-            {{ t(`priority.${priority}`) }}
-          </option>
-        </Select>
-      </div>
-      <div class="space-y-1">
-        <Label for="req-owner">{{ t('requirement.owner') }}</Label>
-        <Select id="req-owner" v-model="form.ownerId">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="member in humans" :key="member.id" :value="member.userId">
-            {{ member.name }}
-          </option>
-        </Select>
-        <button v-if="membersError" type="button" class="text-xs text-danger" @click="refetch()">
-          {{ t('actions.retry') }}
-        </button>
-      </div>
-    </div>
-    <fieldset
-      v-if="passed"
-      data-testid="join-choice"
-      class="space-y-2 rounded-md bg-canvas p-3 text-sm"
-    >
-      <legend class="sr-only">{{ t('scope.join') }}</legend>
-      <p class="font-medium">{{ t('requirements.passed', { version: form.version }) }}</p>
-      <label v-if="manager" class="flex items-center gap-2"
-        ><input v-model="form.join" type="radio" name="join-mode" value="change" />{{
-          t('scope.change')
-        }}</label
-      >
-      <label class="flex items-center gap-2"
-        ><input v-model="form.join" type="radio" name="join-mode" value="new" />{{
-          t('scope.fresh')
-        }}</label
-      >
-      <template v-if="form.join === 'change' && manager">
-        <Label for="join-reason">{{ t('scope.reason') }}</Label>
-        <Textarea id="join-reason" v-model="form.reason" rows="2" required />
-      </template>
-      <template v-if="form.join === 'new'">
-        <Label for="fresh-place">{{ t('scope.place') }}</Label>
-        <Select id="fresh-place" v-model="form.place" required>
-          <option value="">{{ t('scope.choose') }}</option>
-          <option value="pool">{{ t('scope.pool') }}</option>
-          <option v-for="v in fresh" :key="v.id" :value="v.code">{{ v.code }}</option>
-        </Select>
-      </template>
-    </fieldset>
-    <div class="space-y-1">
-      <div class="flex items-center justify-between">
-        <Label for="req-body">{{ t('requirement.body') }}</Label>
-        <button
-          v-if="!form.body"
-          type="button"
-          class="text-xs text-primary"
-          @click="insertStory(markEdited)"
-        >
-          {{ t('requirements.useStory') }}
-        </button>
-      </div>
-      <Textarea
-        id="req-body"
-        v-model="form.body"
-        rows="4"
-        :placeholder="
-          change
-            ? t('requirements.changeHint')
-            : improvement
-              ? t('requirements.improvementHint')
-              : t('requirements.bodyHint')
-        "
-      />
-    </div>
-    <div class="space-y-1">
-      <div class="flex items-center justify-between">
-        <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
-        <span class="text-xs text-muted">{{
-          criteria
-            ? t('requirements.criteriaCount', { count: criteria })
-            : t('requirement.acceptanceHint')
-        }}</span>
-      </div>
-      <Textarea
-        id="req-acceptance"
-        v-model="form.acceptance"
-        rows="3"
-        :placeholder="t('requirements.criteriaHint')"
-      />
-    </div>
-    <div class="grid grid-cols-2 gap-3">
-      <div class="space-y-1">
-        <Label for="req-source">{{ t('requirement.source') }}</Label>
-        <Select id="req-source" v-model="form.source">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="source in sources" :key="source" :value="source">
-            {{ t(`requirement.source${source[0]?.toUpperCase()}${source.slice(1)}`) }}
-          </option>
-        </Select>
-      </div>
-      <div class="space-y-1">
-        <Label for="req-raised">{{ t('requirement.raisedBy') }}</Label>
         <Input
-          id="req-raised"
-          v-model="form.raisedBy"
-          :placeholder="t('requirements.raisedHint')"
+          id="req-name"
+          v-model="form.name"
+          aria-required="true"
+          :placeholder="t('requirements.nameHint')"
         />
       </div>
-    </div>
-    <details
-      :open="!!form.docPath || form.points !== '' || !!fieldMessage(t, error, 'body.docPath')"
-      class="group text-sm"
-    >
-      <summary class="flex cursor-pointer items-center gap-1 text-muted hover:text-primary">
-        <ChevronRight :size="16" class="group-open:rotate-90" aria-hidden="true" />{{
-          t('requirements.planning')
-        }}
-      </summary>
-      <div class="mt-2 grid grid-cols-3 gap-3">
+      <div v-if="change" class="space-y-2 rounded-md bg-canvas p-3 text-sm">
+        <Label for="req-origin">{{ t('requirements.origin') }}</Label>
+        <RequirementPicker
+          id="req-origin"
+          v-model="form.related"
+          :label="t('requirements.origin')"
+          :placeholder="t('scope.choose')"
+          :project="project"
+          @update:model-value="markEdited"
+        />
+        <fieldset class="flex flex-wrap gap-x-3 gap-y-1">
+          <legend class="mb-1">{{ t('requirement.affected') }}</legend>
+          <label
+            v-for="doc in ['requirements', 'prototype', 'design', 'test_plan', 'none']"
+            :key="doc"
+            class="inline-flex items-center gap-1"
+          >
+            <input
+              v-model="affected"
+              type="checkbox"
+              :value="doc"
+              @change="
+                affected =
+                  doc === 'none'
+                    ? affected.includes('none')
+                      ? ['none']
+                      : []
+                    : affected.filter((k) => k !== 'none')
+              "
+            />
+            {{ doc === 'none' ? t('requirement.affectedNone') : t(`master-docs.kind.${doc}`) }}
+          </label>
+        </fieldset>
+      </div>
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <Label for="req-body">{{ t('requirement.body') }}</Label>
+          <button
+            v-if="!form.body"
+            type="button"
+            class="text-xs text-primary"
+            @click="insertStory(markEdited)"
+          >
+            {{ t('requirements.useStory') }}
+          </button>
+        </div>
+        <Textarea
+          id="req-body"
+          v-model="form.body"
+          rows="6"
+          :placeholder="
+            change
+              ? t('requirements.changeHint')
+              : improvement
+                ? t('requirements.improvementHint')
+                : t('requirements.bodyHint')
+          "
+        />
+      </div>
+      <div class="space-y-1">
+        <div class="flex items-center justify-between">
+          <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
+          <span class="text-xs text-muted">{{
+            criteria
+              ? t('requirements.criteriaCount', { count: criteria })
+              : t('requirement.acceptanceHint')
+          }}</span>
+        </div>
+        <Textarea
+          id="req-acceptance"
+          v-model="form.acceptance"
+          rows="4"
+          :placeholder="t('requirements.criteriaHint')"
+        />
+      </div>
+    </template>
+    <template #properties="{ error }">
+      <div class="grid grid-cols-2 gap-3">
         <div class="col-span-2 space-y-1">
-          <Label for="req-doc">{{ t('requirement.doc') }}</Label>
-          <Input id="req-doc" v-model="form.docPath" :placeholder="t('requirements.docHint')" />
-          <p v-if="fieldMessage(t, error, 'body.docPath')" class="text-xs text-danger">
-            {{ t('requirements.docHint') }}
-          </p>
+          <Label for="reg-version">{{ t('requirements.version') }}</Label>
+          <Select id="reg-version" v-model="form.version">
+            <option value="">{{ t('requirements.pool') }}</option>
+            <option v-for="item in versions" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
         </div>
         <div class="space-y-1">
-          <Label for="req-points">{{ t('requirement.points') }}</Label>
-          <Input id="req-points" v-model="form.points" type="number" min="0" step="0.5" />
+          <Label for="req-priority">{{ t('priority.label') }}</Label>
+          <Select id="req-priority" v-model="form.priority">
+            <option v-for="priority in ['high', 'medium', 'low']" :key="priority" :value="priority">
+              {{ t(`priority.${priority}`) }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="req-owner">{{ t('requirement.owner') }}</Label>
+          <Select id="req-owner" v-model="form.ownerId">
+            <option value="">{{ t('states.notSet') }}</option>
+            <option v-for="member in humans" :key="member.id" :value="member.userId">
+              {{ member.name }}
+            </option>
+          </Select>
+          <button v-if="membersError" type="button" class="text-xs text-danger" @click="refetch()">
+            {{ t('actions.retry') }}
+          </button>
         </div>
       </div>
-    </details>
+      <fieldset
+        v-if="passed"
+        data-testid="join-choice"
+        class="space-y-2 rounded-md bg-canvas p-3 text-sm"
+      >
+        <legend class="sr-only">{{ t('scope.join') }}</legend>
+        <p class="font-medium">{{ t('requirements.passed', { version: form.version }) }}</p>
+        <label v-if="manager" class="flex items-center gap-2"
+          ><input v-model="form.join" type="radio" name="join-mode" value="change" />{{
+            t('scope.change')
+          }}</label
+        >
+        <label class="flex items-center gap-2"
+          ><input v-model="form.join" type="radio" name="join-mode" value="new" />{{
+            t('scope.fresh')
+          }}</label
+        >
+        <template v-if="form.join === 'change' && manager">
+          <Label for="join-reason">{{ t('scope.reason') }}</Label>
+          <Textarea id="join-reason" v-model="form.reason" rows="2" required />
+        </template>
+        <template v-if="form.join === 'new'">
+          <Label for="fresh-place">{{ t('scope.place') }}</Label>
+          <Select id="fresh-place" v-model="form.place" required>
+            <option value="">{{ t('scope.choose') }}</option>
+            <option value="pool">{{ t('scope.pool') }}</option>
+            <option v-for="v in fresh" :key="v.id" :value="v.code">{{ v.code }}</option>
+          </Select>
+        </template>
+      </fieldset>
+      <div class="grid gap-3">
+        <div class="space-y-1">
+          <Label for="req-source">{{ t('requirement.source') }}</Label>
+          <Select id="req-source" v-model="form.source">
+            <option value="">{{ t('states.notSet') }}</option>
+            <option v-for="source in sources" :key="source" :value="source">
+              {{ t(`requirement.source${source[0]?.toUpperCase()}${source.slice(1)}`) }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="req-raised">{{ t('requirement.raisedBy') }}</Label>
+          <Input
+            id="req-raised"
+            v-model="form.raisedBy"
+            :placeholder="t('requirements.raisedHint')"
+          />
+        </div>
+      </div>
+      <details
+        :open="!!form.docPath || form.points !== '' || !!fieldMessage(t, error, 'body.docPath')"
+        class="group text-sm"
+      >
+        <summary class="flex cursor-pointer items-center gap-1 text-muted hover:text-primary">
+          <ChevronRight :size="16" class="group-open:rotate-90" aria-hidden="true" />{{
+            t('requirements.planning')
+          }}
+        </summary>
+        <div class="mt-2 grid grid-cols-3 gap-3">
+          <div class="col-span-2 space-y-1">
+            <Label for="req-doc">{{ t('requirement.doc') }}</Label>
+            <Input id="req-doc" v-model="form.docPath" :placeholder="t('requirements.docHint')" />
+            <p v-if="fieldMessage(t, error, 'body.docPath')" class="text-xs text-danger">
+              {{ t('requirements.docHint') }}
+            </p>
+          </div>
+          <div class="space-y-1">
+            <Label for="req-points">{{ t('requirement.points') }}</Label>
+            <Input id="req-points" v-model="form.points" type="number" min="0" step="0.5" />
+          </div>
+        </div>
+      </details>
+    </template>
   </IntakeSheet>
 </template>

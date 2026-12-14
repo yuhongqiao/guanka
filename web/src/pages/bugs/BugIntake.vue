@@ -79,7 +79,6 @@ function save() {
 
 <template>
   <IntakeSheet
-    v-slot="{ error }"
     v-model="open"
     :project="project"
     kind="bug"
@@ -89,94 +88,115 @@ function save() {
     @created="emit('created', $event.id)"
     @reset="reset"
   >
-    <div class="space-y-1">
-      <Label for="bug-title"
-        >{{ t('bugs.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
-      >
-      <Input
-        id="bug-title"
-        v-model="form.title"
-        data-testid="bug-title"
-        maxlength="200"
-        required
-        :placeholder="t('bugs.titleHint')"
-      />
-    </div>
-    <div class="grid grid-cols-3 gap-2 sm:gap-3">
+    <template #default>
       <div class="space-y-1">
-        <Label for="bug-severity">{{ t('bugs.severity') }}</Label>
-        <Select id="bug-severity" v-model="form.severity">
-          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-            {{ level }} · {{ t(`bugs.severityLevel.${level}`) }}
-          </option>
-        </Select>
-      </div>
-      <div class="space-y-1">
-        <Label for="bug-priority">{{ t('bugs.priority') }}</Label>
-        <Select id="bug-priority" v-model="form.priority">
-          <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-            P{{ level }}
-          </option>
-        </Select>
-      </div>
-      <div class="space-y-1">
-        <Label for="bug-kind">{{ t('bugs.kind') }}</Label>
-        <Select id="bug-kind" v-model="form.kind">
-          <option
-            v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
-            :key="kind"
-            :value="kind"
-          >
-            {{ t(`bugs.kindValue.${kind}`) }}
-          </option>
-        </Select>
-      </div>
-      <p v-if="Number(form.severity) <= 2" role="status" class="col-span-full text-xs text-warning">
-        {{ t('bugs.blocksGate') }}
-      </p>
-    </div>
-    <div class="space-y-1">
-      <Label for="bug-steps">{{ t('bugs.steps') }}</Label>
-      <Textarea id="bug-steps" v-model="form.steps" rows="3" :placeholder="t('bugs.stepsHint')" />
-    </div>
-    <div class="grid gap-3 sm:grid-cols-2">
-      <div class="space-y-1">
-        <Label for="bug-expected">{{ t('bugs.expected') }}</Label>
-        <Textarea
-          id="bug-expected"
-          v-model="form.expected"
-          rows="2"
-          :placeholder="t('bugs.expectedHint')"
+        <Label for="bug-title"
+          >{{ t('bugs.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
+        >
+        <Input
+          id="bug-title"
+          v-model="form.title"
+          data-testid="bug-title"
+          maxlength="200"
+          aria-required="true"
+          :placeholder="t('bugs.titleHint')"
         />
       </div>
       <div class="space-y-1">
-        <Label for="bug-actual">{{ t('bugs.actual') }}</Label>
-        <Textarea
-          id="bug-actual"
-          v-model="form.actual"
-          rows="2"
-          :placeholder="t('bugs.actualHint')"
-        />
+        <Label for="bug-steps">{{ t('bugs.steps') }}</Label>
+        <Textarea id="bug-steps" v-model="form.steps" rows="4" :placeholder="t('bugs.stepsHint')" />
       </div>
-    </div>
-    <div class="grid grid-cols-3 gap-3">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="space-y-1">
+          <Label for="bug-expected">{{ t('bugs.expected') }}</Label>
+          <Textarea
+            id="bug-expected"
+            v-model="form.expected"
+            rows="3"
+            :placeholder="t('bugs.expectedHint')"
+          />
+        </div>
+        <div class="space-y-1">
+          <Label for="bug-actual">{{ t('bugs.actual') }}</Label>
+          <Textarea
+            id="bug-actual"
+            v-model="form.actual"
+            rows="3"
+            :placeholder="t('bugs.actualHint')"
+          />
+        </div>
+      </div>
       <div class="space-y-1">
-        <Label for="bug-version">{{ t('bugs.version') }}</Label>
-        <Select id="bug-version" v-model="form.version">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="item in versions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </div>
-      <div class="col-span-2 space-y-1">
         <Label for="bug-environment">{{ t('bugs.environment') }}</Label>
         <Input id="bug-environment" v-model="form.environment" :placeholder="t('bugs.envHint')" />
       </div>
-      <p v-if="tooLong" class="col-span-full text-xs text-danger" role="alert">
-        {{ t('bugs.tooLong') }}
-      </p>
-      <div class="col-span-2 space-y-1">
+      <p v-if="tooLong" class="text-xs text-danger" role="alert">{{ t('bugs.tooLong') }}</p>
+    </template>
+    <template #properties="{ error }">
+      <fieldset v-for="key in ['severity', 'priority'] as const" :key="key" class="min-w-0">
+        <legend class="mb-1.5 font-medium">
+          {{ key === 'severity' ? t('bugs.severity') : t('bugs.priority') }}
+        </legend>
+        <div :id="'bug-' + key" class="level-options">
+          <label
+            v-for="level in 4"
+            :key="level"
+            :data-level="key === 'severity' ? level : undefined"
+          >
+            <input
+              v-model="form[key]"
+              type="radio"
+              class="sr-only"
+              :name="key"
+              :value="String(level)"
+            />
+            <span v-if="key === 'severity'"
+              >{{ level }} {{ t(`bugs.severityLevel.${level}`) }}</span
+            >
+            <span v-else>P{{ level }}</span>
+          </label>
+        </div>
+        <p
+          v-if="key === 'severity' && Number(form.severity) <= 2"
+          role="status"
+          class="mt-2 text-xs text-warning"
+        >
+          {{ t('bugs.blocksGate') }}
+        </p>
+      </fieldset>
+      <div class="space-y-1">
+        <Label for="bug-assignee">{{ t('bugs.assignee') }}</Label>
+        <Select id="bug-assignee" v-model="form.assignee">
+          <option value="">{{ t('bugs.none') }}</option>
+          <option v-for="member in people" :key="member.id" :value="member.id">
+            {{ member.name }}
+          </option>
+        </Select>
+      </div>
+      <div class="grid min-w-0 grid-cols-2 gap-3">
+        <div class="space-y-1">
+          <Label for="bug-kind">{{ t('bugs.kind') }}</Label>
+          <Select id="bug-kind" v-model="form.kind">
+            <option
+              v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+              :key="kind"
+              :value="kind"
+            >
+              {{ t(`bugs.kindValue.${kind}`) }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="bug-version">{{ t('bugs.version') }}</Label>
+          <Select id="bug-version" v-model="form.version">
+            <option value="">{{ t('states.notSet') }}</option>
+            <option v-for="item in versions" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+        </div>
+      </div>
+      <div class="space-y-1">
         <Label for="bug-requirement">{{ t('bugs.requirement') }}</Label>
         <RequirementPicker
           id="bug-requirement"
@@ -188,38 +208,29 @@ function save() {
           {{ t('bugs.noRequirement') }}
         </p>
       </div>
-      <div class="space-y-1">
-        <Label for="bug-assignee">{{ t('bugs.assignee') }}</Label>
-        <Select id="bug-assignee" v-model="form.assignee">
-          <option value="">{{ t('bugs.none') }}</option>
-          <option v-for="member in people" :key="member.id" :value="member.id">
-            {{ member.name }}
-          </option>
-        </Select>
-      </div>
-    </div>
-    <details
-      class="group text-sm"
-      :open="!!form.task || !!form.dueOn || !!fieldMessage(t, error, 'body.task')"
-    >
-      <summary class="flex cursor-pointer items-center gap-1 text-muted hover:text-primary">
-        <ChevronRight :size="16" class="group-open:rotate-90" aria-hidden="true" />{{
-          t('bugs.planning')
-        }}
-      </summary>
-      <div class="mt-2 grid gap-3 sm:grid-cols-2">
-        <div class="space-y-1">
-          <Label for="bug-task">{{ t('bugs.task') }}</Label>
-          <Input id="bug-task" v-model="form.task" placeholder="REQ-001/T1" />
-          <p v-if="fieldMessage(t, error, 'body.task')" class="text-xs text-danger">
-            {{ t('bugs.taskError') }}
-          </p>
+      <details
+        class="group text-sm"
+        :open="!!form.task || !!form.dueOn || !!fieldMessage(t, error, 'body.task')"
+      >
+        <summary class="flex cursor-pointer items-center gap-1 text-muted hover:text-primary">
+          <ChevronRight :size="16" class="group-open:rotate-90" aria-hidden="true" />{{
+            t('bugs.planning')
+          }}
+        </summary>
+        <div class="mt-2 grid gap-3">
+          <div class="space-y-1">
+            <Label for="bug-task">{{ t('bugs.task') }}</Label>
+            <Input id="bug-task" v-model="form.task" placeholder="REQ-001/T1" />
+            <p v-if="fieldMessage(t, error, 'body.task')" class="text-xs text-danger">
+              {{ t('bugs.taskError') }}
+            </p>
+          </div>
+          <div class="space-y-1">
+            <Label for="bug-due">{{ t('bugs.due') }}</Label>
+            <Input id="bug-due" v-model="form.dueOn" type="date" />
+          </div>
         </div>
-        <div class="space-y-1">
-          <Label for="bug-due">{{ t('bugs.due') }}</Label>
-          <Input id="bug-due" v-model="form.dueOn" type="date" />
-        </div>
-      </div>
-    </details>
+      </details>
+    </template>
   </IntakeSheet>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Download, Plus } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -67,9 +68,30 @@ const {
 )
 const { projectInfo, people, versions } = useProjectLists(
   project,
-  computed(() => more.value || showCreate.value || action.value === 'assign'),
+  computed(
+    () =>
+      more.value ||
+      showCreate.value ||
+      action.value === 'assign' ||
+      !!(filters.value.assignee && filters.value.assignee !== 'me'),
+  ),
   computed(() => more.value || showCreate.value),
 )
+const extraKeys = ['assignee', 'priority', 'kind', 'version', 'requirement'] as const
+const extraFilters = computed(() =>
+  extraKeys.filter(
+    (key) => filters.value[key] && !(key === 'assignee' && filters.value.assignee === 'me'),
+  ),
+)
+function filterValue(key: (typeof extraKeys)[number]) {
+  const value = filters.value[key]
+  let label = value
+  if (key === 'assignee')
+    label = people.value.find((member) => (member.agentId || member.userId) === value)?.name
+  if (key === 'kind') label = t(`bugs.kindValue.${value}`)
+  if (key === 'priority') label = `P${value}`
+  return label ? `: ${label}` : ''
+}
 const canCreate = computed(
   () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
 )
@@ -163,8 +185,16 @@ async function download() {
     @update:view="shortcut"
   >
     <template #actions>
-      <Button variant="ghost" @click="download">{{ t('bugs.export') }}</Button>
-      <Button v-if="canCreate" @click="showCreate = true">{{ t('bugs.create') }}</Button>
+      <Button variant="ghost" @click="download"
+        ><span class="flex items-center gap-2"
+          ><Download :size="15" aria-hidden="true" />{{ t('bugs.export') }}</span
+        ></Button
+      >
+      <Button v-if="canCreate" @click="showCreate = true"
+        ><span class="flex items-center gap-1"
+          ><Plus :size="17" aria-hidden="true" />{{ t('bugs.create') }}</span
+        ></Button
+      >
     </template>
     <template #filters>
       <FilterBar v-model:expanded="more" :clearable="filtered" @clear="clearFilters">
@@ -197,91 +227,74 @@ async function download() {
           </option>
         </Select>
         <template #more>
-          <div class="grid gap-2">
-            <Select
-              :model-value="filters.assignee"
-              :aria-label="t('bugs.assignee')"
-              @update:model-value="setQuery({ assignee: $event || undefined })"
+          <Select
+            :model-value="filters.assignee"
+            :aria-label="t('bugs.assignee')"
+            @update:model-value="setQuery({ assignee: $event || undefined })"
+          >
+            <option value="">{{ t('bugs.allAssignee') }}</option>
+            <option value="me">{{ t('bugs.mine') }}</option>
+            <option
+              v-for="member in people"
+              :key="member.id"
+              :value="member.agentId || member.userId"
             >
-              <option value="">{{ t('bugs.allAssignee') }}</option>
-              <option value="me">{{ t('bugs.mine') }}</option>
-              <option
-                v-for="member in people"
-                :key="member.id"
-                :value="member.agentId || member.userId"
-              >
-                {{ member.name }}
-              </option>
-            </Select>
-            <Select
-              :model-value="filters.priority"
-              :aria-label="t('bugs.priority')"
-              @update:model-value="setQuery({ priority: $event || undefined })"
+              {{ member.name }}
+            </option>
+          </Select>
+          <Select
+            :model-value="filters.priority"
+            :aria-label="t('bugs.priority')"
+            @update:model-value="setQuery({ priority: $event || undefined })"
+          >
+            <option value="">{{ t('bugs.allPriority') }}</option>
+            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+              P{{ level }}
+            </option>
+          </Select>
+          <Select
+            :model-value="filters.kind"
+            :aria-label="t('bugs.kind')"
+            @update:model-value="setQuery({ kind: $event || undefined })"
+          >
+            <option value="">{{ t('bugs.allKind') }}</option>
+            <option
+              v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+              :key="kind"
+              :value="kind"
             >
-              <option value="">{{ t('bugs.allPriority') }}</option>
-              <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-                {{ level }}
-              </option>
-            </Select>
-            <Select
-              :model-value="filters.kind"
-              :aria-label="t('bugs.kind')"
-              @update:model-value="setQuery({ kind: $event || undefined })"
-            >
-              <option value="">{{ t('bugs.allKind') }}</option>
-              <option
-                v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
-                :key="kind"
-                :value="kind"
-              >
-                {{ t(`bugs.kindValue.${kind}`) }}
-              </option>
-            </Select>
-            <Select
-              :model-value="filters.version"
-              :aria-label="t('bugs.version')"
-              @update:model-value="setQuery({ version: $event || undefined })"
-            >
-              <option value="">{{ t('bugs.allVersion') }}</option>
-              <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-                {{ item.code }}
-              </option>
-            </Select>
-            <RequirementPicker
-              id="filter-requirement"
-              :project="project"
-              :model-value="filters.requirement ?? ''"
-              :placeholder="t('bugs.allRequirement')"
-              @update:model-value="setQuery({ requirement: $event || undefined })"
-            />
-          </div>
+              {{ t(`bugs.kindValue.${kind}`) }}
+            </option>
+          </Select>
+          <Select
+            :model-value="filters.version"
+            :aria-label="t('bugs.version')"
+            @update:model-value="setQuery({ version: $event || undefined })"
+          >
+            <option value="">{{ t('bugs.allVersion') }}</option>
+            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+          <RequirementPicker
+            id="filter-requirement"
+            :project="project"
+            :model-value="filters.requirement ?? ''"
+            :placeholder="t('bugs.allRequirement')"
+            @update:model-value="setQuery({ requirement: $event || undefined })"
+          />
         </template>
       </FilterBar>
     </template>
-    <template v-if="filters.status || filters.severity || filters.assignee" #chips>
+    <template v-if="!more && extraFilters.length" #chips>
       <button
-        v-if="filters.status"
+        v-for="key in extraFilters"
+        :key="key"
         type="button"
         class="chip"
-        @click="setQuery({ status: undefined })"
+        @click="setQuery({ [key]: undefined })"
       >
-        {{ t('bugs.status') }}={{ t(`bugs.statusValue.${filters.status}`) }} ✕
-      </button>
-      <button
-        v-if="filters.severity"
-        type="button"
-        class="chip"
-        @click="setQuery({ severity: undefined })"
-      >
-        {{ t('bugs.severity') }}={{ filters.severity }} ✕
-      </button>
-      <button
-        v-if="filters.assignee"
-        type="button"
-        class="chip"
-        @click="setQuery({ assignee: undefined })"
-      >
-        {{ t('bugs.assignee') }}={{ filters.assignee }} ✕
+        {{ t(`bugs.${key}`) }}{{ filterValue(key) }} ✕
       </button>
     </template>
     <template v-if="canCreate && picked.length" #batch>
@@ -309,7 +322,7 @@ async function download() {
           t('bugs.create')
         }}</Button>
       </EmptyState>
-      <div v-else class="overflow-x-auto" data-testid="bug-list">
+      <div v-else class="overflow-x-auto rounded-lg border bg-white" data-testid="bug-list">
         <table class="list-table bug-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
@@ -377,7 +390,7 @@ async function download() {
               </td>
               <td class="primary p-2">
                 <RouterLink
-                  class="cell-clip quiet-link hover:text-primary"
+                  class="cell-clip quiet-link font-medium hover:text-primary"
                   :to="`/projects/${project}/bugs/${item.code}`"
                   :title="item.title"
                   >{{ item.title }}</RouterLink
@@ -387,7 +400,7 @@ async function download() {
                 <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
                 {{ t(`bugs.severityLevel.${item.severity}`) }}
               </td>
-              <td class="fit p-2"><span class="md:hidden">P</span>{{ item.priority }}</td>
+              <td class="fit p-2"><span>P</span>{{ item.priority }}</td>
               <td class="fit p-2">
                 <span class="status" :data-status="item.status">
                   <StatusIcon :status="item.status" />
