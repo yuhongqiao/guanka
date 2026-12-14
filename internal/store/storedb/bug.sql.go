@@ -83,6 +83,66 @@ func (q *Queries) AssignBug(ctx context.Context, arg AssignBugParams) (Bug, erro
 	return i, err
 }
 
+const bugReferences = `-- name: BugReferences :many
+SELECT b.id, coalesce(r.code, '')::text AS requirement_code, coalesce(v.code, '')::text AS version_code,
+       coalesce(c.code, '')::text AS case_code, coalesce(s.code, '')::text AS sprint_code,
+       coalesce(d.code, '')::text AS duplicate_code,
+       (coalesce(tr.code || '/', '') || coalesce(t.code, ''))::text AS task_code
+FROM bug b
+LEFT JOIN requirement r ON r.project_id = b.project_id AND r.id = b.requirement_id
+LEFT JOIN version v ON v.project_id = b.project_id AND v.id = b.found_version_id
+LEFT JOIN test_case c ON c.project_id = b.project_id AND c.id = b.source_case_id
+LEFT JOIN sprint s ON s.project_id = b.project_id AND s.id = b.sprint_id
+LEFT JOIN bug d ON d.project_id = b.project_id AND d.id = b.duplicate_of
+LEFT JOIN task t ON t.id = b.task_id AND EXISTS (
+    SELECT 1 FROM version tv WHERE tv.id = t.version_id AND tv.project_id = b.project_id)
+LEFT JOIN requirement tr ON tr.project_id = b.project_id AND tr.id = t.requirement_id
+WHERE b.project_id = $1 AND b.id = ANY($2::uuid[])
+`
+
+type BugReferencesParams struct {
+	ProjectID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type BugReferencesRow struct {
+	ID              uuid.UUID
+	RequirementCode string
+	VersionCode     string
+	CaseCode        string
+	SprintCode      string
+	DuplicateCode   string
+	TaskCode        string
+}
+
+func (q *Queries) BugReferences(ctx context.Context, arg BugReferencesParams) ([]BugReferencesRow, error) {
+	rows, err := q.db.Query(ctx, bugReferences, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BugReferencesRow
+	for rows.Next() {
+		var i BugReferencesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequirementCode,
+			&i.VersionCode,
+			&i.CaseCode,
+			&i.SprintCode,
+			&i.DuplicateCode,
+			&i.TaskCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const closeBug = `-- name: CloseBug :one
 UPDATE bug SET
     status = 'closed',
@@ -150,6 +210,140 @@ func (q *Queries) CloseBug(ctx context.Context, arg CloseBugParams) (Bug, error)
 		&i.ResolverAgentID,
 	)
 	return i, err
+}
+
+const filterBugs = `-- name: FilterBugs :many
+WITH ranked AS (
+    SELECT b.id, count(*) OVER () AS total, row_number() OVER (
+        ORDER BY
+            CASE WHEN $4::text = 'severity' THEN b.severity * $5::int END,
+            CASE WHEN $4 = 'priority' THEN b.priority * $5 END,
+            CASE WHEN $4 = 'updated' AND $5 = 1 THEN b.updated_at END ASC,
+            CASE WHEN $4 = 'updated' AND $5 = -1 THEN b.updated_at END DESC,
+            b.number * $5
+    ) AS position
+    FROM bug b
+    WHERE b.project_id = $1
+      AND ($6::text = '' OR b.status = $6)
+      AND (NOT $7::boolean OR b.status <> 'closed')
+      AND ($8::int = 0 OR b.severity = $8)
+      AND ($9::int = 0 OR b.priority = $9)
+      AND ($10::text = '' OR b.kind = $10)
+      AND ($11::text = '' OR b.found_version_id IN (
+           SELECT v.id FROM version v WHERE v.project_id = $1 AND v.code = $11))
+      AND ($12::text = '' OR b.requirement_id IN (
+           SELECT r.id FROM requirement r WHERE r.project_id = $1 AND upper(r.code) = upper($12)))
+      AND ($13::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = $13)
+      AND ($14::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = $14)
+      AND ($15::text = '' OR b.assignee_kind = $15)
+      AND ($16::text = '' OR b.reporter_kind = $16)
+      AND ($17::text = '' OR strpos(lower(b.code || ' ' || b.title), lower($17)) > 0)
+)
+SELECT b.id, b.project_id, b.number, b.code, b.title, b.steps, b.severity, b.priority, b.kind, b.status, b.found_version_id, b.requirement_id, b.task_id, b.source_case_id, b.assignee_kind, b.assignee_user_id, b.assignee_agent_id, b.reporter_kind, b.reporter_user_id, b.reporter_agent_id, b.resolution, b.duplicate_of, b.resolved_by, b.resolved_at, b.closed_by, b.closed_at, b.activations, b.due_on, b.version, b.created_at, b.updated_at, b.sprint_id, b.resolver_kind, b.resolver_agent_id, p.total::bigint AS total
+FROM ranked p
+JOIN bug b ON b.id = p.id AND b.project_id = $1
+WHERE p.position > $2::int
+  AND ($3::int = 0 OR p.position <= $2::bigint + $3)
+ORDER BY p.position
+`
+
+type FilterBugsParams struct {
+	ProjectID    uuid.UUID
+	PageOffset   int32
+	PageSize     int32
+	SortKey      string
+	Direction    int32
+	Status       string
+	OpenOnly     bool
+	Severity     int32
+	Priority     int32
+	Kind         string
+	VersionCode  string
+	ReqCode      string
+	Assignee     *uuid.UUID
+	Reporter     *uuid.UUID
+	AssigneeKind string
+	ReporterKind string
+	Search       string
+}
+
+type FilterBugsRow struct {
+	Bug   Bug
+	Total int64
+}
+
+func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]FilterBugsRow, error) {
+	rows, err := q.db.Query(ctx, filterBugs,
+		arg.ProjectID,
+		arg.PageOffset,
+		arg.PageSize,
+		arg.SortKey,
+		arg.Direction,
+		arg.Status,
+		arg.OpenOnly,
+		arg.Severity,
+		arg.Priority,
+		arg.Kind,
+		arg.VersionCode,
+		arg.ReqCode,
+		arg.Assignee,
+		arg.Reporter,
+		arg.AssigneeKind,
+		arg.ReporterKind,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FilterBugsRow
+	for rows.Next() {
+		var i FilterBugsRow
+		if err := rows.Scan(
+			&i.Bug.ID,
+			&i.Bug.ProjectID,
+			&i.Bug.Number,
+			&i.Bug.Code,
+			&i.Bug.Title,
+			&i.Bug.Steps,
+			&i.Bug.Severity,
+			&i.Bug.Priority,
+			&i.Bug.Kind,
+			&i.Bug.Status,
+			&i.Bug.FoundVersionID,
+			&i.Bug.RequirementID,
+			&i.Bug.TaskID,
+			&i.Bug.SourceCaseID,
+			&i.Bug.AssigneeKind,
+			&i.Bug.AssigneeUserID,
+			&i.Bug.AssigneeAgentID,
+			&i.Bug.ReporterKind,
+			&i.Bug.ReporterUserID,
+			&i.Bug.ReporterAgentID,
+			&i.Bug.Resolution,
+			&i.Bug.DuplicateOf,
+			&i.Bug.ResolvedBy,
+			&i.Bug.ResolvedAt,
+			&i.Bug.ClosedBy,
+			&i.Bug.ClosedAt,
+			&i.Bug.Activations,
+			&i.Bug.DueOn,
+			&i.Bug.Version,
+			&i.Bug.CreatedAt,
+			&i.Bug.UpdatedAt,
+			&i.Bug.SprintID,
+			&i.Bug.ResolverKind,
+			&i.Bug.ResolverAgentID,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getBugByCode = `-- name: GetBugByCode :one

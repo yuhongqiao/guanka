@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"errors"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -116,29 +115,9 @@ type bugRefs struct {
 }
 
 type bugNames struct {
-	users        map[uuid.UUID]string
-	agents       map[uuid.UUID]string
-	requirements map[uuid.UUID]string
-	versions     map[uuid.UUID]string
-	sprints      map[uuid.UUID]string
-	cases        map[uuid.UUID]string
-	codes        map[uuid.UUID]string
-	owners       map[uuid.UUID]string
-}
-
-type bugQuery struct {
-	search      string
-	status      string
-	severity    int
-	priority    int
-	kind        string
-	assignee    string
-	reporter    string
-	version     string
-	requirement string
-	sort        string
-	order       string
-	open        bool
+	users  map[uuid.UUID]string
+	agents map[uuid.UUID]string
+	owners map[uuid.UUID]string
 }
 
 // ReportBug opens a bug. The number comes from the project row, so two reports
@@ -185,7 +164,7 @@ func (s *Service) ReportBug(ctx context.Context, actor Actor, project string, in
 		}); err != nil {
 			return err
 		}
-		out, err = s.presentBug(ctx, q, m, row, true)
+		out, err = bugDetail(ctx, q, m, row)
 		return err
 	})
 	return out, err
@@ -211,7 +190,7 @@ func (s *Service) UpdateBug(ctx context.Context, actor Actor, project, code stri
 			return Bug{}, err
 		}
 		if bugSame(row, draft) {
-			return s.presentBug(ctx, q, m, row, true)
+			return bugDetail(ctx, q, m, row)
 		}
 		updated, err := q.UpdateBug(ctx, storedb.UpdateBugParams{
 			ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
@@ -229,7 +208,7 @@ func (s *Service) UpdateBug(ctx context.Context, actor Actor, project, code stri
 		}); err != nil {
 			return Bug{}, err
 		}
-		return s.presentBug(ctx, q, m, updated, true)
+		return bugDetail(ctx, q, m, updated)
 	})
 }
 
@@ -248,7 +227,7 @@ func (s *Service) GetBug(ctx context.Context, actor Actor, project, code string)
 		if err != nil {
 			return err
 		}
-		out, err = s.presentBug(ctx, q, m, row, true)
+		out, err = bugDetail(ctx, q, m, row)
 		return err
 	})
 	return out, err
@@ -292,7 +271,7 @@ func (s *Service) AssignBug(ctx context.Context, actor Actor, project, code stri
 		if err != nil {
 			return Bug{}, err
 		}
-		return s.presentBug(ctx, q, m, updated, true)
+		return bugDetail(ctx, q, m, updated)
 	})
 }
 
@@ -310,7 +289,7 @@ func (s *Service) ResolveBug(ctx context.Context, actor Actor, project, code, re
 		if err != nil {
 			return Bug{}, err
 		}
-		return s.presentBug(ctx, q, m, updated, true)
+		return bugDetail(ctx, q, m, updated)
 	})
 }
 
@@ -349,7 +328,7 @@ func (s *Service) CloseBug(ctx context.Context, actor Actor, project, code strin
 		}); err != nil {
 			return Bug{}, err
 		}
-		return s.presentBug(ctx, q, m, updated, true)
+		return bugDetail(ctx, q, m, updated)
 	})
 }
 
@@ -385,7 +364,7 @@ func (s *Service) ReactivateBug(ctx context.Context, actor Actor, project, code,
 		}); err != nil {
 			return Bug{}, err
 		}
-		return s.presentBug(ctx, q, m, updated, true)
+		return bugDetail(ctx, q, m, updated)
 	})
 }
 
@@ -450,7 +429,7 @@ func (s *Service) batchBugs(ctx context.Context, actor Actor, project string, it
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		out = make([]Bug, 0, len(items))
+		rows := make([]storedb.Bug, 0, len(items))
 		for _, item := range items {
 			row, err := s.findBug(ctx, q, m.Project.ID, item.Code)
 			if err != nil {
@@ -460,13 +439,10 @@ func (s *Service) batchBugs(ctx context.Context, actor Actor, project string, it
 			if err != nil {
 				return err
 			}
-			view, err := s.presentBug(ctx, q, m, updated, false)
-			if err != nil {
-				return err
-			}
-			out = append(out, view)
+			rows = append(rows, updated)
 		}
-		return nil
+		out, err = bugViews(ctx, q, m, rows, false)
+		return err
 	})
 	if out == nil {
 		out = []Bug{}
@@ -581,7 +557,7 @@ func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor A
 }
 
 func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string, filter BugFilter) (Page[Bug], error) {
-	query, err := cleanBugFilter(filter)
+	query, err := cleanBugFilter(actor, filter)
 	if err != nil {
 		return Page[Bug]{}, err
 	}
@@ -594,40 +570,30 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		rows, err := q.ListProjectBugs(ctx, m.Project.ID)
+		query.ProjectID = m.Project.ID
+		rows, err := q.FilterBugs(ctx, query)
 		if err != nil {
 			return err
 		}
-		names, err := s.loadBugNames(ctx, q, m.Project.ID)
-		if err != nil {
-			return err
-		}
-		for _, row := range rows {
-			names.codes[row.ID] = row.Code
-		}
-		matched := make([]storedb.Bug, 0, len(rows))
-		for _, row := range rows {
-			if bugVisible(actor, row, names, query) {
-				matched = append(matched, row)
-			}
-		}
-		slices.SortStableFunc(matched, func(a, b storedb.Bug) int {
-			return bugLess(a, b, query.sort, query.order)
-		})
-		out.Total = len(matched)
-		if filter.Limit > 0 {
-			start := min(filter.Offset, len(matched))
-			matched = matched[start:min(start+filter.Limit, len(matched))]
-		}
-		out.Items = make([]Bug, 0, len(matched))
-		for _, row := range matched {
-			view, err := presentBug(ctx, q, m, row, names, false)
+		if len(rows) > 0 {
+			out.Total = int(rows[0].Total)
+		} else if query.PageOffset > 0 {
+			// A window count has no carrier on an empty page.
+			query.PageOffset, query.PageSize = 0, 1
+			first, err := q.FilterBugs(ctx, query)
 			if err != nil {
 				return err
 			}
-			out.Items = append(out.Items, view)
+			if len(first) > 0 {
+				out.Total = int(first[0].Total)
+			}
 		}
-		return nil
+		bugs := make([]storedb.Bug, len(rows))
+		for i := range rows {
+			bugs[i] = rows[i].Bug
+		}
+		out.Items, err = bugViews(ctx, q, m, bugs, false)
+		return err
 	})
 	return out, err
 }
@@ -751,119 +717,59 @@ func (s *Service) staleBug(ctx context.Context, q *storedb.Queries, projectID, i
 	return ErrConflict
 }
 
-func (s *Service) loadBugNames(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) (bugNames, error) {
-	members, err := q.ListProjectMembers(ctx, projectID)
-	if err != nil {
-		return bugNames{}, err
-	}
-	users, agents := assigneeMaps(members)
-	owners := map[uuid.UUID]string{}
-	for _, member := range members {
-		if member.AgentID != nil {
-			owners[*member.AgentID] = member.OwnerName
-		}
-	}
-	reqs, err := q.ListRequirementRefs(ctx, projectID)
-	if err != nil {
-		return bugNames{}, err
-	}
-	requirements := map[uuid.UUID]string{}
-	for _, row := range reqs {
-		requirements[row.ID] = row.Code
-	}
-	versions, err := q.ListVersions(ctx, projectID)
-	if err != nil {
-		return bugNames{}, err
-	}
-	versionCodes := map[uuid.UUID]string{}
-	for _, row := range versions {
-		versionCodes[row.ID] = row.Code
-	}
-	caseRows, err := q.ListProjectCases(ctx, projectID)
-	if err != nil {
-		return bugNames{}, err
-	}
-	caseCodes := map[uuid.UUID]string{}
-	for _, row := range caseRows {
-		caseCodes[row.ID] = row.Code
-	}
-	sprintRows, err := q.ListProjectSprints(ctx, projectID)
-	if err != nil {
-		return bugNames{}, err
-	}
-	sprintCodes := map[uuid.UUID]string{}
-	for _, row := range sprintRows {
-		sprintCodes[row.ID] = row.Code
-	}
-	return bugNames{
-		users: users, agents: agents, owners: owners, requirements: requirements, versions: versionCodes,
-		sprints: sprintCodes, cases: caseCodes, codes: map[uuid.UUID]string{},
-	}, nil
-}
-
-func (s *Service) presentBug(ctx context.Context, q *storedb.Queries, m membership, row storedb.Bug, full bool) (Bug, error) {
-	names, err := s.loadBugNames(ctx, q, m.Project.ID)
+func bugDetail(ctx context.Context, q *storedb.Queries, m membership, row storedb.Bug) (Bug, error) {
+	views, err := bugViews(ctx, q, m, []storedb.Bug{row}, true)
 	if err != nil {
 		return Bug{}, err
 	}
-	if row.DuplicateOf != nil {
-		names.codes[row.ID] = row.Code
-	}
-	return presentBug(ctx, q, m, row, names, full)
+	return views[0], nil
 }
 
-func presentBug(ctx context.Context, q *storedb.Queries, m membership, row storedb.Bug, names bugNames, full bool) (Bug, error) {
-	task := ""
-	steps, html := "", ""
-	if full {
-		steps = row.Steps
-		rendered, err := render.HTML(row.Steps)
-		if err != nil {
-			return Bug{}, err
-		}
-		html = rendered
-		if row.TaskID != nil {
-			item, err := q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: *row.TaskID, ProjectID: m.Project.ID})
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return Bug{}, err
-			}
-			if err == nil {
-				task = item.Code
-				if item.RequirementID != nil {
-					if code := names.requirements[*item.RequirementID]; code != "" {
-						task = code + "/" + item.Code
-					}
-				}
-			}
+// Read only references for the current page, once per list or batch.
+func bugViews(ctx context.Context, q *storedb.Queries, m membership, rows []storedb.Bug, full bool) ([]Bug, error) {
+	views := make([]Bug, len(rows))
+	if len(rows) == 0 {
+		return views, nil
+	}
+	members, err := q.ListProjectMembers(ctx, m.Project.ID)
+	if err != nil {
+		return nil, err
+	}
+	users, agents := assigneeMaps(members)
+	names := bugNames{users: users, agents: agents, owners: make(map[uuid.UUID]string)}
+	for _, member := range members {
+		if member.AgentID != nil {
+			names.owners[*member.AgentID] = member.OwnerName
 		}
 	}
-	dup := ""
-	if row.DuplicateOf != nil {
-		dup = names.codes[*row.DuplicateOf]
-		if dup == "" {
-			other, err := q.GetBugInProject(ctx, storedb.GetBugInProjectParams{ID: *row.DuplicateOf, ProjectID: row.ProjectID})
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return Bug{}, err
-			}
-			if err == nil {
-				dup = other.Code
+	ids := make([]uuid.UUID, len(rows))
+	for i := range rows {
+		ids[i] = rows[i].ID
+	}
+	refs, err := q.BugReferences(ctx, storedb.BugReferencesParams{ProjectID: m.Project.ID, Ids: ids})
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[uuid.UUID]storedb.BugReferencesRow, len(refs))
+	for _, r := range refs {
+		byID[r.ID] = r
+	}
+	for i, row := range rows {
+		ref := byID[row.ID]
+		views[i] = presentBug(m, row, names, ref)
+		if full {
+			views[i].Task = ref.TaskCode
+			views[i].Steps = row.Steps
+			views[i].StepsHTML, err = render.HTML(row.Steps)
+			if err != nil {
+				return nil, err
 			}
 		}
 	}
-	requirement, version, source := "", "", ""
-	if row.RequirementID != nil {
-		requirement = names.requirements[*row.RequirementID]
-	}
-	if row.SourceCaseID != nil {
-		source = names.cases[*row.SourceCaseID]
-	}
-	if row.FoundVersionID != nil {
-		version = names.versions[*row.FoundVersionID]
-	}
-	sprint := ""
-	if row.SprintID != nil {
-		sprint = names.sprints[*row.SprintID]
-	}
+	return views, nil
+}
+
+func presentBug(m membership, row storedb.Bug, names bugNames, ref storedb.BugReferencesRow) Bug {
 	assigneeName, assigneeID := partyName(names, row.AssigneeUserID, row.AssigneeAgentID)
 	reporterName, reporterID := partyName(names, row.ReporterUserID, row.ReporterAgentID)
 	assigneeOwner := partyOwner(names, row.AssigneeAgentID)
@@ -886,9 +792,9 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 	}
 	actions := bugActions(m, row)
 	return Bug{
-		ID: row.ID, Code: row.Code, Title: row.Title, Steps: steps, StepsHTML: html,
+		ID: row.ID, Code: row.Code, Title: row.Title,
 		Severity: int(row.Severity), Priority: int(row.Priority), Kind: row.Kind, Status: row.Status,
-		Resolution: row.Resolution, DuplicateOf: dup, Version: version, Sprint: sprint, Requirement: requirement, Task: task, SourceCase: source,
+		Resolution: row.Resolution, DuplicateOf: ref.DuplicateCode, Version: ref.VersionCode, Sprint: ref.SprintCode, Requirement: ref.RequirementCode, SourceCase: ref.CaseCode,
 		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeOwner: assigneeOwner, AssigneeID: assigneeID,
 		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterOwner: reporterOwner, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),
@@ -896,7 +802,7 @@ func presentBug(ctx context.Context, q *storedb.Queries, m membership, row store
 		ResolvedAt: stamp(row.ResolvedAt),
 		CloserName: closer, ClosedAt: stamp(row.ClosedAt),
 		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
-	}, nil
+	}
 }
 
 func bugActions(m membership, row storedb.Bug) []string {
@@ -924,109 +830,26 @@ func humanReporter(m membership, row storedb.Bug) bool {
 	return !m.Agent && m.Member.UserID != nil && row.ReporterUserID != nil && *m.Member.UserID == *row.ReporterUserID
 }
 
-func bugVisible(actor Actor, row storedb.Bug, names bugNames, filter bugQuery) bool {
-	if filter.status != "" && row.Status != filter.status {
-		return false
-	}
-	if filter.open && row.Status == "closed" {
-		return false
-	}
-	if filter.severity != 0 && int(row.Severity) != filter.severity {
-		return false
-	}
-	if filter.priority != 0 && int(row.Priority) != filter.priority {
-		return false
-	}
-	if filter.kind != "" && row.Kind != filter.kind {
-		return false
-	}
-	if filter.version != "" {
-		code := ""
-		if row.FoundVersionID != nil {
-			code = names.versions[*row.FoundVersionID]
-		}
-		if code != filter.version {
-			return false
-		}
-	}
-	if filter.requirement != "" {
-		code := ""
-		if row.RequirementID != nil {
-			code = names.requirements[*row.RequirementID]
-		}
-		if !strings.EqualFold(code, filter.requirement) {
-			return false
-		}
-	}
-	if filter.assignee != "" && !partyMatch(actor, filter.assignee, row.AssigneeUserID, row.AssigneeAgentID) {
-		return false
-	}
-	if filter.reporter != "" && !partyMatch(actor, filter.reporter, row.ReporterUserID, row.ReporterAgentID) {
-		return false
-	}
-	if filter.search != "" && !strings.Contains(strings.ToLower(row.Code+" "+row.Title), filter.search) {
-		return false
-	}
-	return true
-}
-
-func partyMatch(actor Actor, want string, userID, agentID *uuid.UUID) bool {
-	if want == "me" {
-		if actor.Kind == KindHuman && userID != nil {
-			return *userID == actor.UserID
-		}
-		if actor.Kind == KindAgent && agentID != nil {
-			return *agentID == actor.AgentID
-		}
-		return false
-	}
-	id, err := uuid.Parse(want)
-	if err != nil {
-		return false
-	}
-	return (userID != nil && *userID == id) || (agentID != nil && *agentID == id)
-}
-
-func bugLess(a, b storedb.Bug, sortKey, order string) int {
-	cmp := 0
-	switch sortKey {
-	case "severity":
-		cmp = int(a.Severity - b.Severity)
-	case "priority":
-		cmp = int(a.Priority - b.Priority)
-	case "updated":
-		cmp = a.UpdatedAt.Compare(b.UpdatedAt)
-	default:
-		cmp = int(a.Number - b.Number)
-	}
-	if cmp == 0 {
-		cmp = int(a.Number - b.Number)
-	}
-	if order == "desc" {
-		return -cmp
-	}
-	return cmp
-}
-
-func cleanBugFilter(filter BugFilter) (bugQuery, error) {
+func cleanBugFilter(actor Actor, filter BugFilter) (storedb.FilterBugsParams, error) {
+	var query storedb.FilterBugsParams
 	status := trim(filter.Status)
 	switch status {
 	case "", "active", "resolved", "closed":
 	default:
-		return bugQuery{}, invalid("query.status", "unknown status")
+		return query, invalid("query.status", "unknown status")
 	}
 	severity, err := parseRankFilter(filter.Severity, "query.severity")
 	if err != nil {
-		return bugQuery{}, err
+		return query, err
 	}
 	priority, err := parseRankFilter(filter.Priority, "query.priority")
 	if err != nil {
-		return bugQuery{}, err
+		return query, err
 	}
 	kind := trim(filter.Kind)
 	if kind != "" {
 		if _, err := cleanBugKind(kind); err != nil {
-			return bugQuery{}, invalid("query.kind", "unknown kind")
+			return query, invalid("query.kind", "unknown kind")
 		}
 	}
 	sortKey := trim(filter.Sort)
@@ -1036,39 +859,50 @@ func cleanBugFilter(filter BugFilter) (bugQuery, error) {
 	switch sortKey {
 	case "number", "severity", "priority", "updated":
 	default:
-		return bugQuery{}, invalid("query.sort", "unknown sort")
+		return query, invalid("query.sort", "unknown sort")
 	}
 	order := strings.ToLower(trim(filter.Order))
 	if order == "" {
 		order = "desc"
 	}
 	if order != "asc" && order != "desc" {
-		return bugQuery{}, invalid("query.order", "order must be asc or desc")
+		return query, invalid("query.order", "order must be asc or desc")
 	}
-	assignee, err := cleanPartyFilter(filter.Assignee, "query.assignee")
+	query.Assignee, query.AssigneeKind, err = bugParty(actor, filter.Assignee, "query.assignee")
 	if err != nil {
-		return bugQuery{}, err
+		return query, err
 	}
-	reporter, err := cleanPartyFilter(filter.Reporter, "query.reporter")
+	query.Reporter, query.ReporterKind, err = bugParty(actor, filter.Reporter, "query.reporter")
 	if err != nil {
-		return bugQuery{}, err
+		return query, err
 	}
-	return bugQuery{
-		search: strings.ToLower(trim(filter.Search)), status: status, severity: severity, priority: priority,
-		kind: kind, assignee: assignee, reporter: reporter, version: trim(filter.Version),
-		requirement: trim(filter.Requirement), sort: sortKey, order: order, open: filter.Open,
-	}, nil
+	query.Status, query.Kind, query.OpenOnly = status, kind, filter.Open
+	query.Severity, query.Priority = int32(severity), int32(priority)
+	query.VersionCode, query.ReqCode, query.Search = trim(filter.Version), trim(filter.Requirement), trim(filter.Search)
+	query.SortKey, query.Direction = sortKey, 1
+	if order == "desc" {
+		query.Direction = -1
+	}
+	query.PageSize, query.PageOffset = int32(filter.Limit), int32(filter.Offset)
+	return query, nil
 }
 
-func cleanPartyFilter(value, location string) (string, error) {
+func bugParty(actor Actor, value, location string) (*uuid.UUID, string, error) {
 	value = trim(value)
-	if value == "" || value == "me" {
-		return value, nil
+	if value == "" {
+		return nil, "", nil
 	}
-	if _, err := uuid.Parse(value); err != nil {
-		return "", invalid(location, "use me or a member id")
+	if value == "me" {
+		if actor.Kind == KindAgent {
+			return &actor.AgentID, string(actor.Kind), nil
+		}
+		return &actor.UserID, string(actor.Kind), nil
 	}
-	return value, nil
+	id, err := uuid.Parse(value)
+	if err != nil {
+		return nil, "", invalid(location, "use me or a member id")
+	}
+	return &id, "", nil
 }
 
 func parseRankFilter(value, location string) (int, error) {

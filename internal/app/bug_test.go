@@ -466,3 +466,36 @@ func hasAction(items []Activity, action string) bool {
 	}
 	return false
 }
+
+func TestBugPageOrderingAndScope(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	for _, project := range []string{"shop", "other"} {
+		if _, err := svc.CreateProject(ctx, admin, project, project); err != nil {
+			t.Fatal(err)
+		}
+		for _, title := range []string{"a%_", "B%_", "abc"} {
+			if _, err := svc.ReportBug(ctx, admin, project, BugInput{Title: title, Priority: 2, Severity: 3, UserID: &admin.UserID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, test := range []struct {
+		filter BugFilter
+		total  int
+		code   string
+	}{
+		{BugFilter{Search: "%_", Sort: "priority", Order: "asc", Limit: 1, Offset: 1}, 2, "BUG-2"},
+		{BugFilter{Search: "b%_", Reporter: "me", Assignee: "me"}, 1, "BUG-2"},
+		{BugFilter{Search: "%_", Sort: "severity", Limit: 1}, 2, "BUG-2"},
+		{BugFilter{Sort: "updated", Limit: 1, Offset: 8}, 3, ""},
+		{BugFilter{Reporter: admin.UserID.String(), Assignee: admin.UserID.String(), Status: "active", Limit: 1}, 3, "BUG-3"},
+		{BugFilter{Status: "closed", Open: true}, 0, ""},
+	} {
+		got, err := svc.ListBugs(ctx, admin, "shop", test.filter)
+		if err != nil || got.Total != test.total || (test.code == "" && len(got.Items) != 0) || (test.code != "" && (len(got.Items) != 1 || got.Items[0].Code != test.code)) {
+			t.Fatalf("%+v: %+v %v", test.filter, got, err)
+		}
+	}
+}
