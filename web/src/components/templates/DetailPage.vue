@@ -20,8 +20,11 @@ defineProps<{ crumbs?: { label: string; to?: string }[] }>()
       </div>
     </header>
     <slot name="steps" />
-    <div class="mt-4 grid items-start gap-6" :class="{ 'lg:grid-cols-3': $slots.aside }">
-      <div class="min-w-0" :class="{ 'lg:col-span-2': $slots.aside }" data-testid="detail-body">
+    <div
+      class="mt-4 grid items-start gap-6"
+      :class="{ 'lg:grid-cols-[minmax(0,1fr)_clamp(20rem,28%,25rem)]': $slots.aside }"
+    >
+      <div class="min-w-0" data-testid="detail-body">
         <slot />
       </div>
       <aside

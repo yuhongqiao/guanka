@@ -698,7 +698,7 @@ async function jump() {
       <template v-else>
         <p
           v-if="readonlyText"
-          class="mb-4 rounded-md border border-line bg-canvas px-3 py-2 text-sm"
+          class="project-notice mb-4 rounded-md border border-line bg-canvas px-3 py-2 text-sm"
           data-testid="project-readonly"
         >
           {{ readonlyText }}

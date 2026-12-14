@@ -220,7 +220,13 @@ async function download() {
 
       <section class="space-y-3">
         <h2 class="text-sm font-medium text-ink">{{ t('onboarding.instructionsTitle') }}</h2>
-        <Textarea data-testid="instructions" :model-value="instructions" readonly rows="12" />
+        <Textarea
+          :aria-label="t('onboarding.instructionsTitle')"
+          data-testid="instructions"
+          :model-value="instructions"
+          readonly
+          rows="12"
+        />
         <Button type="button" variant="ghost" @click="copyInstructions">
           {{ copied ? t('onboarding.copied') : t('onboarding.copy') }}
         </Button>

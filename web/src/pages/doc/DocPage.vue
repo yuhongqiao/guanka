@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -11,6 +11,7 @@ import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { plainError } from '@/lib/errors'
@@ -26,8 +27,8 @@ const docId = computed(() => String(route.params.docId))
 const error = ref<unknown>(null)
 const editing = ref(false)
 const previewHtml = ref('')
-const from = ref('1')
-const to = ref('1')
+const from = ref('')
+const to = ref('')
 const compared = ref<{
   left: { html?: string; number: number }
   right: { html?: string; number: number }
@@ -65,6 +66,19 @@ const { data: versions } = useQuery({
         params: { path: { project: project.value, docId: docId.value } },
       }),
     ),
+})
+
+watch(
+  versions,
+  (items) => {
+    from.value = String(items?.at(-2)?.number ?? '')
+    to.value = String(items?.at(-1)?.number ?? '')
+    compared.value = null
+  },
+  { immediate: true },
+)
+watch([from, to], () => {
+  compared.value = null
 })
 
 function startEdit() {
@@ -183,16 +197,37 @@ async function compare() {
             · {{ item.editorName }}
           </li>
         </ul>
-        <div class="flex flex-wrap items-end gap-2">
-          <Label for="ver-from">{{ t('doc.compare') }}</Label>
-          <Input id="ver-from" v-model="from" class="w-20" />
-          <Input id="ver-to" v-model="to" class="w-20" />
-          <Button type="button" variant="ghost" @click="compare">{{ t('doc.compare') }}</Button>
+        <div v-if="versions && versions.length > 1" class="flex flex-wrap items-end gap-2">
+          <div class="space-y-1">
+            <Label for="ver-from">{{ t('doc.from') }}</Label>
+            <Select id="ver-from" v-model="from">
+              <option v-for="item in versions" :key="item.number" :value="String(item.number)">
+                v{{ item.number }}
+              </option>
+            </Select>
+          </div>
+          <div class="space-y-1">
+            <Label for="ver-to">{{ t('doc.to') }}</Label>
+            <Select id="ver-to" v-model="to">
+              <option v-for="item in versions" :key="item.number" :value="String(item.number)">
+                v{{ item.number }}
+              </option>
+            </Select>
+          </div>
+          <Button type="button" variant="ghost" :disabled="from === to" @click="compare">{{
+            t('doc.compare')
+          }}</Button>
         </div>
         <div v-if="compared" class="grid gap-3 md:grid-cols-2">
           <!-- eslint-disable vue/no-v-html -->
-          <div class="md-body rounded border bg-white p-3" v-html="compared.left.html" />
-          <div class="md-body rounded border bg-white p-3" v-html="compared.right.html" />
+          <div
+            v-for="side in [compared.left, compared.right]"
+            :key="side.number"
+            class="min-w-0 rounded border bg-white p-3"
+          >
+            <strong class="text-sm">v{{ side.number }}</strong>
+            <div class="md-body" v-html="side.html" />
+          </div>
           <!-- eslint-enable vue/no-v-html -->
         </div>
       </section>
