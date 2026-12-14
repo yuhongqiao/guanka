@@ -61,6 +61,17 @@ describe('requirement page', () => {
     const page = await mountApp('/projects/shop/requirements/REQ-001')
     document.body.appendChild(page.element)
     await vi.waitFor(() => expect(page.text()).toContain('提缺陷'))
+    const hiddenPaste = new Event('paste', { cancelable: true })
+    Object.defineProperty(hiddenPaste, 'clipboardData', {
+      value: { files: [new File(['img'], 'hidden.png', { type: 'image/png' })] },
+    })
+    window.dispatchEvent(hiddenPaste)
+    await flushPromises()
+    expect(uploads).toEqual([])
+    await page
+      .findAll('[role="tab"]')
+      .find((tab) => tab.text().includes('附件'))!
+      .trigger('click')
     await page
       .findAll('button')
       .find((button) => button.text() === '提缺陷')!

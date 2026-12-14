@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { CircleCheck, Paperclip, X } from '@lucide/vue'
+import { CircleCheck, Paperclip } from '@lucide/vue'
 import { useQueryClient } from '@tanstack/vue-query'
 import { nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { uploadAttachment } from '@/api/client'
 import type { components } from '@/api/schema'
+import AttachmentField from '@/components/attachments/AttachmentField.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
+import { allowFileDrop, useAttachmentQueue } from '@/components/attachments/queue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Sheet from '@/components/ui/sheet.vue'
@@ -30,8 +31,8 @@ const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const client = useQueryClient()
 const form = ref<HTMLFormElement>()
-const fileInput = ref<HTMLInputElement>()
-const files = ref<File[]>([])
+const picker = ref<InstanceType<typeof AttachmentField>>()
+const queue = useAttachmentQueue()
 const saved = ref<RecordRef>()
 const busy = ref(false)
 const again = ref(false)
@@ -50,7 +51,7 @@ function markEdited() {
 }
 
 function clear(keepContext = false) {
-  files.value = []
+  queue.clear()
   saved.value = undefined
   error.value = null
   edited.value = restored.value = false
@@ -60,32 +61,18 @@ function clear(keepContext = false) {
 
 function close() {
   if (busy.value) return
-  if (saved.value && !files.value.length) clear()
+  if (saved.value && !queue.files.length) clear()
   again.value = false
   open.value = false
 }
 
-function stage(list?: FileList | null) {
-  if (!list?.length || busy.value || saved.value) return
-  edited.value = true
-  files.value.push(...Array.from(list))
+function takeFiles(event: DragEvent | ClipboardEvent) {
+  if (busy.value || saved.value) return
+  if (queue.take(event)) markEdited()
 }
 
-function selectFiles() {
-  if (!fileInput.value) return
-  stage(fileInput.value.files)
-  fileInput.value.value = ''
-}
-
-function paste(event: ClipboardEvent) {
-  if (!event.clipboardData?.files.length) return
-  event.preventDefault()
-  stage(event.clipboardData.files)
-}
-
-function removeFile(index: number) {
-  files.value.splice(index, 1)
-  if (saved.value && !files.value.length) finish(saved.value)
+function removed() {
+  if (saved.value && !queue.files.length) finish(saved.value)
 }
 
 function finish(record: RecordRef) {
@@ -100,7 +87,7 @@ function finish(record: RecordRef) {
 }
 
 async function submit() {
-  if (busy.value || (saved.value ? !files.value.length : !props.ready)) return
+  if (busy.value || (saved.value ? !queue.files.length : !props.ready)) return
   busy.value = true
   error.value = null
   try {
@@ -117,17 +104,15 @@ async function submit() {
         predicate: (query) => affected.includes(String(query.queryKey[2])),
       })
     }
-    while (files.value[0]) {
-      await uploadAttachment(props.project, props.kind, saved.value.id, files.value[0])
-      files.value.shift()
-    }
-    finish(saved.value)
+    if (await queue.upload(props.project, props.kind, saved.value.id)) finish(saved.value)
   } catch (err) {
     error.value = err
-    await nextTick()
-    form.value?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'nearest' })
   } finally {
     busy.value = false
+    if (error.value || queue.error) {
+      await nextTick()
+      form.value?.querySelector('[role="alert"]')?.scrollIntoView?.({ block: 'nearest' })
+    }
   }
 }
 </script>
@@ -139,7 +124,9 @@ async function submit() {
       ref="form"
       class="space-y-4"
       @submit.prevent="submit"
-      @paste="paste"
+      @paste="takeFiles"
+      @dragover="allowFileDrop"
+      @drop="takeFiles"
       @input="markEdited"
       @change="markEdited"
     >
@@ -155,46 +142,23 @@ async function submit() {
         </div>
         <fieldset class="min-w-0 space-y-4" :disabled="busy">
           <slot :error="error" :mark-edited="markEdited" />
-          <div
-            class="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-line px-3 py-2 text-sm"
-          >
-            <button
-              type="button"
-              class="inline-flex items-center gap-1 text-primary"
-              @click="fileInput?.click()"
-            >
-              <Paperclip :size="16" aria-hidden="true" />{{ t('attachments.addFiles') }}
-            </button>
-            <span class="text-xs text-muted">{{ t('attachments.pasteFiles') }}</span>
-            <input ref="fileInput" type="file" hidden multiple @change="selectFiles" />
-          </div>
         </fieldset>
       </template>
-      <p v-else-if="files.length && !busy" role="status" class="text-sm text-ink">
-        {{ t('attachments.pending', { code: saved.code, count: files.length }) }}
+      <p v-else-if="queue.files.length && !busy" role="status" class="text-sm text-ink">
+        {{ t('attachments.pending', { code: saved.code, count: queue.files.length }) }}
       </p>
-      <ul v-if="files.length" class="space-y-1 text-sm">
-        <li
-          v-for="(file, index) in files"
-          :key="index"
-          class="flex items-center gap-2 rounded-md bg-canvas px-3 py-1"
-        >
-          <span class="flex-1 truncate" :title="file.name">{{ file.name }}</span>
-          <button
-            type="button"
-            class="p-1 text-muted"
-            data-testid="unstage-file"
-            :disabled="busy"
-            :aria-label="t('attachments.unstage', { name: file.name })"
-            @click="removeFile(index)"
-          >
-            <X :size="16" aria-hidden="true" />
-          </button>
-        </li>
-      </ul>
+      <AttachmentField
+        v-if="!saved || queue.files.length"
+        ref="picker"
+        :queue="queue"
+        :locked="!!saved"
+        :disabled="busy"
+        @added="markEdited"
+        @removed="removed"
+      />
       <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     </form>
-    <div v-if="saved && !files.length && kind === 'bug'" class="space-y-4">
+    <div v-if="saved && !queue.files.length && kind === 'bug'" class="space-y-4">
       <p class="flex items-start gap-2 text-sm" role="status">
         <CircleCheck class="text-success" :size="18" aria-hidden="true" />{{ t('bugs.saved') }}
       </p>
@@ -206,6 +170,21 @@ async function submit() {
       <AttachmentList :project="project" object-type="bug" :object-id="saved.id" />
     </div>
     <template #footer>
+      <button
+        v-if="!saved"
+        type="button"
+        class="inline-flex h-8 shrink-0 items-center gap-1 rounded-md px-1.5 text-sm text-primary hover:bg-primary-soft"
+        :disabled="busy"
+        :aria-label="
+          queue.files.length
+            ? t('attachments.showFiles', { count: queue.files.length })
+            : t('attachments.addFiles')
+        "
+        @click="picker?.show()"
+      >
+        <Paperclip :size="16" aria-hidden="true" />
+        <span v-if="queue.files.length" role="status">{{ queue.files.length }}</span>
+      </button>
       <label v-if="!saved" class="mr-auto flex items-center gap-1.5 text-sm text-muted">
         <input id="intake-again" v-model="again" :disabled="busy" type="checkbox" />{{
           t('actions.keepGoing')
@@ -222,7 +201,7 @@ async function submit() {
         >{{ title }}</Button
       >
       <Button
-        v-else-if="files.length"
+        v-else-if="queue.files.length"
         type="submit"
         form="intake-form"
         data-testid="retry-files"

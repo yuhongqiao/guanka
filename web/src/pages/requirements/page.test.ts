@@ -90,6 +90,45 @@ describe('requirements page', () => {
     expect(exported).toBe(true)
   })
 
+  it('previews dropped images locally, keeps same-name files apart and releases previews', async () => {
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:one')
+      .mockReturnValueOnce('blob:two')
+    const release = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const uploads: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST')
+        return json(requirement)
+      if (init?.body instanceof FormData) uploads.push(String(init.body.get('objectId')))
+      return page(url, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/requirements')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')!
+    await open.trigger('click')
+    const files = ['one', 'two'].map((text) => new File([text], 'image.png', { type: 'image/png' }))
+    await wrapper.get('#req-body').trigger('drop', { dataTransfer: { types: ['Files'], files } })
+    const images = () => wrapper.findAll('#intake-form img').map((img) => img.attributes('src'))
+    expect(images()).toEqual(['blob:one', 'blob:two'])
+    expect(uploads).toEqual([])
+    await wrapper.get('[data-testid="unstage-file"]').trigger('click')
+    expect(images()).toEqual(['blob:two'])
+    expect(release).toHaveBeenCalledWith('blob:one')
+    expect(release).not.toHaveBeenCalledWith('blob:two')
+    await wrapper.get('.sheet-panel .icon-close').trigger('click')
+    expect(release).toHaveBeenCalledWith('blob:two')
+    create.mockReturnValue('blob:restored')
+    await open.trigger('click')
+    expect(images()).toEqual(['blob:restored'])
+    await wrapper.get('#req-name').setValue('退货')
+    await wrapper.get('[data-testid="req-save"]').trigger('click')
+    await flushPromises()
+    expect(uploads).toEqual([requirement.id])
+    expect(release).toHaveBeenCalledWith('blob:restored')
+    wrapper.unmount()
+  })
+
   it('keeps a local draft and registers the full requirement once without reloading project metadata', async () => {
     const bodies: string[] = []
     let reads = 0

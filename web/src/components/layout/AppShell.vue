@@ -27,7 +27,7 @@ const account = ref<HTMLDetailsElement | null>(null)
 const help = ref<HTMLDetailsElement | null>(null)
 const lookupInput = ref<HTMLInputElement | null>(null)
 const collapsed = ref(localStorage.getItem('guanka.nav') === 'icons')
-const navOpen = ref(true)
+const navOpen = ref(false)
 const closedGroups = ref<string[]>(readGroups())
 
 const project = computed(() => {
@@ -239,6 +239,7 @@ function toggleLocale() {
 }
 
 function closeMenus() {
+  navOpen.value = false
   if (switcher.value) switcher.value.open = false
   if (account.value) account.value.open = false
   if (help.value) help.value.open = false
@@ -341,6 +342,7 @@ async function jump() {
         type="button"
         class="icon-button md:hidden"
         :aria-label="t('nav.menuButton')"
+        :aria-expanded="navOpen"
         @click="navOpen = !navOpen"
       >
         <LineIcon name="panel" :size="18" />

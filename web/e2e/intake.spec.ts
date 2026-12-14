@@ -17,16 +17,38 @@ test('record a requirement and link it to a mobile bug report', async ({ page },
   await sheet.getByLabel('来源').selectOption('meeting')
   await sheet.getByLabel('提出人').fill('财务组')
   await expect(sheet.getByText('共 2 条')).toBeVisible()
-  await sheet.locator('input[type="file"]').setInputFiles({
-    name: 'notes.txt',
-    mimeType: 'text/plain',
-    buffer: Buffer.from('monthly report'),
-  })
+  const shot = await sheet.locator('fieldset').first().screenshot({ animations: 'disabled' })
+  await sheet.locator('input[type="file"]').setInputFiles([
+    { name: '账单需求.png', mimeType: 'image/png', buffer: shot },
+    {
+      name: 'notes.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('monthly report'),
+    },
+  ])
+  const thumb = sheet.getByTestId('staged-image')
+  await expect(thumb.locator('img')).toHaveJSProperty('complete', true)
+  await thumb.click()
+  const preview = dialog(page, '图片预览')
+  await expect(preview).toBeVisible()
+  await preview.getByRole('button', { name: '原始尺寸' }).click()
+  await expect(preview.getByRole('button', { name: '适应窗口' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  await expect(sheet.locator('#req-name')).toHaveValue('按月导出电子账单')
   await sheet.screenshot({ path: info.outputPath('requirement.png'), animations: 'disabled' })
   await sheet.getByTestId('req-save').click()
   await expect(sheet).toBeHidden()
   await page.goto(`/projects/${code}/requirements/REQ-001`)
-  await page.getByRole('tab', { name: '附件 1' }).click()
+  await page.getByRole('tab', { name: '附件 2' }).click()
+  await expect
+    .poll(() =>
+      page
+        .getByTestId('attachment-image')
+        .locator('img')
+        .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0)
   await expect(page.getByRole('link', { name: 'notes.txt' })).toBeVisible()
   await expect(page.getByText(/按月导出电子账单/).first()).toBeVisible()
   await page.getByRole('button', { name: '提缺陷', exact: true }).first().click()
@@ -38,14 +60,58 @@ test('record a requirement and link it to a mobile bug report', async ({ page },
   await bug.getByLabel('复现环境').fill('测试环境 · Chrome')
   await expect(bug.locator('#bug-requirement')).toHaveValue('REQ-001')
   await bug.locator('#bug-severity').selectOption('2')
+  await bug.getByLabel('实际结果').evaluate((el, base64) => {
+    const clipboardData = new DataTransfer()
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+    clipboardData.items.add(new File([bytes], '导出结果.png', { type: 'image/png' }))
+    el.dispatchEvent(
+      new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+    )
+  }, shot.toString('base64'))
+  await expect(bug.getByTestId('staged-image')).toBeVisible()
   await bug.screenshot({ path: info.outputPath('bug.png'), animations: 'disabled' })
   await page.setViewportSize({ width: 375, height: 740 })
   const body = bug.locator('.overlay-body')
   expect(await body.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  await bug.getByRole('button', { name: '查看已选的 1 个附件' }).click()
+  await expect(bug.getByTestId('staged-image')).toBeInViewport()
   await bug.screenshot({ path: info.outputPath('mobile.png'), animations: 'disabled' })
   await bug.getByTestId('bug-save').click()
+  await expect(bug.getByRole('link', { name: '导出结果.png', exact: true })).toBeVisible()
   await bug.getByRole('link', { name: /打开详情/ }).click()
   await expect(page.locator('.bug-steps')).toContainText('包含十一月全部交易')
   await expect(page.locator('.bug-steps')).toContainText('只有表头，没有数据')
   await expect(page.locator('.bug-steps')).toContainText('测试环境 · Chrome')
+  await page.reload()
+  await expect(page.locator('.app-side')).toBeHidden()
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: '导出结果.png', exact: true }).click()
+  expect((await download).suggestedFilename()).toBe('导出结果.png')
+  await page.getByTestId('attachment-image').click({ timeout: 10000 })
+  await expect(preview.getByRole('link', { name: '打开原图' })).toBeVisible()
+  await expect
+    .poll(() => preview.locator('img').evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0)
+  await preview.screenshot({ path: info.outputPath('preview.png'), animations: 'disabled' })
+  await page.keyboard.press('Escape')
+  await expect(preview).toBeHidden()
+  await page
+    .getByTestId('attachment-image')
+    .locator('..')
+    .getByRole('button', { name: '删除', exact: true })
+    .click()
+  const remove = page.getByRole('alertdialog', { name: '删除附件？' })
+  await expect(remove).toBeVisible()
+  await remove.getByRole('button', { name: '取消' }).click()
+  await expect(page.getByTestId('attachment-image')).toBeVisible()
+  await page
+    .getByTestId('attachment-image')
+    .locator('..')
+    .getByRole('button', { name: '删除', exact: true })
+    .click()
+  await remove.getByRole('button', { name: '删除', exact: true }).click()
+  await expect(page.getByTestId('attachment-image')).toHaveCount(0)
+  await page.getByRole('button', { name: '打开菜单' }).click()
+  await page.locator('.app-side').getByRole('link', { name: '需求', exact: true }).click()
+  await expect(page.locator('.app-side')).toBeHidden()
 })

@@ -1042,7 +1042,7 @@ async function addComment() {
           v-if="detail.id"
           :project="project"
           object-type="requirement"
-          :paste-enabled="!reporting"
+          :paste-enabled="tab === 'files' && !reporting"
           :object-id="detail.id"
         />
       </div>
