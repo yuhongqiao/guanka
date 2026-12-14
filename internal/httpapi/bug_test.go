@@ -66,6 +66,39 @@ func TestBugHTTP(t *testing.T) {
 	}
 }
 
+func TestBugTrashHTTP(t *testing.T) {
+	handler, cookie := shopHandler(t, "192.0.2.82")
+	const base = "/api/projects/shop/bugs"
+	const path = base + "/BUG-1"
+	if rec := serve(handler, apiJSON(http.MethodPost, base, `{"title":"重复提交"}`, cookie)); rec.Code != http.StatusOK {
+		t.Fatalf("setup: %d %s", rec.Code, rec.Body.String())
+	}
+	for _, tc := range []struct {
+		method, url, body string
+		status            int
+	}{
+		{"DELETE", path, "{}", 422},
+		{"DELETE", path + "?rowVersion=2", "{}", 409},
+		{"POST", path + "/restore", `{"rowVersion":1}`, 409},
+		{"DELETE", path + "?rowVersion=1", "{}", 204},
+		{"GET", path, "", 404},
+		{"POST", path + "/restore", `{"rowVersion":0}`, 422},
+		{"POST", path + "/restore", `{"rowVersion":1}`, 409},
+		{"POST", path + "/restore", `{"rowVersion":2}`, 204},
+		{"GET", path, "", 200},
+	} {
+		if tc.status == http.StatusNoContent {
+			if anon := serve(handler, apiJSON(tc.method, tc.url, tc.body, nil)); anon.Code != http.StatusUnauthorized {
+				t.Fatalf("anonymous %s %s: %d", tc.method, tc.url, anon.Code)
+			}
+		}
+		rec := serve(handler, apiJSON(tc.method, tc.url, tc.body, cookie))
+		if rec.Code != tc.status {
+			t.Fatalf("%s %s: %d %s", tc.method, tc.url, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 func TestOpenSevereBugsIsConflict(t *testing.T) {
 	err := fail(t.Context(), &domain.Violation{Code: domain.CodeOpenSevereBugs, Message: "BUG-1, BUG-2"})
 	body, ok := err.(*ErrorBody)

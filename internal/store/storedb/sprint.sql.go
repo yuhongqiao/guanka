@@ -49,7 +49,7 @@ SELECT s.id, s.code,
     ) AS open_tasks,
     (
         SELECT count(*)::bigint FROM bug b
-        WHERE b.sprint_id = s.id AND b.status = 'active'
+        WHERE b.deleted_at IS NULL AND b.sprint_id = s.id AND b.status = 'active'
     ) AS open_bugs
 FROM sprint s
 WHERE s.version_id = $1 AND s.status = 'active'
@@ -411,7 +411,7 @@ const moveOpenSprintBugs = `-- name: MoveOpenSprintBugs :exec
 UPDATE bug
 SET sprint_id = $1
 WHERE sprint_id = $2
-  AND status = 'active'
+  AND deleted_at IS NULL AND status = 'active'
 `
 
 type MoveOpenSprintBugsParams struct {
@@ -455,10 +455,10 @@ func (q *Queries) NextSprintNumber(ctx context.Context, versionID uuid.UUID) (in
 const setBugSprint = `-- name: SetBugSprint :one
 UPDATE bug
 SET sprint_id = $1
-WHERE id = $2
+WHERE deleted_at IS NULL AND id = $2
   AND project_id = $3
   AND found_version_id = $4
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type SetBugSprintParams struct {
@@ -511,6 +511,7 @@ func (q *Queries) SetBugSprint(ctx context.Context, arg SetBugSprintParams) (Bug
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }

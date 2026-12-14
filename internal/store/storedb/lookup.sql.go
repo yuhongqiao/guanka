@@ -14,7 +14,7 @@ import (
 const lookupBug = `-- name: LookupBug :one
 SELECT code
 FROM bug
-WHERE project_id = $1 AND upper(code) = upper($2)
+WHERE deleted_at IS NULL AND project_id = $1 AND upper(code) = upper($2)
 `
 
 type LookupBugParams struct {

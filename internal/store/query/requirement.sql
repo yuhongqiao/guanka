@@ -41,7 +41,7 @@ ORDER BY sort_order, number;
 -- name: CountRequirementBugs :many
 SELECT r.id, count(*) AS total, count(*) FILTER (WHERE b.status <> 'closed') AS unclosed
 FROM requirement r
-JOIN bug b ON b.project_id = r.project_id AND b.requirement_id = r.id
+JOIN bug b ON b.deleted_at IS NULL AND b.project_id = r.project_id AND b.requirement_id = r.id
 WHERE r.project_id = $1 AND r.id = ANY(sqlc.arg('ids')::uuid[])
 GROUP BY r.id;
 

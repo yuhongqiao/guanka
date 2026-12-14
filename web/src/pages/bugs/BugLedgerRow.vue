@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, ImageOff, MessageSquarePlus, Paperclip, Pencil } from '@lucide/vue'
+import { ChevronRight, ImageOff, MessageSquarePlus, Paperclip, Pencil, Trash2 } from '@lucide/vue'
 import { computed, ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
@@ -246,6 +246,17 @@ const description = computed(() => {
           @click="emit('action', 'reactivate')"
         >
           {{ t('bug.reactivate') }}
+        </button>
+        <button
+          v-if="can('delete')"
+          type="button"
+          class="grid size-6 place-items-center rounded text-muted hover:bg-red-50 hover:text-danger"
+          :title="t('bug.delete')"
+          :aria-label="t('bugs.deleteLabel', { code: item.code })"
+          data-testid="delete-bug"
+          @click="emit('action', 'delete')"
+        >
+          <Trash2 :size="15" />
         </button>
       </div>
     </td>

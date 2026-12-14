@@ -170,6 +170,14 @@ async function saveEdit() {
         <Button v-if="allows('reactivate')" variant="ghost" @click="action = 'reactivate'">
           {{ t('bug.reactivate') }}
         </Button>
+        <Button
+          v-if="allows('delete')"
+          variant="ghost"
+          class="text-danger"
+          data-testid="delete-bug"
+          @click="action = 'delete'"
+          >{{ t('bug.delete') }}</Button
+        >
       </template>
       <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <div class="space-y-4">
@@ -392,5 +400,6 @@ async function saveEdit() {
     :project="project"
     :items="[bug]"
     :people="people"
+    @saved="$event === 'delete' && $router.replace(listReturn)"
   />
 </template>

@@ -20,6 +20,15 @@ func CanReportBug(role Role, agent bool) *Violation {
 	return Allow(role, agent, false, ActionReportBug)
 }
 
+// CanTrashBug governs both deletion and restoration. Only a human manager
+// or the original reporter with current reporting rights can do either.
+func CanTrashBug(role Role, agent, reporter bool) *Violation {
+	if agent || (!reporter && role != RoleManager) {
+		return forbidden("only a manager or the reporter can move a bug to or from trash")
+	}
+	return CanReportBug(role, agent)
+}
+
 // CanEditBug allows changes to the text and links of an active bug.
 func CanEditBug(status BugStatus) *Violation {
 	if status != BugActive {

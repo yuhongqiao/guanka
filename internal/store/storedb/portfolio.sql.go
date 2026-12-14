@@ -299,7 +299,7 @@ SELECT
 FROM bug b
 JOIN project p ON p.id = b.project_id
 JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
-WHERE b.assignee_kind = 'human'
+WHERE b.deleted_at IS NULL AND b.assignee_kind = 'human'
   AND b.assignee_user_id = $1
   AND b.status = 'active'
 ORDER BY b.due_on NULLS LAST, b.created_at, b.id
@@ -804,7 +804,7 @@ func (q *Queries) RequirementPhaseFacts(ctx context.Context, versionIds []uuid.U
 const unclosedBugCounts = `-- name: UnclosedBugCounts :many
 SELECT project_id, severity, count(*)::bigint AS total
 FROM bug
-WHERE status <> 'closed' AND severity IN (1, 2)
+WHERE deleted_at IS NULL AND status <> 'closed' AND severity IN (1, 2)
   AND project_id = ANY($1::uuid[])
 GROUP BY project_id, severity
 `

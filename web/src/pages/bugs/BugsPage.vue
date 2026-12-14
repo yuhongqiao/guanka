@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Download, Images, Plus, Rows3, WrapText } from '@lucide/vue'
+import { ArrowLeft, Download, Images, Plus, Rows3, WrapText } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
 import BugLedgerRow from './BugLedgerRow.vue'
@@ -21,12 +21,15 @@ import Button from '@/components/ui/button.vue'
 import Select from '@/components/ui/select.vue'
 import BugAction from './BugAction.vue'
 import { useListAddress, useProjectLists, useQuickEntry, saveCSV } from '@/lib/work-list'
+import { showDateTime } from '@/lib/date'
 import { pagerState } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
 import { canReportBug, projectWritable } from '@/lib/phases'
 
 type Bug = components['schemas']['Bug']
 const route = useRoute()
+const router = useRouter()
+const trash = computed(() => route.query.trash === '1')
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>()
@@ -106,6 +109,7 @@ const listQuery = computed(() => {
   return {
     ...rest,
     search: q,
+    trash: trash.value || undefined,
     hasImage: hasImage === '1' ? true : undefined,
     open: open === '1' ? 'true' : undefined,
   }
@@ -129,7 +133,7 @@ const {
       api.GET('/api/projects/{project}/bugs', {
         params: {
           path: { project: project.value },
-          query: { ...listQuery.value, ...paging.value, ledger: true },
+          query: { ...listQuery.value, ...paging.value, ledger: !trash.value },
         },
         signal,
       }),
@@ -143,12 +147,21 @@ watch(list, (page) => {
 const picked = computed(() => rows.value.filter((b) => selected.value.includes(b.code)))
 const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const bugViews = computed(() =>
-  ['all', 'mine', 'reported', 'open', 'verify', 'closed'].map((id) => ({
+  [
+    'all',
+    'mine',
+    'reported',
+    'open',
+    'verify',
+    'closed',
+    ...(canCreate.value || trash.value ? ['trash'] : []),
+  ].map((id) => ({
     id,
     label: t(`bugs.${id}`),
   })),
 )
 const viewId = computed(() => {
+  if (trash.value) return 'trash'
   const { assignee, reporter, status, open } = filters.value
   if (assignee === 'me') return 'mine'
   if (reporter === 'me') return 'reported'
@@ -157,9 +170,29 @@ const viewId = computed(() => {
   if (open === '1') return 'open'
   return status ? '' : 'all'
 })
+function exitTrash() {
+  const back = router.options.history.state.back
+  if (
+    typeof back === 'string' &&
+    back.split('?')[0] === route.path &&
+    !router.resolve(back).query.trash
+  ) {
+    router.back()
+  } else void router.replace({ query: {} })
+}
 function shortcut(name: string) {
-  if (name === 'all') return clearFilters()
+  if (name === 'trash') {
+    if (!trash.value) void router.push({ query: { trash: '1', sort: 'updated', order: 'desc' } })
+    return
+  }
+  if (name === 'all') {
+    if (trash.value) void router.replace({ query: {} })
+    else clearFilters()
+    return
+  }
   setQuery({
+    trash: undefined,
+    ...(trash.value ? { sort: undefined, order: undefined } : {}),
     assignee: name === 'mine' ? 'me' : undefined,
     reporter: name === 'reported' ? 'me' : undefined,
     open: name === 'open' ? '1' : undefined,
@@ -193,7 +226,14 @@ async function download() {
     :view="viewId"
     @update:view="shortcut"
   >
-    <template #actions>
+    <template v-if="trash" #actions>
+      <Button variant="ghost" @click="exitTrash"
+        ><span class="flex items-center gap-1"
+          ><ArrowLeft :size="15" />{{ t('bugs.returnList') }}</span
+        ></Button
+      >
+    </template>
+    <template v-else #actions>
       <Button variant="ghost" :aria-pressed="fullText" @click="fullText = !fullText">
         <span class="flex items-center gap-2"
           ><Rows3 v-if="fullText" :size="16" /><WrapText v-else :size="16" />{{
@@ -339,16 +379,71 @@ async function download() {
         >{{ t('bugs.batchResolve') }}</Button
       >
     </template>
+    <p v-if="trash && projectInfo?.myRole !== 'manager'" class="text-sm text-muted">
+      {{ t('bugs.trashOwn') }}
+    </p>
     <Alert v-if="error && !showCreate">{{ plainError(t, error) }}</Alert>
     <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
       <EmptyState v-if="rows.length === 0">
         <p>
-          {{ filtered ? t('bugs.noMatch') : canCreate ? t('bugs.empty') : t('bugs.emptyQuiet') }}
+          {{
+            filtered
+              ? t('bugs.noMatch')
+              : trash
+                ? t('bugs.trashEmpty')
+                : canCreate
+                  ? t('bugs.empty')
+                  : t('bugs.emptyQuiet')
+          }}
         </p>
-        <Button v-if="canCreate && !filtered" @click="showCreate = true">{{
+        <Button v-if="canCreate && !filtered && !trash" @click="showCreate = true">{{
           t('bugs.create')
         }}</Button>
       </EmptyState>
+      <div
+        v-else-if="trash"
+        class="overflow-x-auto rounded-lg border bg-white"
+        data-testid="bug-trash"
+      >
+        <table class="list-table w-full text-sm">
+          <thead>
+            <tr class="border-b text-left">
+              <th class="fit p-2">{{ t('bugs.code') }}</th>
+              <th class="primary p-2">{{ t('bugs.name') }}</th>
+              <th class="fit p-2">{{ t('bugs.status') }}</th>
+              <th class="fit p-2">{{ t('bugs.reporter') }}</th>
+              <SortHeader
+                class="fit"
+                :order="headerSort('updated')"
+                @sort="toggleSort('updated')"
+                >{{ t('bugs.deletedAt') }}</SortHeader
+              >
+              <th class="fit p-2">{{ t('bugs.actions') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in rows" :key="item.id" class="border-b">
+              <td class="fit p-2 text-muted">{{ item.code }}</td>
+              <td class="primary p-2">
+                <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+              </td>
+              <td class="fit p-2">{{ t(`bugs.statusValue.${item.status}`) }}</td>
+              <td class="fit p-2">{{ item.reporterName }}</td>
+              <td class="fit p-2 text-muted">{{ showDateTime(item.updatedAt) }}</td>
+              <td class="fit p-2">
+                <button
+                  v-if="item.allowedActions.includes('restore')"
+                  type="button"
+                  class="text-primary hover:underline"
+                  @click="start('restore', item)"
+                >
+                  {{ t('bug.restore') }}
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
       <div v-else class="overflow-x-auto rounded-lg border bg-white" data-testid="bug-list">
         <table class="list-table bug-table w-full text-sm">
           <thead>

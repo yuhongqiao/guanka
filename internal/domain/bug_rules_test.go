@@ -12,6 +12,11 @@ func TestBugRulesAllowAndDeny(t *testing.T) {
 		got  *Violation
 		code RuleCode
 	}{
+		{"manager trashes", CanTrashBug(RoleManager, false, false), ""},
+		{"reporter trashes", CanTrashBug(RoleBusiness, false, true), ""},
+		{"other tester", CanTrashBug(RoleTester, false, false), CodeForbidden},
+		{"guest reporter", CanTrashBug(RoleGuest, false, true), CodeForbidden},
+		{"agent manager", CanTrashBug(RoleManager, true, true), CodeForbidden},
 		{"guest reports", CanReportBug(RoleGuest, false), CodeForbidden},
 		{"business reports", CanReportBug(RoleBusiness, false), ""},
 		{"developer reports", CanReportBug(RoleDeveloper, false), ""},

@@ -24,7 +24,7 @@ const props = defineProps<{
 const items = props.items.map(({ code, rowVersion }) => ({ code, rowVersion }))
 const first = props.items[0]
 const action = defineModel<string>({ required: true })
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: [action: string] }>()
 const { t } = useI18n()
 const client = useQueryClient()
 const error = ref<unknown>()
@@ -35,6 +35,8 @@ const duplicate = ref('')
 const reason = ref('')
 const title = computed(() => {
   if (props.batch) return action.value === 'assign' ? t('bugs.batchAssign') : t('bugs.batchResolve')
+  if (action.value === 'delete') return t('bug.delete')
+  if (action.value === 'restore') return t('bug.restore')
   if (action.value === 'assign') return t('bug.assign')
   if (action.value === 'resolve') return t('bug.resolve')
   return action.value === 'close' ? t('bug.close') : t('bug.reactivate')
@@ -96,6 +98,18 @@ async function save() {
           )
         break
       }
+      case 'delete':
+        await call(
+          api.DELETE('/api/projects/{project}/bugs/{bug}', {
+            params: { path, query: { rowVersion } },
+          }),
+        )
+        break
+      case 'restore':
+        await call(
+          api.POST('/api/projects/{project}/bugs/{bug}/restore', { params, body: { rowVersion } }),
+        )
+        break
       case 'close':
         await call(
           api.POST('/api/projects/{project}/bugs/{bug}/close', { params, body: { rowVersion } }),
@@ -116,16 +130,32 @@ async function save() {
       assign: t('done.assigned'),
       resolve: t('bug.resolved'),
       close: t('done.closed'),
+      delete: t('bug.deleted'),
+      restore: t('bug.restored'),
       reactivate: t('bug.reactivated'),
     }
     succeeded(props.batch ? t('actions.saved') : (result[action.value] ?? t('actions.saved')))
+    const saved = action.value
     action.value = ''
-    emit('saved')
+    emit('saved', saved)
+    if (saved === 'delete' || saved === 'restore') {
+      void client.invalidateQueries({ queryKey: ['my'] })
+      void client.invalidateQueries({ queryKey: ['portfolio'] })
+      void client.invalidateQueries({
+        queryKey: ['projects', project, 'bug', first.code],
+        refetchType: 'none',
+      })
+    }
     await client.invalidateQueries({
       queryKey: ['projects', project],
-      predicate: (q) =>
-        ['bug', 'bugs', 'activity', 'board'].includes(String(q.queryKey[2])) ||
-        (q.queryKey[2] === 'requirements' && q.queryKey[3] === 'list'),
+      predicate: (q) => {
+        const kind = q.queryKey[2]
+        if (saved === 'delete' && kind === 'bug' && q.queryKey[3] === first.code) return false
+        return (
+          ['bug', 'bugs', 'activity', 'board'].includes(String(kind)) ||
+          (kind === 'requirements' && q.queryKey[3] === 'list')
+        )
+      },
     })
   } catch (err) {
     error.value = err
@@ -176,6 +206,8 @@ async function save() {
         >{{ t('bug.duplicate') }}<Input id="bug-duplicate" v-model="duplicate"
       /></Label>
     </template>
+    <p v-else-if="action === 'delete'" class="text-sm text-muted">{{ t('bug.deleteHint') }}</p>
+    <p v-else-if="action === 'restore'" class="text-sm text-muted">{{ t('bug.restoreHint') }}</p>
     <p v-else-if="action === 'close'" class="text-sm">{{ t('bug.closeHint') }}</p>
     <Label v-else for="reactivate-reason"
       >{{ t('bug.reason')
@@ -186,7 +218,7 @@ async function save() {
         t('actions.cancel')
       }}</Button>
       <Button
-        :variant="action === 'close' ? 'danger' : 'primary'"
+        :variant="action === 'close' || action === 'delete' ? 'danger' : 'primary'"
         :pending="busy"
         :disabled="invalid"
         @click="save"

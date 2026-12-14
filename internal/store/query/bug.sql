@@ -21,15 +21,24 @@ RETURNING *;
 
 -- name: GetBugByCode :one
 SELECT * FROM bug
-WHERE project_id = sqlc.arg('project_id') AND upper(code) = upper(sqlc.arg('code'));
+WHERE deleted_at IS NULL AND project_id = sqlc.arg('project_id') AND upper(code) = upper(sqlc.arg('code'));
 
 -- name: GetBugInProject :one
 SELECT * FROM bug
-WHERE id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');
+WHERE deleted_at IS NULL AND id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');
+
+-- name: LockBugForTrash :one
+SELECT * FROM bug
+WHERE project_id = sqlc.arg(project_id) AND upper(code) = upper(sqlc.arg(code)::text)
+FOR UPDATE;
+
+-- name: SetBugDeletedAt :exec
+UPDATE bug SET deleted_at = sqlc.narg(deleted_at), version = version + 1
+WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id);
 
 -- name: ListProjectBugs :many
 SELECT * FROM bug
-WHERE project_id = sqlc.arg('project_id')
+WHERE project_id = sqlc.arg('project_id') AND deleted_at IS NULL
 ORDER BY number DESC;
 
 -- name: FilterBugs :many
@@ -49,6 +58,8 @@ WITH images AS NOT MATERIALIZED (
     ) AS position
     FROM bug b
     WHERE b.project_id = sqlc.arg(project_id)
+      AND (b.deleted_at IS NOT NULL) = sqlc.arg(trash)::boolean
+      AND (sqlc.narg(trash_owner)::uuid IS NULL OR b.reporter_user_id = sqlc.narg(trash_owner))
       AND (sqlc.arg(status)::text = '' OR b.status = sqlc.arg(status))
       AND (NOT sqlc.arg(has_image)::boolean OR EXISTS (SELECT 1 FROM images i WHERE i.object_id = b.id))
       AND (NOT sqlc.arg(open_only)::boolean OR b.status <> 'closed')
@@ -96,7 +107,7 @@ LEFT JOIN requirement r ON r.project_id = b.project_id AND r.id = b.requirement_
 LEFT JOIN version v ON v.project_id = b.project_id AND v.id = b.found_version_id
 LEFT JOIN test_case c ON c.project_id = b.project_id AND c.id = b.source_case_id
 LEFT JOIN sprint s ON s.project_id = b.project_id AND s.id = b.sprint_id
-LEFT JOIN bug d ON d.project_id = b.project_id AND d.id = b.duplicate_of
+LEFT JOIN bug d ON d.project_id = b.project_id AND d.id = b.duplicate_of AND d.deleted_at IS NULL
 LEFT JOIN task t ON t.id = b.task_id AND EXISTS (
     SELECT 1 FROM version tv WHERE tv.id = t.version_id AND tv.project_id = b.project_id)
 LEFT JOIN requirement tr ON tr.project_id = b.project_id AND tr.id = t.requirement_id
@@ -116,7 +127,7 @@ UPDATE bug SET
     version = version + 1
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: AssignBug :one
@@ -128,7 +139,7 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status = 'active'
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: ResolveBug :one
@@ -147,7 +158,7 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status = 'active'
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: CloseBug :one
@@ -159,7 +170,7 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status = 'resolved'
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: ReactivateBug :one
@@ -178,14 +189,14 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status IN ('resolved', 'closed')
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: ListOpenSevereBugs :many
 SELECT id, code, requirement_id
 FROM bug
 WHERE project_id = sqlc.arg('project_id')
-  AND severity <= 2
+  AND deleted_at IS NULL AND severity <= 2
   AND status <> 'closed'
 ORDER BY number;
 
@@ -195,6 +206,6 @@ SELECT b.code, r.code AS requirement_code
 FROM bug b
 JOIN requirement r ON r.id = b.requirement_id
 WHERE b.project_id = sqlc.arg('project_id')
-  AND b.status = 'resolved'
+  AND b.deleted_at IS NULL AND b.status = 'resolved'
   AND b.requirement_id = ANY(sqlc.arg('requirement_ids')::uuid[])
 ORDER BY r.number, b.number;

@@ -93,6 +93,7 @@ type BugFilter struct {
 	Open        bool
 	Ledger      bool
 	HasImage    bool
+	Trash       bool
 	Limit       int
 	Offset      int
 }
@@ -302,6 +303,48 @@ func (s *Service) ResolveBug(ctx context.Context, actor Actor, project, code, re
 func (s *Service) ResolveBugs(ctx context.Context, actor Actor, project string, items []BugChange, resolution, duplicate string) (Page[Bug], error) {
 	return s.batchBugs(ctx, actor, project, items, func(q *storedb.Queries, m membership, row storedb.Bug, item BugChange) (storedb.Bug, error) {
 		return s.resolveLoaded(ctx, q, actor, m, row, resolution, duplicate, item.RowVersion)
+	})
+}
+
+// SetBugDeleted keeps the original status, links, comments and attachments intact.
+func (s *Service) SetBugDeleted(ctx context.Context, actor Actor, project, code string, rowVersion int, deleted bool) error {
+	if err := cleanRowVersion(rowVersion); err != nil {
+		return err
+	}
+	return s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionReportBug, false); err != nil {
+			return err
+		}
+		row, err := q.LockBugForTrash(ctx, storedb.LockBugForTrashParams{ProjectID: m.Project.ID, Code: trim(code)})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if v := domain.CanTrashBug(m.Role, m.Agent, humanReporter(m, row)); v != nil {
+			return v
+		}
+		if row.Version != int32(rowVersion) || (row.DeletedAt != nil) == deleted {
+			return ErrConflict
+		}
+		params := storedb.SetBugDeletedAtParams{ProjectID: m.Project.ID, ID: row.ID}
+		action := "bug.restored"
+		if deleted {
+			now := s.Now()
+			params.DeletedAt = &now
+			action = "bug.deleted"
+		}
+		if err := q.SetBugDeletedAt(ctx, params); err != nil {
+			return err
+		}
+		return s.record(ctx, q, actor, ActivityInput{
+			ProjectID: &m.Project.ID, Action: action, ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, row.Title),
+		})
 	})
 }
 
@@ -576,6 +619,15 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 			return err
 		}
 		query.ProjectID = m.Project.ID
+		if filter.Trash {
+			if v := domain.CanTrashBug(m.Role, m.Agent, true); v != nil {
+				return v
+			}
+			query.Trash = true
+			if domain.CanTrashBug(m.Role, m.Agent, false) != nil {
+				query.TrashOwner = &actor.UserID
+			}
+		}
 		rows, err := q.FilterBugs(ctx, query)
 		if err != nil {
 			return err
@@ -598,7 +650,7 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 			bugs[i] = rows[i].Bug
 		}
 		out.Items, err = bugViews(ctx, q, m, bugs, false)
-		if err != nil || !filter.Ledger {
+		if err != nil || !query.Ledger {
 			return err
 		}
 		for i, row := range rows {
@@ -820,6 +872,16 @@ func presentBug(m membership, row storedb.Bug, names bugNames, ref storedb.BugRe
 
 func bugActions(m membership, row storedb.Bug) []string {
 	out := []string{}
+	canTrash := domain.CanTrashBug(m.Role, m.Agent, humanReporter(m, row)) == nil
+	if row.DeletedAt != nil {
+		if canTrash {
+			out = append(out, "restore")
+		}
+		return m.shown(out)
+	}
+	if canTrash {
+		out = append(out, "delete")
+	}
 	status := domain.BugStatus(row.Status)
 	if m.can(domain.ActionReportBug, false) == nil && domain.CanEditBug(status) == nil {
 		out = append(out, "edit")
@@ -889,7 +951,7 @@ func cleanBugFilter(actor Actor, filter BugFilter) (storedb.FilterBugsParams, er
 	if err != nil {
 		return query, err
 	}
-	query.Ledger = filter.Ledger
+	query.Ledger = filter.Ledger && !filter.Trash
 	query.HasImage = filter.HasImage
 	query.Status, query.Kind, query.OpenOnly = status, kind, filter.Open
 	query.Severity, query.Priority = int32(severity), int32(priority)
