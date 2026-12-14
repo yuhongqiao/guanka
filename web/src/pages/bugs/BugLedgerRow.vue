@@ -8,7 +8,7 @@ import ActorName from '@/components/ActorName.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import { showDate, showDateTime, showWhen } from '@/lib/date'
-import ImagePreview from '@/components/attachments/ImagePreview.vue'
+import BugImagePreview from './BugImagePreview.vue'
 import BugComments from './BugComments.vue'
 import BugQuickEdit from './BugQuickEdit.vue'
 
@@ -19,11 +19,12 @@ const { item, project, writable, fullText, fresh } = defineProps<{
   fresh: boolean
   fullText: boolean
 }>()
+const draft = defineModel<string>('draft', { default: '' })
 const selected = defineModel<string[]>('selected', { required: true })
 const emit = defineEmits<{ action: [string] }>()
 const { t } = useI18n()
 const expanded = ref(false)
-const preview = ref<{ href: string; name: string }>()
+const preview = ref<string>()
 const broken = ref(new Set<string>())
 function href(id: string) {
   return `/api/projects/${project}/attachments/${id}`
@@ -123,7 +124,7 @@ const description = computed(() => {
               class="grid h-10 w-16 cursor-zoom-in place-items-center overflow-hidden rounded border border-line bg-white text-muted hover:border-primary"
               :aria-label="imageName(index)"
               :title="broken.has(id) ? t('attachments.unavailable') : imageName(index)"
-              @click="preview = { href: href(id), name: imageName(index) }"
+              @click="preview = id"
             >
               <ImageOff v-if="broken.has(id)" :size="16" />
               <img
@@ -136,11 +137,11 @@ const description = computed(() => {
                 @error="broken.add(id)"
               />
             </button>
-            <ImagePreview
+            <BugImagePreview
               v-if="preview"
-              :preview="preview.href"
-              :href="preview.href"
-              :name="preview.name"
+              :project="project"
+              :item="item"
+              :image-id="preview"
               @close="preview = undefined"
             />
             <button
@@ -195,11 +196,14 @@ const description = computed(() => {
       <button
         v-if="item.latestComment || writable"
         class="note text-left text-[13px] hover:text-primary"
-        :title="item.latestComment || t('bugs.note')"
+        :title="draft || item.latestComment || t('bugs.note')"
         @click="openNote"
       >
+        <span v-if="writable && draft" class="flex items-center gap-1 text-primary"
+          ><Pencil :size="13" />{{ t('bugs.resume') }}</span
+        >
         <span
-          v-if="item.latestComment"
+          v-else-if="item.latestComment"
           :class="fullText ? 'whitespace-pre-wrap' : 'line-clamp-2'"
           >{{ item.latestComment }}</span
         >
@@ -278,6 +282,7 @@ const description = computed(() => {
               :paste-enabled="false"
             />
             <BugComments
+              v-model="draft"
               :project="project"
               :code="item.code"
               :writable="writable"

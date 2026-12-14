@@ -107,16 +107,19 @@ async function submit() {
       saved.value = await props.create()
       if (props.body) queue.prepareImages(props.body)
       emit('created', saved.value)
-      const affected =
-        props.kind === 'bug'
-          ? ['bugs', 'board', 'activity']
-          : ['requirements', 'requirement', 'backlog', 'board', 'activity']
-      void client.invalidateQueries({
-        queryKey: ['projects', props.project],
-        predicate: (query) => affected.includes(String(query.queryKey[2])),
-      })
     }
-    if (await queue.upload(props.project, props.kind, saved.value.id)) finish(saved.value)
+    const complete = await queue.upload(props.project, props.kind, saved.value.id)
+    const affected =
+      props.kind === 'bug'
+        ? ['bugs', 'board', 'activity']
+        : ['requirements', 'requirement', 'backlog', 'board', 'activity']
+    void client.invalidateQueries({
+      queryKey: ['projects', props.project],
+      predicate: (query) =>
+        affected.includes(String(query.queryKey[2])) ||
+        (query.queryKey[2] === 'requirements' && query.queryKey[3] === 'list'),
+    })
+    if (complete) finish(saved.value)
   } catch (err) {
     error.value = err
   } finally {

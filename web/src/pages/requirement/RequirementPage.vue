@@ -3,6 +3,7 @@ import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { useListReturn } from '@/lib/work-list'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
@@ -43,6 +44,7 @@ const route = useRoute()
 const phasePlay = ref(new Set<string>())
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const listReturn = useListReturn('requirements')
 const project = computed(() => String(route.params.project))
 const req = computed(() => String(route.params.req))
 const error = ref<unknown>(null)
@@ -697,7 +699,7 @@ async function addComment() {
   <AsyncState
     :pending="isPending"
     :error="loadError"
-    :missing-to="`/projects/${project}/requirements`"
+    :missing-to="listReturn"
     :missing-label="t('requirement.missingBack')"
     @retry="refetch()"
   >
@@ -705,7 +707,7 @@ async function addComment() {
       v-if="detail"
       :crumbs="[
         { label: projectInfo?.name || project, to: `/projects/${project}` },
-        { label: t('nav.requirements'), to: `/projects/${project}/requirements` },
+        { label: t('nav.requirements'), to: listReturn },
         { label: detail.code },
       ]"
     >
@@ -736,6 +738,11 @@ async function addComment() {
         <Button v-if="worker" variant="ghost" @click="editing = true">{{
           t('requirement.edit')
         }}</Button>
+        <RouterLink
+          class="self-center text-sm text-primary hover:underline"
+          :to="{ name: 'bugs', params: { project }, query: { requirement: req } }"
+          >{{ t('requirements.linked') }}</RouterLink
+        >
         <Button v-if="canReport" variant="ghost" @click="reporting = true">{{
           t('bugs.create')
         }}</Button>

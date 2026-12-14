@@ -4186,6 +4186,8 @@ components:
           type: string
         bodyLocked:
           type: boolean
+        bugs:
+          $ref: "#/components/schemas/RequirementBugs"
         children:
           items:
             $ref: "#/components/schemas/RequirementLink"
@@ -4276,6 +4278,19 @@ components:
         - children
         - revisions
         - appended
+      type: object
+    RequirementBugs:
+      additionalProperties: false
+      properties:
+        total:
+          format: int64
+          type: integer
+        unclosed:
+          format: int64
+          type: integer
+      required:
+        - total
+        - unclosed
       type: object
     RequirementDeployment:
       additionalProperties: false
@@ -9355,6 +9370,13 @@ paths:
           in: query
           name: pool
           schema:
+            type: boolean
+        - description: List fields, phases and bug counts only; excludes body and acceptance text.
+          explode: false
+          in: query
+          name: overview
+          schema:
+            description: List fields, phases and bug counts only; excludes body and acceptance text.
             type: boolean
         - explode: false
           in: query

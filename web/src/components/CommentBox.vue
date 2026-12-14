@@ -18,6 +18,12 @@ const emit = defineEmits<{ send: [] }>()
 const { t } = useI18n()
 const empty = computed(() => model.value.trim() === '')
 
+function onEnter(event: KeyboardEvent) {
+  if (event.isComposing || event.repeat || !(event.ctrlKey || event.metaKey)) return
+  event.preventDefault()
+  submit()
+}
+
 function submit() {
   if (model.value.trim() === '') return
   emit('send')
@@ -27,7 +33,16 @@ function submit() {
 <template>
   <form class="flex flex-col items-start gap-2" @submit.prevent="submit">
     <Label :for="inputId" :class="hideLabel ? 'sr-only' : ''">{{ label }}</Label>
-    <Textarea :id="inputId" v-model="model" rows="3" class="self-stretch" :data-testid="testid" />
-    <Button type="submit" :disabled="empty">{{ t('actions.send') }}</Button>
+    <Textarea
+      :id="inputId"
+      v-model="model"
+      rows="3"
+      class="self-stretch"
+      :data-testid="testid"
+      @keydown.enter="onEnter"
+    />
+    <Button type="submit" :disabled="empty" aria-keyshortcuts="Control+Enter Meta+Enter">{{
+      t('actions.send')
+    }}</Button>
   </form>
 </template>

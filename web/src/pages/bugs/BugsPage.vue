@@ -30,6 +30,7 @@ const route = useRoute()
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
 const error = ref<unknown>()
+const drafts = ref<Record<string, string>>({})
 const showCreate = ref(false)
 const createdId = ref('')
 const more = ref(false)
@@ -389,6 +390,7 @@ async function download() {
               v-for="item in rows"
               :key="item.id"
               v-model:selected="selected"
+              v-model:draft="drafts[item.id]"
               :project="project"
               :item="item"
               :fresh="item.id === createdId"

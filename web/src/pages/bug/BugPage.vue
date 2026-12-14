@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
+import { useListReturn } from '@/lib/work-list'
 import { api, call } from '@/api/client'
 import BugAction from '@/pages/bugs/BugAction.vue'
 import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
@@ -28,6 +29,7 @@ const route = useRoute()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const queryClient = useQueryClient()
+const listReturn = useListReturn('bugs')
 const project = computed(() => String(route.params.project ?? ''))
 const code = computed(() => String(route.params.bugId ?? ''))
 const error = ref<unknown>(null)
@@ -94,6 +96,9 @@ async function refresh() {
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bug', code.value] })
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'activity'] })
+  await queryClient.invalidateQueries({
+    queryKey: ['projects', project.value, 'requirements', 'list'],
+  })
 }
 
 function startEdit() {
@@ -145,14 +150,11 @@ async function saveEdit() {
   <AsyncState
     :pending="isPending"
     :error="loadError"
-    :missing-to="`/projects/${project}/bugs`"
+    :missing-to="listReturn"
     :missing-label="t('bug.missingBack')"
     @retry="refetch()"
   >
-    <DetailPage
-      v-if="bug?.code"
-      :crumbs="[{ label: t('bug.back'), to: `/projects/${project}/bugs` }]"
-    >
+    <DetailPage v-if="bug?.code" :crumbs="[{ label: t('bug.back'), to: listReturn }]">
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ bug.code }} {{ bug.title }}</h1>
       </template>

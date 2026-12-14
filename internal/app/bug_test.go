@@ -24,7 +24,8 @@ func TestBugWorkflow(t *testing.T) {
 	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货"}); err != nil {
+	body, acceptance := "**退货申请**", "可填写原因"
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货", Body: &body, Acceptance: &acceptance}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", TaskInput{Phase: "requirement", Name: "写验收标准", DoneWhen: "可检验"}); err != nil {
@@ -100,6 +101,24 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || resolved.Status != "resolved" || resolved.DuplicateOf != other.Code || resolved.AssigneeID != businessUser.ID.String() || resolved.ResolverKind != "human" || resolved.ResolverName != "开发" {
 		t.Fatalf("resolve: %+v %v", resolved, err)
 	}
+	checkCounts := func(unclosed int) {
+		t.Helper()
+		page, err := svc.ListRequirements(ctx, guest, "shop", RequirementFilter{Overview: true, Query: "退货", Limit: 20})
+		if err != nil || page.Total != 1 || len(page.Items) != 1 {
+			t.Fatalf("overview: %+v %v", page, err)
+		}
+		item := page.Items[0]
+		if item.Bugs == nil || item.Bugs.Total != 1 || item.Bugs.Unclosed != unclosed || item.TaskCount != 1 ||
+			item.Body != "" || item.BodyHTML != "" || item.Acceptance != "" || len(item.Phases) != 6 {
+			t.Fatalf("expected %d unclosed with no body: %+v", unclosed, item)
+		}
+	}
+	checkCounts(1)
+	full, err := svc.ListRequirements(ctx, guest, "shop", RequirementFilter{})
+	if err != nil || len(full.Items) != 1 || full.Items[0].Body != body || full.Items[0].BodyHTML == "" ||
+		full.Items[0].Acceptance != acceptance || full.Items[0].Bugs != nil {
+		t.Fatalf("regular list: %+v %v", full, err)
+	}
 	if _, err := svc.CloseBug(ctx, dev, "shop", opened.Code, resolved.RowVersion); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("developer closes someone else's: %v", err)
 	}
@@ -107,6 +126,7 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || closed.Status != "closed" || closed.CloserName == "" {
 		t.Fatalf("reporter closes: %+v %v", closed, err)
 	}
+	checkCounts(0)
 	if _, err := svc.ReactivateBug(ctx, dev, "shop", opened.Code, " ", closed.RowVersion); !isCode(err, domain.CodeReasonRequired) {
 		t.Fatalf("reactivate reason: %v", err)
 	}
@@ -114,6 +134,7 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || again.Status != "active" || again.Activations != 1 || again.Resolution != "" || again.ResolverKind != "" || again.ResolverName != "" || again.ResolvedAt != "" {
 		t.Fatalf("reactivate: %+v %v", again, err)
 	}
+	checkCounts(1)
 
 	own, err := svc.ReportBug(ctx, tester, "shop", BugInput{Title: "金额为负", Severity: 2})
 	if err != nil {

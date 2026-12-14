@@ -49,6 +49,7 @@ type RequirementInput struct {
 
 // RequirementFilter selects requirements. Pool limits the list to the backlog.
 type RequirementFilter struct {
+	Overview bool
 	Version  string
 	Pool     bool
 	Phase    string
@@ -285,28 +286,17 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project str
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		var rows []storedb.Requirement
-		if filter.Pool {
-			rows, err = q.ListBacklog(ctx, m.Project.ID)
-		} else if filter.Version != "" {
-			var ver storedb.Version
-			ver, err = s.resolveVersion(ctx, q, m.Project.ID, filter.Version)
+		var versionID *uuid.UUID
+		if !filter.Pool && filter.Version != "" {
+			ver, err := s.resolveVersion(ctx, q, m.Project.ID, filter.Version)
 			if err != nil {
 				return err
 			}
-			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &ver.ID})
-		} else {
-			rows, err = q.ListRequirementsByProject(ctx, m.Project.ID)
+			versionID = &ver.ID
 		}
+		items, err := listRequirementItems(ctx, q, m.Project.ID, versionID, filter)
 		if err != nil {
 			return err
-		}
-		items := make([]Requirement, 0, len(rows))
-		for _, row := range rows {
-			item := requirementSummary(row)
-			if matchesRequirement(item, filter) {
-				items = append(items, item)
-			}
 		}
 		// Only a phase filter needs the gates before pagination.
 		if filter.Phase != "" {
@@ -328,10 +318,16 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project str
 				return err
 			}
 		}
-		for i := range paged {
-			paged[i].BodyHTML, err = render.HTML(paged[i].Body)
-			if err != nil {
+		if filter.Overview {
+			if err := fillRequirementBugs(ctx, q, m.Project.ID, paged); err != nil {
 				return err
+			}
+		} else {
+			for i := range paged {
+				paged[i].BodyHTML, err = render.HTML(paged[i].Body)
+				if err != nil {
+					return err
+				}
 			}
 		}
 		out = Page[Requirement]{Items: paged, Total: len(ordered)}
@@ -616,6 +612,67 @@ func docsOrEmpty(docs []string) []string {
 		return []string{}
 	}
 	return docs
+}
+
+func listRequirementItems(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, versionID *uuid.UUID, filter RequirementFilter) ([]Requirement, error) {
+	items := []Requirement{}
+	add := func(row storedb.Requirement) {
+		item := requirementSummary(row)
+		if matchesRequirement(item, filter) {
+			items = append(items, item)
+		}
+	}
+	if filter.Overview {
+		rows, err := q.ListRequirementOverview(ctx, storedb.ListRequirementOverviewParams{ProjectID: projectID, Pool: filter.Pool, VersionID: versionID})
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			add(storedb.Requirement{
+				ID: row.ID, Code: row.Code, Name: row.Name, Priority: row.Priority, OwnerID: row.OwnerID,
+				SortOrder: row.SortOrder, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			})
+		}
+		return items, nil
+	}
+	var rows []storedb.Requirement
+	var err error
+	switch {
+	case filter.Pool:
+		rows, err = q.ListBacklog(ctx, projectID)
+	case versionID != nil:
+		rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: projectID, VersionID: versionID})
+	default:
+		rows, err = q.ListRequirementsByProject(ctx, projectID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		add(row)
+	}
+	return items, nil
+}
+
+func fillRequirementBugs(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, items []Requirement) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	counts := make(map[uuid.UUID]*RequirementBugs, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
+		items[i].Bugs = &RequirementBugs{}
+		counts[ids[i]] = items[i].Bugs
+	}
+	rows, err := q.CountRequirementBugs(ctx, storedb.CountRequirementBugsParams{ProjectID: projectID, Ids: ids})
+	if err != nil {
+		return err
+	}
+	for _, row := range rows {
+		*counts[row.ID] = RequirementBugs{Total: int(row.Total), Unclosed: int(row.Unclosed)}
+	}
+	return nil
 }
 
 func requirementSummary(row storedb.Requirement) Requirement {

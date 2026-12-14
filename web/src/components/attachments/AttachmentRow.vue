@@ -7,7 +7,11 @@ import ImagePreview from './ImagePreview.vue'
 import { displayName } from './bodyImages'
 import { showWhen } from '@/lib/date'
 
-const props = defineProps<{ file: File | components['schemas']['Attachment']; href?: string }>()
+const props = defineProps<{
+  file: File | components['schemas']['Attachment']
+  href?: string
+  gallery?: { src: string; name: string }[]
+}>()
 const { t } = useI18n()
 const saved = computed(() => ('filename' in props.file ? props.file : null))
 const name = computed(() =>
@@ -98,6 +102,7 @@ watch(
       v-if="expanded"
       :preview="preview"
       :name="name"
+      :gallery="gallery"
       :href="href"
       @close="expanded = false"
     />

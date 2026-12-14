@@ -3917,6 +3917,7 @@ export interface components {
             body: string;
             bodyHtml: string;
             bodyLocked: boolean;
+            bugs?: components["schemas"]["RequirementBugs"];
             children: components["schemas"]["RequirementLink"][];
             code: string;
             confirmVia: string;
@@ -3946,6 +3947,12 @@ export interface components {
             taskCount: number;
             updatedAt: string;
             version: string;
+        };
+        RequirementBugs: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unclosed: number;
         };
         RequirementDeployment: {
             commit?: string;
@@ -8370,6 +8377,8 @@ export interface operations {
             query?: {
                 version?: string;
                 pool?: boolean;
+                /** @description List fields, phases and bug counts only; excludes body and acceptance text. */
+                overview?: boolean;
                 phase?: string;
                 priority?: string;
                 q?: string;

@@ -90,6 +90,45 @@ func (q *Queries) CountOpenPhaseTasks(ctx context.Context, arg CountOpenPhaseTas
 	return column_1, err
 }
 
+const countRequirementBugs = `-- name: CountRequirementBugs :many
+SELECT r.id, count(*) AS total, count(*) FILTER (WHERE b.status <> 'closed') AS unclosed
+FROM requirement r
+JOIN bug b ON b.project_id = r.project_id AND b.requirement_id = r.id
+WHERE r.project_id = $1 AND r.id = ANY($2::uuid[])
+GROUP BY r.id
+`
+
+type CountRequirementBugsParams struct {
+	ProjectID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type CountRequirementBugsRow struct {
+	ID       uuid.UUID
+	Total    int64
+	Unclosed int64
+}
+
+func (q *Queries) CountRequirementBugs(ctx context.Context, arg CountRequirementBugsParams) ([]CountRequirementBugsRow, error) {
+	rows, err := q.db.Query(ctx, countRequirementBugs, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountRequirementBugsRow
+	for rows.Next() {
+		var i CountRequirementBugsRow
+		if err := rows.Scan(&i.ID, &i.Total, &i.Unclosed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countRequirementTasks = `-- name: CountRequirementTasks :one
 SELECT count(*)::bigint FROM task WHERE requirement_id = $1
 `
@@ -446,6 +485,61 @@ func (q *Queries) ListPhasesForVersion(ctx context.Context, arg ListPhasesForVer
 			&i.StartedAt,
 			&i.PassedAt,
 			&i.Backfilled,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequirementOverview = `-- name: ListRequirementOverview :many
+SELECT id, code, name, priority, owner_id, sort_order, created_at, updated_at
+FROM requirement
+WHERE project_id = $1
+  AND (NOT $2::boolean OR version_id IS NULL)
+  AND ($3::uuid IS NULL OR version_id = $3)
+ORDER BY sort_order, number
+`
+
+type ListRequirementOverviewParams struct {
+	ProjectID uuid.UUID
+	Pool      bool
+	VersionID *uuid.UUID
+}
+
+type ListRequirementOverviewRow struct {
+	ID        uuid.UUID
+	Code      string
+	Name      string
+	Priority  string
+	OwnerID   *uuid.UUID
+	SortOrder int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListRequirementOverview(ctx context.Context, arg ListRequirementOverviewParams) ([]ListRequirementOverviewRow, error) {
+	rows, err := q.db.Query(ctx, listRequirementOverview, arg.ProjectID, arg.Pool, arg.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequirementOverviewRow
+	for rows.Next() {
+		var i ListRequirementOverviewRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.Priority,
+			&i.OwnerID,
+			&i.SortOrder,
+			&i.CreatedAt,
+			&i.UpdatedAt,
 		); err != nil {
 			return nil, err
 		}

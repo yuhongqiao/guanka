@@ -30,7 +30,12 @@ const { data, error, refetch, isPending } = useQuery({
       api.GET('/api/projects/{project}/requirements', {
         params: {
           path: { project: props.project },
-          query: { q: search.value || undefined, version: props.version || undefined, limit: '20' },
+          query: {
+            overview: true,
+            q: search.value || undefined,
+            version: props.version || undefined,
+            limit: '20',
+          },
         },
         signal,
       }),

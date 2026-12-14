@@ -11,6 +11,7 @@ import { topOverlayOrder } from '@/lib/overlay-stack'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach, projectWritable } from '@/lib/phases'
+import { displayName, imageTypes } from './bodyImages'
 import AttachmentField from './AttachmentField.vue'
 import AttachmentRow from './AttachmentRow.vue'
 import { useAttachmentQueue } from './queue'
@@ -58,6 +59,15 @@ const {
 function href(id: string) {
   return `/api/projects/${props.project}/attachments/${id}`
 }
+
+const gallery = computed(() =>
+  data.value?.items
+    .filter((file) => imageTypes.includes(file.contentType))
+    .map((file) => ({
+      src: href(file.id),
+      name: displayName(file.filename),
+    })),
+)
 
 function refresh(project: string, objectType: string, objectId: string) {
   if (objectType === 'bug')
@@ -146,7 +156,13 @@ async function remove(id: string, name: string) {
         {{ t('attachments.empty') }}
       </p>
       <ul v-if="data?.items.length" class="space-y-2">
-        <AttachmentRow v-for="item in data.items" :key="item.id" :file="item" :href="href(item.id)">
+        <AttachmentRow
+          v-for="item in data.items"
+          :key="item.id"
+          :file="item"
+          :href="href(item.id)"
+          :gallery="gallery"
+        >
           <button
             v-if="canUpload"
             type="button"

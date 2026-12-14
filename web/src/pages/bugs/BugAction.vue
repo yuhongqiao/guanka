@@ -123,7 +123,9 @@ async function save() {
     emit('saved')
     await client.invalidateQueries({
       queryKey: ['projects', project],
-      predicate: (q) => ['bug', 'bugs', 'activity', 'board'].includes(String(q.queryKey[2])),
+      predicate: (q) =>
+        ['bug', 'bugs', 'activity', 'board'].includes(String(q.queryKey[2])) ||
+        (q.queryKey[2] === 'requirements' && q.queryKey[3] === 'list'),
     })
   } catch (err) {
     error.value = err

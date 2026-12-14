@@ -385,6 +385,12 @@ type PlanChange struct {
 	FromKind     string    `json:"fromKind,omitempty"`
 }
 
+// RequirementBugs is included only in the lightweight list view.
+type RequirementBugs struct {
+	Total    int `json:"total"`
+	Unclosed int `json:"unclosed"`
+}
+
 // Requirement is the detail the requirement page reads.
 type Requirement struct {
 	ID            uuid.UUID               `json:"id"`
@@ -411,6 +417,7 @@ type Requirement struct {
 	CurrentPhase  string                  `json:"currentPhase"`
 	BodyLocked    bool                    `json:"bodyLocked"`
 	TaskCount     int                     `json:"taskCount"`
+	Bugs          *RequirementBugs        `json:"bugs,omitempty"`
 	CreatedAt     string                  `json:"createdAt"`
 	UpdatedAt     string                  `json:"updatedAt"`
 	Children      []RequirementLink       `json:"children"`

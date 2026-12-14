@@ -289,7 +289,9 @@ describe('bugs page', () => {
     const requests: string[] = []
     const bugs: string[] = []
     const files: string[] = []
+    const refreshes: number[] = []
     stubFetch((url, init) => {
+      if (url.searchParams.get('ledger') === 'true') refreshes.push(files.length)
       if (url.pathname.endsWith('/requirements')) {
         requests.push(url.search)
         if (!url.searchParams.has('q')) return json({ items: [], total: 30 })
@@ -353,6 +355,7 @@ describe('bugs page', () => {
     await flushPromises()
     expect(bugs).toHaveLength(1)
     expect(files).toEqual(['b.png', 'extra.png', 'extra.png'])
+    expect(refreshes).toEqual([0, 2, 3])
     expect(wrapper.text()).toContain('打开详情')
     wrapper.unmount()
   })

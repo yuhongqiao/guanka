@@ -23,7 +23,7 @@ const {
 }>()
 const { t } = useI18n()
 const client = useQueryClient()
-const comment = ref('')
+const comment = defineModel<string>({ default: '' })
 const error = ref<unknown>()
 const busy = ref(false)
 const target = `bug:${code}`

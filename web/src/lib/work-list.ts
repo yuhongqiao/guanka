@@ -5,6 +5,14 @@ import { api, call } from '@/api/client'
 import { activeSort, ariaSort, listOffset, nextSort } from '@/lib/list-query'
 import { canWork, projectWritable } from '@/lib/phases'
 
+// Keep the detail URL shareable; only restore this project's own list.
+export function useListReturn(list: 'requirements' | 'bugs') {
+  const route = useRoute()
+  const back = useRouter().options.history.state.back
+  const path = `/projects/${route.params.project}/${list}`
+  return typeof back === 'string' && back.startsWith(path + '?') ? back : path
+}
+
 export function useListAddress(keys: string[], defaultSort = '', defaultOrder = '') {
   const route = useRoute()
   const router = useRouter()

@@ -27,6 +27,7 @@ const requirement = {
   currentPhase: 'requirement',
   bodyLocked: false,
   taskCount: 2,
+  bugs: { total: 3, unclosed: 1 },
   createdAt: '2026-11-28T00:00:00Z',
   updatedAt: '2026-11-28T01:00:00Z',
   children: [],
@@ -64,6 +65,33 @@ describe('requirements page', () => {
     })
     wrapper.unmount()
   })
+
+  it.each([
+    ['guest', 'active', false],
+    ['business', 'active', true],
+    ['tester', 'paused', false],
+    ['manager', 'closed', false],
+  ] as const)(
+    'shows linked counts for %s in a %s project and respects reporting rights',
+    async (myRole, status, allowed) => {
+      const calls: URL[] = []
+      stubFetch((url) => {
+        calls.push(url)
+        if (url.pathname === '/api/projects/shop') return json({ ...project, myRole, status })
+        return page(url, 'data')
+      })
+      const wrapper = await mountApp('/projects/shop/requirements')
+      await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+      const link = wrapper.get('[data-testid="linked-bugs"]')
+      expect(link.attributes('aria-label')).toContain('未关闭 1，共 3')
+      expect(link.attributes('href')).toBe('/projects/shop/bugs?requirement=REQ-001')
+      expect(wrapper.find('[data-testid="report-bug"]').exists()).toBe(allowed)
+      expect(calls.some((url) => url.searchParams.get('overview') === 'true')).toBe(true)
+      const bugCalls = calls.filter((url) => url.pathname.endsWith('/bugs'))
+      expect(bugCalls.map((url) => url.searchParams.get('assignee'))).toEqual(['me'])
+      wrapper.unmount()
+    },
+  )
 
   it('lists requirements and downloads the csv', async () => {
     stubFetch((url) => page(url, 'empty'))

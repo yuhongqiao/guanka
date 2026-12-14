@@ -5,6 +5,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
+import BugIntake from '@/pages/bugs/BugIntake.vue'
 import MoveRequirements from './MoveRequirements.vue'
 import RequirementIntake from '@/components/RequirementIntake.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -22,7 +23,7 @@ import { plainError } from '@/lib/errors'
 import { pagerState } from '@/lib/list-query'
 import { useListAddress, useProjectLists, saveCSV, useQuickEntry } from '@/lib/work-list'
 import { succeeded } from '@/lib/toast'
-import { PHASES, projectWritable } from '@/lib/phases'
+import { PHASES, projectWritable, canReportBug } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -73,12 +74,24 @@ const {
   queryFn: ({ signal }) =>
     call(
       api.GET('/api/projects/{project}/requirements', {
-        params: { path: { project: project.value }, query: { ...query.value, ...paging.value } },
+        params: {
+          path: { project: project.value },
+          query: { ...query.value, ...paging.value, overview: true },
+        },
         signal,
       }),
     ),
 })
 const items = computed(() => page.value?.items ?? [])
+const canReport = computed(
+  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
+)
+const reportFor = ref<{ code: string; version: string }>()
+const reporting = ref(false)
+function report(item: (typeof items.value)[number]) {
+  reportFor.value = { code: item.code, version: item.version }
+  reporting.value = true
+}
 const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
 const owners = computed(() => new Map(humans.value.map((m) => [m.userId, m.name])))
 function phaseStatus(item: (typeof items.value)[number], phase: string) {
@@ -282,6 +295,12 @@ async function download() {
               >
                 {{ t('board.name') }}
               </SortHeader>
+              <th class="fit p-2">
+                <span class="block">{{ t('requirements.bugs') }}</span><span
+                  class="block text-xs font-normal"
+                  >{{ t('requirements.bugRatio') }}</span
+                >
+              </th>
               <th class="fit p-2">{{ t('requirements.version') }}</th>
               <th class="fit p-2">{{ t('requirements.phase') }}</th>
               <th
@@ -333,6 +352,32 @@ async function download() {
                   >{{ item.name }}</RouterLink
                 >
               </td>
+              <td class="fit p-2">
+                <div class="flex items-center gap-1">
+                  <RouterLink
+                    class="inline-flex min-w-9 items-center justify-center gap-1 text-sm tabular-nums hover:underline"
+                    :to="{ name: 'bugs', params: { project }, query: { requirement: item.code } }"
+                    :title="t('requirements.counts', { code: item.code, ...item.bugs })"
+                    :aria-label="t('requirements.counts', { code: item.code, ...item.bugs })"
+                    data-testid="linked-bugs"
+                    ><span
+                      :class="item.bugs?.unclosed ? 'font-semibold text-danger' : 'text-muted'"
+                      >{{ item.bugs?.unclosed ?? 0 }}</span
+                    ><span class="text-muted">/ {{ item.bugs?.total ?? 0 }}</span></RouterLink
+                  >
+                  <button
+                    v-if="canReport"
+                    class="grid size-6 place-items-center rounded text-primary hover:bg-primary-soft"
+                    type="button"
+                    :title="t('requirements.report', { code: item.code })"
+                    :aria-label="t('requirements.report', { code: item.code })"
+                    data-testid="report-bug"
+                    @click="report(item)"
+                  >
+                    <Plus :size="16" />
+                  </button>
+                </div>
+              </td>
               <td class="fit p-2">{{ item.version || t('requirements.pool') }}</td>
               <td class="fit p-2">
                 {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
@@ -370,5 +415,17 @@ async function download() {
         :versions="versions?.items ?? []"
         :initial-version="filters.version ?? ''"
     /></KeepAlive>
+    <KeepAlive>
+      <BugIntake
+        v-if="canReport && reportFor"
+        :key="reportFor.code"
+        v-model="reporting"
+        :project="project"
+        :people="people"
+        :versions="versions?.items ?? []"
+        :initial-version="reportFor.version"
+        :initial-requirement="reportFor.code"
+      />
+    </KeepAlive>
   </ListPage>
 </template>

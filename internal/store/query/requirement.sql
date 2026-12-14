@@ -30,6 +30,21 @@ SELECT * FROM requirement WHERE id = $1 AND project_id = $2 FOR UPDATE;
 -- name: ListRequirementsByVersion :many
 SELECT * FROM requirement WHERE project_id = $1 AND version_id = $2 ORDER BY sort_order, number;
 
+-- name: ListRequirementOverview :many
+SELECT id, code, name, priority, owner_id, sort_order, created_at, updated_at
+FROM requirement
+WHERE project_id = $1
+  AND (NOT sqlc.arg(pool)::boolean OR version_id IS NULL)
+  AND (sqlc.narg(version_id)::uuid IS NULL OR version_id = sqlc.narg(version_id))
+ORDER BY sort_order, number;
+
+-- name: CountRequirementBugs :many
+SELECT r.id, count(*) AS total, count(*) FILTER (WHERE b.status <> 'closed') AS unclosed
+FROM requirement r
+JOIN bug b ON b.project_id = r.project_id AND b.requirement_id = r.id
+WHERE r.project_id = $1 AND r.id = ANY(sqlc.arg('ids')::uuid[])
+GROUP BY r.id;
+
 -- name: ListRequirementsByProject :many
 SELECT * FROM requirement WHERE project_id = $1 ORDER BY sort_order, number;
 
