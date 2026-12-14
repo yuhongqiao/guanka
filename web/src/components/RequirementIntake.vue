@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
-import { computed, reactive, watch, ref } from 'vue'
+import { computed, defineAsyncComponent, reactive, watch, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -14,6 +14,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { acceptanceLines } from '@/lib/acceptance'
 import { fieldMessage } from '@/lib/errors'
 
+const RequirementEditor = defineAsyncComponent(() => import('./RequirementEditor.vue'))
 const props = defineProps<{
   project: string
   versions: components['schemas']['Version'][]
@@ -150,11 +151,12 @@ function register() {
     kind="requirement"
     :title="title"
     :ready="ready"
+    :body="form.body"
     :create="register"
     @registered="emit('registered', $event)"
     @reset="reset"
   >
-    <template #default="{ markEdited }">
+    <template #default="{ markEdited, images, busy }">
       <div class="space-y-1">
         <Label for="req-name"
           >{{ t('board.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
@@ -212,10 +214,10 @@ function register() {
             {{ t('requirements.useStory') }}
           </button>
         </div>
-        <Textarea
-          id="req-body"
+        <RequirementEditor
           v-model="form.body"
-          rows="6"
+          :images="images"
+          :disabled="busy"
           :placeholder="
             change
               ? t('requirements.changeHint')
@@ -223,6 +225,7 @@ function register() {
                 ? t('requirements.improvementHint')
                 : t('requirements.bodyHint')
           "
+          @update:model-value="markEdited"
         />
       </div>
       <div class="space-y-1">

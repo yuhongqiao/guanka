@@ -13,21 +13,24 @@ test('record a requirement and link it to a mobile bug report', async ({ page },
   await expect(sheet.locator('.intake-properties')).toBeVisible()
   await sheet.getByLabel('名称').fill('按月导出电子账单')
   await sheet.getByRole('button', { name: '插入用户故事模板' }).click()
-  await expect(sheet.locator('#req-body')).toHaveValue(/用户角色/)
+  await expect(sheet.locator('#req-body')).toContainText(/用户角色/)
   await sheet.locator('#req-body').fill('作为门店财务，我希望按月导出电子账单，以便核对收入。')
   await sheet.getByLabel('验收标准').fill('选择月份后可以下载该月账单\n没有交易时显示空状态')
   await sheet.getByLabel('来源').selectOption('meeting')
   await sheet.getByLabel('提出人').fill('财务组')
   await expect(sheet.getByText('共 2 条')).toBeVisible()
   const shot = await sheet.locator('fieldset').first().screenshot({ animations: 'disabled' })
-  await sheet.locator('input[type="file"]').setInputFiles([
-    { name: '账单需求.png', mimeType: 'image/png', buffer: shot },
-    {
-      name: 'notes.txt',
-      mimeType: 'text/plain',
-      buffer: Buffer.from('monthly report'),
-    },
-  ])
+  await sheet
+    .getByTestId('attachment-field')
+    .locator('input[type="file"]')
+    .setInputFiles([
+      { name: '账单需求.png', mimeType: 'image/png', buffer: shot },
+      {
+        name: 'notes.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('monthly report'),
+      },
+    ])
   const thumb = sheet.getByTestId('staged-image')
   await expect(thumb.locator('img')).toHaveJSProperty('complete', true)
   await thumb.click()

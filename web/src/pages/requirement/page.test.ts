@@ -123,9 +123,7 @@ describe('requirement page', () => {
     expect(document.activeElement).toBe(upload.element)
     const edit = page.findAll('button').find((button) => button.text() === '编辑需求')
     await edit?.trigger('click')
-    await vi.waitFor(() =>
-      expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('# 顾客可以退货'),
-    )
+    await vi.waitFor(() => expect(page.get('#req-body').text()).toContain('顾客可以退货'))
     expect(page.text()).toContain(
       '需求阶段已通过，正文和验收标准已锁定。要改内容，请登记补充或变更。',
     )
@@ -157,7 +155,8 @@ describe('requirement page', () => {
     expect(places[1]?.text()).toContain('预发环境')
     expect(places[1]?.text()).toContain('11-27')
     const body = page.get('#req-body')
-    expect(body.attributes('disabled')).toBeDefined()
+    expect(body.attributes('aria-readonly')).toBe('true')
+    expect(page.find('.body-editor').exists()).toBe(false)
     page.unmount()
   })
 

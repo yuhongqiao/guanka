@@ -19,6 +19,7 @@ const props = defineProps<{
   kind: 'requirement' | 'bug'
   title: string
   ready: boolean
+  body?: string
   create: () => Promise<RecordRef>
 }>()
 const open = defineModel<boolean>({ required: true })
@@ -104,6 +105,7 @@ async function submit() {
     // A retry owns the original id, never a second POST of the report.
     if (!saved.value) {
       saved.value = await props.create()
+      if (props.body) queue.prepareImages(props.body)
       emit('created', saved.value)
       const affected =
         props.kind === 'bug'
@@ -161,7 +163,7 @@ async function submit() {
           </button>
         </div>
         <fieldset v-if="!saved" class="min-w-0 space-y-4" :disabled="busy">
-          <slot :error="error" :mark-edited="markEdited" />
+          <slot :error="error" :mark-edited="markEdited" :images="queue.images" :busy="busy" />
         </fieldset>
         <p v-else-if="queue.files.length && !busy" role="status" class="text-sm text-ink">
           {{ t('attachments.pending', { code: saved.code, count: queue.files.length }) }}

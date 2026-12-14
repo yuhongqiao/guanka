@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref, watch } from 'vue'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
@@ -9,6 +9,9 @@ import ActorName from '@/components/ActorName.vue'
 import ArtifactLink from '@/components/ArtifactLink.vue'
 import CommentBox from '@/components/CommentBox.vue'
 import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
+import RequirementBody from '@/components/RequirementBody.vue'
+import { savedImages } from '@/components/attachments/bodyImages'
+import { useAttachmentQueue } from '@/components/attachments/queue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
@@ -32,6 +35,10 @@ import { safeHref } from '@/lib/href'
 import BugIntake from '@/pages/bugs/BugIntake.vue'
 import { canReportBug, canWork, projectWritable } from '@/lib/phases'
 
+const RequirementEditor = defineAsyncComponent(() => import('@/components/RequirementEditor.vue'))
+const images = useAttachmentQueue()
+const client = useQueryClient()
+const saving = ref(false)
 const route = useRoute()
 const phasePlay = ref(new Set<string>())
 const { t } = useI18n()
@@ -305,6 +312,11 @@ const { data: files } = useQuery({
       }),
     ),
 })
+const imageUrls = computed(() => savedImages(project.value, files.value?.items))
+watch(
+  () => detail.value?.id,
+  () => images.clear(),
+)
 const currentPhaseRow = computed(() => {
   const rows = detail.value?.phases ?? []
   return (
@@ -369,8 +381,19 @@ async function refresh() {
 }
 
 async function save() {
+  if (saving.value || !detail.value) return
+  saving.value = true
   error.value = null
   try {
+    const row = detail.value
+    if (!row.bodyLocked && images.images.size) {
+      images.prepareImages(bodyText.value)
+      const ok = await images.upload(project.value, 'requirement', row.id)
+      await client.invalidateQueries({
+        queryKey: ['attachments', project.value, 'requirement', row.id],
+      })
+      if (!ok) throw images.error
+    }
     await call(
       api.PATCH('/api/projects/{project}/requirements/{req}', {
         params: { path: { project: project.value, req: req.value } },
@@ -392,11 +415,15 @@ async function save() {
         },
       }),
     )
+    images.clear()
+    draftBase.value = null
     editing.value = false
     succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
+  } finally {
+    saving.value = false
   }
 }
 
@@ -778,9 +805,7 @@ async function addComment() {
         </p>
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
-          <!-- The server already stripped scripts from bodyHtml. -->
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <div v-if="detail.bodyHtml" class="md-body mt-2 text-sm" v-html="detail.bodyHtml" />
+          <RequirementBody v-if="detail.bodyHtml" :html="detail.bodyHtml" :images="imageUrls" />
           <p v-else class="mt-2 text-sm text-muted">{{ t('states.none') }}</p>
           <h2 class="mt-4 text-base font-semibold">{{ t('requirement.acceptance') }}</h2>
           <ul class="req-acceptance mt-2 list-disc pl-5 text-sm">
@@ -1225,7 +1250,7 @@ async function addComment() {
       :initial-version="detail.version"
       :initial-requirement="detail.code"
     />
-    <Sheet :open="editing" :title="t('requirement.edit')" @close="editing = false">
+    <Sheet :open="editing" :title="t('requirement.edit')" @close="!saving && (editing = false)">
       <form v-if="detail" id="edit-requirement" class="grid gap-3" @submit.prevent="save">
         <Label for="req-name">{{ t('board.name') }}</Label>
         <Input id="req-name" v-model="name" />
@@ -1245,7 +1270,21 @@ async function addComment() {
           </option>
         </Select>
         <Label for="req-body">{{ t('requirement.body') }}</Label>
-        <Textarea id="req-body" v-model="bodyText" rows="6" :disabled="detail.bodyLocked" />
+        <RequirementBody
+          v-if="detail.bodyLocked"
+          id="req-body"
+          :html="detail.bodyHtml"
+          :images="imageUrls"
+          aria-readonly="true"
+        />
+        <RequirementEditor
+          v-else
+          v-model="bodyText"
+          :images="images.images"
+          :saved="imageUrls"
+          :disabled="saving"
+          :placeholder="t('requirements.bodyHint')"
+        />
         <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
         <Textarea
           id="req-acceptance"
@@ -1281,10 +1320,12 @@ async function addComment() {
         <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </form>
       <template #footer>
-        <Button variant="ghost" type="button" @click="editing = false">{{
+        <Button variant="ghost" type="button" :disabled="saving" @click="editing = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" form="edit-requirement">{{ t('actions.save') }}</Button>
+        <Button type="submit" :pending="saving" form="edit-requirement">{{
+          t('actions.save')
+        }}</Button>
       </template>
     </Sheet>
     <Dialog :open="blockerOpen" :title="t('blockers.report')" @close="blockerOpen = false">

@@ -3,14 +3,16 @@ import { FileText, ImageOff, ZoomIn } from '@lucide/vue'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { components } from '@/api/schema'
-import Button from '@/components/ui/button.vue'
-import Dialog from '@/components/ui/dialog.vue'
+import ImagePreview from './ImagePreview.vue'
+import { displayName } from './bodyImages'
 import { showWhen } from '@/lib/date'
 
 const props = defineProps<{ file: File | components['schemas']['Attachment']; href?: string }>()
 const { t } = useI18n()
 const saved = computed(() => ('filename' in props.file ? props.file : null))
-const name = computed(() => ('filename' in props.file ? props.file.filename : props.file.name))
+const name = computed(() =>
+  'filename' in props.file ? displayName(props.file.filename) : props.file.name,
+)
 const size = computed(() => {
   const bytes = 'sizeBytes' in props.file ? props.file.sizeBytes : props.file.size
   if (bytes < 1024) return bytes + ' B'
@@ -20,13 +22,6 @@ const size = computed(() => {
 const preview = ref('')
 const broken = ref(false)
 const expanded = ref(false)
-const original = ref(false)
-
-function showPreview() {
-  original.value = false
-  expanded.value = true
-}
-
 watch(
   () => [props.file, props.href] as const,
   ([file, href], _, cleanup) => {
@@ -60,7 +55,7 @@ watch(
       :data-testid="href ? 'attachment-image' : 'staged-image'"
       class="group relative shrink-0 cursor-zoom-in overflow-hidden rounded-md border border-line bg-canvas"
       :aria-label="t('attachments.previewName', { name })"
-      @click.exact.prevent="showPreview"
+      @click.exact.prevent="expanded = true"
     >
       <img
         :src="preview"
@@ -99,46 +94,12 @@ watch(
       </p>
     </div>
     <slot />
-    <Teleport v-if="expanded" to="body">
-      <div class="image-preview">
-        <Dialog :open="expanded" :title="t('attachments.preview')" @close="expanded = false">
-          <div class="max-h-[68dvh] overflow-auto rounded-md bg-canvas">
-            <img
-              :src="preview"
-              :alt="name"
-              class="mx-auto"
-              :class="
-                original
-                  ? 'max-w-none cursor-zoom-out'
-                  : 'max-h-[68dvh] cursor-zoom-in object-contain'
-              "
-              @click="original = !original"
-            />
-          </div>
-          <template #footer>
-            <span class="mr-auto min-w-0 self-center truncate text-sm text-muted" :title="name">{{
-              name
-            }}</span>
-            <Button variant="ghost" class="shrink-0" @click="original = !original">{{
-              original ? t('attachments.fit') : t('attachments.original')
-            }}</Button>
-            <a
-              v-if="href"
-              class="shrink-0 self-center text-sm text-primary"
-              :href="href"
-              target="_blank"
-              rel="noopener"
-              >{{ t('attachments.open') }}</a
-            >
-          </template>
-        </Dialog>
-      </div>
-    </Teleport>
+    <ImagePreview
+      v-if="expanded"
+      :preview="preview"
+      :name="name"
+      :href="href"
+      @close="expanded = false"
+    />
   </li>
 </template>
-
-<style scoped>
-.image-preview :deep(.dialog-panel) {
-  width: 1080px;
-}
-</style>

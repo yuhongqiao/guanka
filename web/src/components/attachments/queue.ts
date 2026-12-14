@@ -1,12 +1,21 @@
 import { reactive, ref } from 'vue'
 import { uploadAttachment } from '@/api/client'
+import { uploadImage } from './bodyImages'
 
 export function allowFileDrop(event: DragEvent) {
   if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
 }
 
 export function useAttachmentQueue() {
-  const files = ref<{ id: symbol; file: File }[]>([])
+  const files = ref<{ id: symbol; file: File; key?: string }[]>([])
+  const images = reactive(new Map<string, File>())
+
+  function prepareImages(body: string) {
+    files.value = files.value.filter((item) => !item.key)
+    for (const [key, file] of images) {
+      if (body.includes('(' + key + ')')) files.value.push({ id: Symbol(), key, file })
+    }
+  }
   const total = ref(0)
   const error = ref<unknown>()
 
@@ -24,7 +33,7 @@ export function useAttachmentQueue() {
   }
 
   function replaceFailed(file: File) {
-    files.value[0] = { id: Symbol(), file }
+    files.value[0] = { id: Symbol(), file, key: files.value[0]?.key }
     error.value = null
   }
 
@@ -34,6 +43,7 @@ export function useAttachmentQueue() {
   }
 
   function clear() {
+    images.clear()
     files.value = []
     error.value = null
   }
@@ -45,7 +55,9 @@ export function useAttachmentQueue() {
     try {
       // Retire each successful upload immediately. Retrying cannot resend it.
       while (files.value[0]) {
-        await uploadAttachment(project, kind, id, files.value[0].file)
+        const { file, key } = files.value[0]
+        await uploadAttachment(project, kind, id, key ? uploadImage(key, file) : file)
+        if (key) images.delete(key)
         files.value.shift()
       }
       return true
@@ -57,7 +69,19 @@ export function useAttachmentQueue() {
     }
   }
 
-  return reactive({ files, total, error, add, take, replaceFailed, remove, clear, upload })
+  return reactive({
+    files,
+    images,
+    prepareImages,
+    total,
+    error,
+    add,
+    take,
+    replaceFailed,
+    remove,
+    clear,
+    upload,
+  })
 }
 
 export type AttachmentQueue = ReturnType<typeof useAttachmentQueue>

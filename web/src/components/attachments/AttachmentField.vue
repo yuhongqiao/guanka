@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n'
 import { ApiError } from '@/api/client'
 import Alert from '@/components/ui/alert.vue'
 import { plainError } from '@/lib/errors'
+import { imageTypes } from './bodyImages'
 import AttachmentRow from './AttachmentRow.vue'
 import type { AttachmentQueue } from './queue'
 
@@ -28,6 +29,7 @@ const message = computed(() => {
 function select(list?: FileList | null) {
   dragging.value = false
   if (busy.value || !list?.[0]) return
+  if (props.locked && props.queue.files[0]?.key && !imageTypes.includes(list[0].type)) return
   if (props.locked) props.queue.replaceFailed(list[0])
   else props.queue.add(list)
   if (input.value) input.value.value = ''
@@ -83,6 +85,7 @@ defineExpose({ show })
       ref="input"
       type="file"
       :multiple="!locked"
+      :accept="queue.files[0]?.key ? imageTypes.join(',') : undefined"
       hidden
       :disabled="busy"
       @change="select(input?.files)"
@@ -102,8 +105,9 @@ defineExpose({ show })
       </button>
     </Alert>
     <ul v-if="queue.files.length" class="space-y-2">
-      <AttachmentRow v-for="({ id, file }, index) in queue.files" :key="id" :file="file">
+      <AttachmentRow v-for="({ id, file, key }, index) in queue.files" :key="id" :file="file">
         <button
+          v-if="!key"
           type="button"
           class="icon-close hover:text-danger"
           data-testid="unstage-file"

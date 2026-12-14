@@ -108,7 +108,7 @@ describe('requirements page', () => {
     const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')!
     await open.trigger('click')
     const files = ['one', 'two'].map((text) => new File([text], 'image.png', { type: 'image/png' }))
-    await wrapper.get('#req-body').trigger('drop', { dataTransfer: { types: ['Files'], files } })
+    await wrapper.get('#req-name').trigger('drop', { dataTransfer: { types: ['Files'], files } })
     const images = () => wrapper.findAll('#intake-form img').map((img) => img.attributes('src'))
     expect(images()).toEqual(['blob:one', 'blob:two'])
     expect(uploads).toEqual([])
@@ -145,7 +145,9 @@ describe('requirements page', () => {
     const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')!
     await open.trigger('click')
     await wrapper.get('#req-name').setValue('  自助退货  ')
-    await wrapper.get('#req-body').setValue('用户在订单中申请退货')
+    await vi.waitFor(() => wrapper.get('.body-editor'))
+    await wrapper.get('.body-editor [aria-label="Markdown 源码"]').trigger('click')
+    await wrapper.get('#req-source-body').setValue('用户在订单中申请退货')
     await wrapper.get('#req-acceptance').setValue('显示退货入口\n生成退货单')
     await wrapper.get('#req-source').setValue('meeting')
     await wrapper.get('#req-raised').setValue('小林')
