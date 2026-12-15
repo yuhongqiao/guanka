@@ -679,7 +679,7 @@ export interface paths {
         get: operations["get-bug"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["delete-bug"];
         options?: never;
         head?: never;
         patch: operations["update-bug"];
@@ -743,6 +743,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["resolve-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restore-bug"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1186,6 +1202,70 @@ export interface paths {
         patch: operations["update-member"];
         trace?: never;
     };
+    "/api/projects/{project}/milestones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create-milestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/milestones/{milestoneId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete-milestone"];
+        options?: never;
+        head?: never;
+        patch: operations["update-milestone"];
+        trace?: never;
+    };
+    "/api/projects/{project}/milestones/{milestoneId}/reach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reach-milestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/milestones/{milestoneId}/unreach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["unreach-milestone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/onboarding": {
         parameters: {
             query?: never;
@@ -1276,6 +1356,70 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/plan-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["export-plan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/plan-lines": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create-plan-line"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/plan-lines/{lineId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete-plan-line"];
+        options?: never;
+        head?: never;
+        patch: operations["update-plan-line"];
         trace?: never;
     };
     "/api/projects/{project}/repo": {
@@ -2424,11 +2568,16 @@ export interface components {
             gates: components["schemas"]["Gate"][];
             /** Format: int64 */
             lintOpen: number;
+            milestones: components["schemas"]["BoardMilestones"];
             /** Format: int64 */
             pendingMine: number;
             repoBound: boolean;
             requirements: components["schemas"]["BoardRow"][];
             version: components["schemas"]["Version"];
+            /** Format: int64 */
+            versionTaskDone: number;
+            /** Format: int64 */
+            versionTaskTotal: number;
             versions: components["schemas"]["Version"][];
         };
         BoardCredential: {
@@ -2445,6 +2594,22 @@ export interface components {
             note: string;
             purpose: string;
             url: string;
+        };
+        BoardMilestone: {
+            code: string;
+            date: string;
+            /** Format: int64 */
+            days: number;
+            /** Format: int64 */
+            done: number;
+            id: string;
+            /** Format: int64 */
+            linked: number;
+            name: string;
+        };
+        BoardMilestones: {
+            next?: components["schemas"]["BoardMilestone"];
+            overdue: components["schemas"]["BoardMilestone"][];
         };
         BoardRow: {
             appendReason?: string;
@@ -2485,6 +2650,8 @@ export interface components {
             assigneeKind?: string;
             assigneeName?: string;
             assigneeOwner?: string;
+            /** Format: int64 */
+            attachmentCount?: number;
             closedAt?: string;
             closerName?: string;
             code: string;
@@ -2492,7 +2659,9 @@ export interface components {
             dueOn?: string;
             duplicateOf?: string;
             id: string;
+            imageIds?: string[];
             kind: string;
+            latestComment?: string;
             /** Format: int64 */
             priority: number;
             reporterId?: string;
@@ -3396,6 +3565,55 @@ export interface components {
             /** Format: int64 */
             sprintDays: number;
         };
+        MilestoneBody: {
+            criteria?: string;
+            /** @description YYYY-MM-DD. This first date is the original date. */
+            date: string;
+            name: string;
+            /** @description An active person in this project. Omit for none. */
+            ownerId?: string;
+            /** @description Task refs, uuids, or WBS codes in this version. */
+            tasks?: string[];
+            version?: string;
+        };
+        MilestonePatchBody: {
+            criteria?: string;
+            /** @description YYYY-MM-DD. Changing the date requires reason. */
+            date?: string;
+            name?: string;
+            /** @description Empty string clears the owner. */
+            ownerId?: string;
+            /** @description Required when the date changes. */
+            reason?: string;
+            /** Format: int64 */
+            rowVersion: number;
+            /** @description Replaces the linked tasks. An empty list clears them. */
+            tasks?: string[];
+        };
+        MilestoneView: {
+            changes: components["schemas"]["PlanChange"][];
+            code: string;
+            criteria?: string;
+            date: string;
+            /** Format: int64 */
+            done: number;
+            id: string;
+            /** Format: int64 */
+            linked: number;
+            name: string;
+            originalOn: string;
+            /** Format: int64 */
+            overdueDays: number;
+            ownerId?: string;
+            ownerName?: string;
+            reachedNote?: string;
+            reachedOn?: string;
+            ready: boolean;
+            /** Format: int64 */
+            rowVersion: number;
+            status: string;
+            tasks: components["schemas"]["PlanLink"][];
+        };
         MoveBody: {
             /** @description Requirement codes. Required for a batch move. */
             codes?: string[];
@@ -3666,6 +3884,19 @@ export interface components {
             /** @description Every status a phase can have */
             statuses: ("not_started" | "in_progress" | "pending_review" | "passed" | "blocked" | "skipped")[];
         };
+        Plan: {
+            allowedActions: string[];
+            lines: components["schemas"]["PlanLineView"][];
+            milestones: components["schemas"]["MilestoneView"][];
+            people: components["schemas"]["PlanPerson"][];
+            progress: components["schemas"]["PlanProgress"];
+            tasks: components["schemas"]["PlanTask"][];
+            today: string;
+            /** Format: int64 */
+            unscheduled: number;
+            version: string;
+            workdayRule: string;
+        };
         PlanChange: {
             action?: string;
             changedBy: string;
@@ -3674,12 +3905,87 @@ export interface components {
             fromVersion?: string;
             id: string;
             kind: string;
+            milestoneCode?: string;
+            milestoneId?: string;
+            milestoneName?: string;
             newPlanned: string;
             oldPlanned: string;
             phase: string;
             reason: string;
             requirements?: string[];
             toVersion?: string;
+        };
+        PlanLineBody: {
+            name: string;
+            /** @description Version code. Omit to use the latest open version. */
+            version?: string;
+        };
+        PlanLinePatchBody: {
+            /** @description Place this line after another line's id. Omit with first to leave the order. */
+            after?: string;
+            /** @description Place this line first. */
+            first?: boolean;
+            name?: string;
+        };
+        PlanLineView: {
+            /** Format: int64 */
+            color: number;
+            id: string;
+            name: string;
+            /** Format: int64 */
+            position: number;
+            progress: components["schemas"]["PlanProgress"];
+        };
+        PlanLink: {
+            id: string;
+            kind?: string;
+            name: string;
+            ref: string;
+            status: string;
+            wbs?: string;
+        };
+        PlanPerson: {
+            id: string;
+            name: string;
+        };
+        PlanProgress: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            dueCount: number;
+            end?: string;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            percent: number;
+            start?: string;
+            /** Format: int64 */
+            total: number;
+        };
+        PlanTask: {
+            assignee?: string;
+            code: string;
+            conflicts: string[];
+            doneWhen?: string;
+            dueOn?: string;
+            estimate?: string;
+            id: string;
+            line?: string;
+            lineId?: string;
+            name: string;
+            /** Format: int64 */
+            overdueDays: number;
+            phase: string;
+            predecessors: components["schemas"]["PlanLink"][];
+            ref: string;
+            requirement?: string;
+            startsOn?: string;
+            status: string;
+            successors: components["schemas"]["PlanLink"][];
+            unfinished: string[];
+            wbs?: string;
+            /** Format: int64 */
+            workdays: number;
         };
         Portfolio: {
             /** Format: int64 */
@@ -3760,6 +4066,14 @@ export interface components {
         "Rank-requirementRequest": {
             /** Format: int64 */
             index: number;
+        };
+        ReachBody: {
+            /** @description YYYY-MM-DD. Omit to use today. Cannot be after today. */
+            date?: string;
+            /** @description Required when a linked task is not done. */
+            note?: string;
+            /** Format: int64 */
+            rowVersion: number;
         };
         "Reactivate-bugRequest": {
             reason: string;
@@ -3913,6 +4227,7 @@ export interface components {
             body: string;
             bodyHtml: string;
             bodyLocked: boolean;
+            bugs?: components["schemas"]["RequirementBugs"];
             children: components["schemas"]["RequirementLink"][];
             code: string;
             confirmVia: string;
@@ -3943,6 +4258,12 @@ export interface components {
             updatedAt: string;
             version: string;
         };
+        RequirementBugs: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unclosed: number;
+        };
         RequirementDeployment: {
             commit?: string;
             deployedAt: string;
@@ -3963,6 +4284,10 @@ export interface components {
             duplicateOf?: string;
             items: components["schemas"]["BugChangeBody"][];
             resolution: string;
+        };
+        "Restore-bugRequest": {
+            /** Format: int64 */
+            rowVersion: number;
         };
         ResultBody: {
             actual?: string;
@@ -4182,15 +4507,23 @@ export interface components {
             assigneeName?: string;
             assigneeOwner?: string;
             code: string;
+            conflicts?: string[];
             doneWhen: string;
             dueOn?: string;
             /** Format: double */
             estimateHours?: number;
             evidence?: string;
             id: string;
+            line?: string;
+            lineId?: string;
+            /** Format: int64 */
+            linePosition?: number;
             name: string;
             overdue: boolean;
+            /** Format: int64 */
+            overdueDays?: number;
             phase: string;
+            predecessors?: components["schemas"]["PlanLink"][];
             /** Format: int64 */
             priority: number;
             ref: string;
@@ -4202,10 +4535,18 @@ export interface components {
             /** Format: double */
             spentHours?: number;
             sprint?: string;
+            startsOn?: string;
             status: string;
+            successors?: components["schemas"]["PlanLink"][];
+            unfinished?: string[];
             version: string;
+            wbs?: string;
+            /** Format: int64 */
+            workdays?: number;
         };
         TaskBody: {
+            /** @description Place the task after this WBS code, task ref, or uuid. */
+            after?: string;
             assigneeAgentId?: string;
             assigneeUserId?: string;
             /** @description How to tell the task is done. Omit if it is not known yet. */
@@ -4213,13 +4554,24 @@ export interface components {
             dueOn?: string;
             /** Format: double */
             estimateHours?: number;
+            /** @description Place the task first on its line. */
+            first?: boolean;
+            /** @description Line name. A missing line is created. */
+            line?: string;
             name: string;
             phase: string;
+            /** @description Each item is a WBS code or task ref, optionally followed by FS or SS. */
+            predecessors?: string[];
             /** Format: int64 */
             priority?: number;
+            /** @description YYYY-MM-DD. A start requires a due date. */
+            startsOn?: string;
+            /** @description Label used by predecessors in the same batch. The stored number is computed. */
+            wbs?: string;
         };
         TaskImport: {
             lines: components["schemas"]["TaskImportLine"][];
+            newLines: string[];
             tasks: components["schemas"]["Task"][];
         };
         TaskImportBody: {
@@ -4233,20 +4585,38 @@ export interface components {
             estimate: string;
             /** Format: int64 */
             line: number;
+            lineName?: string;
             name: string;
             ok: boolean;
             phase: string;
+            predecessors?: string;
             reason?: string;
             requirement: string;
+            start?: string;
+            wbs?: string;
+            wbsNote?: string;
         };
         TaskPatchBody: {
+            /** @description Place the task after this WBS code, task ref, or uuid. */
+            after?: string;
             clearDue?: boolean;
             clearEstimate?: boolean;
+            /** @description Remove the task from its line. */
+            clearLine?: boolean;
+            clearStart?: boolean;
             dueOn?: string;
             /** Format: double */
             estimateHours?: number;
+            /** @description Place the task first on its line. */
+            first?: boolean;
+            /** @description Line name. A missing line is created. Empty removes the line when clearLine is also set. */
+            line?: string;
+            /** @description Replaces predecessors. An empty list clears them. Each item is a WBS code or task ref, optionally followed by FS or SS. */
+            predecessors?: string[];
             /** Format: int64 */
             priority?: number;
+            /** @description YYYY-MM-DD. A start requires a due date. Empty clears it. */
+            startsOn?: string;
         };
         TemplateItem: {
             directory: string;
@@ -4353,6 +4723,12 @@ export interface components {
             run?: string;
             /** Format: int64 */
             skipped: number;
+        };
+        "Unreach-milestoneRequest": {
+            /** @description Why the reached mark is undone. */
+            reason: string;
+            /** Format: int64 */
+            rowVersion: number;
         };
         "Update-departmentRequest": {
             leaderId?: string;
@@ -5919,7 +6295,9 @@ export interface operations {
     };
     "download-attachment": {
         parameters: {
-            query?: never;
+            query?: {
+                thumbnail?: boolean;
+            };
             header?: never;
             path: {
                 project: string;
@@ -6262,8 +6640,11 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 open?: string;
+                ledger?: boolean;
+                hasImage?: boolean;
                 limit?: string;
                 offset?: string;
+                trash?: boolean;
             };
             header?: never;
             path: {
@@ -6343,6 +6724,8 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 open?: string;
+                ledger?: boolean;
+                hasImage?: boolean;
                 limit?: string;
                 offset?: string;
             };
@@ -6394,6 +6777,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Bug"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-bug": {
+        parameters: {
+            query: {
+                rowVersion: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -6574,6 +6989,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Bug"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "restore-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Restore-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -7966,6 +8415,179 @@ export interface operations {
             };
         };
     };
+    "create-milestone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestoneBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MilestoneView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-milestone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-milestone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MilestonePatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MilestoneView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "reach-milestone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReachBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MilestoneView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "unreach-milestone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                milestoneId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Unreach-milestoneRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MilestoneView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "get-onboarding": {
         parameters: {
             query?: never;
@@ -8117,6 +8739,175 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PhaseConfig"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-plan": {
+        parameters: {
+            query?: {
+                /** @description Version code. Omit to use the latest open version. */
+                version?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "export-plan": {
+        parameters: {
+            query?: {
+                /** @description Version code. Omit to use the latest open version. */
+                version?: string;
+            };
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvFile"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-plan-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanLineBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanLineView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-plan-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "update-plan-line": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                lineId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlanLinePatchBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanLineView"];
                 };
             };
             /** @description Error */
@@ -8360,6 +9151,8 @@ export interface operations {
             query?: {
                 version?: string;
                 pool?: boolean;
+                /** @description List fields, phases and bug counts only; excludes body and acceptance text. */
+                overview?: boolean;
                 phase?: string;
                 priority?: string;
                 q?: string;

@@ -29,6 +29,7 @@ func TestMigrationIsIdempotentAndReversible(t *testing.T) {
 		"department", "effort", "bug", "test_case", "test_run", "test_run_case", "doc", "doc_version", "attachment", "sprint",
 		"dependency", "dependency_requirement", "environment", "deployment", "deployment_requirement", "credential", "credential_grant", "plan_change", "requirement_revision",
 		"notification", "notify_hook", "system_setting", "burndown_snapshot", "repo", "artifact", "lint_issue",
+		"plan_line", "task_dependency", "milestone", "milestone_task",
 	} {
 		if !slices.Contains(got, name) {
 			t.Errorf("missing table %s", name)

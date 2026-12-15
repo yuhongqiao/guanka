@@ -3,7 +3,7 @@ defineProps<{ crumbs?: { label: string; to?: string }[] }>()
 </script>
 
 <template>
-  <article>
+  <article class="work-detail">
     <nav v-if="crumbs?.length" class="mb-2 flex flex-wrap items-center gap-1 text-xs text-muted">
       <template v-for="(crumb, index) in crumbs" :key="`${crumb.label}-${index}`">
         <span v-if="index" aria-hidden="true">/</span>
@@ -20,8 +20,11 @@ defineProps<{ crumbs?: { label: string; to?: string }[] }>()
       </div>
     </header>
     <slot name="steps" />
-    <div class="mt-4 grid items-start gap-6 lg:grid-cols-3">
-      <div class="min-w-0 lg:col-span-2" data-testid="detail-body">
+    <div
+      class="mt-4 grid items-start gap-6"
+      :class="{ 'lg:grid-cols-[minmax(0,1fr)_clamp(20rem,28%,25rem)]': $slots.aside }"
+    >
+      <div class="min-w-0" data-testid="detail-body">
         <slot />
       </div>
       <aside

@@ -11,20 +11,24 @@ import (
 
 func registerBugs(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "list-bugs", Method: http.MethodGet, Path: "/api/projects/{project}/bugs", Tags: []string{"bugs"}},
-		func(ctx context.Context, in *bugListQuery) (*body[app.Page[app.Bug]], error) {
+		func(ctx context.Context, in *struct {
+			BugListQuery
+			Trash bool `query:"trash"`
+		}) (*body[app.Page[app.Bug]], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			filter, err := bugFilter(in)
+			filter, err := bugFilter(&in.BugListQuery)
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
+			filter.Trash = in.Trash
 			value, err := svc.ListBugs(ctx, who, in.Project, filter)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "export-bugs", Method: http.MethodGet, Path: "/api/projects/{project}/bugs-export", Tags: []string{"bugs"}},
-		func(ctx context.Context, in *bugListQuery) (*body[csvFile], error) {
+		func(ctx context.Context, in *BugListQuery) (*body[csvFile], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
@@ -83,6 +87,38 @@ func registerBugs(api huma.API, deps Deps) {
 			}
 			value, err := svc.UpdateBug(ctx, who, in.Project, in.Bug, input)
 			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "delete-bug", Method: http.MethodDelete, Path: "/api/projects/{project}/bugs/{bug}", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project    string `path:"project"`
+			Bug        string `path:"bug"`
+			RowVersion int    `query:"rowVersion" required:"true" minimum:"1" maximum:"1000000000"`
+		}) (*struct{}, error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			if err := svc.SetBugDeleted(ctx, who, in.Project, in.Bug, in.RowVersion, true); err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &struct{}{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "restore-bug", Method: http.MethodPost, Path: "/api/projects/{project}/bugs/{bug}/restore", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Bug     string `path:"bug"`
+			Body    struct {
+				RowVersion int `json:"rowVersion"`
+			}
+		}) (*struct{}, error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			if err := svc.SetBugDeleted(ctx, who, in.Project, in.Bug, in.Body.RowVersion, false); err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &struct{}{}, nil
 		})
 	huma.Register(api, huma.Operation{OperationID: "assign-bug", Method: http.MethodPost, Path: "/api/projects/{project}/bugs/{bug}/assign", Tags: []string{"bugs"}},
 		func(ctx context.Context, in *struct {
@@ -191,7 +227,8 @@ func registerBugs(api huma.API, deps Deps) {
 		})
 }
 
-type bugListQuery struct {
+// BugListQuery contains the filters shared by the ledger and normal export.
+type BugListQuery struct {
 	Project     string `path:"project"`
 	Search      string `query:"search"`
 	Status      string `query:"status"`
@@ -205,6 +242,8 @@ type bugListQuery struct {
 	Sort        string `query:"sort"`
 	Order       string `query:"order"`
 	Open        string `query:"open"`
+	Ledger      bool   `query:"ledger"`
+	HasImage    bool   `query:"hasImage"`
 	Limit       string `query:"limit"`
 	Offset      string `query:"offset"`
 }
@@ -241,7 +280,7 @@ type bugChangeBody struct {
 	RowVersion int    `json:"rowVersion"`
 }
 
-func bugFilter(in *bugListQuery) (app.BugFilter, error) {
+func bugFilter(in *BugListQuery) (app.BugFilter, error) {
 	limit, err := queryInt(in.Limit, "query.limit")
 	if err != nil {
 		return app.BugFilter{}, err
@@ -253,7 +292,7 @@ func bugFilter(in *bugListQuery) (app.BugFilter, error) {
 	return app.BugFilter{
 		Search: in.Search, Status: in.Status, Severity: in.Severity, Priority: in.Priority, Kind: in.Kind,
 		Assignee: in.Assignee, Reporter: in.Reporter, Version: in.Version, Requirement: in.Requirement,
-		Sort: in.Sort, Order: in.Order, Open: truthy(in.Open), Limit: limit, Offset: offset,
+		Sort: in.Sort, Order: in.Order, Open: truthy(in.Open), Ledger: in.Ledger, HasImage: in.HasImage, Limit: limit, Offset: offset,
 	}, nil
 }
 

@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -42,9 +43,53 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, project, ref stri
 		if v := domain.CanEditTaskPlan(domain.TaskStatus(row.Status)); v != nil {
 			return Task{}, v
 		}
+		if touchesSchedule(in) {
+			if _, err := s.lockOpenVersion(ctx, q, m, row.VersionID); err != nil {
+				return Task{}, err
+			}
+		}
+		var before planSnap
+		if touchesSchedule(in) {
+			var err error
+			before, err = s.snapPlan(ctx, q, m.Project.ID, row)
+			if err != nil {
+				return Task{}, err
+			}
+		}
 		updated, changed, err := s.applyTaskPlan(ctx, q, row, in)
 		if err != nil {
 			return Task{}, err
+		}
+		if hasPlacement(in) {
+			name := linePtr(in)
+			if err := s.editPlans(ctx, q, actor, m, row.VersionID, []planEdit{{
+				at: -1, id: row.ID, line: name, clearLine: in.ClearLine, after: in.After, first: in.First, preds: in.Predecessors,
+			}}, false); err != nil {
+				return Task{}, err
+			}
+		}
+		if touchesSchedule(in) {
+			fresh, err := q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+			if err != nil {
+				return Task{}, err
+			}
+			after, err := s.snapPlan(ctx, q, m.Project.ID, fresh)
+			if err != nil {
+				return Task{}, err
+			}
+			sentenceLabel := after.wbs
+			if sentenceLabel == "" {
+				sentenceLabel = label
+			}
+			if sentence := changeSentence(sentenceLabel, before, after); sentence != "" {
+				if err := s.record(ctx, q, actor, ActivityInput{
+					ProjectID: &m.Project.ID, Action: "task.updated", ObjectType: "task", ObjectID: &row.ID, Label: planTag(label, row.Name),
+					Detail: map[string]any{"reason": sentence},
+				}); err != nil {
+					return Task{}, err
+				}
+				return Task{}, nil
+			}
 		}
 		if changed {
 			if err := s.record(ctx, q, actor, ActivityInput{
@@ -53,7 +98,8 @@ func (s *Service) UpdateTask(ctx context.Context, actor Actor, project, ref stri
 				return Task{}, err
 			}
 		}
-		return taskView(m, updated, label, "", "", ""), nil
+		_ = updated
+		return Task{}, nil
 	})
 }
 
@@ -390,8 +436,9 @@ func (s *Service) prepareRequirementTask(ctx context.Context, q *storedb.Queries
 	if err != nil {
 		return storedb.Requirement{}, storedb.Version{}, err
 	}
-	if v := domain.CanAddTaskToPhase(domain.Status(locked.Status)); v != nil {
-		return storedb.Requirement{}, storedb.Version{}, v
+	status := domain.Status(locked.Status)
+	if domain.CanAddTaskToPhase(status) != nil {
+		return storedb.Requirement{}, storedb.Version{}, phaseClosedError(false, version.Code, req.Code, phase, status, phasesOpenForRequirement(phases))
 	}
 	if v := domain.CanCreateTask(gate, false, m.Role == domain.RoleManager, m.Agent, ""); v != nil {
 		return storedb.Requirement{}, storedb.Version{}, annotateBlockingPhase(v, phases, domain.Phase(phase))
@@ -438,16 +485,94 @@ func (s *Service) prepareVersionTask(ctx context.Context, q *storedb.Queries, m 
 	if err != nil {
 		return storedb.Version{}, err
 	}
+	status := versionPhaseStatus(rows, phase)
+	if domain.CanAddTaskToPhase(status) != nil {
+		return storedb.Version{}, phaseClosedError(true, locked.Code, "", phase, status, phasesOpenForVersion(rows))
+	}
+	return locked, nil
+}
+
+// PhaseClosedError is a phase that takes no new tasks. Version is true for a
+// version-level task, so MCP can point at the phases named in the message.
+// Unwrap keeps the HTTP status on the violation.
+type PhaseClosedError struct {
+	Violation *domain.Violation
+	Version   bool
+}
+
+func (e *PhaseClosedError) Error() string {
+	if e == nil || e.Violation == nil {
+		return "phase closed"
+	}
+	return e.Violation.Error()
+}
+
+func (e *PhaseClosedError) Unwrap() error {
+	if e == nil {
+		return nil
+	}
+	return e.Violation
+}
+
+func phaseClosedError(versionLevel bool, versionCode, requirement, phase string, status domain.Status, open []domain.Phase) *PhaseClosedError {
+	list := "none"
+	if len(open) > 0 {
+		names := make([]string, len(open))
+		for i, item := range open {
+			names[i] = string(item)
+		}
+		list = strings.Join(names, ", ")
+	}
+	message := fmt.Sprintf("phase %s of %s is %s and takes no new tasks; phases that still take new tasks: %s", phase, versionCode, status, list)
+	if requirement != "" {
+		message = fmt.Sprintf("phase %s of %s in %s is %s and takes no new tasks; phases that still take new tasks: %s", phase, requirement, versionCode, status, list)
+	}
+	return &PhaseClosedError{
+		Version: versionLevel,
+		Violation: &domain.Violation{
+			Code:    domain.CodeStatusNotAllowed,
+			Message: message,
+			Details: []domain.Detail{{Location: "body.phase", Message: phase}},
+		},
+	}
+}
+
+func versionPhaseStatus(rows []storedb.ListRequirementPhasesForVersionRow, phase string) domain.Status {
 	var statuses []domain.Status
 	for _, row := range rows {
 		if row.Phase == phase {
 			statuses = append(statuses, domain.Status(row.Status))
 		}
 	}
-	if v := domain.CanAddTaskToPhase(domain.SummarizePhase(statuses)); v != nil {
-		return storedb.Version{}, v
+	return domain.SummarizePhase(statuses)
+}
+
+func phasesOpenForVersion(rows []storedb.ListRequirementPhasesForVersionRow) []domain.Phase {
+	var open []domain.Phase
+	for _, phase := range domain.AllPhases() {
+		if domain.CanAddTaskToPhase(versionPhaseStatus(rows, string(phase))) == nil {
+			open = append(open, phase)
+		}
 	}
-	return locked, nil
+	return open
+}
+
+func phasesOpenForRequirement(phases []storedb.RequirementPhase) []domain.Phase {
+	statusOf := map[string]domain.Status{}
+	for _, row := range phases {
+		statusOf[row.Phase] = domain.Status(row.Status)
+	}
+	var open []domain.Phase
+	for _, phase := range domain.AllPhases() {
+		status, ok := statusOf[string(phase)]
+		if !ok {
+			status = domain.StatusNotStarted
+		}
+		if domain.CanAddTaskToPhase(status) == nil {
+			open = append(open, phase)
+		}
+	}
+	return open
 }
 
 func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Task, label string, in TaskInput) (Task, error) {
@@ -460,6 +585,15 @@ func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor A
 	if err != nil {
 		return Task{}, err
 	}
+	if !in.DeferPlan && hasPlanFields(in) {
+		if err := s.placePending(ctx, q, actor, m, []pendingPlan{{at: -1, id: row.ID, in: in}}); err != nil {
+			return Task{}, err
+		}
+		row, err = q.GetTaskInProject(ctx, storedb.GetTaskInProjectParams{ID: row.ID, ProjectID: m.Project.ID})
+		if err != nil {
+			return Task{}, err
+		}
+	}
 	if in.AssigneeUser != nil || in.AssigneeAgent != nil {
 		row, err = s.assignRow(ctx, q, actor, m, row, label, in.AssigneeUser, in.AssigneeAgent)
 		if err != nil {
@@ -470,7 +604,7 @@ func (s *Service) finishNewTask(ctx context.Context, q *storedb.Queries, actor A
 }
 
 func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row storedb.Task, in TaskInput) (storedb.Task, bool, error) {
-	if in.Priority == nil && in.DueOn == nil && !in.ClearDue && in.Estimate == nil && !in.ClearEstimate {
+	if in.Priority == nil && in.DueOn == nil && !in.ClearDue && in.Estimate == nil && !in.ClearEstimate && in.StartsOn == nil && !in.ClearStart {
 		return row, false, nil
 	}
 	priority := row.Priority
@@ -479,13 +613,6 @@ func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row sto
 			return row, false, invalid("body.priority", "priority must be from 1 to 4")
 		}
 		priority = int32(*in.Priority)
-	}
-	due := row.DueOn
-	if in.ClearDue {
-		due = nil
-	}
-	if in.DueOn != nil {
-		due = in.DueOn
 	}
 	estimate := row.EstimateHours
 	if in.ClearEstimate {
@@ -497,12 +624,20 @@ func (s *Service) applyTaskPlan(ctx context.Context, q *storedb.Queries, row sto
 		}
 		estimate = in.Estimate
 	}
-	changed := priority != row.Priority || !sameDay(due, row.DueOn) || !sameFloat(estimate, row.EstimateHours)
+	start, due, v := domain.ApplyTaskDates(row.StartsOn, row.DueOn, domain.DateChange{
+		Due: in.DueOn, ClearDue: in.ClearDue, Start: in.StartsOn, ClearStart: in.ClearStart,
+	})
+	if v != nil {
+		return row, false, planDateInvalid(planEdit{
+			at: -1, start: in.StartsOn, clearStart: in.ClearStart, due: in.DueOn, clearDue: in.ClearDue,
+		}, row.StartsOn, row.DueOn)
+	}
+	changed := priority != row.Priority || !sameDay(due, row.DueOn) || !sameFloat(estimate, row.EstimateHours) || !sameDay(start, row.StartsOn)
 	if !changed {
 		return row, false, nil
 	}
 	updated, err := q.UpdateTaskPlan(ctx, storedb.UpdateTaskPlanParams{
-		ID: row.ID, Priority: priority, DueOn: due, EstimateHours: estimate,
+		ID: row.ID, Priority: priority, DueOn: due, EstimateHours: estimate, StartsOn: start,
 	})
 	return updated, true, err
 }
@@ -596,6 +731,9 @@ func (s *Service) presentTask(ctx context.Context, q *storedb.Queries, m members
 		if err == nil {
 			view.Sprint = sprintRow.Code
 		}
+	}
+	if err := s.fillTaskPlan(ctx, q, m.Project.ID, row, &view); err != nil {
+		return Task{}, err
 	}
 	return view, nil
 }

@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { X } from '@lucide/vue'
+import { Maximize2, Minimize2, X } from '@lucide/vue'
 import { DialogContent, DialogOverlay, DialogRoot, DialogTitle } from 'reka-ui'
-import { toRef } from 'vue'
+import { ref, toRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motion'
 import { onOverlayMaskPointerDown, useOverlayLayer } from '@/lib/overlay-stack'
 
-const props = defineProps<{ open: boolean; title: string }>()
+const props = defineProps<{ open: boolean; title: string; editor?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
+const enlarged = ref(false)
 const reduced = useReducedMotion()
 const { t } = useI18n()
 const open = toRef(props, 'open')
@@ -47,15 +48,20 @@ function onOpenAutoFocus(event: Event) {
         @pointerdown="onMask"
       />
     </Transition>
-    <Transition :name="reduced ? 'fade' : 'sheet'">
+    <Transition :name="reduced ? 'fade' : editor ? 'dialog' : 'sheet'">
       <DialogContent
         v-if="open"
         class="sheet-panel"
-        :class="reduced ? 'motion-fade' : 'motion-drawer'"
+        :class="{
+          'editor-panel': editor,
+          'editor-expanded': enlarged,
+          'motion-fade': reduced,
+          'motion-drawer': !editor && !reduced,
+        }"
         data-overlay
         data-layer="sheet"
         :data-overlay-order="mark"
-        :data-motion="reduced ? 'fade' : 'drawer'"
+        :data-motion="reduced ? 'fade' : editor ? 'dialog' : 'drawer'"
         :style="{ zIndex }"
         role="dialog"
         aria-modal="true"
@@ -65,7 +71,24 @@ function onOpenAutoFocus(event: Event) {
         @keydown.esc="onEscape"
       >
         <div class="overlay-head">
-          <DialogTitle class="text-lg font-semibold">{{ title }}</DialogTitle>
+          <div class="flex min-w-0 items-center gap-3">
+            <slot name="icon" />
+            <DialogTitle class="text-lg font-semibold" :class="{ 'shrink-0': editor }">{{
+              title
+            }}</DialogTitle>
+            <slot name="context" />
+          </div>
+          <button
+            v-if="editor"
+            type="button"
+            class="editor-resize icon-button"
+            :aria-label="enlarged ? t('actions.restoreSize') : t('actions.enlarge')"
+            :title="enlarged ? t('actions.restoreSize') : t('actions.enlarge')"
+            :aria-pressed="enlarged"
+            @click="enlarged = !enlarged"
+          >
+            <component :is="enlarged ? Minimize2 : Maximize2" :size="17" aria-hidden="true" />
+          </button>
           <button
             type="button"
             class="icon-close"

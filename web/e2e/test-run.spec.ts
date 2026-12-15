@@ -54,9 +54,15 @@ test('a failed test run files a bug that names the source case', async ({ page }
 
   await page.getByRole('group', { name: '结果' }).getByRole('radio', { name: '失败' }).check()
   await page.getByLabel('实际结果').fill('实收显示 9.99')
+  const shot = await page.getByTestId('run-current').screenshot({ animations: 'disabled' })
   await page.getByTestId('file-bug').click()
   const bugDialog = dialog(page, '提缺陷')
   await bugDialog.getByRole('radio', { name: '3 一般' }).check()
+  await bugDialog
+    .locator('input[type=file]')
+    .setInputFiles({ name: '结账.png', mimeType: 'image/png', buffer: shot })
+  await expect(bugDialog.getByTestId('staged-image')).toBeVisible()
+  await bugDialog.screenshot({ path: info.outputPath('case.png'), animations: 'disabled' })
   await bugDialog.getByTestId('confirm-bug').click()
   await expect(bugDialog).toBeHidden()
   await page.getByTestId('save-result').click()
@@ -66,4 +72,5 @@ test('a failed test run files a bug that names the source case', async ({ page }
   await expect(last).toContainText('实收显示 9.99')
   await last.getByRole('link').click()
   await expect(detail(page, '来源用例')).toContainText(caseCode)
+  await expect(page.getByRole('link', { name: '结账.png', exact: true })).toBeVisible()
 })

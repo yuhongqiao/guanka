@@ -16,6 +16,13 @@ export function showDate(value: string | undefined): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
+/** Month-day as the plan writes it: 12-11, 1-05. A value that is not YYYY-MM-DD stays as written. */
+export function planDay(value: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return value
+  return `${Number(match[2])}-${match[3]}`
+}
+
 /** Month and day, MM-DD. A date with no time is sliced. A timestamp uses the local calendar. */
 export function showMonthDay(value: string | undefined): string {
   if (!value) return ''

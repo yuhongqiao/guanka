@@ -24,7 +24,7 @@ func (q *Queries) CountPendingReviewsForVersion(ctx context.Context, versionID u
 }
 
 const getVersionByCode = `-- name: GetVersionByCode :one
-SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version WHERE project_id = $1 AND code = $2
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq FROM version WHERE project_id = $1 AND code = $2
 `
 
 type GetVersionByCodeParams struct {
@@ -44,6 +44,7 @@ func (q *Queries) GetVersionByCode(ctx context.Context, arg GetVersionByCodePara
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
 }
@@ -51,7 +52,7 @@ func (q *Queries) GetVersionByCode(ctx context.Context, arg GetVersionByCodePara
 const insertVersion = `-- name: InsertVersion :one
 INSERT INTO version (project_id, code, scope, status)
 VALUES ($1, $2, $3, 'open')
-RETURNING id, project_id, code, scope, status, task_seq, created_at, updated_at
+RETURNING id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq
 `
 
 type InsertVersionParams struct {
@@ -72,6 +73,7 @@ func (q *Queries) InsertVersion(ctx context.Context, arg InsertVersionParams) (V
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
 }
@@ -93,7 +95,7 @@ func (q *Queries) InsertVersionPhase(ctx context.Context, arg InsertVersionPhase
 }
 
 const latestClosedVersion = `-- name: LatestClosedVersion :one
-SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq FROM version
 WHERE project_id = $1 AND status = 'closed'
 ORDER BY updated_at DESC, created_at DESC, id DESC
 LIMIT 1
@@ -111,12 +113,13 @@ func (q *Queries) LatestClosedVersion(ctx context.Context, projectID uuid.UUID) 
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
 }
 
 const latestOpenVersion = `-- name: LatestOpenVersion :one
-SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq FROM version
 WHERE project_id = $1 AND status = 'open'
 ORDER BY created_at DESC, id DESC
 LIMIT 1
@@ -134,6 +137,7 @@ func (q *Queries) LatestOpenVersion(ctx context.Context, projectID uuid.UUID) (V
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
 }
@@ -171,7 +175,7 @@ func (q *Queries) ListVersionPhases(ctx context.Context, versionID uuid.UUID) ([
 }
 
 const listVersions = `-- name: ListVersions :many
-SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version WHERE project_id = $1 ORDER BY created_at DESC, id DESC
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq FROM version WHERE project_id = $1 ORDER BY created_at DESC, id DESC
 `
 
 func (q *Queries) ListVersions(ctx context.Context, projectID uuid.UUID) ([]Version, error) {
@@ -192,6 +196,7 @@ func (q *Queries) ListVersions(ctx context.Context, projectID uuid.UUID) ([]Vers
 			&i.TaskSeq,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.MilestoneSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -204,7 +209,7 @@ func (q *Queries) ListVersions(ctx context.Context, projectID uuid.UUID) ([]Vers
 }
 
 const lockVersion = `-- name: LockVersion :one
-SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at FROM version WHERE id = $1 AND project_id = $2 FOR UPDATE
+SELECT id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq FROM version WHERE id = $1 AND project_id = $2 FOR UPDATE
 `
 
 type LockVersionParams struct {
@@ -224,8 +229,20 @@ func (q *Queries) LockVersion(ctx context.Context, arg LockVersionParams) (Versi
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
+}
+
+const nextVersionMilestoneNumber = `-- name: NextVersionMilestoneNumber :one
+UPDATE version SET milestone_seq = milestone_seq + 1 WHERE id = $1 RETURNING milestone_seq
+`
+
+func (q *Queries) NextVersionMilestoneNumber(ctx context.Context, id uuid.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, nextVersionMilestoneNumber, id)
+	var milestone_seq int32
+	err := row.Scan(&milestone_seq)
+	return milestone_seq, err
 }
 
 const nextVersionTaskNumber = `-- name: NextVersionTaskNumber :one
@@ -263,7 +280,7 @@ func (q *Queries) SetVersionPhasePlan(ctx context.Context, arg SetVersionPhasePl
 }
 
 const setVersionStatus = `-- name: SetVersionStatus :one
-UPDATE version SET status = $2 WHERE id = $1 RETURNING id, project_id, code, scope, status, task_seq, created_at, updated_at
+UPDATE version SET status = $2 WHERE id = $1 RETURNING id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq
 `
 
 type SetVersionStatusParams struct {
@@ -283,12 +300,13 @@ func (q *Queries) SetVersionStatus(ctx context.Context, arg SetVersionStatusPara
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
 }
 
 const updateVersionScope = `-- name: UpdateVersionScope :one
-UPDATE version SET scope = $2 WHERE id = $1 RETURNING id, project_id, code, scope, status, task_seq, created_at, updated_at
+UPDATE version SET scope = $2 WHERE id = $1 RETURNING id, project_id, code, scope, status, task_seq, created_at, updated_at, milestone_seq
 `
 
 type UpdateVersionScopeParams struct {
@@ -308,6 +326,7 @@ func (q *Queries) UpdateVersionScope(ctx context.Context, arg UpdateVersionScope
 		&i.TaskSeq,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.MilestoneSeq,
 	)
 	return i, err
 }

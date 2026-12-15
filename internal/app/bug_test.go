@@ -13,6 +13,76 @@ import (
 	"guanka/internal/domain"
 )
 
+func TestBugTrash(t *testing.T) {
+	svc := newTestService(t)
+	svc.SetFiles(t.TempDir(), 32)
+	ctx := t.Context()
+	manager := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, manager, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	reporter := Human(mustUser(t, svc, manager, "biz@example.com", "业务", "business").ID, SourceWeb)
+	other := Human(mustUser(t, svc, manager, "qa@example.com", "测试", "tester").ID, SourceWeb)
+	req, err := svc.RegisterRequirement(ctx, manager, "shop", RequirementInput{Name: "导出", Pool: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bug, err := svc.ReportBug(ctx, reporter, "shop", BugInput{Title: "重复记录", Requirement: req.Code, Severity: 1})
+	if err != nil || !containsAction(bug.AllowedActions, "delete") {
+		t.Fatalf("report: %+v %v", bug, err)
+	}
+	file, err := svc.UploadAttachment(ctx, reporter, "shop", "bug", bug.ID, "note.txt", "text/plain", strings.NewReader("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.AddComment(ctx, reporter, "shop", CommentInput{Target: "bug:" + bug.Code, Body: "已复现"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetBugDeleted(ctx, other, "shop", bug.Code, bug.RowVersion, true); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("non-owner delete: %v", err)
+	}
+	if err := svc.SetBugDeleted(ctx, reporter, "shop", bug.Code, bug.RowVersion, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.GetBug(ctx, manager, "shop", bug.Code); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted detail: %v", err)
+	}
+	if _, _, err := svc.OpenAttachment(ctx, manager, "shop", file.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("deleted attachment: %v", err)
+	}
+	if _, err := svc.AddComment(ctx, reporter, "shop", CommentInput{Target: "bug:" + bug.Code, Body: "测试"}); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("comment while in trash: %v", err)
+	}
+	if data, err := svc.ExportBugs(ctx, manager, "shop", BugFilter{}); err != nil || strings.Contains(data, bug.Code) {
+		t.Fatalf("deleted export: %s %v", data, err)
+	}
+	if page, err := svc.ListRequirements(ctx, manager, "shop", RequirementFilter{Overview: true}); err != nil || page.Items[0].Bugs.Total != 0 {
+		t.Fatalf("deleted count: %+v %v", page, err)
+	}
+	if page, err := svc.ListBugs(ctx, other, "shop", BugFilter{Trash: true}); err != nil || page.Total != 0 {
+		t.Fatalf("other trash: %+v %v", page, err)
+	}
+	for _, actor := range []Actor{manager, reporter} {
+		page, err := svc.ListBugs(ctx, actor, "shop", BugFilter{Trash: true})
+		if err != nil || page.Total != 1 || len(page.Items[0].AllowedActions) != 1 || page.Items[0].AllowedActions[0] != "restore" {
+			t.Fatalf("trash: %+v %v", page, err)
+		}
+	}
+	if err := svc.SetBugDeleted(ctx, other, "shop", bug.Code, bug.RowVersion+1, false); !isCode(err, domain.CodeForbidden) {
+		t.Fatalf("non-owner restore: %v", err)
+	}
+	if err := svc.SetBugDeleted(ctx, manager, "shop", bug.Code, bug.RowVersion+1, false); err != nil {
+		t.Fatal(err)
+	}
+	page, err := svc.ListBugs(ctx, reporter, "shop", BugFilter{Ledger: true})
+	if err != nil || page.Total != 1 || page.Items[0].ID != bug.ID || page.Items[0].LatestComment != "已复现" || page.Items[0].AttachmentCount != 1 {
+		t.Fatalf("restored: %+v %v", page, err)
+	}
+	if _, data, err := svc.OpenAttachment(ctx, reporter, "shop", file.ID); err != nil || string(data) != "test" {
+		t.Fatalf("restored file: %s %v", data, err)
+	}
+}
+
 func TestBugWorkflow(t *testing.T) {
 	svc := newTestService(t)
 	svc.SetFiles(t.TempDir(), 32)
@@ -24,7 +94,8 @@ func TestBugWorkflow(t *testing.T) {
 	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0", Scope: "首版"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货"}); err != nil {
+	body, acceptance := "**退货申请**", "可填写原因"
+	if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货", Body: &body, Acceptance: &acceptance}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-001", TaskInput{Phase: "requirement", Name: "写验收标准", DoneWhen: "可检验"}); err != nil {
@@ -100,6 +171,24 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || resolved.Status != "resolved" || resolved.DuplicateOf != other.Code || resolved.AssigneeID != businessUser.ID.String() || resolved.ResolverKind != "human" || resolved.ResolverName != "开发" {
 		t.Fatalf("resolve: %+v %v", resolved, err)
 	}
+	checkCounts := func(unclosed int) {
+		t.Helper()
+		page, err := svc.ListRequirements(ctx, guest, "shop", RequirementFilter{Overview: true, Query: "退货", Limit: 20})
+		if err != nil || page.Total != 1 || len(page.Items) != 1 {
+			t.Fatalf("overview: %+v %v", page, err)
+		}
+		item := page.Items[0]
+		if item.Bugs == nil || item.Bugs.Total != 1 || item.Bugs.Unclosed != unclosed || item.TaskCount != 1 ||
+			item.Body != "" || item.BodyHTML != "" || item.Acceptance != "" || len(item.Phases) != 6 {
+			t.Fatalf("expected %d unclosed with no body: %+v", unclosed, item)
+		}
+	}
+	checkCounts(1)
+	full, err := svc.ListRequirements(ctx, guest, "shop", RequirementFilter{})
+	if err != nil || len(full.Items) != 1 || full.Items[0].Body != body || full.Items[0].BodyHTML == "" ||
+		full.Items[0].Acceptance != acceptance || full.Items[0].Bugs != nil {
+		t.Fatalf("regular list: %+v %v", full, err)
+	}
 	if _, err := svc.CloseBug(ctx, dev, "shop", opened.Code, resolved.RowVersion); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("developer closes someone else's: %v", err)
 	}
@@ -107,6 +196,7 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || closed.Status != "closed" || closed.CloserName == "" {
 		t.Fatalf("reporter closes: %+v %v", closed, err)
 	}
+	checkCounts(0)
 	if _, err := svc.ReactivateBug(ctx, dev, "shop", opened.Code, " ", closed.RowVersion); !isCode(err, domain.CodeReasonRequired) {
 		t.Fatalf("reactivate reason: %v", err)
 	}
@@ -114,6 +204,7 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || again.Status != "active" || again.Activations != 1 || again.Resolution != "" || again.ResolverKind != "" || again.ResolverName != "" || again.ResolvedAt != "" {
 		t.Fatalf("reactivate: %+v %v", again, err)
 	}
+	checkCounts(1)
 
 	own, err := svc.ReportBug(ctx, tester, "shop", BugInput{Title: "金额为负", Severity: 2})
 	if err != nil {
@@ -166,6 +257,27 @@ func TestBugWorkflow(t *testing.T) {
 		t.Fatalf("attachment: %+v %v", file, err)
 	}
 
+	ledger, err := svc.ListBugs(ctx, guest, "shop", BugFilter{Search: "加粗", Ledger: true})
+	if err != nil || ledger.Total != 1 || len(ledger.Items) != 1 || ledger.Items[0].LatestComment != comment.Body || ledger.Items[0].AttachmentCount != 1 || ledger.Items[0].Steps != opened.Steps || ledger.Items[0].Task != opened.Task {
+		t.Fatalf("ledger: %+v %v", ledger, err)
+	}
+	if len(ledger.Items[0].ImageIDs) != 1 || ledger.Items[0].ImageIDs[0] != file.ID.String() {
+		t.Fatal("missing preview")
+	}
+	if _, err := svc.UploadAttachment(ctx, business, "shop", "bug", opened.ID, "note.txt", "text/plain", strings.NewReader("abc")); err != nil {
+		t.Fatal(err)
+	}
+	images, err := svc.ListBugs(ctx, guest, "shop", BugFilter{HasImage: true, Ledger: true})
+	if err != nil || images.Total != 1 || images.Items[0].AttachmentCount != 2 || len(images.Items[0].ImageIDs) != 1 {
+		t.Fatalf("image filter: %+v %v", images, err)
+	}
+	if err := svc.DeleteAttachment(ctx, business, "shop", file.ID); err != nil {
+		t.Fatal(err)
+	}
+	images, err = svc.ListBugs(ctx, guest, "shop", BugFilter{HasImage: true})
+	if err != nil || images.Total != 0 {
+		t.Fatalf("deleted image: %+v %v", images, err)
+	}
 	if _, err := svc.ListBugs(ctx, admin, "shop", BugFilter{Assignee: "me", Status: "active"}); err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +305,15 @@ func TestBugWorkflow(t *testing.T) {
 	right, err := svc.ReportBug(ctx, dev, "shop", BugInput{Title: "批量乙"})
 	if err != nil {
 		t.Fatal(err)
+	}
+	pageFilter := BugFilter{Search: "批量", Sort: "number", Order: "asc", Limit: 1, Offset: 1}
+	second, err := svc.ListBugs(ctx, dev, "shop", pageFilter)
+	if err != nil || second.Total != 2 || len(second.Items) != 1 || second.Items[0].Code != right.Code {
+		t.Fatalf("second page: %+v %v", second, err)
+	}
+	exported, err := svc.ExportBugs(ctx, dev, "shop", pageFilter)
+	if err != nil || !strings.Contains(exported, left.Code) || !strings.Contains(exported, right.Code) {
+		t.Fatalf("unpaged export: %s %v", exported, err)
 	}
 	if _, err := svc.AssignBugs(ctx, dev, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion}, {Code: right.Code, RowVersion: 99}}, &devUser.ID, nil); !errors.Is(err, ErrConflict) {
 		t.Fatalf("batch: %v", err)
@@ -241,6 +362,13 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	removed, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "误报", Severity: 1, Requirement: "REQ-001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetBugDeleted(ctx, admin, "shop", removed.Code, removed.RowVersion, true); err != nil {
+		t.Fatal(err)
+	}
 	for _, phase := range []string{"requirement", "prototype", "design", "development"} {
 		passPhase(t, svc, admin, voter, "REQ-001", phase)
 	}
@@ -251,7 +379,7 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 		Version: "v1.0", Phase: "testing", SelfCheck: "已自查",
 		Items: []ReviewRequestItem{{Requirement: "REQ-001"}},
 	})
-	if !isCode(err, domain.CodeOpenSevereBugs) || !strings.Contains(err.Error(), severe.Code) {
+	if !isCode(err, domain.CodeOpenSevereBugs) || !strings.Contains(err.Error(), severe.Code) || strings.Contains(err.Error(), removed.Code) {
 		t.Fatalf("testing gate: %v", err)
 	}
 	resolved, err := svc.ResolveBug(ctx, admin, "shop", severe.Code, "fixed", "", severe.RowVersion)
@@ -456,4 +584,37 @@ func hasAction(items []Activity, action string) bool {
 		}
 	}
 	return false
+}
+
+func TestBugPageOrderingAndScope(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	for _, project := range []string{"shop", "other"} {
+		if _, err := svc.CreateProject(ctx, admin, project, project); err != nil {
+			t.Fatal(err)
+		}
+		for _, title := range []string{"a%_", "B%_", "abc"} {
+			if _, err := svc.ReportBug(ctx, admin, project, BugInput{Title: title, Priority: 2, Severity: 3, UserID: &admin.UserID}); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for _, test := range []struct {
+		filter BugFilter
+		total  int
+		code   string
+	}{
+		{BugFilter{Search: "%_", Sort: "priority", Order: "asc", Limit: 1, Offset: 1}, 2, "BUG-2"},
+		{BugFilter{Search: "b%_", Reporter: "me", Assignee: "me"}, 1, "BUG-2"},
+		{BugFilter{Search: "%_", Sort: "severity", Limit: 1}, 2, "BUG-2"},
+		{BugFilter{Sort: "updated", Limit: 1, Offset: 8}, 3, ""},
+		{BugFilter{Reporter: admin.UserID.String(), Assignee: admin.UserID.String(), Status: "active", Limit: 1}, 3, "BUG-3"},
+		{BugFilter{Status: "closed", Open: true}, 0, ""},
+	} {
+		got, err := svc.ListBugs(ctx, admin, "shop", test.filter)
+		if err != nil || got.Total != test.total || (test.code == "" && len(got.Items) != 0) || (test.code != "" && (len(got.Items) != 1 || got.Items[0].Code != test.code)) {
+			t.Fatalf("%+v: %+v %v", test.filter, got, err)
+		}
+	}
 }

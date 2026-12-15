@@ -107,6 +107,7 @@ describe('onboarding page', () => {
     stubFetch((url, init) => page(url, init, 'empty'))
     const empty = await mountApp('/projects/shop/onboarding')
     await vi.waitFor(() => expect(empty.get('[data-testid="instructions"]').element).toBeTruthy())
+    expect(empty.get('[data-testid="instructions"]').attributes('aria-label')).toBeTruthy()
     const text = empty.get('[data-testid="instructions"]').element as HTMLTextAreaElement
     expect(text.value).toContain('GUANKA_TOKEN')
     expect(text.value).toContain('create_requirement')

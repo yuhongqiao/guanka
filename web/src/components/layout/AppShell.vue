@@ -1,4 +1,17 @@
 <script setup lang="ts">
+import {
+  Plus,
+  Bug,
+  ClipboardList,
+  FilePlus2,
+  Sparkles,
+  GitPullRequest,
+  Search,
+  ChevronDown,
+  PanelLeftClose,
+  PanelLeftOpen,
+} from '@lucide/vue'
+import { canReportBug, canWork, projectWritable } from '@/lib/phases'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -23,11 +36,13 @@ const lookup = ref('')
 const lookupNote = ref('')
 const switcher = ref<HTMLDetailsElement | null>(null)
 const switcherOpen = ref(false)
+const quick = ref<HTMLDetailsElement | null>(null)
+const quickOpen = ref(false)
 const account = ref<HTMLDetailsElement | null>(null)
 const help = ref<HTMLDetailsElement | null>(null)
 const lookupInput = ref<HTMLInputElement | null>(null)
 const collapsed = ref(localStorage.getItem('guanka.nav') === 'icons')
-const navOpen = ref(true)
+const navOpen = ref(false)
 const closedGroups = ref<string[]>(readGroups())
 
 const project = computed(() => {
@@ -142,9 +157,10 @@ const projectGroups = computed<Group[]>(() => {
         ...((projects.value?.items ?? []).find((item) => item.code === code)?.onboarding
           ? [link('onboarding', `/projects/${code}/onboarding`, 'onboarding')]
           : []),
-        link('backlog', `/projects/${code}/backlog`, 'backlog'),
+
         link('requirements', `/projects/${code}/requirements`, 'requirements'),
         link('versions', `/projects/${code}/versions`, 'versions'),
+        link('plan', `/projects/${code}/plan`, 'plan'),
         link('sprints', `/projects/${code}/sprints`, 'sprints'),
       ],
     },
@@ -188,6 +204,49 @@ const projectGroups = computed<Group[]>(() => {
   ]
 })
 
+const entries = computed(() => {
+  const value = projectRecord.data.value
+  if (!value || !projectWritable(value.status) || !canReportBug(value.myRole)) return []
+  const bug = { kind: 'bug', path: 'bugs', title: t('nav.bugs'), icon: Bug, style: 'text-danger' }
+  if (!canWork(value.myRole)) return [bug]
+  return [
+    {
+      kind: 'requirement',
+      path: 'requirements',
+      title: t('nav.requirements'),
+      icon: FilePlus2,
+      style: 'text-primary',
+    },
+    bug,
+    {
+      kind: 'improvement',
+      path: 'requirements',
+      title: t('nav.improvement'),
+      icon: Sparkles,
+      style: 'text-success',
+    },
+    {
+      kind: 'change',
+      path: 'requirements',
+      title: t('requirement.change'),
+      icon: GitPullRequest,
+      style: 'text-warning',
+    },
+    {
+      kind: 'task',
+      path: 'tasks',
+      title: t('nav.tasks'),
+      icon: ClipboardList,
+      style: 'text-muted',
+    },
+  ]
+})
+function entryTo(path: string, create: string) {
+  const target = `/projects/${project.value}/${path}`
+  const query = route.path === target ? route.query : {}
+  const requirement = path === 'bugs' && route.name === 'requirement' ? route.params.req : undefined
+  return { path: target, query: { ...query, ...(requirement ? { requirement } : {}), create } }
+}
 function readRecent() {
   return (localStorage.getItem('guanka.recent') ?? '').split(',').filter(Boolean)
 }
@@ -214,6 +273,7 @@ function remember(code: string) {
 
 function isOn(to: string, exact = false) {
   if (exact) return route.path === to
+  if (route.name === 'backlog' && to.endsWith('/requirements')) return true
   if (route.path === to || route.path.startsWith(`${to}/`)) return true
   return to.endsWith('/docs') && route.path.includes('/repo-docs')
 }
@@ -239,8 +299,10 @@ function toggleLocale() {
 }
 
 function closeMenus() {
+  navOpen.value = false
   if (switcher.value) switcher.value.open = false
   if (account.value) account.value.open = false
+  if (quick.value) quick.value.open = false
   if (help.value) help.value.open = false
 }
 
@@ -248,6 +310,7 @@ function onMenuToggle(event: Event) {
   const details = event.currentTarget
   if (!(details instanceof HTMLDetailsElement)) return
   if (details === switcher.value) switcherOpen.value = details.open
+  if (details === quick.value) quickOpen.value = details.open
   if (details.open) {
     void nextTick(() => {
       details
@@ -263,12 +326,14 @@ function onDocumentClick(event: MouseEvent) {
   const target = event.target
   if (!(target instanceof Node)) return
   if (switcher.value && !switcher.value.contains(target)) switcher.value.open = false
+  if (quick.value && !quick.value.contains(target)) quick.value.open = false
   if (account.value && !account.value.contains(target)) account.value.open = false
   if (help.value && !help.value.contains(target)) help.value.open = false
 }
 
 function onKey(event: KeyboardEvent) {
   if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return
+  if (document.querySelector('[data-overlay]')) return
   const target = event.target
   if (
     target instanceof HTMLInputElement ||
@@ -339,19 +404,30 @@ async function jump() {
     <header class="app-toolbar">
       <button
         type="button"
-        class="icon-button md:hidden"
+        class="icon-button nav-mobile"
         :aria-label="t('nav.menuButton')"
+        :aria-expanded="navOpen"
         @click="navOpen = !navOpen"
       >
         <LineIcon name="panel" :size="18" />
       </button>
+      <button
+        type="button"
+        class="nav-size icon-button"
+        :aria-label="collapsed ? t('nav.expand') : t('nav.collapse')"
+        :title="collapsed ? t('nav.expand') : t('nav.collapse')"
+        :aria-expanded="!collapsed"
+        @click="toggleCollapsed"
+      >
+        <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="18" aria-hidden="true" />
+      </button>
       <RouterLink class="brand" to="/my">
         <BrandMark />
-        <span>{{ brandName }}</span>
+        <span class="hidden sm:inline">{{ brandName }}</span>
       </RouterLink>
-      <details ref="switcher" class="menu" @toggle="onMenuToggle">
+      <details ref="switcher" class="menu min-w-0" @toggle="onMenuToggle">
         <!-- Chromium does not expose summary as a button, so the role is set explicitly. -->
-        <summary class="menu-trigger" role="button" data-testid="project-switch">
+        <summary class="menu-trigger w-full" role="button" data-testid="project-switch">
           <span class="min-w-0 truncate">{{ currentName }}</span>
           <LineIcon name="chevron" />
         </summary>
@@ -380,18 +456,47 @@ async function jump() {
           }}</RouterLink>
         </div>
       </details>
-      <form class="lookup" @submit.prevent="jump">
+      <form class="lookup min-w-0" @submit.prevent="jump">
+        <Search :size="16" aria-hidden="true" />
         <input
           ref="lookupInput"
           v-model="lookup"
           data-testid="lookup"
-          :placeholder="t('nav.searchPlaceholder')"
+          :placeholder="t('nav.lookupPlaceholder')"
           :aria-label="t('nav.lookup')"
           @input="lookupNote = ''"
         />
         <p v-if="lookupNote" class="lookup-note" role="status">{{ lookupNote }}</p>
       </form>
       <span class="flex-1" />
+      <details v-if="entries.length" ref="quick" class="menu shrink-0" @toggle="onMenuToggle">
+        <summary
+          role="button"
+          data-testid="new-item"
+          :aria-label="t('nav.newItem')"
+          :title="t('nav.newItem')"
+          class="flex h-[34px] cursor-pointer list-none items-center gap-1 rounded-md bg-primary px-2 text-sm font-medium text-white hover:bg-primary-hover sm:px-3"
+        >
+          <Plus :size="17" aria-hidden="true" /><span class="hidden lg:inline">{{
+            t('nav.newItem')
+          }}</span>
+        </summary>
+        <div v-if="quickOpen" class="menu-panel right-0 w-44">
+          <RouterLink
+            v-for="item in entries"
+            :key="item.kind"
+            :data-kind="item.kind"
+            class="menu-item justify-start gap-3"
+            :to="entryTo(item.path, item.kind)"
+            @click="closeMenus"
+          >
+            <component :is="item.icon" :size="16" :class="item.style" aria-hidden="true" /><span
+              class="flex-1"
+              >{{ item.title }}</span
+            >
+          </RouterLink>
+        </div>
+      </details>
       <button v-if="!props.me" type="button" class="text-sm text-muted" @click="toggleLocale">
         {{ t('app.switchLanguage') }}
       </button>
@@ -426,6 +531,7 @@ async function jump() {
             :class="{ 'side-link-on': isOn('/my', true) }"
             to="/my"
             :title="t('nav.my')"
+            :aria-label="t('nav.my')"
           >
             <LineIcon name="workbench" :size="18" />
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ t('nav.my') }}</span>
@@ -437,21 +543,25 @@ async function jump() {
             :class="{ 'side-link-on': isOn('/projects', true) }"
             to="/projects"
             :title="t('nav.portfolio')"
+            :aria-label="t('nav.portfolio')"
           >
             <LineIcon name="projects" :size="18" />
             <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{ t('nav.portfolio') }}</span>
           </RouterLink>
         </div>
         <template v-if="project && !projectMissing">
-          <p v-if="!collapsed" class="side-label">{{ currentName }}</p>
+          <p v-if="!collapsed" class="side-label side-project" :title="currentName">
+            {{ currentName }}
+          </p>
           <template v-for="group in projectGroups" :key="group.id">
             <button
               v-if="group.label && !collapsed"
               type="button"
               class="side-label w-[calc(100%-1rem)] text-left"
+              :aria-expanded="groupOpen(group.id)"
               @click="toggleGroup(group.id)"
             >
-              {{ group.label }}
+              {{ group.label }}<ChevronDown :size="14" aria-hidden="true" />
             </button>
             <template v-if="!group.label || collapsed || groupOpen(group.id)">
               <div v-for="link in group.items" :key="link.name" class="side-row">
@@ -460,6 +570,7 @@ async function jump() {
                   :class="{ 'side-link-on': isOn(link.to, link.exact) }"
                   :to="link.to"
                   :title="t(`nav.${link.name}`)"
+                  :aria-label="t(`nav.${link.name}`)"
                 >
                   <LineIcon :name="link.icon" :size="18" />
                   <span v-if="!collapsed" class="min-w-0 flex-1 truncate">{{
@@ -496,9 +607,10 @@ async function jump() {
             v-if="!collapsed"
             type="button"
             class="side-label w-[calc(100%-1rem)] text-left"
+            :aria-expanded="groupOpen('org')"
             @click="toggleGroup('org')"
           >
-            {{ t('nav.org') }}
+            {{ t('nav.org') }}<ChevronDown :size="14" aria-hidden="true" />
           </button>
           <template v-if="collapsed || groupOpen('org')">
             <div class="side-row">
@@ -507,6 +619,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/org/users') }"
                 to="/org/users"
                 :title="t('nav.users')"
+                :aria-label="t('nav.users')"
               >
                 <LineIcon name="users" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.users') }}</span>
@@ -518,6 +631,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/org/departments') }"
                 to="/org/departments"
                 :title="t('nav.departments')"
+                :aria-label="t('nav.departments')"
               >
                 <LineIcon name="departments" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.departments') }}</span>
@@ -529,6 +643,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/org/activity') }"
                 to="/org/activity"
                 :title="t('nav.company')"
+                :aria-label="t('nav.company')"
               >
                 <LineIcon name="company" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.company') }}</span>
@@ -541,9 +656,10 @@ async function jump() {
             v-if="!collapsed"
             type="button"
             class="side-label w-[calc(100%-1rem)] text-left"
+            :aria-expanded="groupOpen('admin')"
             @click="toggleGroup('admin')"
           >
-            {{ t('nav.admin') }}
+            {{ t('nav.admin') }}<ChevronDown :size="14" aria-hidden="true" />
           </button>
           <template v-if="collapsed || groupOpen('admin')">
             <div class="side-row">
@@ -552,6 +668,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/admin/settings') }"
                 to="/admin/settings"
                 :title="t('nav.adminSettings')"
+                :aria-label="t('nav.adminSettings')"
               >
                 <LineIcon name="settings" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.adminSettings') }}</span>
@@ -563,6 +680,7 @@ async function jump() {
                 :class="{ 'side-link-on': isOn('/admin/system') }"
                 to="/admin/system"
                 :title="t('nav.adminSystem')"
+                :aria-label="t('nav.adminSystem')"
               >
                 <LineIcon name="server" :size="18" />
                 <span v-if="!collapsed">{{ t('nav.adminSystem') }}</span>
@@ -570,15 +688,6 @@ async function jump() {
             </div>
           </template>
         </template>
-        <button
-          type="button"
-          class="side-link mt-2"
-          :aria-label="collapsed ? t('nav.expand') : t('nav.collapse')"
-          @click="toggleCollapsed"
-        >
-          <LineIcon name="panel" :size="18" />
-          <span v-if="!collapsed">{{ t('nav.collapse') }}</span>
-        </button>
       </nav>
     </aside>
     <main class="app-main">
@@ -590,7 +699,7 @@ async function jump() {
       <template v-else>
         <p
           v-if="readonlyText"
-          class="mb-4 rounded-md border border-line bg-canvas px-3 py-2 text-sm"
+          class="project-notice mb-4 rounded-md border border-line bg-canvas px-3 py-2 text-sm"
           data-testid="project-readonly"
         >
           {{ readonlyText }}

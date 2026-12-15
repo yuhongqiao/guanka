@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -30,6 +31,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerEnvironments(api, deps)
 	registerDelivery(api, deps)
 	registerMasterDocs(api, deps)
+	registerPlan(api, deps)
 }
 
 func registerVersions(api huma.API, deps Deps) {
@@ -109,6 +111,7 @@ func registerRequirements(api huma.API, deps Deps) {
 			Project  string `path:"project"`
 			Version  string `query:"version"`
 			Pool     bool   `query:"pool"`
+			Overview bool   `query:"overview" doc:"List fields, phases and bug counts only; excludes body and acceptance text."`
 			Phase    string `query:"phase"`
 			Priority string `query:"priority"`
 			Query    string `query:"q"`
@@ -134,6 +137,7 @@ func registerRequirements(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
+			filter.Overview = in.Overview
 			value, err := svc.ListRequirements(ctx, who, in.Project, filter)
 			return result(ctx, value, err)
 		})
@@ -472,6 +476,23 @@ func requirementFilter(version string, pool bool, phase, priority, query, ownerI
 	}, nil
 }
 
+func parsePlanTime(value *string, location string) (*time.Time, bool, error) {
+	if value == nil {
+		return nil, false, nil
+	}
+	text := strings.TrimSpace(*value)
+	if text == "" {
+		return nil, true, nil
+	}
+	parsed, err := time.Parse("2006-01-02", text)
+	if err != nil {
+		return nil, false, &app.ValidationError{Fields: []app.FieldError{{
+			Location: location, Message: fmt.Sprintf("got %s; use YYYY-MM-DD", text),
+		}}}
+	}
+	return &parsed, false, nil
+}
+
 func parseOptionalTime(value *string, location string) (*time.Time, bool, error) {
 	if value == nil {
 		return nil, false, nil
@@ -777,14 +798,20 @@ func registerTasks(api huma.API, deps Deps) {
 }
 
 type taskBody struct {
-	Phase           string   `json:"phase"`
-	Name            string   `json:"name"`
-	DoneWhen        string   `json:"doneWhen,omitempty" doc:"How to tell the task is done. Omit if it is not known yet."`
-	Priority        *int     `json:"priority,omitempty"`
-	DueOn           *string  `json:"dueOn,omitempty"`
-	EstimateHours   *float64 `json:"estimateHours,omitempty"`
-	AssigneeUserID  *string  `json:"assigneeUserId,omitempty"`
-	AssigneeAgentID *string  `json:"assigneeAgentId,omitempty"`
+	Phase           string    `json:"phase"`
+	Name            string    `json:"name"`
+	DoneWhen        string    `json:"doneWhen,omitempty" doc:"How to tell the task is done. Omit if it is not known yet."`
+	Priority        *int      `json:"priority,omitempty"`
+	DueOn           *string   `json:"dueOn,omitempty"`
+	EstimateHours   *float64  `json:"estimateHours,omitempty"`
+	AssigneeUserID  *string   `json:"assigneeUserId,omitempty"`
+	AssigneeAgentID *string   `json:"assigneeAgentId,omitempty"`
+	Line            string    `json:"line,omitempty" doc:"Line name. A missing line is created."`
+	After           string    `json:"after,omitempty" doc:"Place the task after this WBS code, task ref, or uuid."`
+	First           bool      `json:"first,omitempty" doc:"Place the task first on its line."`
+	StartsOn        *string   `json:"startsOn,omitempty" doc:"YYYY-MM-DD. A start requires a due date."`
+	WBS             string    `json:"wbs,omitempty" doc:"Label used by predecessors in the same batch. The stored number is computed."`
+	Predecessors    *[]string `json:"predecessors,omitempty" doc:"Each item is a WBS code or task ref, optionally followed by FS or SS."`
 }
 
 func (b taskBody) input() (app.TaskInput, error) {
@@ -792,7 +819,7 @@ func (b taskBody) input() (app.TaskInput, error) {
 		Phase: b.Phase, Name: b.Name, DoneWhen: b.DoneWhen, Priority: b.Priority, Estimate: b.EstimateHours,
 	}
 	if b.DueOn != nil {
-		due, clear, err := parseOptionalTime(b.DueOn, "body.dueOn")
+		due, clear, err := parsePlanTime(b.DueOn, "body.dueOn")
 		if err != nil {
 			return in, err
 		}
@@ -814,15 +841,37 @@ func (b taskBody) input() (app.TaskInput, error) {
 		}
 		in.AssigneeAgent = id
 	}
+	in.Line = strings.TrimSpace(b.Line)
+	in.After = strings.TrimSpace(b.After)
+	in.First = b.First
+	in.WBS = strings.TrimSpace(b.WBS)
+	start, clear, err := parsePlanTime(b.StartsOn, "body.startsOn")
+	if err != nil {
+		return in, err
+	}
+	if !clear {
+		in.StartsOn = start
+	}
+	if b.Predecessors != nil {
+		copied := append([]string(nil), (*b.Predecessors)...)
+		in.Predecessors = &copied
+	}
 	return in, nil
 }
 
 type taskPatchBody struct {
-	Priority      *int     `json:"priority,omitempty"`
-	DueOn         *string  `json:"dueOn,omitempty"`
-	ClearDue      *bool    `json:"clearDue,omitempty"`
-	EstimateHours *float64 `json:"estimateHours,omitempty"`
-	ClearEstimate *bool    `json:"clearEstimate,omitempty"`
+	Priority      *int      `json:"priority,omitempty"`
+	DueOn         *string   `json:"dueOn,omitempty"`
+	ClearDue      *bool     `json:"clearDue,omitempty"`
+	EstimateHours *float64  `json:"estimateHours,omitempty"`
+	ClearEstimate *bool     `json:"clearEstimate,omitempty"`
+	Line          *string   `json:"line,omitempty" doc:"Line name. A missing line is created. Empty removes the line when clearLine is also set."`
+	ClearLine     *bool     `json:"clearLine,omitempty" doc:"Remove the task from its line."`
+	After         *string   `json:"after,omitempty" doc:"Place the task after this WBS code, task ref, or uuid."`
+	First         *bool     `json:"first,omitempty" doc:"Place the task first on its line."`
+	StartsOn      *string   `json:"startsOn,omitempty" doc:"YYYY-MM-DD. A start requires a due date. Empty clears it."`
+	ClearStart    *bool     `json:"clearStart,omitempty"`
+	Predecessors  *[]string `json:"predecessors,omitempty" doc:"Replaces predecessors. An empty list clears them. Each item is a WBS code or task ref, optionally followed by FS or SS."`
 }
 
 func (b taskPatchBody) input() (app.TaskInput, error) {
@@ -833,7 +882,7 @@ func (b taskPatchBody) input() (app.TaskInput, error) {
 	if b.ClearDue != nil {
 		in.ClearDue = *b.ClearDue
 	}
-	due, clear, err := parseOptionalTime(b.DueOn, "body.dueOn")
+	due, clear, err := parsePlanTime(b.DueOn, "body.dueOn")
 	if err != nil {
 		return in, err
 	}
@@ -841,6 +890,34 @@ func (b taskPatchBody) input() (app.TaskInput, error) {
 		in.ClearDue = true
 	} else {
 		in.DueOn = due
+	}
+	if b.Line != nil {
+		in.Line = strings.TrimSpace(*b.Line)
+	}
+	if b.ClearLine != nil {
+		in.ClearLine = *b.ClearLine
+	}
+	if b.After != nil {
+		in.After = strings.TrimSpace(*b.After)
+	}
+	if b.First != nil {
+		in.First = *b.First
+	}
+	start, clearStart, err := parsePlanTime(b.StartsOn, "body.startsOn")
+	if err != nil {
+		return in, err
+	}
+	if clearStart {
+		in.ClearStart = true
+	} else {
+		in.StartsOn = start
+	}
+	if b.ClearStart != nil && *b.ClearStart {
+		in.ClearStart = true
+	}
+	if b.Predecessors != nil {
+		copied := append([]string(nil), (*b.Predecessors)...)
+		in.Predecessors = &copied
 	}
 	return in, nil
 }

@@ -11,7 +11,7 @@ export function runId(metadata: unknown): string {
   return value
 }
 
-export function projectCode(prefix: 'm' | 'b' | 'r' | 'f' | 'l', id: string): string {
+export function projectCode(prefix: 'm' | 'b' | 'r' | 'f' | 'l' | 'p', id: string): string {
   const code = `${prefix}t${id}`
   if (!/^[a-z][a-z0-9-]{1,31}$/.test(code)) throw new Error(`project code ${code} is not valid`)
   return code

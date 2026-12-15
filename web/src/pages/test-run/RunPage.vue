@@ -4,8 +4,11 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
+import type { components } from '@/api/schema'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
+import AttachmentField from '@/components/attachments/AttachmentField.vue'
+import { allowFileDrop, useAttachmentQueue } from '@/components/attachments/queue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
@@ -40,6 +43,12 @@ const actual = ref('')
 const fileBug = ref(false)
 const showBug = ref(false)
 const bugSeverity = ref('')
+const pickedSeverity = ref('')
+const resultFiles = useAttachmentQueue()
+const bugFiles = useAttachmentQueue()
+const pendingBug = ref('')
+const saving = ref(false)
+const uploading = ref(false)
 const bugTarget = ref<'result' | 'saved'>('saved')
 const addForm = reactive({ requirement: '', cases: '' })
 const editForm = reactive({ name: '', ownerId: '', startsOn: '', endsOn: '' })
@@ -125,9 +134,9 @@ const saveLabel = computed(() =>
   nextUnrun(current.value?.case ?? '') ? t('test-run.saveNext') : t('actions.save'),
 )
 const saveDisabled = computed(() => {
-  if (!draft.value) return true
+  if (!draft.value || saving.value || pendingBug.value) return true
   if (draft.value === 'fail' && actual.value.trim() === '') return true
-  if (draft.value === 'fail' && fileBug.value && bugSeverity.value === '') return true
+  if (draft.value === 'fail' && fileBug.value && pickedSeverity.value === '') return true
   return false
 })
 const actualRequiredError = computed(() => {
@@ -140,6 +149,8 @@ function resetForm() {
   draft.value = ''
   actual.value = ''
   fileBug.value = false
+  pickedSeverity.value = ''
+  resultFiles.clear()
   bugSeverity.value = ''
   showBug.value = false
 }
@@ -180,8 +191,12 @@ function rateText(row: {
 }
 
 function openBug(target: 'result' | 'saved') {
+  if (saving.value || pendingBug.value) return
+  error.value = null
   bugTarget.value = target
-  bugSeverity.value = ''
+  bugSeverity.value = target === 'result' ? pickedSeverity.value : ''
+  bugFiles.clear()
+  if (target === 'result') bugFiles.files = [...resultFiles.files]
   showBug.value = true
 }
 
@@ -190,7 +205,8 @@ function toggleFileBug(event: Event) {
   if (!(input instanceof HTMLInputElement)) return
   if (!input.checked) {
     fileBug.value = false
-    bugSeverity.value = ''
+    pickedSeverity.value = ''
+    resultFiles.clear()
     return
   }
   input.checked = false
@@ -198,7 +214,50 @@ function toggleFileBug(event: Event) {
 }
 
 function closeBug() {
+  if (saving.value) return
   showBug.value = false
+  bugFiles.clear()
+}
+
+// The run response identifies the new bug by code; uploads need its id. Keep
+// this target separate from the current case, which may already have advanced.
+async function uploadEvidence() {
+  if (uploading.value || !pendingBug.value) return
+  uploading.value = true
+  bugFiles.error = null
+  try {
+    const bug = await call(
+      api.GET('/api/projects/{project}/bugs/{bug}', {
+        params: { path: { project: project.value, bug: pendingBug.value } },
+      }),
+    )
+    if (await bugFiles.upload(project.value, 'bug', bug.id)) pendingBug.value = ''
+  } catch (err) {
+    bugFiles.error = err
+  } finally {
+    uploading.value = false
+  }
+}
+
+function attachEvidence(updated: components['schemas']['TestRun'], caseCode: string) {
+  if (!bugFiles.files.length) return
+  const bug = updated.cases.find((item) => item.case === caseCode)?.bug
+  if (!bug) return
+  pendingBug.value = bug
+  void uploadEvidence()
+}
+
+async function closeEvidence() {
+  if (uploading.value || !pendingBug.value) return
+  const ok = await confirm({
+    title: t('attachments.skipTitle'),
+    body: t('attachments.skipBody', { code: pendingBug.value }),
+    action: t('attachments.skip'),
+    danger: true,
+  })
+  if (!ok) return
+  bugFiles.clear()
+  pendingBug.value = ''
 }
 
 function pick(caseCode: string) {
@@ -213,13 +272,14 @@ function setResult(value: string) {
 }
 
 async function saveResult() {
-  if (!current.value || saveDisabled.value) return
+  if (!current.value || saveDisabled.value || showBug.value) return
   const filing = draft.value === 'fail' && fileBug.value
-  if (filing && bugSeverity.value === '') return
+  saving.value = true
   error.value = null
   const caseCode = current.value.case
+  const evidence = filing ? [...resultFiles.files] : []
   try {
-    await call(
+    const updated = await call(
       api.POST('/api/projects/{project}/test-runs/{run}/results', {
         params: { path: { project: project.value, run: code.value } },
         body: {
@@ -229,12 +289,16 @@ async function saveResult() {
               result: draft.value,
               actual: actual.value || undefined,
               fileBug: filing,
-              severity: filing ? Number(bugSeverity.value) : undefined,
+              severity: filing ? Number(pickedSeverity.value) : undefined,
             },
           ],
         },
       }),
     )
+    if (evidence.length) {
+      bugFiles.files = evidence
+      attachEvidence(updated, caseCode)
+    }
     const next = nextUnrun(caseCode)
     succeeded(String(t('actions.saved')))
     await invalidateProject(project.value)
@@ -242,14 +306,18 @@ async function saveResult() {
     else resetForm()
   } catch (err) {
     error.value = err
+  } finally {
+    saving.value = false
   }
 }
 
 async function confirmBug() {
-  if (bugSeverity.value === '') return
+  if (bugSeverity.value === '' || saving.value) return
   if (bugTarget.value === 'result') {
     fileBug.value = true
-    showBug.value = false
+    pickedSeverity.value = bugSeverity.value
+    resultFiles.files = [...bugFiles.files]
+    closeBug()
     return
   }
   await fileSavedBug()
@@ -257,19 +325,24 @@ async function confirmBug() {
 
 async function fileSavedBug() {
   if (!current.value || bugSeverity.value === '') return
+  const caseCode = current.value.case
+  saving.value = true
   error.value = null
   try {
-    await call(
+    const updated = await call(
       api.POST('/api/projects/{project}/test-runs/{run}/cases/{case}/bug', {
-        params: { path: { project: project.value, run: code.value, case: current.value.case } },
+        params: { path: { project: project.value, run: code.value, case: caseCode } },
         body: { severity: Number(bugSeverity.value) },
       }),
     )
     showBug.value = false
+    attachEvidence(updated, caseCode)
     succeeded(String(t('test-run.filed')))
     await invalidateProject(project.value)
   } catch (err) {
     error.value = err
+  } finally {
+    saving.value = false
   }
 }
 
@@ -388,7 +461,7 @@ async function saveRun() {
         }}</Button>
         <Button v-if="can('complete')" @click="complete">{{ t('test-run.complete') }}</Button>
       </template>
-      <Alert v-if="error && !actualRequiredError && !showAdd && !showEdit">{{
+      <Alert v-if="error && !actualRequiredError && !showAdd && !showEdit && !showBug">{{
         plainError(translate, error)
       }}</Alert>
       <EmptyState v-if="run.cases.length === 0">
@@ -497,6 +570,7 @@ async function saveRun() {
             v-if="current.allowedActions.includes('record')"
             class="grid gap-3"
             @submit.prevent="saveResult"
+            @paste="draft === 'fail' && fileBug && !saving && resultFiles.take($event)"
           >
             <h3 v-if="current.executedAt" class="text-sm font-medium">{{ t('test-run.again') }}</h3>
             <fieldset>
@@ -518,7 +592,7 @@ async function saveRun() {
             <p v-if="draft === 'fail'" class="text-sm" data-testid="fail-actual">
               {{ t('test-run.failNeedsActual') }}
             </p>
-            <label v-if="draft === 'fail'" class="text-sm">
+            <label v-if="draft === 'fail' && !current.bug" class="text-sm">
               <input
                 type="checkbox"
                 data-testid="file-bug"
@@ -529,8 +603,8 @@ async function saveRun() {
               <template v-if="fileBug">
                 {{
                   t('test-run.pickedSeverity', {
-                    level: bugSeverity,
-                    name: t(`test-run.severityLevel.${bugSeverity}`),
+                    level: pickedSeverity,
+                    name: t(`test-run.severityLevel.${pickedSeverity}`),
                   })
                 }}
                 <button type="button" class="underline" @click.prevent="openBug('result')">
@@ -538,6 +612,11 @@ async function saveRun() {
                 </button>
               </template>
             </label>
+            <AttachmentField
+              v-if="draft === 'fail' && fileBug"
+              :queue="resultFiles"
+              :disabled="saving"
+            />
             <div v-if="allDone" class="flex flex-wrap items-center gap-3">
               <span data-testid="run-done">{{ t('test-run.allDone') }}</span>
               <Button v-if="can('complete')" type="button" variant="ghost" @click="complete">{{
@@ -549,6 +628,7 @@ async function saveRun() {
               type="submit"
               data-testid="save-result"
               :disabled="saveDisabled"
+              :pending="saving && !showBug"
               >{{ saveLabel }}</Button
             >
           </form>
@@ -565,8 +645,15 @@ async function saveRun() {
   </AsyncState>
 
   <Dialog :open="showBug" :title="t('test-run.fileBug')" @close="closeBug">
-    <form id="file-bug" class="grid gap-4" @submit.prevent="confirmBug">
-      <fieldset data-testid="bug-severity">
+    <form
+      id="file-bug"
+      class="grid gap-4"
+      @submit.prevent="confirmBug"
+      @paste="!saving && bugFiles.take($event)"
+      @dragover="allowFileDrop"
+      @drop="!saving && bugFiles.take($event)"
+    >
+      <fieldset data-testid="bug-severity" :disabled="saving">
         <legend class="text-sm font-medium">{{ t('test-run.severity') }}</legend>
         <div class="mt-2 grid gap-2">
           <label v-for="level in severities" :key="level" class="text-sm">
@@ -581,16 +668,45 @@ async function saveRun() {
           </label>
         </div>
       </fieldset>
+      <AttachmentField :queue="bugFiles" :disabled="saving" />
+      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
     </form>
     <template #footer>
-      <Button variant="ghost" type="button" @click="closeBug">{{ t('actions.cancel') }}</Button>
+      <Button variant="ghost" type="button" :disabled="saving" @click="closeBug">{{
+        t('actions.cancel')
+      }}</Button>
       <Button
         type="submit"
         form="file-bug"
         data-testid="confirm-bug"
+        :pending="saving"
         :disabled="bugSeverity === ''"
         >{{ t('test-run.fileBug') }}</Button
       >
+    </template>
+  </Dialog>
+
+  <Dialog :open="!!pendingBug" :title="t('attachments.title')" @close="closeEvidence">
+    <p class="mb-3 text-sm" role="status">
+      {{
+        uploading
+          ? pendingBug
+          : t('attachments.pending', { code: pendingBug, count: bugFiles.files.length })
+      }}
+    </p>
+    <AttachmentField
+      :queue="bugFiles"
+      locked
+      :disabled="uploading"
+      @removed="!bugFiles.files.length && (pendingBug = '')"
+    />
+    <template #footer>
+      <Button variant="ghost" :disabled="uploading" @click="closeEvidence">{{
+        t('actions.close')
+      }}</Button>
+      <Button data-testid="retry-files" :pending="uploading" @click="uploadEvidence">{{
+        t('attachments.retry')
+      }}</Button>
     </template>
   </Dialog>
 

@@ -27,6 +27,16 @@ type TaskInput struct {
 	ClearEstimate bool
 	AssigneeUser  *uuid.UUID
 	AssigneeAgent *uuid.UUID
+	// Line sets the line by name and creates it when missing. ClearLine removes it.
+	Line         string
+	ClearLine    bool
+	After        string
+	First        bool
+	StartsOn     *time.Time
+	ClearStart   bool
+	Predecessors *[]string
+	WBS          string
+	DeferPlan    bool
 }
 
 // TaskDraft is one task in a batch. Requirement empty means a version-level task.
@@ -275,7 +285,7 @@ func (s *Service) markTasksPassed(ctx context.Context, q *storedb.Queries, versi
 
 func (s *Service) withTask(ctx context.Context, actor Actor, project, ref string, action domain.Action, fn func(*storedb.Queries, membership, storedb.Task, string) (Task, error)) (Task, error) {
 	var out Task
-	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+	err := s.tx(ctx, map[string]string{"plan_line_name_key": "body.line"}, func(q *storedb.Queries) error {
 		m, err := s.enter(ctx, q, actor, project)
 		if err != nil {
 			return err

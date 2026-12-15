@@ -2,7 +2,7 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
@@ -13,6 +13,7 @@ import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
+import TaskImportDialog from '@/components/TaskImportDialog.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
@@ -21,15 +22,16 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { plainError } from '@/lib/errors'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { useListAddress, useProjectLists, useQuickEntry, saveCSV } from '@/lib/work-list'
+import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
+import { pagerState } from '@/lib/list-query'
 import { sprintWithVersion } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
-import { PHASES, canWork, projectWritable } from '@/lib/phases'
+import { PHASES, projectWritable } from '@/lib/phases'
 
 const columns = ['not_started', 'in_progress', 'pending_review', 'passed'] as const
 
 const route = useRoute()
-const router = useRouter()
 const queryClient = useQueryClient()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
@@ -39,95 +41,46 @@ const hint = ref('')
 const showCreate = ref(false)
 const freshId = ref('')
 const showImport = ref(false)
-const importText = ref('')
-const preview = ref<ImportLine[]>([])
 const dragging = ref('')
 const completeID = ref('')
 const evidence = ref('')
-const pageSize = 20
-
-function queryText(value: unknown) {
-  return typeof value === 'string' ? value : ''
-}
-
+const saving = ref(false)
+const {
+  filters,
+  filtered,
+  query,
+  paging,
+  pageSize,
+  offset,
+  setQuery,
+  clearFilters,
+  setOffset,
+  toggleSort,
+  headerSort,
+} = useListAddress([
+  'q',
+  'version',
+  'phase',
+  'requirement',
+  'assignee',
+  'status',
+  'priority',
+  'overdue',
+  'sprint',
+])
+const { projectInfo, versions, worker, people, versionsPending } = useProjectLists(project)
 const view = computed<'list' | 'board'>(() => (route.query.view === 'board' ? 'board' : 'list'))
 // "all" is the address value for every version. It is not a version code.
 const everyVersion = 'all'
 
-function versionCode(value: string) {
+function versionCode(value = '') {
   return value === everyVersion ? '' : value
 }
 
-const filters = computed(() => ({
-  q: queryText(route.query.q),
-  version: queryText(route.query.version),
-  phase: queryText(route.query.phase),
-  requirement: queryText(route.query.requirement),
-  assignee: queryText(route.query.assignee),
-  status: queryText(route.query.status),
-  priority: queryText(route.query.priority),
-  overdue: queryText(route.query.overdue),
-  sprint: queryText(route.query.sprint),
-  sort: queryText(route.query.sort),
-  order: queryText(route.query.order) === 'desc' ? 'desc' : 'asc',
-}))
-const offset = computed(() => listOffset(route.query.offset))
 const taskViews = computed(() => [
   { id: 'list', label: t('tasks.list') },
   { id: 'board', label: t('tasks.board') },
 ])
-const filtered = computed(() =>
-  [
-    'q',
-    'version',
-    'phase',
-    'requirement',
-    'assignee',
-    'status',
-    'priority',
-    'overdue',
-    'sprint',
-  ].some((key) => filters.value[key as keyof typeof filters.value] !== ''),
-)
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function clearFilters() {
-  setQuery({
-    q: undefined,
-    version: undefined,
-    phase: undefined,
-    requirement: undefined,
-    assignee: undefined,
-    status: undefined,
-    priority: undefined,
-    overdue: undefined,
-    sprint: undefined,
-  })
-}
-
-function toggleSort(key: string) {
-  setQuery(nextSort(filters.value.sort, queryText(route.query.order), key))
-}
-
-function headerSort(key: string) {
-  return ariaSort(filters.value.sort, queryText(route.query.order), key)
-}
-
-function setOffset(next: number) {
-  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
-}
 const draft = reactive({
   version: '',
   requirement: '',
@@ -140,48 +93,28 @@ const draft = reactive({
   due: '',
 })
 
-type ImportLine = {
-  line: number
-  ok: boolean
-  reason?: string
-  name: string
-  requirement: string
-  phase: string
-}
-
-const { data: projectInfo } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'project']),
-  queryFn: () =>
-    call(api.GET('/api/projects/{project}', { params: { path: { project: project.value } } })),
-})
+const activeVersion = computed(
+  () => filters.value.version || versions.value?.items.find((v) => v.status !== 'closed')?.code,
+)
+const taskQuery = computed(() => ({ ...query.value, version: activeVersion.value }))
+const listQuery = computed(() => ({
+  ...taskQuery.value,
+  ...paging.value,
+  limit: view.value === 'board' ? '200' : paging.value.limit,
+}))
 const {
   data: page,
   isPending,
   error: loadError,
   refetch,
 } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'tasks', route.query]),
-  queryFn: () =>
+  queryKey: computed(() => ['projects', project.value, 'tasks', 'list', listQuery.value]),
+  enabled: computed(() => !!filters.value.version || !versionsPending.value),
+  queryFn: ({ signal }) =>
     call(
       api.GET('/api/projects/{project}/tasks', {
-        params: {
-          path: { project: project.value },
-          query: {
-            q: filters.value.q || undefined,
-            version: filters.value.version || undefined,
-            phase: filters.value.phase || undefined,
-            requirement: filters.value.requirement || undefined,
-            assignee: filters.value.assignee || undefined,
-            status: filters.value.status || undefined,
-            priority: filters.value.priority || undefined,
-            overdue: filters.value.overdue || undefined,
-            sprint: filters.value.sprint || undefined,
-            sort: filters.value.sort || undefined,
-            order: filters.value.sort ? filters.value.order : undefined,
-            limit: String(view.value === 'board' ? 200 : pageSize),
-            offset: offset.value ? String(offset.value) : undefined,
-          },
-        },
+        params: { path: { project: project.value }, query: listQuery.value },
+        signal,
       }),
     ),
 })
@@ -192,50 +125,15 @@ const { data: sprints } = useQuery({
       api.GET('/api/projects/{project}/sprints', { params: { path: { project: project.value } } }),
     ),
 })
-const { data: versions } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'versions']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/versions', { params: { path: { project: project.value } } }),
-    ),
-})
-const { data: requirements } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/requirements', {
-        params: { path: { project: project.value } },
-      }),
-    ),
-})
-const { data: members } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'members']),
-  queryFn: () =>
-    call(
-      api.GET('/api/projects/{project}/members', { params: { path: { project: project.value } } }),
-    ),
-})
-
-const worker = computed(
-  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
-)
 const items = computed(() => page.value?.items ?? [])
 const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
-const people = computed(() =>
-  (members.value?.items ?? []).filter((item) => item.status === 'active'),
-)
-const requirementOptions = computed(() => {
-  const version = versionCode(filters.value.version)
-  return (requirements.value?.items ?? []).filter((item) => !version || item.version === version)
-})
-const canCommit = computed(() => preview.value.length > 0 && preview.value.every((line) => line.ok))
 
 watch(
-  versions,
-  (value) => {
-    if (queryText(route.query.version) || !value?.items?.length) return
-    const open = value.items.find((item) => item.status !== 'closed')
-    if (open) setQuery({ version: open.code }, false)
+  [activeVersion, () => route.query.create],
+  ([version, create]) => {
+    if (!version || filters.value.version || create === 'task') return
+    if (showCreate.value && !draft.version) draft.version = version
+    setQuery({ version }, false)
   },
   { immediate: true },
 )
@@ -244,24 +142,30 @@ function hours(value?: number) {
   return value == null ? '—' : String(value)
 }
 
-function reasonText(code: string) {
-  const specific = String(t(`tasks.reasons.${code}`))
-  if (specific !== `tasks.reasons.${code}`) return specific
-  const generic = String(t(`errors.${code}`))
-  if (generic !== `errors.${code}`) return generic
-  return code
-}
-
 function columnItems(status: string) {
   return items.value.filter((item) => item.status === status)
 }
 
 async function refresh() {
-  await queryClient.invalidateQueries({ queryKey: ['projects', project.value] })
+  await queryClient.invalidateQueries({
+    queryKey: ['projects', project.value],
+    predicate: (q) =>
+      [
+        'tasks',
+        'task',
+        'requirements',
+        'requirement',
+        'board',
+        'plan',
+        'activity',
+        'sprints',
+      ].includes(String(q.queryKey[2])),
+  })
 }
 
+useQuickEntry(['task'], openCreate)
 function openCreate() {
-  draft.version = versionCode(filters.value.version)
+  draft.version = versionCode(activeVersion.value)
   draft.requirement = ''
   draft.name = ''
   draft.doneWhen = ''
@@ -272,33 +176,21 @@ function openCreate() {
   showCreate.value = true
 }
 
-function taskBody() {
-  const body: {
-    phase: string
-    name: string
-    doneWhen?: string
-    priority?: number
-    dueOn?: string
-    estimateHours?: number
-    assigneeUserId?: string
-    assigneeAgentId?: string
-  } = {
-    phase: draft.phase,
-    name: draft.name,
-    priority: Number(draft.priority || 3),
-  }
-  if (draft.doneWhen) body.doneWhen = draft.doneWhen
-  if (draft.due) body.dueOn = draft.due
-  if (draft.estimate) body.estimateHours = Number(draft.estimate)
-  if (draft.assignee.startsWith('user:')) body.assigneeUserId = draft.assignee.slice(5)
-  if (draft.assignee.startsWith('agent:')) body.assigneeAgentId = draft.assignee.slice(6)
-  return body
-}
-
 async function createTask() {
+  if (!worker.value || saving.value || (!draft.requirement && !draft.version)) return
+  saving.value = true
   error.value = null
   try {
-    const body = taskBody()
+    const body = {
+      phase: draft.phase,
+      name: draft.name,
+      priority: Number(draft.priority || 3),
+      doneWhen: draft.doneWhen || undefined,
+      dueOn: draft.due || undefined,
+      estimateHours: draft.estimate ? Number(draft.estimate) : undefined,
+      assigneeUserId: draft.assignee.startsWith('user:') ? draft.assignee.slice(5) : undefined,
+      assigneeAgentId: draft.assignee.startsWith('agent:') ? draft.assignee.slice(6) : undefined,
+    }
     const created = draft.requirement
       ? await call(
           api.POST('/api/projects/{project}/requirements/{req}/tasks', {
@@ -318,6 +210,8 @@ async function createTask() {
     await refresh()
   } catch (err) {
     error.value = err
+  } finally {
+    saving.value = false
   }
 }
 
@@ -328,61 +222,11 @@ async function download() {
       api.GET('/api/projects/{project}/tasks-export', {
         params: {
           path: { project: project.value },
-          query: {
-            q: filters.value.q || undefined,
-            version: filters.value.version || undefined,
-            phase: filters.value.phase || undefined,
-            requirement: filters.value.requirement || undefined,
-            assignee: filters.value.assignee || undefined,
-            status: filters.value.status || undefined,
-            priority: filters.value.priority || undefined,
-            overdue: filters.value.overdue || undefined,
-            sprint: filters.value.sprint || undefined,
-            sort: filters.value.sort || undefined,
-            order: filters.value.sort ? filters.value.order : undefined,
-          },
+          query: taskQuery.value,
         },
       }),
     )
-    const blob = new Blob([file.body], { type: 'text/csv;charset=utf-8' })
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(blob)
-    link.download = file.filename
-    link.click()
-    URL.revokeObjectURL(link.href)
-  } catch (err) {
-    error.value = err
-  }
-}
-
-async function readFile(event: Event) {
-  const file = (event.target as HTMLInputElement).files?.[0]
-  if (!file) return
-  importText.value = await file.text()
-}
-
-async function runImport(commit: boolean) {
-  error.value = null
-  try {
-    const result = await call(
-      api.POST(
-        commit
-          ? '/api/projects/{project}/task-imports/commit'
-          : '/api/projects/{project}/task-imports',
-        {
-          params: { path: { project: project.value } },
-          body: { version: versionCode(filters.value.version), text: importText.value },
-        },
-      ),
-    )
-    preview.value = result.lines
-    if (commit) {
-      showImport.value = false
-      preview.value = []
-      importText.value = ''
-      succeeded(translate('tasks.imported'))
-      await refresh()
-    }
+    saveCSV(file)
   } catch (err) {
     error.value = err
   }
@@ -517,17 +361,16 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
           </option>
         </Select>
         <template #more>
-          <Select
-            :model-value="filters.requirement"
-            name="requirement"
+          <RequirementPicker
+            id="task-filter-requirement"
+            :version="versionCode(filters.version)"
+            :project="project"
+            :model-value="filters.requirement ?? ''"
+            :placeholder="t('tasks.allRequirement')"
             @update:model-value="setQuery({ requirement: $event || undefined })"
           >
-            <option value="">{{ t('tasks.allRequirement') }}</option>
             <option value="none">{{ t('tasks.versionTasks') }}</option>
-            <option v-for="item in requirementOptions" :key="item.id" :value="item.code">
-              {{ item.code }} {{ item.name }}
-            </option>
-          </Select>
+          </RequirementPicker>
           <Select
             :model-value="filters.assignee"
             name="assignee"
@@ -719,23 +562,28 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
     </template>
   </ListPage>
 
-  <Dialog :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">
+  <Dialog v-if="worker" :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">
     <form id="create-task" class="grid gap-3" @submit.prevent="createTask">
       <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <Label for="task-version">{{ t('tasks.version') }}</Label>
-      <Select id="task-version" v-model="draft.version">
+      <Select
+        id="task-version"
+        v-model="draft.version"
+        @update:model-value="draft.requirement = ''"
+      >
         <option value="">{{ t('states.notSet') }}</option>
         <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
           {{ item.code }}
         </option>
       </Select>
       <Label for="task-req">{{ t('tasks.requirement') }}</Label>
-      <Select id="task-req" v-model="draft.requirement">
-        <option value="">{{ t('tasks.versionTasks') }}</option>
-        <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
-          {{ item.code }} {{ item.name }}
-        </option>
-      </Select>
+      <RequirementPicker
+        id="task-req"
+        v-model="draft.requirement"
+        :version="draft.version"
+        :project="project"
+        :placeholder="t('tasks.versionTasks')"
+      />
       <Label for="task-phase">{{ t('tasks.phase') }}</Label>
       <Select id="task-phase" v-model="draft.phase">
         <option v-for="phase in PHASES" :key="phase" :value="phase">
@@ -770,43 +618,24 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
       <Button variant="ghost" type="button" @click="showCreate = false">{{
         t('actions.cancel')
       }}</Button>
-      <Button type="submit" form="create-task" :disabled="!draft.requirement && !draft.version">{{
-        t('tasks.create')
-      }}</Button>
+      <Button
+        type="submit"
+        form="create-task"
+        :pending="saving"
+        :disabled="!draft.requirement && !draft.version"
+        >{{ t('tasks.create') }}</Button
+      >
     </template>
   </Dialog>
 
-  <Dialog :open="showImport" :title="t('tasks.import')" @close="showImport = false">
-    <form class="grid gap-3" @submit.prevent="runImport(false)">
-      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-      <Label for="task-import">{{ t('tasks.columns') }}</Label>
-      <Textarea id="task-import" v-model="importText" rows="6" :placeholder="t('tasks.paste')" />
-      <Label for="task-import-file">{{ t('tasks.paste') }}</Label>
-      <input
-        id="task-import-file"
-        type="file"
-        accept=".csv,text/csv,text/plain"
-        @change="readFile"
-      />
-    </form>
-    <ul v-if="preview.length" class="mt-4 space-y-1 text-sm">
-      <li v-for="line in preview" :key="line.line">
-        {{ t('tasks.line', { line: line.line }) }} {{ line.name }} —
-        {{ line.ok ? t('tasks.importOk') : reasonText(line.reason || '') }}
-      </li>
-    </ul>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showImport = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button type="button" variant="ghost" @click="runImport(false)">{{
-        t('tasks.preview')
-      }}</Button>
-      <Button type="button" :disabled="!canCommit" @click="runImport(true)">{{
-        t('tasks.confirm')
-      }}</Button>
-    </template>
-  </Dialog>
+  <TaskImportDialog
+    :open="showImport"
+    :project="project"
+    :version="versionCode(filters.version)"
+    :title="t('tasks.import')"
+    @close="showImport = false"
+    @imported="refresh"
+  />
 
   <Dialog :open="completeID !== ''" :title="t('tasks.evidenceTitle')" @close="completeID = ''">
     <form id="task-evidence" class="grid gap-3" @submit.prevent="act(completeID, 'complete')">

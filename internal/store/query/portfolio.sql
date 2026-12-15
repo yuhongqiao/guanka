@@ -15,7 +15,7 @@ WHERE project_id = ANY(sqlc.arg('project_ids')::uuid[]);
 -- name: UnclosedBugCounts :many
 SELECT project_id, severity, count(*)::bigint AS total
 FROM bug
-WHERE status <> 'closed' AND severity IN (1, 2)
+WHERE deleted_at IS NULL AND status <> 'closed' AND severity IN (1, 2)
   AND project_id = ANY(sqlc.arg('project_ids')::uuid[])
 GROUP BY project_id, severity;
 
@@ -127,7 +127,7 @@ SELECT
 FROM bug b
 JOIN project p ON p.id = b.project_id
 JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = sqlc.arg('user_id') AND m.status = 'active'
-WHERE b.assignee_kind = 'human'
+WHERE b.deleted_at IS NULL AND b.assignee_kind = 'human'
   AND b.assignee_user_id = sqlc.arg('user_id')
   AND b.status = 'active'
 ORDER BY b.due_on NULLS LAST, b.created_at, b.id;

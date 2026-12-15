@@ -254,6 +254,72 @@ func TestTaskImportAndBatchCreate(t *testing.T) {
 	}
 }
 
+func TestBatchCreateNamesAClosedPhase(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "退货", Version: "v1.0"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rowVersion := 0
+	for _, phase := range req.Phases {
+		if phase.Phase == "prototype" {
+			rowVersion = phase.RowVersion
+		}
+	}
+	if rowVersion == 0 {
+		t.Fatal("prototype phase missing")
+	}
+	if _, err := svc.SkipPhase(ctx, admin, "shop", req.Code, "prototype", PhaseChange{RowVersion: &rowVersion, Reason: "这版不做"}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = svc.CreateTasks(ctx, admin, "shop", []TaskDraft{
+		{Version: "v1.0", Input: TaskInput{Phase: "development", Name: "甲"}},
+		{Version: "v1.0", Input: TaskInput{Phase: "prototype", Name: "乙"}},
+	})
+	var closed *PhaseClosedError
+	if !errors.As(err, &closed) || closed.Violation == nil || len(closed.Violation.Details) != 1 {
+		t.Fatalf("closed: %v", err)
+	}
+	if loc := closed.Violation.Details[0].Location; loc != "body.tasks[1].phase" {
+		t.Fatalf("location %s", loc)
+	}
+	msg := closed.Violation.Message
+	for _, part := range []string{"v1.0", "prototype", "skipped", "requirement, design, development, testing, release"} {
+		if !strings.Contains(msg, part) {
+			t.Fatalf("missing %q in %s", part, msg)
+		}
+	}
+	if strings.Contains(msg[strings.Index(msg, "phases that still take new tasks:"):], "prototype") {
+		t.Fatalf("prototype still listed: %s", msg)
+	}
+	after, err := svc.ListTasks(ctx, admin, "shop", TaskFilter{})
+	if err != nil || after.Total != before.Total {
+		t.Fatalf("created tasks %d -> %d %v", before.Total, after.Total, err)
+	}
+	preview, err := svc.PreviewTaskImport(ctx, admin, "shop", "v1.0", "需求编号,阶段,名称\n,原型,画界面\n")
+	if err != nil || len(preview.Lines) != 1 {
+		t.Fatalf("preview %+v %v", preview.Lines, err)
+	}
+	reason := preview.Lines[0].Reason
+	for _, part := range []string{"phase prototype of v1.0 is skipped", "requirement, design, development, testing, release"} {
+		if !strings.Contains(reason, part) {
+			t.Fatalf("reason %s", reason)
+		}
+	}
+}
+
 func TestTaskVersionAllIsNotACode(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()

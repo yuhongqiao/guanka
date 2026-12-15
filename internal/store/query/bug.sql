@@ -21,16 +21,97 @@ RETURNING *;
 
 -- name: GetBugByCode :one
 SELECT * FROM bug
-WHERE project_id = sqlc.arg('project_id') AND upper(code) = upper(sqlc.arg('code'));
+WHERE deleted_at IS NULL AND project_id = sqlc.arg('project_id') AND upper(code) = upper(sqlc.arg('code'));
 
 -- name: GetBugInProject :one
 SELECT * FROM bug
-WHERE id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');
+WHERE deleted_at IS NULL AND id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');
+
+-- name: LockBugForTrash :one
+SELECT * FROM bug
+WHERE project_id = sqlc.arg(project_id) AND upper(code) = upper(sqlc.arg(code)::text)
+FOR UPDATE;
+
+-- name: SetBugDeletedAt :exec
+UPDATE bug SET deleted_at = sqlc.narg(deleted_at), version = version + 1
+WHERE project_id = sqlc.arg(project_id) AND id = sqlc.arg(id);
 
 -- name: ListProjectBugs :many
 SELECT * FROM bug
-WHERE project_id = sqlc.arg('project_id')
+WHERE project_id = sqlc.arg('project_id') AND deleted_at IS NULL
 ORDER BY number DESC;
+
+-- name: FilterBugs :many
+WITH images AS NOT MATERIALIZED (
+    SELECT a.object_id, a.id, a.created_at
+    FROM attachment a
+    WHERE a.project_id = sqlc.arg(project_id) AND a.object_type = 'bug' AND a.deleted_at IS NULL
+      AND a.content_type IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif')
+), ranked AS (
+    SELECT b.id, count(*) OVER () AS total, row_number() OVER (
+        ORDER BY
+            CASE WHEN sqlc.arg(sort_key)::text = 'severity' THEN b.severity * sqlc.arg(direction)::int END,
+            CASE WHEN sqlc.arg(sort_key) = 'priority' THEN b.priority * sqlc.arg(direction) END,
+            CASE WHEN sqlc.arg(sort_key) = 'updated' AND sqlc.arg(direction) = 1 THEN b.updated_at END ASC,
+            CASE WHEN sqlc.arg(sort_key) = 'updated' AND sqlc.arg(direction) = -1 THEN b.updated_at END DESC,
+            b.number * sqlc.arg(direction)
+    ) AS position
+    FROM bug b
+    WHERE b.project_id = sqlc.arg(project_id)
+      AND (b.deleted_at IS NOT NULL) = sqlc.arg(trash)::boolean
+      AND (sqlc.narg(trash_owner)::uuid IS NULL OR b.reporter_user_id = sqlc.narg(trash_owner))
+      AND (sqlc.arg(status)::text = '' OR b.status = sqlc.arg(status))
+      AND (NOT sqlc.arg(has_image)::boolean OR EXISTS (SELECT 1 FROM images i WHERE i.object_id = b.id))
+      AND (NOT sqlc.arg(open_only)::boolean OR b.status <> 'closed')
+      AND (sqlc.arg(severity)::int = 0 OR b.severity = sqlc.arg(severity))
+      AND (sqlc.arg(priority)::int = 0 OR b.priority = sqlc.arg(priority))
+      AND (sqlc.arg(kind)::text = '' OR b.kind = sqlc.arg(kind))
+      AND (sqlc.arg(version_code)::text = '' OR b.found_version_id IN (
+           SELECT v.id FROM version v WHERE v.project_id = sqlc.arg(project_id) AND v.code = sqlc.arg(version_code)))
+      AND (sqlc.arg(req_code)::text = '' OR b.requirement_id IN (
+           SELECT r.id FROM requirement r WHERE r.project_id = sqlc.arg(project_id) AND upper(r.code) = upper(sqlc.arg(req_code))))
+      AND (sqlc.narg(assignee)::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = sqlc.narg(assignee))
+      AND (sqlc.narg(reporter)::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = sqlc.narg(reporter))
+      AND (sqlc.arg(assignee_kind)::text = '' OR b.assignee_kind = sqlc.arg(assignee_kind))
+      AND (sqlc.arg(reporter_kind)::text = '' OR b.reporter_kind = sqlc.arg(reporter_kind))
+      AND (sqlc.arg(search)::text = '' OR strpos(lower(b.code || ' ' || b.title), lower(sqlc.arg(search))) > 0
+           OR strpos(lower(b.steps), lower(sqlc.arg(search))) > 0)
+)
+SELECT sqlc.embed(b), p.total::bigint AS total,
+       CASE WHEN sqlc.arg(ledger)::boolean THEN coalesce((
+           SELECT left(c.body, 160) FROM comment c
+           WHERE c.project_id = b.project_id AND c.bug_id = b.id
+           ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+       ), '') ELSE '' END::text AS latest_comment,
+       CASE WHEN sqlc.arg(ledger)::boolean THEN (
+           SELECT count(*) FROM attachment a
+           WHERE a.project_id = b.project_id AND a.object_type = 'bug' AND a.object_id = b.id AND a.deleted_at IS NULL
+       ) ELSE 0 END::bigint AS attachment_count,
+       CASE WHEN sqlc.arg(ledger)::boolean THEN ARRAY(
+           SELECT i.id::text FROM images i WHERE i.object_id = b.id
+           ORDER BY i.created_at DESC, i.id DESC LIMIT 3
+       ) ELSE '{}' END::text[] AS image_ids
+FROM ranked p
+JOIN bug b ON b.id = p.id AND b.project_id = sqlc.arg(project_id)
+WHERE p.position > sqlc.arg(page_offset)::int
+  AND (sqlc.arg(page_size)::int = 0 OR p.position <= sqlc.arg(page_offset)::bigint + sqlc.arg(page_size))
+ORDER BY p.position;
+
+-- name: BugReferences :many
+SELECT b.id, coalesce(r.code, '')::text AS requirement_code, coalesce(v.code, '')::text AS version_code,
+       coalesce(c.code, '')::text AS case_code, coalesce(s.code, '')::text AS sprint_code,
+       coalesce(d.code, '')::text AS duplicate_code,
+       (coalesce(tr.code || '/', '') || coalesce(t.code, ''))::text AS task_code
+FROM bug b
+LEFT JOIN requirement r ON r.project_id = b.project_id AND r.id = b.requirement_id
+LEFT JOIN version v ON v.project_id = b.project_id AND v.id = b.found_version_id
+LEFT JOIN test_case c ON c.project_id = b.project_id AND c.id = b.source_case_id
+LEFT JOIN sprint s ON s.project_id = b.project_id AND s.id = b.sprint_id
+LEFT JOIN bug d ON d.project_id = b.project_id AND d.id = b.duplicate_of AND d.deleted_at IS NULL
+LEFT JOIN task t ON t.id = b.task_id AND EXISTS (
+    SELECT 1 FROM version tv WHERE tv.id = t.version_id AND tv.project_id = b.project_id)
+LEFT JOIN requirement tr ON tr.project_id = b.project_id AND tr.id = t.requirement_id
+WHERE b.project_id = sqlc.arg(project_id) AND b.id = ANY(sqlc.arg(ids)::uuid[]);
 
 -- name: UpdateBug :one
 UPDATE bug SET
@@ -46,7 +127,7 @@ UPDATE bug SET
     version = version + 1
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: AssignBug :one
@@ -58,7 +139,7 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status = 'active'
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: ResolveBug :one
@@ -77,7 +158,7 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status = 'active'
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: CloseBug :one
@@ -89,7 +170,7 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status = 'resolved'
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: ReactivateBug :one
@@ -108,14 +189,14 @@ UPDATE bug SET
 WHERE id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND status IN ('resolved', 'closed')
-  AND version = sqlc.arg('version')
+  AND deleted_at IS NULL AND version = sqlc.arg('version')
 RETURNING *;
 
 -- name: ListOpenSevereBugs :many
 SELECT id, code, requirement_id
 FROM bug
 WHERE project_id = sqlc.arg('project_id')
-  AND severity <= 2
+  AND deleted_at IS NULL AND severity <= 2
   AND status <> 'closed'
 ORDER BY number;
 
@@ -125,6 +206,6 @@ SELECT b.code, r.code AS requirement_code
 FROM bug b
 JOIN requirement r ON r.id = b.requirement_id
 WHERE b.project_id = sqlc.arg('project_id')
-  AND b.status = 'resolved'
+  AND b.deleted_at IS NULL AND b.status = 'resolved'
   AND b.requirement_id = ANY(sqlc.arg('requirement_ids')::uuid[])
 ORDER BY r.number, b.number;

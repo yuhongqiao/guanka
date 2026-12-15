@@ -44,6 +44,13 @@ describe('errorText', () => {
     expect(
       errorText(t, new ApiError(409, 'VERSION_HAS_UNFINISHED', 'REQ-001 prototype blocked')),
     ).toBe('还有没做完的需求：REQ-001 prototype blocked')
+    expect(errorText(t, new ApiError(409, 'PLAN_CYCLE', '2.3 → 2.2 → 2.3'))).toBe(
+      '这些前置成环了：2.3 → 2.2 → 2.3',
+    )
+    i18n.global.locale.value = 'en'
+    expect(errorText(t, new ApiError(409, 'PLAN_CYCLE', '2.3 → 2.2 → 2.3'))).toBe(
+      'These predecessors form a cycle: 2.3 → 2.2 → 2.3',
+    )
   })
 })
 

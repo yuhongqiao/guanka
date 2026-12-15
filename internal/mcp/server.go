@@ -28,7 +28,8 @@ type callerKey struct{}
 func ToolNames() []string {
 	return []string{
 		"get_board", "get_requirement", "list_tasks", "get_rules",
-		"create_requirement", "update_requirement", "move_requirement", "start_phase", "create_task", "claim_task",
+		"create_requirement", "update_requirement", "move_requirement", "start_phase", "create_task",
+		"get_plan", "update_task_plan", "save_plan_line", "create_milestone", "update_milestone", "claim_task",
 		"complete_task", "release_task", "log_effort", "get_doc", "sync_repo", "save_doc", "upload_attachment",
 		"request_review", "add_comment", "report_blocker",
 		"create_dependency", "update_dependency",
@@ -158,6 +159,10 @@ func serverError(err error) bool {
 }
 
 func explain(err error) error {
+	var closed *app.PhaseClosedError
+	if errors.As(err, &closed) && closed.Violation != nil {
+		return errors.New(explainPhaseClosed(closed))
+	}
 	var violation *domain.Violation
 	if errors.As(err, &violation) {
 		return errors.New(explainViolation(violation))
@@ -202,6 +207,19 @@ func syncFailureNext(reason string) string {
 	}
 }
 
+func explainPhaseClosed(closed *app.PhaseClosedError) string {
+	v := closed.Violation
+	loc := "phase"
+	if len(v.Details) > 0 {
+		loc = toolLocation(v.Details[0].Location)
+	}
+	next := nextStep(domain.CodeStatusNotAllowed)
+	if closed.Version {
+		next = "Next: use a phase the message lists"
+	}
+	return string(v.Code) + ": " + loc + " " + v.Message + ". " + next
+}
+
 func explainViolation(v *domain.Violation) string {
 	text := string(v.Code) + ": " + v.Message
 	if len(v.Details) > 0 {
@@ -215,6 +233,9 @@ func explainViolation(v *domain.Violation) string {
 		if phase := detailValue(v, "phase"); phase != "" {
 			return text + ". " + createTaskPhaseNext(phase)
 		}
+	}
+	if v.Code == domain.CodeReasonRequired && strings.Contains(v.Message, "changing a milestone date") {
+		return text + ". Next: call update_milestone again with a reason"
 	}
 	return text + ". " + nextStep(v.Code)
 }
@@ -275,6 +296,8 @@ func nextStep(code domain.RuleCode) string {
 		return "Next: call get_requirement, fix the items named in the details, then request_review"
 	case domain.CodeNoApprover:
 		return "Next: ask a project manager to add an approver for this phase, then request_review"
+	case domain.CodePlanCycle:
+		return "Next: remove one predecessor on this cycle"
 	case domain.CodeReasonRequired:
 		return "Next: this action needs a person on the web"
 	case domain.CodeForbidden, domain.CodeNotAnApprover:

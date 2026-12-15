@@ -50,3 +50,6 @@ SELECT count(*)::bigint FROM review WHERE version_id = $1 AND status = 'pending'
 
 -- name: NextVersionTaskNumber :one
 UPDATE version SET task_seq = task_seq + 1 WHERE id = $1 RETURNING task_seq;
+
+-- name: NextVersionMilestoneNumber :one
+UPDATE version SET milestone_seq = milestone_seq + 1 WHERE id = $1 RETURNING milestone_seq;

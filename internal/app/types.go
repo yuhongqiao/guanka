@@ -370,19 +370,28 @@ type DeliveryBoundary struct {
 
 // PlanChange is one later change to a phase's planned date.
 type PlanChange struct {
-	ID           uuid.UUID `json:"id"`
-	Phase        string    `json:"phase"`
-	OldPlanned   string    `json:"oldPlanned"`
-	NewPlanned   string    `json:"newPlanned"`
-	Reason       string    `json:"reason"`
-	ChangedBy    string    `json:"changedBy"`
-	CreatedAt    string    `json:"createdAt"`
-	Kind         string    `json:"kind"`
-	Action       string    `json:"action,omitempty"`
-	Requirements []string  `json:"requirements,omitempty"`
-	FromVersion  string    `json:"fromVersion,omitempty"`
-	ToVersion    string    `json:"toVersion,omitempty"`
-	FromKind     string    `json:"fromKind,omitempty"`
+	ID            uuid.UUID `json:"id"`
+	Phase         string    `json:"phase"`
+	OldPlanned    string    `json:"oldPlanned"`
+	NewPlanned    string    `json:"newPlanned"`
+	Reason        string    `json:"reason"`
+	ChangedBy     string    `json:"changedBy"`
+	CreatedAt     string    `json:"createdAt"`
+	Kind          string    `json:"kind"`
+	Action        string    `json:"action,omitempty"`
+	Requirements  []string  `json:"requirements,omitempty"`
+	FromVersion   string    `json:"fromVersion,omitempty"`
+	ToVersion     string    `json:"toVersion,omitempty"`
+	FromKind      string    `json:"fromKind,omitempty"`
+	MilestoneID   string    `json:"milestoneId,omitempty"`
+	MilestoneCode string    `json:"milestoneCode,omitempty"`
+	MilestoneName string    `json:"milestoneName,omitempty"`
+}
+
+// RequirementBugs is included only in the lightweight list view.
+type RequirementBugs struct {
+	Total    int `json:"total"`
+	Unclosed int `json:"unclosed"`
 }
 
 // Requirement is the detail the requirement page reads.
@@ -411,6 +420,7 @@ type Requirement struct {
 	CurrentPhase  string                  `json:"currentPhase"`
 	BodyLocked    bool                    `json:"bodyLocked"`
 	TaskCount     int                     `json:"taskCount"`
+	Bugs          *RequirementBugs        `json:"bugs,omitempty"`
 	CreatedAt     string                  `json:"createdAt"`
 	UpdatedAt     string                  `json:"updatedAt"`
 	Children      []RequirementLink       `json:"children"`
@@ -465,29 +475,40 @@ type PhaseState struct {
 
 // Task is one unit of work.
 type Task struct {
-	ID             uuid.UUID `json:"id"`
-	Code           string    `json:"code"`
-	Ref            string    `json:"ref"`
-	Name           string    `json:"name"`
-	Phase          string    `json:"phase"`
-	Status         string    `json:"status"`
-	DoneWhen       string    `json:"doneWhen"`
-	Evidence       string    `json:"evidence,omitempty"`
-	RowVersion     int       `json:"rowVersion"`
-	Requirement    string    `json:"requirement,omitempty"`
-	Version        string    `json:"version"`
-	AssigneeKind   string    `json:"assigneeKind,omitempty"`
-	AssigneeName   string    `json:"assigneeName,omitempty"`
-	AssigneeOwner  string    `json:"assigneeOwner,omitempty"`
-	AssigneeID     string    `json:"assigneeId,omitempty"`
-	Priority       int       `json:"priority"`
-	DueOn          string    `json:"dueOn,omitempty"`
-	EstimateHours  *float64  `json:"estimateHours,omitempty"`
-	SpentHours     *float64  `json:"spentHours,omitempty"`
-	RemainingHours *float64  `json:"remainingHours,omitempty"`
-	Overdue        bool      `json:"overdue"`
-	Sprint         string    `json:"sprint,omitempty"`
-	AllowedActions []string  `json:"allowedActions"`
+	ID             uuid.UUID  `json:"id"`
+	Code           string     `json:"code"`
+	Ref            string     `json:"ref"`
+	Name           string     `json:"name"`
+	Phase          string     `json:"phase"`
+	Status         string     `json:"status"`
+	DoneWhen       string     `json:"doneWhen"`
+	Evidence       string     `json:"evidence,omitempty"`
+	RowVersion     int        `json:"rowVersion"`
+	Requirement    string     `json:"requirement,omitempty"`
+	Version        string     `json:"version"`
+	AssigneeKind   string     `json:"assigneeKind,omitempty"`
+	AssigneeName   string     `json:"assigneeName,omitempty"`
+	AssigneeOwner  string     `json:"assigneeOwner,omitempty"`
+	AssigneeID     string     `json:"assigneeId,omitempty"`
+	Priority       int        `json:"priority"`
+	DueOn          string     `json:"dueOn,omitempty"`
+	EstimateHours  *float64   `json:"estimateHours,omitempty"`
+	SpentHours     *float64   `json:"spentHours,omitempty"`
+	RemainingHours *float64   `json:"remainingHours,omitempty"`
+	Overdue        bool       `json:"overdue"`
+	Sprint         string     `json:"sprint,omitempty"`
+	AllowedActions []string   `json:"allowedActions"`
+	WBS            string     `json:"wbs,omitempty"`
+	LineID         string     `json:"lineId,omitempty"`
+	Line           string     `json:"line,omitempty"`
+	LinePosition   int        `json:"linePosition,omitempty"`
+	StartsOn       string     `json:"startsOn,omitempty"`
+	Workdays       int        `json:"workdays,omitempty"`
+	Predecessors   []PlanLink `json:"predecessors,omitempty"`
+	Successors     []PlanLink `json:"successors,omitempty"`
+	Conflicts      []string   `json:"conflicts,omitempty"`
+	Unfinished     []string   `json:"unfinished,omitempty"`
+	OverdueDays    int        `json:"overdueDays,omitempty"`
 }
 
 // Effort is one time entry on a task.
@@ -504,22 +525,28 @@ type Effort struct {
 
 // TaskImportLine is one row of a task import, before or after it is written.
 type TaskImportLine struct {
-	Line        int    `json:"line"`
-	OK          bool   `json:"ok"`
-	Reason      string `json:"reason,omitempty"`
-	Requirement string `json:"requirement"`
-	Phase       string `json:"phase"`
-	Name        string `json:"name"`
-	DoneWhen    string `json:"doneWhen"`
-	Assignee    string `json:"assignee"`
-	Estimate    string `json:"estimate"`
-	Due         string `json:"due"`
+	Line         int    `json:"line"`
+	OK           bool   `json:"ok"`
+	Reason       string `json:"reason,omitempty"`
+	Requirement  string `json:"requirement"`
+	Phase        string `json:"phase"`
+	Name         string `json:"name"`
+	DoneWhen     string `json:"doneWhen"`
+	Assignee     string `json:"assignee"`
+	Estimate     string `json:"estimate"`
+	Due          string `json:"due"`
+	WBS          string `json:"wbs,omitempty"`
+	WBSNote      string `json:"wbsNote,omitempty"`
+	LineName     string `json:"lineName,omitempty"`
+	Start        string `json:"start,omitempty"`
+	Predecessors string `json:"predecessors,omitempty"`
 }
 
 // TaskImport is a preview or the tasks a confirmed import created.
 type TaskImport struct {
-	Lines []TaskImportLine `json:"lines"`
-	Tasks []Task           `json:"tasks"`
+	Lines    []TaskImportLine `json:"lines"`
+	Tasks    []Task           `json:"tasks"`
+	NewLines []string         `json:"newLines"`
 }
 
 // Review is a phase review and its ballots.
@@ -699,18 +726,40 @@ type CreatedAgent struct {
 
 // Board is the project board for one version.
 type Board struct {
-	Version      *Version           `json:"version"`
-	Versions     []Version          `json:"versions"`
-	Gates        []Gate             `json:"gates"`
-	CurrentPhase string             `json:"currentPhase"`
-	Requirements []BoardRow         `json:"requirements"`
-	Blockers     []Blocker          `json:"blockers"`
-	Dependencies []DependencyRef    `json:"dependencies"`
-	Deployments  []Deployment       `json:"deployments"`
-	PendingMine  int                `json:"pendingMine"`
-	RepoBound    bool               `json:"repoBound"`
-	LintOpen     int                `json:"lintOpen"`
-	Environments []BoardEnvironment `json:"environments"`
+	Version          *Version           `json:"version"`
+	Versions         []Version          `json:"versions"`
+	Gates            []Gate             `json:"gates"`
+	CurrentPhase     string             `json:"currentPhase"`
+	Requirements     []BoardRow         `json:"requirements"`
+	Blockers         []Blocker          `json:"blockers"`
+	Dependencies     []DependencyRef    `json:"dependencies"`
+	Deployments      []Deployment       `json:"deployments"`
+	PendingMine      int                `json:"pendingMine"`
+	VersionTaskDone  int                `json:"versionTaskDone"`
+	VersionTaskTotal int                `json:"versionTaskTotal"`
+	RepoBound        bool               `json:"repoBound"`
+	LintOpen         int                `json:"lintOpen"`
+	Environments     []BoardEnvironment `json:"environments"`
+	Milestones       BoardMilestones    `json:"milestones"`
+}
+
+// BoardMilestones is the milestone block on the board. Overdue is every
+// milestone whose date is before today. Next is the soonest one that is not
+// overdue and not reached. A version with none has an empty overdue list.
+type BoardMilestones struct {
+	Overdue []BoardMilestone `json:"overdue"`
+	Next    *BoardMilestone  `json:"next,omitempty"`
+}
+
+// BoardMilestone is one milestone on the board.
+type BoardMilestone struct {
+	ID     uuid.UUID `json:"id"`
+	Code   string    `json:"code"`
+	Name   string    `json:"name"`
+	Date   string    `json:"date"`
+	Days   int       `json:"days"`
+	Done   int       `json:"done"`
+	Linked int       `json:"linked"`
 }
 
 // BoardEnvironment is one environment an AI can deploy to. Credentials lists

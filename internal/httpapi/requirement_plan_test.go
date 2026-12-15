@@ -31,6 +31,18 @@ func TestRequirementBacklogHTTP(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"code":"REQ-001"`) {
 		t.Fatalf("create %d %s", rec.Code, rec.Body.String())
 	}
+	const overview = "/api/projects/shop/requirements?pool=true&overview=true"
+	rec = serve(handler, apiJSON(http.MethodGet, overview, "", cookie))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"bugs":{"total":0,"unclosed":0}`) ||
+		strings.Contains(rec.Body.String(), "正文") || strings.Contains(rec.Body.String(), "能退") {
+		t.Fatalf("overview %d %s", rec.Code, rec.Body.String())
+	}
+	if anon := serve(handler, apiJSON(http.MethodGet, overview, "", nil)); anon.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous overview: %d", anon.Code)
+	}
+	if invalid := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/requirements?overview=bad", "", cookie)); invalid.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("bad overview parameter: %d", invalid.Code)
+	}
 	rec = serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/backlog", "", cookie))
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version":""`) {
 		t.Fatalf("backlog %d %s", rec.Code, rec.Body.String())

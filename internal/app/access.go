@@ -24,6 +24,17 @@ type membership struct {
 	Oversight bool
 }
 
+// managePlan is a management action on the plan: deleting a line, undoing a
+// reached milestone, or deleting a milestone. A system administrator may do it
+// even when they are not a member, the same way as the other manage actions.
+// An agent is refused first, so the message stays "only a person can …".
+func (m membership) managePlan(what string) error {
+	if m.Agent {
+		return &domain.Violation{Code: domain.CodeForbidden, Message: "only a person can " + what}
+	}
+	return m.can(domain.ActionManage, false)
+}
+
 func (m membership) can(action domain.Action, approver bool) error {
 	if err := m.permit(action, approver); err != nil {
 		return err

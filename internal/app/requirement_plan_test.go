@@ -367,3 +367,37 @@ func containsText(items []string, want string) bool {
 	}
 	return false
 }
+
+func TestRequirementPageKeepsPhaseDetailsAndFilteredTotal(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	body := "**收银**"
+	for _, name := range []string{"收银台", "收银小票", "库存"} {
+		if _, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: name, Body: &body}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.CreateRequirementTask(ctx, admin, "shop", "REQ-002", TaskInput{Phase: "requirement", Name: "整理小票", DoneWhen: "有样例"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ReportBlocker(ctx, admin, "shop", BlockerInput{Summary: "等待小票样例", Requirements: []string{"REQ-002"}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, phase := range []string{"", "requirement"} {
+		page, err := svc.ListRequirements(ctx, admin, "shop", RequirementFilter{Query: "收银", Phase: phase, Sort: "code", Limit: 1, Offset: 1})
+		if err != nil || page.Total != 2 || len(page.Items) != 1 {
+			t.Fatalf("phase %q: %+v %v", phase, page, err)
+		}
+		item := page.Items[0]
+		if item.Code != "REQ-002" || item.Version != "v1.0" || item.TaskCount != 1 || !strings.Contains(item.BodyHTML, "<strong>收银</strong>") || len(item.Phases) != 6 || item.Phases[0].BlockerSummary != "等待小票样例" || item.Phases[0].BlockerID == "" {
+			t.Fatalf("incomplete list entry: %+v", item)
+		}
+	}
+}

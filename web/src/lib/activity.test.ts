@@ -15,6 +15,14 @@ afterEach(() => {
 })
 
 describe('activityPhrase', () => {
+  it('appends why a requirement left a plan', () => {
+    const reason = 'REQ-001 的 2 个任务移出了 v1.0 的进度计划'
+    expect(activityPhrase('requirement.moved', 'REQ-001', t, te, { reason })).toBe(
+      `移动了 REQ-001。${reason}`,
+    )
+    expect(activityPhrase('requirement.moved', 'REQ-001', t, te)).toBe('移动了 REQ-001')
+  })
+
   it('spells out a vote, a request, a withdrawal and a skip', () => {
     const gate = 'v1.1 上线关验收'
     expect(activityPhrase('review.voted', gate, t, te, { conclusion: 'pass' })).toBe(

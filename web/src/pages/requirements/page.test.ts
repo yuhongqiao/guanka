@@ -27,6 +27,7 @@ const requirement = {
   currentPhase: 'requirement',
   bodyLocked: false,
   taskCount: 2,
+  bugs: { total: 3, unclosed: 1 },
   createdAt: '2026-11-28T00:00:00Z',
   updatedAt: '2026-11-28T01:00:00Z',
   children: [],
@@ -65,6 +66,33 @@ describe('requirements page', () => {
     wrapper.unmount()
   })
 
+  it.each([
+    ['guest', 'active', false],
+    ['business', 'active', true],
+    ['tester', 'paused', false],
+    ['manager', 'closed', false],
+  ] as const)(
+    'shows linked counts for %s in a %s project and respects reporting rights',
+    async (myRole, status, allowed) => {
+      const calls: URL[] = []
+      stubFetch((url) => {
+        calls.push(url)
+        if (url.pathname === '/api/projects/shop') return json({ ...project, myRole, status })
+        return page(url, 'data')
+      })
+      const wrapper = await mountApp('/projects/shop/requirements')
+      await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+      const link = wrapper.get('[data-testid="linked-bugs"]')
+      expect(link.attributes('aria-label')).toContain('未关闭 1，共 3')
+      expect(link.attributes('href')).toBe('/projects/shop/bugs?requirement=REQ-001')
+      expect(wrapper.find('[data-testid="report-bug"]').exists()).toBe(allowed)
+      expect(calls.some((url) => url.searchParams.get('overview') === 'true')).toBe(true)
+      const bugCalls = calls.filter((url) => url.pathname.endsWith('/bugs'))
+      expect(bugCalls.map((url) => url.searchParams.get('assignee'))).toEqual(['me'])
+      wrapper.unmount()
+    },
+  )
+
   it('lists requirements and downloads the csv', async () => {
     stubFetch((url) => page(url, 'empty'))
     const empty = await mountApp('/projects/shop/requirements')
@@ -88,6 +116,92 @@ describe('requirements page', () => {
       return url.includes('requirements-export')
     })
     expect(exported).toBe(true)
+  })
+
+  it('previews dropped images locally, keeps same-name files apart and releases previews', async () => {
+    const create = vi
+      .spyOn(URL, 'createObjectURL')
+      .mockReturnValueOnce('blob:one')
+      .mockReturnValueOnce('blob:two')
+    const release = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined)
+    const uploads: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST')
+        return json(requirement)
+      if (init?.body instanceof FormData) uploads.push(String(init.body.get('objectId')))
+      return page(url, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/requirements')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')!
+    await open.trigger('click')
+    const files = ['one', 'two'].map((text) => new File([text], 'image.png', { type: 'image/png' }))
+    await wrapper.get('#req-name').trigger('drop', { dataTransfer: { types: ['Files'], files } })
+    const images = () => wrapper.findAll('#intake-form img').map((img) => img.attributes('src'))
+    expect(images()).toEqual(['blob:one', 'blob:two'])
+    expect(uploads).toEqual([])
+    await wrapper.get('[data-testid="unstage-file"]').trigger('click')
+    expect(images()).toEqual(['blob:two'])
+    expect(release).toHaveBeenCalledWith('blob:one')
+    expect(release).not.toHaveBeenCalledWith('blob:two')
+    await wrapper.get('.sheet-panel .icon-close').trigger('click')
+    expect(release).toHaveBeenCalledWith('blob:two')
+    create.mockReturnValue('blob:restored')
+    await open.trigger('click')
+    expect(images()).toEqual(['blob:restored'])
+    await wrapper.get('#req-name').setValue('退货')
+    await wrapper.get('[data-testid="req-save"]').trigger('click')
+    await flushPromises()
+    expect(uploads).toEqual([requirement.id])
+    expect(release).toHaveBeenCalledWith('blob:restored')
+    wrapper.unmount()
+  })
+
+  it('keeps a local draft and registers the full requirement once without reloading project metadata', async () => {
+    const bodies: string[] = []
+    let reads = 0
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/members') || url.pathname.endsWith('/versions')) reads++
+      if (url.pathname.endsWith('/requirements') && init?.method === 'POST') {
+        bodies.push(String(init.body))
+        return json(requirement)
+      }
+      return page(url, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/requirements')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
+    const open = wrapper.findAll('button').find((button) => button.text() === '登记需求')!
+    await open.trigger('click')
+    await wrapper.get('#req-name').setValue('  自助退货  ')
+    await vi.waitFor(() => wrapper.get('.body-editor'))
+    await wrapper.get('.body-editor [aria-label="Markdown 源码"]').trigger('click')
+    await wrapper.get('#req-source-body').setValue('用户在订单中申请退货')
+    await wrapper.get('#req-acceptance').setValue('显示退货入口\n生成退货单')
+    await wrapper.get('#req-source').setValue('meeting')
+    await wrapper.get('#req-raised').setValue('小林')
+    await wrapper.get('#req-points').setValue('2.5')
+    await wrapper.get('.sheet-panel .icon-close').trigger('click')
+    await open.trigger('click')
+    expect(wrapper.get('#req-name').element).toHaveProperty('value', '  自助退货  ')
+    const before = reads
+    await wrapper.get('#intake-again').setValue(true)
+    const form = wrapper.get('#intake-form')
+    await Promise.all([form.trigger('submit'), form.trigger('submit')])
+    await flushPromises()
+    expect(bodies).toHaveLength(1)
+    expect(JSON.parse(bodies[0]!)).toMatchObject({
+      name: '自助退货',
+      pool: true,
+      body: '用户在订单中申请退货',
+      acceptance: '显示退货入口\n生成退货单',
+      source: 'meeting',
+      raisedBy: '小林',
+      storyPoints: 2.5,
+    })
+    expect(wrapper.get('#req-name').element).toHaveProperty('value', '')
+    expect(wrapper.get('#req-acceptance').element).toHaveProperty('value', '')
+    expect(reads).toBe(before)
+    wrapper.unmount()
   })
 
   it('requires a join choice, a move reason, and reports a phase that did not start', async () => {
@@ -120,8 +234,8 @@ describe('requirements page', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
     const register = wrapper.findAll('button').find((button) => button.text() === '登记需求')
     await register?.trigger('click')
-    await vi.waitFor(() => wrapper.get('#reg-name'))
-    await wrapper.get('#reg-name').setValue('换货')
+    await vi.waitFor(() => wrapper.get('#req-name'))
+    await wrapper.get('#req-name').setValue('换货')
     await wrapper.get('#reg-version').setValue('v1.0')
     await flushPromises()
     expect(wrapper.get('[data-testid="join-choice"]').find('input:checked').exists()).toBe(false)
@@ -130,7 +244,7 @@ describe('requirements page', () => {
       .find((button) => button.text() === '登记需求' && button.attributes('type') === 'submit')
     expect(submit?.attributes('disabled')).toBeDefined()
     await wrapper
-      .get('#reg-name')
+      .get('#req-name')
       .element.closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()
@@ -142,7 +256,7 @@ describe('requirements page', () => {
     await wrapper.get('#join-reason').setValue('范围变了')
     await flushPromises()
     wrapper
-      .get('#reg-name')
+      .get('#req-name')
       .element.closest('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     await flushPromises()

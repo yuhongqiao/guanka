@@ -86,14 +86,28 @@ func (s *Service) insertDecision(ctx context.Context, q *storedb.Queries, actor 
 	if actor.Kind != KindHuman {
 		return Decision{}, forbid("a decision is recorded by a person")
 	}
+	return s.insertOwnedDecision(ctx, q, actor, projectID, summary, reason, impact)
+}
+
+// insertOwnedDecision records a decision for a person, or for the human who
+// owns an agent. Milestone date changes use it so an AI can adjust a date.
+// Other decisions stay on insertDecision, which still refuses an agent.
+func (s *Service) insertOwnedDecision(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, summary, reason, impact string) (Decision, error) {
+	decidedBy := actor.UserID
+	if actor.Kind != KindHuman {
+		decidedBy = actor.OwnerID
+	}
+	if decidedBy == uuid.Nil {
+		return Decision{}, forbid("a decision needs the person responsible")
+	}
 	row, err := q.InsertDecision(ctx, storedb.InsertDecisionParams{
 		ProjectID: projectID, Summary: summary, Reason: reason, Impact: impact,
-		DecidedBy: actor.UserID, DecidedOn: s.Today(),
+		DecidedBy: decidedBy, DecidedOn: s.Today(),
 	})
 	if err != nil {
 		return Decision{}, err
 	}
-	user, err := q.GetUser(ctx, actor.UserID)
+	user, err := q.GetUser(ctx, decidedBy)
 	if err != nil {
 		return Decision{}, err
 	}
