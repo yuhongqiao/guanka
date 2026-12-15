@@ -44,6 +44,8 @@ export function notify(text: string, options?: { undo?: ToastAction; stamp?: boo
 
 /** Success notice. Pages pass the sentence; the verb matches the button they clicked. */
 export function succeeded(text: string) {
+  const previous = toasts.value.find((item) => !item.undo && !item.stamp && item.text === text)
+  if (previous) dismiss(previous.id)
   return notify(text)
 }
 

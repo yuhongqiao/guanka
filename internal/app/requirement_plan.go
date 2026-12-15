@@ -155,9 +155,6 @@ func currentPhaseName(phases []PhaseState) string {
 }
 
 func matchesRequirement(item Requirement, filter RequirementFilter) bool {
-	if filter.Phase != "" && item.CurrentPhase != filter.Phase {
-		return false
-	}
 	if filter.Priority != "" && item.Priority != filter.Priority {
 		return false
 	}
@@ -243,7 +240,7 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 				return err
 			}
 			if same {
-				items[i], err = s.requirementByRow(ctx, q, m, row, true)
+				items[i], err = s.requirementByRow(ctx, q, m, row)
 				if err != nil {
 					return err
 				}
@@ -408,7 +405,7 @@ func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor
 	}); err != nil {
 		return Requirement{}, err
 	}
-	return s.requirementByRow(ctx, q, m, updated, true)
+	return s.requirementByRow(ctx, q, m, updated)
 }
 
 // detachRequirementPlan takes every task of a requirement off the version's plan
@@ -555,7 +552,7 @@ func (s *Service) RankRequirement(ctx context.Context, actor Actor, project, cod
 				return err
 			}
 			if updated.ID == row.ID {
-				out, err = s.requirementByRow(ctx, q, m, updated, true)
+				out, err = s.requirementByRow(ctx, q, m, updated)
 				if err != nil {
 					return err
 				}

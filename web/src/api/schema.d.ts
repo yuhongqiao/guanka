@@ -679,7 +679,7 @@ export interface paths {
         get: operations["get-bug"];
         put?: never;
         post?: never;
-        delete?: never;
+        delete: operations["delete-bug"];
         options?: never;
         head?: never;
         patch: operations["update-bug"];
@@ -743,6 +743,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["resolve-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["restore-bug"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2634,6 +2650,8 @@ export interface components {
             assigneeKind?: string;
             assigneeName?: string;
             assigneeOwner?: string;
+            /** Format: int64 */
+            attachmentCount?: number;
             closedAt?: string;
             closerName?: string;
             code: string;
@@ -2641,7 +2659,9 @@ export interface components {
             dueOn?: string;
             duplicateOf?: string;
             id: string;
+            imageIds?: string[];
             kind: string;
+            latestComment?: string;
             /** Format: int64 */
             priority: number;
             reporterId?: string;
@@ -4207,6 +4227,7 @@ export interface components {
             body: string;
             bodyHtml: string;
             bodyLocked: boolean;
+            bugs?: components["schemas"]["RequirementBugs"];
             children: components["schemas"]["RequirementLink"][];
             code: string;
             confirmVia: string;
@@ -4237,6 +4258,12 @@ export interface components {
             updatedAt: string;
             version: string;
         };
+        RequirementBugs: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unclosed: number;
+        };
         RequirementDeployment: {
             commit?: string;
             deployedAt: string;
@@ -4257,6 +4284,10 @@ export interface components {
             duplicateOf?: string;
             items: components["schemas"]["BugChangeBody"][];
             resolution: string;
+        };
+        "Restore-bugRequest": {
+            /** Format: int64 */
+            rowVersion: number;
         };
         ResultBody: {
             actual?: string;
@@ -6264,7 +6295,9 @@ export interface operations {
     };
     "download-attachment": {
         parameters: {
-            query?: never;
+            query?: {
+                thumbnail?: boolean;
+            };
             header?: never;
             path: {
                 project: string;
@@ -6607,8 +6640,11 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 open?: string;
+                ledger?: boolean;
+                hasImage?: boolean;
                 limit?: string;
                 offset?: string;
+                trash?: boolean;
             };
             header?: never;
             path: {
@@ -6688,6 +6724,8 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 open?: string;
+                ledger?: boolean;
+                hasImage?: boolean;
                 limit?: string;
                 offset?: string;
             };
@@ -6739,6 +6777,38 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Bug"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-bug": {
+        parameters: {
+            query: {
+                rowVersion: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -6919,6 +6989,40 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Bug"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "restore-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Restore-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -9047,6 +9151,8 @@ export interface operations {
             query?: {
                 version?: string;
                 pool?: boolean;
+                /** @description List fields, phases and bug counts only; excludes body and acceptance text. */
+                overview?: boolean;
                 phase?: string;
                 priority?: string;
                 q?: string;

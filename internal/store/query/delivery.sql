@@ -57,7 +57,7 @@ ORDER BY pc.created_at, r.number;
 SELECT DISTINCT b.code, b.title, b.number
 FROM bug b
 LEFT JOIN requirement r ON r.id = b.requirement_id
-WHERE b.status <> 'closed'
+WHERE b.deleted_at IS NULL AND b.status <> 'closed'
   AND (b.found_version_id = $1 OR r.version_id = $1)
 ORDER BY b.number;
 

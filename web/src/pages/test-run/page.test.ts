@@ -209,6 +209,53 @@ describe('test run page', () => {
     wrapper.unmount()
   })
 
+  it.each(['result', 'saved'])(
+    'retries screenshots for the filed bug without repeating the %s submission',
+    async (target) => {
+      const posts: string[] = []
+      const uploads: string[] = []
+      stubFetch((url, init) => {
+        if (url.pathname.endsWith('/results') || url.pathname.endsWith('/cases/C-1/bug')) {
+          posts.push(url.pathname)
+          return json({ ...run, cases: [{ ...runCase, bug: 'BUG-8' }, pendingCase] })
+        }
+        if (url.pathname.endsWith('/bugs/BUG-8')) return json({ id: 'filed-id', code: 'BUG-8' })
+        if (init?.body instanceof FormData) {
+          uploads.push(String(init.body.get('objectId')))
+          if (uploads.length === 1) return json({ error: { code: 'INTERNAL' } }, 500)
+        }
+        return page(url, init, 'data')
+      })
+      const wrapper = await mountApp('/projects/shop/test-runs/TR-1')
+      await vi.waitFor(() => expect(wrapper.text()).toContain('出现表单'))
+      if (target === 'result') {
+        await wrapper.get('input[name="result"][value="fail"]').setValue(true)
+        await wrapper.get('[data-testid="actual"]').setValue('按钮没反应')
+        await wrapper.get('[data-testid="file-bug"]').setValue(true)
+      } else await wrapper.get('[data-testid="file-saved"]').trigger('click')
+      await wrapper.get('input[name="severity"][value="2"]').setValue(true)
+      await wrapper
+        .get('#file-bug')
+        .trigger('paste', { clipboardData: { files: [new File(['png'], 'shot.png')] } })
+      expect(wrapper.text()).toContain('shot.png')
+      await submit(wrapper, 'confirm-bug')
+      if (target === 'result') await submit(wrapper, 'save-result')
+      await vi.waitFor(() => expect(uploads).toEqual(['filed-id']))
+      expect(wrapper.text()).toContain('BUG-8 已保存')
+      await wrapper.get('.dialog-panel .icon-close').trigger('click')
+      await flushPromises()
+      await confirmButton('confirm-cancel').trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('shot.png')
+      await wrapper.get('[data-testid="retry-files"]').trigger('click')
+      await flushPromises()
+      expect(uploads).toEqual(['filed-id', 'filed-id'])
+      expect(posts).toHaveLength(1)
+      expect(wrapper.text()).not.toContain('shot.png')
+      wrapper.unmount()
+    },
+  )
+
   it('adds cases and completes the run after a confirm', async () => {
     stubFetch((url, init) => {
       if (url.pathname.endsWith('/test-runs/TR-1') && (!init?.method || init.method === 'GET')) {

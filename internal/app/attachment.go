@@ -135,6 +135,14 @@ func (s *Service) UploadAttachment(ctx context.Context, actor Actor, project, ob
 
 // OpenAttachment reads a file the caller is allowed to see.
 func (s *Service) OpenAttachment(ctx context.Context, actor Actor, project string, id uuid.UUID) (Attachment, []byte, error) {
+	return s.openAttachment(ctx, actor, project, id, false)
+}
+
+func (s *Service) OpenThumbnail(ctx context.Context, actor Actor, project string, id uuid.UUID) (Attachment, []byte, error) {
+	return s.openAttachment(ctx, actor, project, id, true)
+}
+
+func (s *Service) openAttachment(ctx context.Context, actor Actor, project string, id uuid.UUID, thumbnail bool) (Attachment, []byte, error) {
 	var meta Attachment
 	var sum string
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -171,6 +179,22 @@ func (s *Service) OpenAttachment(ctx context.Context, actor Actor, project strin
 		return Attachment{}, nil, err
 	}
 	defer file.Close()
+	if thumbnail {
+		switch meta.ContentType {
+		case "image/png", "image/jpeg", "image/gif":
+			data, err := files.Thumbnail(ctx, file)
+			if err != nil {
+				return Attachment{}, nil, ErrNotFound
+			}
+			meta.ContentType = "image/jpeg"
+			meta.SizeBytes = int64(len(data))
+			return meta, data, nil
+		case "image/webp", "image/avif":
+			// These are decoded by the browser, not the Go standard library.
+		default:
+			return Attachment{}, nil, ErrNotFound
+		}
+	}
 	data, err := io.ReadAll(file)
 	if err != nil {
 		return Attachment{}, nil, err

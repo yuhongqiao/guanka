@@ -352,6 +352,7 @@ describe('tasks page', () => {
     expect(routeQuery(opened).version).toBe('all')
     expect(taskRequests().some((url) => url.includes('version=all'))).toBe(true)
 
+    vi.mocked(fetch).mockClear()
     const fresh = await mountApp('/projects/shop/tasks')
     await vi.waitFor(() => expect(routeQuery(fresh).version).toBe('v1.1'))
     expect((fresh.get('select[name="version"]').element as HTMLSelectElement).value).toBe('v1.1')
@@ -360,6 +361,8 @@ describe('tasks page', () => {
       expect(fresh.text()).not.toContain('结账')
     })
 
+    expect(taskRequests().filter((url) => /\/tasks\?/.test(url))).toHaveLength(1)
+    expect(taskRequests().some((url) => /\/requirements(\?|$)/.test(url))).toBe(false)
     await fresh.get('select[name="version"]').setValue('all')
     await vi.waitFor(() => expect(routeQuery(fresh).version).toBe('all'))
     await vi.waitFor(() => expect(fresh.text()).toContain('结账'))

@@ -2,21 +2,31 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ApiError, api, call } from '@/api/client'
+import { api, call } from '@/api/client'
+import AsyncState from '@/components/AsyncState.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
-import { showWhen } from '@/lib/date'
+import { confirm } from '@/lib/confirm'
+import { topOverlayOrder } from '@/lib/overlay-stack'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach, projectWritable } from '@/lib/phases'
+import { displayName, imageTypes } from './bodyImages'
+import AttachmentField from './AttachmentField.vue'
+import AttachmentRow from './AttachmentRow.vue'
+import { useAttachmentQueue } from './queue'
 
-const props = defineProps<{ project: string; objectType: string; objectId: string }>()
+const props = withDefaults(
+  defineProps<{ project: string; objectType: string; objectId: string; pasteEnabled?: boolean }>(),
+  { pasteEnabled: true },
+)
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const queryClient = useQueryClient()
 const error = ref<unknown>(null)
 const busy = ref(false)
-const fileInput = ref<HTMLInputElement | null>(null)
+const section = ref<HTMLElement>()
+const queue = useAttachmentQueue()
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', props.project]),
@@ -27,7 +37,12 @@ const canUpload = computed(
   () => projectWritable(projectInfo.value?.status) && canAttach(projectInfo.value?.myRole),
 )
 
-const { data } = useQuery({
+const {
+  data,
+  isPending,
+  error: loadError,
+  refetch,
+} = useQuery({
   queryKey: computed(() => ['attachments', props.project, props.objectType, props.objectId]),
   enabled: computed(() => props.objectId !== ''),
   queryFn: () =>
@@ -45,59 +60,60 @@ function href(id: string) {
   return `/api/projects/${props.project}/attachments/${id}`
 }
 
-async function upload(file: File) {
+const gallery = computed(() =>
+  data.value?.items
+    .filter((file) => imageTypes.includes(file.contentType))
+    .map((file) => ({
+      src: href(file.id),
+      name: displayName(file.filename),
+    })),
+)
+
+function refresh(project: string, objectType: string, objectId: string) {
+  if (objectType === 'bug')
+    void queryClient.invalidateQueries({ queryKey: ['projects', project, 'bugs'] })
+  return queryClient.invalidateQueries({ queryKey: ['attachments', project, objectType, objectId] })
+}
+
+async function upload() {
+  if (busy.value || !canUpload.value) return
   error.value = null
   busy.value = true
-  const body = new FormData()
-  body.set('objectType', props.objectType)
-  body.set('objectId', props.objectId)
-  body.set('file', file)
+  const { project, objectType, objectId } = props
+  const count = queue.files.length
   try {
-    const response = await fetch(`/api/projects/${props.project}/attachments`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'X-Guanka-Upload': '1' },
-      body,
-    })
-    if (!response.ok) {
-      const payload = (await response.json().catch(() => null)) as {
-        error?: { code?: string; message?: string }
-      } | null
-      throw new ApiError(
-        response.status,
-        payload?.error?.code ?? 'UNKNOWN',
-        payload?.error?.message ?? response.statusText,
-      )
+    if (await queue.upload(project, objectType, objectId)) succeeded(translate('done.uploaded'))
+    if (queue.files.length < count) {
+      await refresh(project, objectType, objectId)
     }
-    succeeded(translate('done.uploaded'))
-    await queryClient.invalidateQueries({
-      queryKey: ['attachments', props.project, props.objectType, props.objectId],
-    })
-  } catch (err) {
-    error.value = err
   } finally {
     busy.value = false
   }
 }
 
-function onFile(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  input.value = ''
-  if (file) void upload(file)
+function paste(event: ClipboardEvent) {
+  if (!canUpload.value || busy.value || queue.files.length) return
+  const layer = section.value?.closest<HTMLElement>('[data-overlay]')
+  if (Number(layer?.dataset.overlayOrder ?? 0) !== topOverlayOrder()) return
+  if (queue.take(event)) void upload()
 }
 
+defineExpose({ paste })
 function onPaste(event: ClipboardEvent) {
-  const file = event.clipboardData?.files?.[0]
-  if (!file || !canUpload.value) return
-  event.preventDefault()
-  void upload(file)
+  if (props.pasteEnabled) paste(event)
 }
-
 onMounted(() => window.addEventListener('paste', onPaste))
 onUnmounted(() => window.removeEventListener('paste', onPaste))
 
-async function remove(id: string) {
+async function remove(id: string, name: string) {
+  const ok = await confirm({
+    title: t('attachments.removeTitle'),
+    body: t('attachments.removeBody', { name }),
+    action: t('attachments.remove'),
+    danger: true,
+  })
+  if (!ok) return
+  busy.value = true
   error.value = null
   try {
     await call(
@@ -106,67 +122,58 @@ async function remove(id: string) {
       }),
     )
     succeeded(translate('done.deleted'))
-    await queryClient.invalidateQueries({
-      queryKey: ['attachments', props.project, props.objectType, props.objectId],
-    })
+    await refresh(props.project, props.objectType, props.objectId)
   } catch (err) {
     error.value = err
+  } finally {
+    busy.value = false
   }
 }
 </script>
 
 <template>
-  <section class="space-y-2">
+  <section ref="section" class="min-w-0 space-y-3">
     <h2 class="font-medium">{{ t('attachments.title') }}</h2>
     <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-    <p v-if="(data?.items.length ?? 0) === 0" class="text-sm text-muted">
-      {{ t('attachments.empty') }}
-    </p>
-    <ul class="space-y-2">
-      <li
-        v-for="item in data?.items ?? []"
-        :key="item.id"
-        class="rounded border bg-white p-2 text-sm"
-      >
-        <a
-          v-if="item.contentType.startsWith('image/')"
-          data-testid="attachment-image"
-          :href="href(item.id)"
-          target="_blank"
-          rel="noopener"
-        >
-          <img :src="href(item.id)" :alt="item.filename" class="max-h-48 rounded" />
-        </a>
-        <a v-else class="underline" :href="href(item.id)">{{ item.filename }}</a>
-        <p>{{ item.filename }}</p>
-        <p class="text-muted">{{ item.uploaderName }}</p>
-        <p class="text-muted">
-          {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
-        </p>
-        <Button v-if="canUpload" variant="ghost" :disabled="busy" @click="remove(item.id)">{{
-          t('attachments.remove')
-        }}</Button>
-      </li>
-    </ul>
-    <div v-if="canUpload" class="flex flex-wrap items-center gap-3 text-sm">
-      <Button
-        type="button"
-        variant="ghost"
-        data-testid="attachment-upload"
+    <template v-if="canUpload">
+      <AttachmentField
+        :queue="queue"
         :disabled="busy"
-        @click="fileInput?.click()"
-      >
-        {{ t('attachments.upload') }}
-      </Button>
-      <input
-        ref="fileInput"
-        class="sr-only"
-        type="file"
-        tabindex="-1"
-        :disabled="busy"
-        @change="onFile"
+        :locked="!!queue.files.length"
+        instant
+        @added="upload"
       />
-      <span class="text-muted">{{ t('attachments.paste') }}</span>
-    </div>
+      <Button
+        v-if="queue.files.length && !busy"
+        variant="ghost"
+        data-testid="retry-files"
+        @click="upload"
+        >{{ t('attachments.retry') }}</Button
+      >
+    </template>
+    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+      <p v-if="!data?.items.length && !queue.files.length" class="text-sm text-muted">
+        {{ t('attachments.empty') }}
+      </p>
+      <ul v-if="data?.items.length" class="space-y-2">
+        <AttachmentRow
+          v-for="item in data.items"
+          :key="item.id"
+          :file="item"
+          :href="href(item.id)"
+          :gallery="gallery"
+        >
+          <button
+            v-if="canUpload"
+            type="button"
+            class="shrink-0 px-2 py-1 text-sm text-muted hover:text-danger"
+            :disabled="busy"
+            @click="remove(item.id, item.filename)"
+          >
+            {{ t('attachments.remove') }}
+          </button>
+        </AttachmentRow>
+      </ul>
+    </AsyncState>
   </section>
 </template>

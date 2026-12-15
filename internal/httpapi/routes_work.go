@@ -111,6 +111,7 @@ func registerRequirements(api huma.API, deps Deps) {
 			Project  string `path:"project"`
 			Version  string `query:"version"`
 			Pool     bool   `query:"pool"`
+			Overview bool   `query:"overview" doc:"List fields, phases and bug counts only; excludes body and acceptance text."`
 			Phase    string `query:"phase"`
 			Priority string `query:"priority"`
 			Query    string `query:"q"`
@@ -136,6 +137,7 @@ func registerRequirements(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
+			filter.Overview = in.Overview
 			value, err := svc.ListRequirements(ctx, who, in.Project, filter)
 			return result(ctx, value, err)
 		})

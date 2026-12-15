@@ -27,3 +27,8 @@ export function canEditDoc(role: string | undefined): boolean {
 export function canAttach(role: string | undefined): boolean {
   return canEditDoc(role)
 }
+
+/** Reporting is open to project workers and business reviewers, not guests. */
+export function canReportBug(role: string | undefined): boolean {
+  return canWork(role) || role === 'business'
+}

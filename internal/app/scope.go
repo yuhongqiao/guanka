@@ -268,7 +268,7 @@ func (s *Service) startNextOne(ctx context.Context, q *storedb.Queries, actor Ac
 	if err != nil {
 		return Requirement{}, StartFailure{}, err
 	}
-	item, err := s.requirementByRow(ctx, q, m, fresh, true)
+	item, err := s.requirementByRow(ctx, q, m, fresh)
 	return item, StartFailure{}, err
 }
 

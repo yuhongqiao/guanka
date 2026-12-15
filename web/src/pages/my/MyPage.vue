@@ -304,7 +304,11 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
               class="block rounded-lg border border-line bg-white p-3 text-sm"
               :to="`/projects/${item.code}`"
             >
-              <span class="block font-medium text-ink">{{ item.name }}</span>
+              <span
+                class="block font-medium text-ink lg:line-clamp-2 lg:wrap-anywhere"
+                :title="item.name"
+                >{{ item.name }}</span
+              >
               <span class="mt-1 flex items-center gap-2 text-muted">
                 <span
                   v-if="healthDot(item.health)"

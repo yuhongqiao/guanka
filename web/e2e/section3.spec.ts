@@ -569,11 +569,13 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
         content: picture.toString('base64'),
       })
 
-      await side(pm).getByRole('link', { name: '需求池', exact: true }).click()
-      const pool = pm.locator('tbody')
-      await expect(pool.locator('tr').first().getByRole('link')).toHaveText('REQ-001')
-      await pool.locator('tr').first().getByRole('button', { name: '下移', exact: true }).click()
-      await expect(pool.locator('tr').first().getByRole('link')).toHaveText('REQ-002')
+      await side(pm).getByRole('link', { name: '需求', exact: true }).click()
+      await pm.getByRole('tab', { name: '需求池', exact: true }).click()
+      const down = pm.getByRole('button', { name: '下移', exact: true })
+      const firstRow = pm.locator('tbody tr').filter({ has: down }).first()
+      await expect(firstRow.getByRole('link')).toHaveText('REQ-001')
+      await firstRow.getByRole('button', { name: '下移', exact: true }).click()
+      await expect(firstRow.getByRole('link')).toHaveText('REQ-002')
       await shoot(pm, '需求池')
       for (const code of codes) {
         await pm.getByRole('checkbox', { name: code, exact: true }).check()
@@ -1115,6 +1117,21 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       await expect(pm.getByRole('button', { name: '登记需求', exact: true })).toHaveCount(0)
       await expect(pm.getByRole('button', { name: '建版本', exact: true })).toHaveCount(0)
       await expect(pm.getByRole('link', { name: '建版本', exact: true })).toHaveCount(0)
+      const desktop = pm.viewportSize()!
+      for (const width of [1280, 2560]) {
+        await pm.setViewportSize({ width, height: 900 })
+        const metrics = pm.locator('.work-metrics > .metric')
+        await expect(metrics).toHaveCount(6)
+        const rowCount = await metrics.evaluateAll(
+          (items) => new Set(items.map((item) => item.getBoundingClientRect().top)).size,
+        )
+        expect(rowCount).toBe(1)
+        await expect(pm.locator('.board-matrix')).toBeInViewport()
+        expect(await pm.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+        const workbench = await pm.locator('.workbench').boundingBox()
+        expect(workbench!.width).toBeLessThanOrEqual(1540)
+      }
+      await pm.setViewportSize(desktop)
       await shoot(pm, '看板-交付后')
 
       await side(pm).getByRole('link', { name: '主文档', exact: true }).click()

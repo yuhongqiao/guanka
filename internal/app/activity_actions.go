@@ -12,6 +12,8 @@ var ActivityActions = []string{
 	"blocker.reported",
 	"bug.assigned",
 	"bug.closed",
+	"bug.deleted",
+	"bug.restored",
 	"bug.reactivated",
 	"bug.reported",
 	"bug.resolved",

@@ -7,24 +7,20 @@ import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
+import RequirementIntake from '@/components/RequirementIntake.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import PhaseMark from '@/components/templates/PhaseMark.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
 import StatusMark from '@/components/StatusMark.vue'
-import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Checkbox from '@/components/ui/checkbox.vue'
-import Dialog from '@/components/ui/dialog.vue'
 import SearchField from '@/components/SearchField.vue'
-import Input from '@/components/ui/input.vue'
-import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
-import Textarea from '@/components/ui/textarea.vue'
 import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
-import { canManageProject, plainError } from '@/lib/errors'
+import { canManageProject } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES, canWork, projectWritable } from '@/lib/phases'
 
@@ -60,17 +56,8 @@ const stuck = computed(() => route.query.stuck === '1')
 const gate = computed(() => (typeof route.query.gate === 'string' ? route.query.gate : ''))
 const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
 const owner = computed(() => (typeof route.query.owner === 'string' ? route.query.owner : ''))
-const error = ref<unknown>(null)
 const showCreate = ref(false)
 const showReview = ref(false)
-const name = ref('')
-const priority = ref('medium')
-const bodyText = ref('')
-const acceptance = ref('')
-const joinMode = ref<'' | 'change' | 'new'>('')
-const joinReason = ref('')
-const freshPlace = ref('')
-
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', code.value, 'project']),
   queryFn: () =>
@@ -201,8 +188,9 @@ watch(board, (next, prev) => {
       play.add(`gate:${gate.phase}`)
     }
   }
+  const previousRows = new Map(prev.requirements.map((row) => [row.code, row]))
   for (const row of next.requirements) {
-    const old = prev.requirements.find((item) => item.code === row.code)
+    const old = previousRows.get(row.code)
     if (!old) continue
     row.phases.forEach((status, index) => {
       if (old.phases[index] !== 'passed' && status === 'passed') {
@@ -239,33 +227,6 @@ const visibleRows = computed(() => {
     if (!text) return true
     return row.code.toLowerCase().includes(text) || row.name.toLowerCase().includes(text)
   })
-})
-
-const gatePassed = computed(() => board.value?.version?.requirementPassed === true)
-const freshVersions = computed(() =>
-  (board.value?.versions ?? []).filter(
-    (item) =>
-      item.status !== 'closed' &&
-      item.code !== board.value?.version?.code &&
-      item.requirementPassed !== true,
-  ),
-)
-const registerReady = computed(() => {
-  if (name.value.trim() === '') return false
-  if (!gatePassed.value) return true
-  if (joinMode.value === 'change') return joinReason.value.trim() !== ''
-  if (joinMode.value === 'new') return freshPlace.value !== ''
-  return false
-})
-
-function resetJoin() {
-  joinMode.value = ''
-  joinReason.value = ''
-  freshPlace.value = ''
-}
-
-watch(showCreate, (open) => {
-  if (open) resetJoin()
 })
 
 function daysOpen(date: string) {
@@ -348,50 +309,6 @@ function setGate(phase: string) {
   void router.replace({
     query: { ...route.query, gate: route.query.gate === phase ? undefined : phase },
   })
-}
-
-async function register() {
-  if (!registerReady.value) return
-  error.value = null
-  const versionCode = board.value?.version?.code
-  const placement: { version?: string; pool?: boolean; join?: string; reason?: string } = {}
-  if (!gatePassed.value) {
-    if (versionCode) placement.version = versionCode
-  } else if (joinMode.value === 'change') {
-    placement.version = versionCode
-    placement.join = 'change'
-    placement.reason = joinReason.value.trim()
-  } else if (freshPlace.value === 'pool') {
-    placement.pool = true
-    placement.join = 'new'
-  } else {
-    placement.version = freshPlace.value
-    placement.join = 'new'
-  }
-  try {
-    const created = await call(
-      api.POST('/api/projects/{project}/requirements', {
-        params: { path: { project: code.value } },
-        body: {
-          name: name.value,
-          priority: priority.value,
-          ...placement,
-          ...(bodyText.value ? { body: bodyText.value } : {}),
-          ...(acceptance.value ? { acceptance: acceptance.value } : {}),
-        },
-      }),
-    )
-    showCreate.value = false
-    name.value = ''
-    bodyText.value = ''
-    acceptance.value = ''
-    resetJoin()
-    succeeded(translate('done.registered', { code: created.code }))
-    await invalidateProject(code.value)
-    await router.push(`/projects/${code.value}/requirements/${created.code}`)
-  } catch (err) {
-    error.value = err
-  }
 }
 
 async function asked(id: string) {
@@ -793,56 +710,16 @@ async function asked(id: string) {
       </template>
     </WorkbenchPage>
   </AsyncState>
-  <Dialog :open="showCreate" :title="t('board.register')" @close="showCreate = false">
-    <form id="register-requirement" class="space-y-3" @submit.prevent="register">
-      <Label for="req-name">{{ t('board.name') }}</Label>
-      <Input id="req-name" v-model="name" required />
-      <Label for="req-priority">{{ t('priority.label') }}</Label>
-      <Select id="req-priority" v-model="priority">
-        <option value="low">{{ t('priority.low') }}</option>
-        <option value="medium">{{ t('priority.medium') }}</option>
-        <option value="high">{{ t('priority.high') }}</option>
-      </Select>
-      <Label for="board-body">{{ t('requirement.body') }}</Label>
-      <Textarea id="board-body" v-model="bodyText" rows="4" />
-      <Label for="board-acceptance">{{ t('requirement.acceptance') }}</Label>
-      <Textarea id="board-acceptance" v-model="acceptance" rows="3" />
-      <fieldset v-if="gatePassed" data-testid="join-choice" class="space-y-2 text-sm">
-        <legend>{{ t('scope.join') }}</legend>
-        <label class="flex items-center gap-2">
-          <input v-model="joinMode" type="radio" name="join-mode" value="change" />
-          {{ t('scope.change') }}
-        </label>
-        <label class="flex items-center gap-2">
-          <input v-model="joinMode" type="radio" name="join-mode" value="new" />
-          {{ t('scope.fresh') }}
-        </label>
-      </fieldset>
-      <template v-if="gatePassed && joinMode === 'change'">
-        <Label for="join-reason">{{ t('scope.reason') }}</Label>
-        <Textarea id="join-reason" v-model="joinReason" rows="2" />
-      </template>
-      <template v-if="gatePassed && joinMode === 'new'">
-        <Label for="fresh-place">{{ t('scope.place') }}</Label>
-        <Select id="fresh-place" v-model="freshPlace">
-          <option value="">{{ t('scope.choose') }}</option>
-          <option value="pool">{{ t('scope.pool') }}</option>
-          <option v-for="item in freshVersions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
-      </template>
-      <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-    </form>
-    <template #footer>
-      <Button variant="ghost" type="button" @click="showCreate = false">{{
-        t('actions.cancel')
-      }}</Button>
-      <Button type="submit" form="register-requirement" :disabled="!registerReady">{{
-        t('board.register')
-      }}</Button>
-    </template>
-  </Dialog>
+  <RequirementIntake
+    v-if="writable && canWork(projectInfo?.myRole)"
+    :key="code"
+    v-model="showCreate"
+    :project="code"
+    :manager="projectInfo?.myRole === 'manager'"
+    :versions="board?.versions ?? []"
+    :initial-version="board?.version?.code"
+    @registered="router.push(`/projects/${code}/requirements/${$event}`)"
+  />
   <RequestReviewDialog
     :open="showReview"
     :project="code"

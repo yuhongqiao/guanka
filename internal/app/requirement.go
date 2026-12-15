@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,6 +49,7 @@ type RequirementInput struct {
 
 // RequirementFilter selects requirements. Pool limits the list to the backlog.
 type RequirementFilter struct {
+	Overview bool
 	Version  string
 	Pool     bool
 	Phase    string
@@ -254,7 +256,7 @@ func (s *Service) RegisterRequirement(ctx context.Context, actor Actor, project 
 		}); err != nil {
 			return err
 		}
-		out, err = s.requirementView(ctx, q, m, row, version.Code, version.Status == "closed", true)
+		out, err = s.requirementByRow(ctx, q, m, row)
 		if err != nil {
 			return err
 		}
@@ -284,32 +286,24 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project str
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		var rows []storedb.Requirement
-		if filter.Pool {
-			rows, err = q.ListBacklog(ctx, m.Project.ID)
-		} else if filter.Version != "" {
-			var ver storedb.Version
-			ver, err = s.resolveVersion(ctx, q, m.Project.ID, filter.Version)
+		var versionID *uuid.UUID
+		if !filter.Pool && filter.Version != "" {
+			ver, err := s.resolveVersion(ctx, q, m.Project.ID, filter.Version)
 			if err != nil {
 				return err
 			}
-			rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: m.Project.ID, VersionID: &ver.ID})
-		} else {
-			rows, err = q.ListRequirementsByProject(ctx, m.Project.ID)
+			versionID = &ver.ID
 		}
+		items, err := listRequirementItems(ctx, q, m.Project.ID, versionID, filter)
 		if err != nil {
 			return err
 		}
-		items := make([]Requirement, 0, len(rows))
-		for _, row := range rows {
-			item, err := s.requirementByRow(ctx, q, m, row, false)
-			if err != nil {
+		// Only a phase filter needs the gates before pagination.
+		if filter.Phase != "" {
+			if err := fillRequirementPhases(ctx, q, m, items); err != nil {
 				return err
 			}
-			if !matchesRequirement(item, filter) {
-				continue
-			}
-			items = append(items, item)
+			items = slices.DeleteFunc(items, func(item Requirement) bool { return item.CurrentPhase != filter.Phase })
 		}
 		ordered, err := orderRequirements(items, filter.Sort, filter.Order)
 		if err != nil {
@@ -318,6 +312,23 @@ func (s *Service) ListRequirements(ctx context.Context, actor Actor, project str
 		paged, err := cut(ordered, filter.Limit, filter.Offset)
 		if err != nil {
 			return err
+		}
+		if filter.Phase == "" {
+			if err := fillRequirementPhases(ctx, q, m, paged); err != nil {
+				return err
+			}
+		}
+		if filter.Overview {
+			if err := fillRequirementBugs(ctx, q, m.Project.ID, paged); err != nil {
+				return err
+			}
+		} else {
+			for i := range paged {
+				paged[i].BodyHTML, err = render.HTML(paged[i].Body)
+				if err != nil {
+					return err
+				}
+			}
 		}
 		out = Page[Requirement]{Items: paged, Total: len(ordered)}
 		return nil
@@ -343,7 +354,7 @@ func (s *Service) GetRequirement(ctx context.Context, actor Actor, project, code
 		if err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, row, true)
+		out, err = s.requirementByRow(ctx, q, m, row)
 		return err
 	})
 	return out, err
@@ -443,7 +454,7 @@ func (s *Service) UpdateRequirement(ctx context.Context, actor Actor, project, c
 		}); err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, updated, true)
+		out, err = s.requirementByRow(ctx, q, m, updated)
 		return err
 	})
 	return out, err
@@ -575,7 +586,7 @@ func (s *Service) changePhase(ctx context.Context, actor Actor, project, code, p
 		if err != nil {
 			return err
 		}
-		out, err = s.requirementByRow(ctx, q, m, fresh, true)
+		out, err = s.requirementByRow(ctx, q, m, fresh)
 		return err
 	})
 	return out, err
@@ -603,99 +614,157 @@ func docsOrEmpty(docs []string) []string {
 	return docs
 }
 
-func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, full bool) (Requirement, error) {
-	versions, err := q.ListVersions(ctx, row.ProjectID)
-	if err != nil {
-		return Requirement{}, err
-	}
-	code := ""
-	closed := false
-	for _, item := range versions {
-		if item.ID == deref(row.VersionID) {
-			code = item.Code
-			closed = item.Status == "closed"
+func listRequirementItems(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, versionID *uuid.UUID, filter RequirementFilter) ([]Requirement, error) {
+	items := []Requirement{}
+	add := func(row storedb.Requirement) {
+		item := requirementSummary(row)
+		if matchesRequirement(item, filter) {
+			items = append(items, item)
 		}
 	}
-	return s.requirementView(ctx, q, m, row, code, closed, full)
+	if filter.Overview {
+		rows, err := q.ListRequirementOverview(ctx, storedb.ListRequirementOverviewParams{ProjectID: projectID, Pool: filter.Pool, VersionID: versionID})
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			add(storedb.Requirement{
+				ID: row.ID, Code: row.Code, Name: row.Name, Priority: row.Priority, OwnerID: row.OwnerID,
+				SortOrder: row.SortOrder, CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+			})
+		}
+		return items, nil
+	}
+	var rows []storedb.Requirement
+	var err error
+	switch {
+	case filter.Pool:
+		rows, err = q.ListBacklog(ctx, projectID)
+	case versionID != nil:
+		rows, err = q.ListRequirementsByVersion(ctx, storedb.ListRequirementsByVersionParams{ProjectID: projectID, VersionID: versionID})
+	default:
+		rows, err = q.ListRequirementsByProject(ctx, projectID)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		add(row)
+	}
+	return items, nil
 }
 
-func (s *Service) requirementView(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement, versionCode string, versionClosed, full bool) (Requirement, error) {
-	phases, err := q.ListRequirementPhases(ctx, row.ID)
+func fillRequirementBugs(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, items []Requirement) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	counts := make(map[uuid.UUID]*RequirementBugs, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
+		items[i].Bugs = &RequirementBugs{}
+		counts[ids[i]] = items[i].Bugs
+	}
+	rows, err := q.CountRequirementBugs(ctx, storedb.CountRequirementBugsParams{ProjectID: projectID, Ids: ids})
 	if err != nil {
-		return Requirement{}, err
+		return err
 	}
-	states := make([]PhaseState, 0, len(domain.AllPhases()))
-	for _, phase := range domain.AllPhases() {
-		current, gate, err := phaseGate(phases, phase)
-		if err != nil {
-			return Requirement{}, err
-		}
-		reqID := row.ID
-		n, err := q.CountOpenPhaseTasks(ctx, storedb.CountOpenPhaseTasksParams{RequirementID: &reqID, Phase: string(phase)})
-		if err != nil {
-			return Requirement{}, err
-		}
-		actions := phaseActions(m, current, gate, int(n), versionClosed)
-		if versionCode == "" {
-			actions = []string{}
-		}
-		state := PhaseState{
-			Phase: string(phase), Status: current.Status, RowVersion: int(current.Version),
-			AllowedActions: actions,
-		}
-		if current.BlockerID != nil {
-			state.BlockerID = current.BlockerID.String()
-			if blocker, err := q.GetBlocker(ctx, storedb.GetBlockerParams{ID: *current.BlockerID, ProjectID: row.ProjectID}); err == nil {
-				state.BlockerSummary = blocker.Summary
-			}
-		}
-		if current.PendingReviewID != nil {
-			state.ReviewID = current.PendingReviewID.String()
-		}
-		states = append(states, state)
+	for _, row := range rows {
+		*counts[row.ID] = RequirementBugs{Total: int(row.Total), Unclosed: int(row.Unclosed)}
 	}
-	html, err := render.HTML(row.Body)
-	if err != nil {
-		return Requirement{}, err
-	}
+	return nil
+}
+
+func requirementSummary(row storedb.Requirement) Requirement {
 	item := Requirement{
 		ID: row.ID, Code: row.Code, Name: row.Name, Priority: row.Priority, DocPath: row.DocPath,
-		OwnerID: row.OwnerID, Version: versionCode, Phases: states,
-		Body: row.Body, BodyHTML: html, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
+		OwnerID: row.OwnerID,
+		Body:    row.Body, Acceptance: row.Acceptance, SortOrder: int(row.SortOrder), StoryPoints: row.StoryPoints,
 		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
-		Relation: row.Relation, AffectedDocs: docsOrEmpty(row.AffectedDocs), CurrentPhase: currentPhaseName(states),
+		Relation: row.Relation, AffectedDocs: docsOrEmpty(row.AffectedDocs),
 		Appended: row.Appended, AppendReason: row.AppendReason,
 		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339),
 		UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
 		Children:  []RequirementLink{}, Revisions: []RequirementRevision{},
 	}
-	reqID := row.ID
-	tasks, err := q.CountRequirementTasks(ctx, &reqID)
-	if err != nil {
-		return Requirement{}, err
-	}
-	item.TaskCount = int(tasks)
 	if row.ConfirmedAt != nil {
 		item.ConfirmedAt = row.ConfirmedAt.UTC().Format(time.RFC3339)
 	}
 	if row.AppendedAt != nil {
 		item.AppendedAt = row.AppendedAt.UTC().Format(time.RFC3339)
 	}
-	if row.RelatedRequirementID != nil {
-		code, err := q.RequirementCode(ctx, *row.RelatedRequirementID)
-		if err != nil {
-			return Requirement{}, err
+	return item
+}
+
+// Load the six gates, task counts and display references for a whole page in one trip.
+func fillRequirementPhases(ctx context.Context, q *storedb.Queries, m membership, items []Requirement) error {
+	if len(items) == 0 {
+		return nil
+	}
+	ids := make([]uuid.UUID, len(items))
+	for i := range items {
+		ids[i] = items[i].ID
+	}
+	rows, err := q.ListRequirementPhaseDetails(ctx, storedb.ListRequirementPhaseDetailsParams{ProjectID: m.Project.ID, Ids: ids})
+	if err != nil {
+		return err
+	}
+	byID := make(map[uuid.UUID]map[string]*storedb.ListRequirementPhaseDetailsRow, len(ids))
+	for i := range rows {
+		row := &rows[i]
+		id := row.RequirementPhase.RequirementID
+		if byID[id] == nil {
+			byID[id] = make(map[string]*storedb.ListRequirementPhaseDetailsRow)
 		}
-		item.Related = code
+		byID[id][row.RequirementPhase.Phase] = row
 	}
-	for _, phase := range states {
-		if phase.Phase == string(domain.PhaseRequirement) && phase.Status == string(domain.StatusPassed) {
-			item.BodyLocked = true
+	for i := range items {
+		item := &items[i]
+		var earlier []domain.Status
+		for _, phase := range domain.AllPhases() {
+			data := byID[item.ID][string(phase)]
+			if data == nil {
+				return ErrNotFound
+			}
+			current := data.RequirementPhase
+			gate := domain.GateFromEarlier(earlier, current.ForcedOpen)
+			earlier = append(earlier, domain.Status(current.Status))
+			actions := []string{}
+			if data.VersionCode != "" {
+				actions = phaseActions(m, current, gate, int(data.OpenTasks), data.VersionStatus == "closed")
+			}
+			state := PhaseState{Phase: current.Phase, Status: current.Status, RowVersion: int(current.Version), AllowedActions: actions}
+			if current.BlockerID != nil {
+				state.BlockerID = current.BlockerID.String()
+				state.BlockerSummary = data.BlockerSummary
+			}
+			if current.PendingReviewID != nil {
+				state.ReviewID = current.PendingReviewID.String()
+			}
+			if phase == domain.PhaseRequirement {
+				item.Version = data.VersionCode
+				item.Related = data.RelatedCode
+				item.BodyLocked = current.Status == string(domain.StatusPassed)
+			}
+			item.Phases = append(item.Phases, state)
+			item.TaskCount += int(data.TaskCount)
 		}
+		item.CurrentPhase = currentPhaseName(item.Phases)
 	}
-	if !full {
-		return item, nil
+	return nil
+}
+
+func (s *Service) requirementByRow(ctx context.Context, q *storedb.Queries, m membership, row storedb.Requirement) (Requirement, error) {
+	items := []Requirement{requirementSummary(row)}
+	if err := fillRequirementPhases(ctx, q, m, items); err != nil {
+		return Requirement{}, err
 	}
+	item := items[0]
+	html, err := render.HTML(item.Body)
+	if err != nil {
+		return Requirement{}, err
+	}
+	item.BodyHTML = html
 	relatedID := row.ID
 	children, err := q.ListChildRequirements(ctx, storedb.ListChildRequirementsParams{ProjectID: row.ProjectID, RelatedRequirementID: &relatedID})
 	if err != nil {

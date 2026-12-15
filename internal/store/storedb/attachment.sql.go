@@ -13,7 +13,7 @@ import (
 )
 
 const bugIDInProject = `-- name: BugIDInProject :one
-SELECT id FROM bug WHERE id = $1 AND project_id = $2
+SELECT id FROM bug WHERE deleted_at IS NULL AND id = $1 AND project_id = $2
 `
 
 type BugIDInProjectParams struct {
@@ -46,7 +46,9 @@ func (q *Queries) CommentIDInProject(ctx context.Context, arg CommentIDInProject
 
 const getAttachment = `-- name: GetAttachment :one
 SELECT id, project_id, object_type, object_id, filename, content_type, size_bytes, sha256, uploader_id, deleted_at, created_at, updated_at FROM attachment
-WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL
+WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_at IS NULL
+  AND (object_type <> 'bug' OR EXISTS (
+      SELECT 1 FROM bug b WHERE b.id = attachment.object_id AND b.project_id = attachment.project_id AND b.deleted_at IS NULL))
 `
 
 type GetAttachmentParams struct {
@@ -181,7 +183,9 @@ func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams
 const markAttachmentDeleted = `-- name: MarkAttachmentDeleted :one
 UPDATE attachment
 SET deleted_at = now()
-WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL
+WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_at IS NULL
+  AND (object_type <> 'bug' OR EXISTS (
+      SELECT 1 FROM bug b WHERE b.id = attachment.object_id AND b.project_id = attachment.project_id AND b.deleted_at IS NULL))
 RETURNING id, project_id, object_type, object_id, filename, content_type, size_bytes, sha256, uploader_id, deleted_at, created_at, updated_at
 `
 

@@ -656,6 +656,9 @@ components:
           type: string
         assigneeOwner:
           type: string
+        attachmentCount:
+          format: int64
+          type: integer
         closedAt:
           type: string
         closerName:
@@ -670,7 +673,13 @@ components:
           type: string
         id:
           type: string
+        imageIds:
+          items:
+            type: string
+          type: array
         kind:
+          type: string
+        latestComment:
           type: string
         priority:
           format: int64
@@ -4584,6 +4593,8 @@ components:
           type: string
         bodyLocked:
           type: boolean
+        bugs:
+          $ref: "#/components/schemas/RequirementBugs"
         children:
           items:
             $ref: "#/components/schemas/RequirementLink"
@@ -4675,6 +4686,19 @@ components:
         - revisions
         - appended
       type: object
+    RequirementBugs:
+      additionalProperties: false
+      properties:
+        total:
+          format: int64
+          type: integer
+        unclosed:
+          format: int64
+          type: integer
+      required:
+        - total
+        - unclosed
+      type: object
     RequirementDeployment:
       additionalProperties: false
       properties:
@@ -4731,6 +4755,15 @@ components:
       required:
         - items
         - resolution
+      type: object
+    Restore-bugRequest:
+      additionalProperties: false
+      properties:
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
       type: object
     ResultBody:
       additionalProperties: false
@@ -7382,6 +7415,11 @@ paths:
           required: true
           schema:
             type: string
+        - explode: false
+          in: query
+          name: thumbnail
+          schema:
+            type: boolean
       responses:
         "200":
           description: OK
@@ -7700,6 +7738,16 @@ paths:
             type: string
         - explode: false
           in: query
+          name: ledger
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: hasImage
+          schema:
+            type: boolean
+        - explode: false
+          in: query
           name: limit
           schema:
             type: string
@@ -7708,6 +7756,11 @@ paths:
           name: offset
           schema:
             type: string
+        - explode: false
+          in: query
+          name: trash
+          schema:
+            type: boolean
       responses:
         "200":
           content:
@@ -7823,6 +7876,16 @@ paths:
             type: string
         - explode: false
           in: query
+          name: ledger
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: hasImage
+          schema:
+            type: boolean
+        - explode: false
+          in: query
           name: limit
           schema:
             type: string
@@ -7847,6 +7910,39 @@ paths:
       tags:
         - bugs
   /api/projects/{project}/bugs/{bug}:
+    delete:
+      operationId: delete-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: rowVersion
+          required: true
+          schema:
+            format: int64
+            maximum: 1000000000
+            minimum: 1
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
     get:
       operationId: get-bug
       parameters:
@@ -8041,6 +8137,37 @@ paths:
               schema:
                 $ref: "#/components/schemas/Bug"
           description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/restore:
+    post:
+      operationId: restore-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Restore-bugRequest"
+        required: true
+      responses:
+        "204":
+          description: No Content
         default:
           content:
             application/json:
@@ -10141,6 +10268,13 @@ paths:
           in: query
           name: pool
           schema:
+            type: boolean
+        - description: List fields, phases and bug counts only; excludes body and acceptance text.
+          explode: false
+          in: query
+          name: overview
+          schema:
+            description: List fields, phases and bug counts only; excludes body and acceptance text.
             type: boolean
         - explode: false
           in: query

@@ -90,6 +90,45 @@ func (q *Queries) CountOpenPhaseTasks(ctx context.Context, arg CountOpenPhaseTas
 	return column_1, err
 }
 
+const countRequirementBugs = `-- name: CountRequirementBugs :many
+SELECT r.id, count(*) AS total, count(*) FILTER (WHERE b.status <> 'closed') AS unclosed
+FROM requirement r
+JOIN bug b ON b.deleted_at IS NULL AND b.project_id = r.project_id AND b.requirement_id = r.id
+WHERE r.project_id = $1 AND r.id = ANY($2::uuid[])
+GROUP BY r.id
+`
+
+type CountRequirementBugsParams struct {
+	ProjectID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type CountRequirementBugsRow struct {
+	ID       uuid.UUID
+	Total    int64
+	Unclosed int64
+}
+
+func (q *Queries) CountRequirementBugs(ctx context.Context, arg CountRequirementBugsParams) ([]CountRequirementBugsRow, error) {
+	rows, err := q.db.Query(ctx, countRequirementBugs, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CountRequirementBugsRow
+	for rows.Next() {
+		var i CountRequirementBugsRow
+		if err := rows.Scan(&i.ID, &i.Total, &i.Unclosed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const countRequirementTasks = `-- name: CountRequirementTasks :one
 SELECT count(*)::bigint FROM task WHERE requirement_id = $1
 `
@@ -457,6 +496,138 @@ func (q *Queries) ListPhasesForVersion(ctx context.Context, arg ListPhasesForVer
 	return items, nil
 }
 
+const listRequirementOverview = `-- name: ListRequirementOverview :many
+SELECT id, code, name, priority, owner_id, sort_order, created_at, updated_at
+FROM requirement
+WHERE project_id = $1
+  AND (NOT $2::boolean OR version_id IS NULL)
+  AND ($3::uuid IS NULL OR version_id = $3)
+ORDER BY sort_order, number
+`
+
+type ListRequirementOverviewParams struct {
+	ProjectID uuid.UUID
+	Pool      bool
+	VersionID *uuid.UUID
+}
+
+type ListRequirementOverviewRow struct {
+	ID        uuid.UUID
+	Code      string
+	Name      string
+	Priority  string
+	OwnerID   *uuid.UUID
+	SortOrder int32
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) ListRequirementOverview(ctx context.Context, arg ListRequirementOverviewParams) ([]ListRequirementOverviewRow, error) {
+	rows, err := q.db.Query(ctx, listRequirementOverview, arg.ProjectID, arg.Pool, arg.VersionID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequirementOverviewRow
+	for rows.Next() {
+		var i ListRequirementOverviewRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.Priority,
+			&i.OwnerID,
+			&i.SortOrder,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequirementPhaseDetails = `-- name: ListRequirementPhaseDetails :many
+SELECT rp.id, rp.requirement_id, rp.phase, rp.status, rp.note, rp.editor_kind, rp.editor_user_id, rp.editor_agent_id, rp.blocked_from, rp.blocker_id, rp.pending_review_id, rp.forced_open, rp.version, rp.created_at, rp.updated_at, rp.started_at, rp.passed_at, rp.backfilled, coalesce(v.code, '')::text AS version_code,
+    coalesce(v.status, '')::text AS version_status,
+    coalesce(parent.code, '')::text AS related_code,
+    coalesce(b.summary, '')::text AS blocker_summary,
+    count(t.id)::bigint AS task_count,
+    (count(t.id) FILTER (WHERE t.status <> 'cancelled'))::bigint AS open_tasks
+FROM requirement_phase rp
+JOIN requirement r ON r.id = rp.requirement_id
+LEFT JOIN version v ON v.id = r.version_id AND v.project_id = r.project_id
+LEFT JOIN requirement parent ON parent.id = r.related_requirement_id AND parent.project_id = r.project_id
+LEFT JOIN blocker b ON b.id = rp.blocker_id AND b.project_id = r.project_id
+LEFT JOIN task t ON t.requirement_id = r.id AND t.phase = rp.phase
+WHERE r.project_id = $1 AND r.id = ANY($2::uuid[])
+GROUP BY rp.id, v.code, v.status, parent.code, b.summary
+`
+
+type ListRequirementPhaseDetailsParams struct {
+	ProjectID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type ListRequirementPhaseDetailsRow struct {
+	RequirementPhase RequirementPhase
+	VersionCode      string
+	VersionStatus    string
+	RelatedCode      string
+	BlockerSummary   string
+	TaskCount        int64
+	OpenTasks        int64
+}
+
+func (q *Queries) ListRequirementPhaseDetails(ctx context.Context, arg ListRequirementPhaseDetailsParams) ([]ListRequirementPhaseDetailsRow, error) {
+	rows, err := q.db.Query(ctx, listRequirementPhaseDetails, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequirementPhaseDetailsRow
+	for rows.Next() {
+		var i ListRequirementPhaseDetailsRow
+		if err := rows.Scan(
+			&i.RequirementPhase.ID,
+			&i.RequirementPhase.RequirementID,
+			&i.RequirementPhase.Phase,
+			&i.RequirementPhase.Status,
+			&i.RequirementPhase.Note,
+			&i.RequirementPhase.EditorKind,
+			&i.RequirementPhase.EditorUserID,
+			&i.RequirementPhase.EditorAgentID,
+			&i.RequirementPhase.BlockedFrom,
+			&i.RequirementPhase.BlockerID,
+			&i.RequirementPhase.PendingReviewID,
+			&i.RequirementPhase.ForcedOpen,
+			&i.RequirementPhase.Version,
+			&i.RequirementPhase.CreatedAt,
+			&i.RequirementPhase.UpdatedAt,
+			&i.RequirementPhase.StartedAt,
+			&i.RequirementPhase.PassedAt,
+			&i.RequirementPhase.Backfilled,
+			&i.VersionCode,
+			&i.VersionStatus,
+			&i.RelatedCode,
+			&i.BlockerSummary,
+			&i.TaskCount,
+			&i.OpenTasks,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listRequirementPhases = `-- name: ListRequirementPhases :many
 SELECT id, requirement_id, phase, status, note, editor_kind, editor_user_id, editor_agent_id, blocked_from, blocker_id, pending_review_id, forced_open, version, created_at, updated_at, started_at, passed_at, backfilled FROM requirement_phase WHERE requirement_id = $1
 `
@@ -571,6 +742,35 @@ func (q *Queries) ListRequirementPhasesForVersion(ctx context.Context, versionID
 			&i.RequirementAppendReason,
 			&i.RequirementExemptPhases,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRequirementRefs = `-- name: ListRequirementRefs :many
+SELECT id, code FROM requirement WHERE project_id = $1
+`
+
+type ListRequirementRefsRow struct {
+	ID   uuid.UUID
+	Code string
+}
+
+func (q *Queries) ListRequirementRefs(ctx context.Context, projectID uuid.UUID) ([]ListRequirementRefsRow, error) {
+	rows, err := q.db.Query(ctx, listRequirementRefs, projectID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRequirementRefsRow
+	for rows.Next() {
+		var i ListRequirementRefsRow
+		if err := rows.Scan(&i.ID, &i.Code); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

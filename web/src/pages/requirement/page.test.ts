@@ -33,7 +33,7 @@ const requirement = {
   createdAt: '2026-11-28T00:00:00Z',
   updatedAt: '2026-11-28T00:00:00Z',
   children: [{ code: 'REQ-002', name: '退货补充', relation: 'supplement' }],
-  revisions: [{ body: '旧正文', acceptance: '', at: '2026-11-27T00:00:00Z' }],
+  revisions: [{ body: '旧正文', acceptance: '旧标准', at: '2026-11-27T00:00:00Z' }],
   deployments: [
     { environment: '测试环境', deployedAt: '2026-11-26T00:00:00Z', commit: 'abc1234' },
     { environment: '预发环境', deployedAt: '2026-11-27T00:00:00Z', commit: 'def5678' },
@@ -41,6 +41,53 @@ const requirement = {
 }
 
 describe('requirement page', () => {
+  it('reports against the current requirement without attaching pasted files to its own files tab', async () => {
+    const uploads: string[] = []
+    const reports: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project], total: 1 })
+      if (url.pathname === '/api/projects/shop') return json({ ...project, myRole: 'tester' })
+      if (url.pathname.endsWith('/requirements/REQ-001')) return json(requirement)
+      if (url.pathname.endsWith('/versions')) return json({ items: [{ id: 'v', code: 'v1.0' }] })
+      if (url.pathname.endsWith('/bugs') && init?.method === 'POST') {
+        reports.push(String(init.body))
+        return json({ id: 'new-bug', code: 'BUG-7' })
+      }
+      if (url.pathname.endsWith('/attachments') && init?.body instanceof FormData)
+        uploads.push(String(init.body.get('objectId')))
+      return json({ items: [], total: 0 })
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    document.body.appendChild(page.element)
+    await vi.waitFor(() => expect(page.text()).toContain('提缺陷'))
+    const hiddenPaste = new Event('paste', { cancelable: true })
+    Object.defineProperty(hiddenPaste, 'clipboardData', {
+      value: { files: [new File(['img'], 'hidden.png', { type: 'image/png' })] },
+    })
+    window.dispatchEvent(hiddenPaste)
+    await flushPromises()
+    expect(uploads).toEqual([])
+    await page
+      .findAll('[role="tab"]')
+      .find((tab) => tab.text().includes('附件'))!
+      .trigger('click')
+    await page
+      .findAll('button')
+      .find((button) => button.text() === '提缺陷')!
+      .trigger('click')
+    await page.get('#bug-title').setValue('提交退货时白屏')
+    await page.get('#bug-steps').trigger('paste', {
+      clipboardData: { files: [new File(['img'], 'step.png', { type: 'image/png' })] },
+    })
+    await flushPromises()
+    expect(uploads).toEqual([])
+    await page.get('[data-testid="bug-save"]').trigger('click')
+    await vi.waitFor(() => expect(uploads).toEqual(['new-bug']))
+    expect(JSON.parse(reports[0]!)).toMatchObject({ version: 'v1.0', requirement: 'REQ-001' })
+    page.unmount()
+  })
+
   it('shows the body, acceptance lines, and the locked supplement', async () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
@@ -76,9 +123,7 @@ describe('requirement page', () => {
     expect(document.activeElement).toBe(upload.element)
     const edit = page.findAll('button').find((button) => button.text() === '编辑需求')
     await edit?.trigger('click')
-    await vi.waitFor(() =>
-      expect((page.get('#req-body').element as HTMLTextAreaElement).value).toBe('# 顾客可以退货'),
-    )
+    await vi.waitFor(() => expect(page.get('#req-body').text()).toContain('顾客可以退货'))
     expect(page.text()).toContain(
       '需求阶段已通过，正文和验收标准已锁定。要改内容，请登记补充或变更。',
     )
@@ -92,7 +137,15 @@ describe('requirement page', () => {
     expect(page.get('[data-testid="req-confirmed-at"]').text()).toContain('2026-11-28')
     expect(page.get('[data-testid="req-registered-at"]').text()).toContain('2026-11-28')
     expect(page.text()).toContain('REQ-002')
-    expect(page.text()).toContain('旧正文')
+    expect(page.find('[data-testid="revision"]').exists()).toBe(false)
+    await page
+      .findAll('[role="tab"]')
+      .find((b) => b.text().includes('修改历史'))!
+      .trigger('click')
+    const revision = page.get('[data-testid="revision"]')
+    expect(revision.text()).toContain('旧正文')
+    expect(revision.text()).toContain('旧标准')
+    expect(revision.text()).toContain('库存回滚')
     const deployed = page.get('[data-testid="req-deployed"]')
     const places = deployed.findAll('.block')
     expect(places).toHaveLength(2)
@@ -102,7 +155,8 @@ describe('requirement page', () => {
     expect(places[1]?.text()).toContain('预发环境')
     expect(places[1]?.text()).toContain('11-27')
     const body = page.get('#req-body')
-    expect(body.attributes('disabled')).toBeDefined()
+    expect(body.attributes('aria-readonly')).toBe('true')
+    expect(page.find('.body-editor').exists()).toBe(false)
     page.unmount()
   })
 

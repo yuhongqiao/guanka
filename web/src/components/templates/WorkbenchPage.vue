@@ -3,7 +3,7 @@ defineProps<{ title: string }>()
 </script>
 
 <template>
-  <section>
+  <section class="workbench">
     <header class="mb-4 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <h1 class="flex flex-wrap items-center gap-2 text-xl font-semibold text-ink">
@@ -19,11 +19,11 @@ defineProps<{ title: string }>()
     <div v-if="$slots.tabs" class="mb-4">
       <slot name="tabs" />
     </div>
-    <div v-if="$slots.metrics" class="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+    <div v-if="$slots.metrics" class="work-metrics mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <slot name="metrics" />
     </div>
-    <div class="grid items-start gap-6 lg:grid-cols-3">
-      <div class="min-w-0 lg:col-span-2">
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(18rem,28%,24rem)]">
+      <div class="min-w-0">
         <slot />
       </div>
       <aside class="min-w-0 space-y-4">

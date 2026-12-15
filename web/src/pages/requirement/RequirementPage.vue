@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { useInfiniteQuery, useQuery } from '@tanstack/vue-query'
-import { computed, reactive, ref, watch } from 'vue'
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
+import { useListReturn } from '@/lib/work-list'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import ArtifactLink from '@/components/ArtifactLink.vue'
 import CommentBox from '@/components/CommentBox.vue'
 import RequestReviewDialog from '@/components/RequestReviewDialog.vue'
+import RequirementBody from '@/components/RequirementBody.vue'
+import { savedImages } from '@/components/attachments/bodyImages'
+import { useAttachmentQueue } from '@/components/attachments/queue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
@@ -29,12 +33,18 @@ import { showDate } from '@/lib/date'
 import { canManageProject, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
-import { canWork, projectWritable } from '@/lib/phases'
+import BugIntake from '@/pages/bugs/BugIntake.vue'
+import { canReportBug, canWork, projectWritable } from '@/lib/phases'
 
+const RequirementEditor = defineAsyncComponent(() => import('@/components/RequirementEditor.vue'))
+const images = useAttachmentQueue()
+const client = useQueryClient()
+const saving = ref(false)
 const route = useRoute()
 const phasePlay = ref(new Set<string>())
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
+const listReturn = useListReturn('requirements')
 const project = computed(() => String(route.params.project))
 const req = computed(() => String(route.params.req))
 const error = ref<unknown>(null)
@@ -52,6 +62,7 @@ const confirmVia = ref('')
 const confirmedAt = ref('')
 const moveOpen = ref(false)
 const editing = ref(false)
+const reporting = ref(false)
 const blockerOpen = ref(false)
 const reviewOpen = ref(false)
 const copied = ref(false)
@@ -265,6 +276,9 @@ const links = computed(() =>
 const worker = computed(
   () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
 )
+const canReport = computed(
+  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
+)
 const canManage = computed(() => canManageProject(projectInfo.value))
 const childPassed = computed(() => {
   if (childPlace.value === '' || childPlace.value === 'pool') return false
@@ -300,6 +314,11 @@ const { data: files } = useQuery({
       }),
     ),
 })
+const imageUrls = computed(() => savedImages(project.value, files.value?.items))
+watch(
+  () => detail.value?.id,
+  () => images.clear(),
+)
 const currentPhaseRow = computed(() => {
   const rows = detail.value?.phases ?? []
   return (
@@ -324,6 +343,18 @@ const primary = computed(() => {
   if (phase.status === 'in_progress' && phaseReady.value) return 'review'
   if (phase.allowedActions.includes('create_task')) return 'task'
   return ''
+})
+const revisionIndex = ref(0)
+const comparison = computed(() => {
+  const row = detail.value
+  if (!row?.revisions.length) return
+  const index = Math.max(0, row.revisions.length - 1 - revisionIndex.value)
+  const before = row.revisions[index]!
+  const after = row.revisions[index + 1] ?? row
+  return [
+    { label: t('requirement.body'), before: before.body, after: after.body },
+    { label: t('requirement.acceptance'), before: before.acceptance, after: after.acceptance },
+  ].filter((field) => field.before !== field.after)
 })
 const tabs = computed(() => [
   { id: 'summary', label: t('requirement.overview') },
@@ -352,8 +383,19 @@ async function refresh() {
 }
 
 async function save() {
+  if (saving.value || !detail.value) return
+  saving.value = true
   error.value = null
   try {
+    const row = detail.value
+    if (!row.bodyLocked && images.images.size) {
+      images.prepareImages(bodyText.value)
+      const ok = await images.upload(project.value, 'requirement', row.id)
+      await client.invalidateQueries({
+        queryKey: ['attachments', project.value, 'requirement', row.id],
+      })
+      if (!ok) throw images.error
+    }
     await call(
       api.PATCH('/api/projects/{project}/requirements/{req}', {
         params: { path: { project: project.value, req: req.value } },
@@ -375,11 +417,15 @@ async function save() {
         },
       }),
     )
+    images.clear()
+    draftBase.value = null
     editing.value = false
     succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
+  } finally {
+    saving.value = false
   }
 }
 
@@ -653,7 +699,7 @@ async function addComment() {
   <AsyncState
     :pending="isPending"
     :error="loadError"
-    :missing-to="`/projects/${project}/requirements`"
+    :missing-to="listReturn"
     :missing-label="t('requirement.missingBack')"
     @retry="refetch()"
   >
@@ -661,7 +707,7 @@ async function addComment() {
       v-if="detail"
       :crumbs="[
         { label: projectInfo?.name || project, to: `/projects/${project}` },
-        { label: t('nav.requirements'), to: `/projects/${project}/requirements` },
+        { label: t('nav.requirements'), to: listReturn },
         { label: detail.code },
       ]"
     >
@@ -691,6 +737,14 @@ async function addComment() {
         }}</Button>
         <Button v-if="worker" variant="ghost" @click="editing = true">{{
           t('requirement.edit')
+        }}</Button>
+        <RouterLink
+          class="self-center text-sm text-primary hover:underline"
+          :to="{ name: 'bugs', params: { project }, query: { requirement: req } }"
+          >{{ t('requirements.linked') }}</RouterLink
+        >
+        <Button v-if="canReport" variant="ghost" @click="reporting = true">{{
+          t('bugs.create')
         }}</Button>
         <DropdownMenu v-if="worker">
           <template #trigger>
@@ -758,9 +812,7 @@ async function addComment() {
         </p>
         <section class="rounded-lg border border-line bg-white p-5">
           <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
-          <!-- The server already stripped scripts from bodyHtml. -->
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <div v-if="detail.bodyHtml" class="md-body mt-2 text-sm" v-html="detail.bodyHtml" />
+          <RequirementBody v-if="detail.bodyHtml" :html="detail.bodyHtml" :images="imageUrls" />
           <p v-else class="mt-2 text-sm text-muted">{{ t('states.none') }}</p>
           <h2 class="mt-4 text-base font-semibold">{{ t('requirement.acceptance') }}</h2>
           <ul class="req-acceptance mt-2 list-disc pl-5 text-sm">
@@ -1034,6 +1086,7 @@ async function addComment() {
           v-if="detail.id"
           :project="project"
           object-type="requirement"
+          :paste-enabled="tab === 'files' && !reporting"
           :object-id="detail.id"
         />
       </div>
@@ -1079,15 +1132,42 @@ async function addComment() {
           @send="addComment"
         />
       </div>
-      <div v-show="tab === 'history'" class="space-y-2">
-        <article
-          v-for="(revision, index) in detail.revisions"
-          :key="index"
-          class="rounded-lg border border-line p-3 text-sm"
-        >
-          <p class="text-muted">{{ revision.at }}</p>
-          <p class="whitespace-pre-wrap">{{ revision.body }}</p>
-        </article>
+      <div v-if="tab === 'history'" class="space-y-4" data-testid="revision">
+        <template v-if="comparison">
+          <label class="flex flex-wrap items-center gap-2 text-sm font-medium">
+            {{ t('requirement.history') }}
+            <select
+              v-model="revisionIndex"
+              class="max-w-full rounded-md border bg-white px-2 py-1.5"
+            >
+              <option
+                v-for="(revision, i) in [...detail.revisions].reverse()"
+                :key="revision.at"
+                :value="i"
+              >
+                V{{ detail.revisions.length - i }} → V{{ detail.revisions.length - i + 1 }} ·
+                {{ new Date(revision.at).toLocaleString() }}
+              </option>
+            </select>
+          </label>
+          <section
+            v-for="field in comparison"
+            :key="field.label"
+            class="border-t border-line pt-3 text-sm"
+          >
+            <h3 class="mb-2 font-semibold">{{ field.label }}</h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <div class="min-w-0 border-l-2 border-danger pl-3">
+                <p class="mb-1 text-xs text-muted">{{ t('requirement.before') }}</p>
+                <p class="whitespace-pre-wrap break-words">{{ field.before || '—' }}</p>
+              </div>
+              <div class="min-w-0 border-l-2 border-success pl-3">
+                <p class="mb-1 text-xs text-muted">{{ t('requirement.after') }}</p>
+                <p class="whitespace-pre-wrap break-words">{{ field.after || '—' }}</p>
+              </div>
+            </div>
+          </section>
+        </template>
         <p v-if="detail.revisions.length === 0" class="text-sm text-muted">
           {{ t('requirement.emptyHistory') }}
         </p>
@@ -1167,7 +1247,17 @@ async function addComment() {
         </p>
       </template>
     </DetailPage>
-    <Sheet :open="editing" :title="t('requirement.edit')" @close="editing = false">
+    <BugIntake
+      v-if="detail && canReport"
+      :key="detail.id"
+      v-model="reporting"
+      :project="project"
+      :people="members?.items.filter((item) => item.status === 'active') ?? []"
+      :versions="versions?.items ?? []"
+      :initial-version="detail.version"
+      :initial-requirement="detail.code"
+    />
+    <Sheet :open="editing" :title="t('requirement.edit')" @close="!saving && (editing = false)">
       <form v-if="detail" id="edit-requirement" class="grid gap-3" @submit.prevent="save">
         <Label for="req-name">{{ t('board.name') }}</Label>
         <Input id="req-name" v-model="name" />
@@ -1187,7 +1277,21 @@ async function addComment() {
           </option>
         </Select>
         <Label for="req-body">{{ t('requirement.body') }}</Label>
-        <Textarea id="req-body" v-model="bodyText" rows="6" :disabled="detail.bodyLocked" />
+        <RequirementBody
+          v-if="detail.bodyLocked"
+          id="req-body"
+          :html="detail.bodyHtml"
+          :images="imageUrls"
+          aria-readonly="true"
+        />
+        <RequirementEditor
+          v-else
+          v-model="bodyText"
+          :images="images.images"
+          :saved="imageUrls"
+          :disabled="saving"
+          :placeholder="t('requirements.bodyHint')"
+        />
         <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
         <Textarea
           id="req-acceptance"
@@ -1223,10 +1327,12 @@ async function addComment() {
         <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       </form>
       <template #footer>
-        <Button variant="ghost" type="button" @click="editing = false">{{
+        <Button variant="ghost" type="button" :disabled="saving" @click="editing = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" form="edit-requirement">{{ t('actions.save') }}</Button>
+        <Button type="submit" :pending="saving" form="edit-requirement">{{
+          t('actions.save')
+        }}</Button>
       </template>
     </Sheet>
     <Dialog :open="blockerOpen" :title="t('blockers.report')" @close="blockerOpen = false">

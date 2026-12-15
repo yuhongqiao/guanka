@@ -50,7 +50,7 @@ SELECT s.id, s.code,
     ) AS open_tasks,
     (
         SELECT count(*)::bigint FROM bug b
-        WHERE b.sprint_id = s.id AND b.status = 'active'
+        WHERE b.deleted_at IS NULL AND b.sprint_id = s.id AND b.status = 'active'
     ) AS open_bugs
 FROM sprint s
 WHERE s.version_id = $1 AND s.status = 'active'
@@ -74,7 +74,7 @@ RETURNING *;
 -- name: SetBugSprint :one
 UPDATE bug
 SET sprint_id = sqlc.narg('sprint_id')
-WHERE id = sqlc.arg('id')
+WHERE deleted_at IS NULL AND id = sqlc.arg('id')
   AND project_id = sqlc.arg('project_id')
   AND found_version_id = sqlc.arg('version_id')
 RETURNING *;
@@ -89,7 +89,7 @@ WHERE sprint_id = sqlc.arg('sprint_id')
 UPDATE bug
 SET sprint_id = sqlc.narg('next_id')
 WHERE sprint_id = sqlc.arg('sprint_id')
-  AND status = 'active';
+  AND deleted_at IS NULL AND status = 'active';
 
 -- name: ListOpenVersions :many
 SELECT * FROM version WHERE status = 'open';

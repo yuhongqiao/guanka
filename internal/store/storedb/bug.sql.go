@@ -21,8 +21,8 @@ UPDATE bug SET
 WHERE id = $4
   AND project_id = $5
   AND status = 'active'
-  AND version = $6
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+  AND deleted_at IS NULL AND version = $6
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type AssignBugParams struct {
@@ -79,8 +79,69 @@ func (q *Queries) AssignBug(ctx context.Context, arg AssignBugParams) (Bug, erro
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const bugReferences = `-- name: BugReferences :many
+SELECT b.id, coalesce(r.code, '')::text AS requirement_code, coalesce(v.code, '')::text AS version_code,
+       coalesce(c.code, '')::text AS case_code, coalesce(s.code, '')::text AS sprint_code,
+       coalesce(d.code, '')::text AS duplicate_code,
+       (coalesce(tr.code || '/', '') || coalesce(t.code, ''))::text AS task_code
+FROM bug b
+LEFT JOIN requirement r ON r.project_id = b.project_id AND r.id = b.requirement_id
+LEFT JOIN version v ON v.project_id = b.project_id AND v.id = b.found_version_id
+LEFT JOIN test_case c ON c.project_id = b.project_id AND c.id = b.source_case_id
+LEFT JOIN sprint s ON s.project_id = b.project_id AND s.id = b.sprint_id
+LEFT JOIN bug d ON d.project_id = b.project_id AND d.id = b.duplicate_of AND d.deleted_at IS NULL
+LEFT JOIN task t ON t.id = b.task_id AND EXISTS (
+    SELECT 1 FROM version tv WHERE tv.id = t.version_id AND tv.project_id = b.project_id)
+LEFT JOIN requirement tr ON tr.project_id = b.project_id AND tr.id = t.requirement_id
+WHERE b.project_id = $1 AND b.id = ANY($2::uuid[])
+`
+
+type BugReferencesParams struct {
+	ProjectID uuid.UUID
+	Ids       []uuid.UUID
+}
+
+type BugReferencesRow struct {
+	ID              uuid.UUID
+	RequirementCode string
+	VersionCode     string
+	CaseCode        string
+	SprintCode      string
+	DuplicateCode   string
+	TaskCode        string
+}
+
+func (q *Queries) BugReferences(ctx context.Context, arg BugReferencesParams) ([]BugReferencesRow, error) {
+	rows, err := q.db.Query(ctx, bugReferences, arg.ProjectID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BugReferencesRow
+	for rows.Next() {
+		var i BugReferencesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequirementCode,
+			&i.VersionCode,
+			&i.CaseCode,
+			&i.SprintCode,
+			&i.DuplicateCode,
+			&i.TaskCode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const closeBug = `-- name: CloseBug :one
@@ -92,8 +153,8 @@ UPDATE bug SET
 WHERE id = $3
   AND project_id = $4
   AND status = 'resolved'
-  AND version = $5
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+  AND deleted_at IS NULL AND version = $5
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type CloseBugParams struct {
@@ -148,13 +209,185 @@ func (q *Queries) CloseBug(ctx context.Context, arg CloseBugParams) (Bug, error)
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
+const filterBugs = `-- name: FilterBugs :many
+WITH images AS NOT MATERIALIZED (
+    SELECT a.object_id, a.id, a.created_at
+    FROM attachment a
+    WHERE a.project_id = $2 AND a.object_type = 'bug' AND a.deleted_at IS NULL
+      AND a.content_type IN ('image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/avif')
+), ranked AS (
+    SELECT b.id, count(*) OVER () AS total, row_number() OVER (
+        ORDER BY
+            CASE WHEN $5::text = 'severity' THEN b.severity * $6::int END,
+            CASE WHEN $5 = 'priority' THEN b.priority * $6 END,
+            CASE WHEN $5 = 'updated' AND $6 = 1 THEN b.updated_at END ASC,
+            CASE WHEN $5 = 'updated' AND $6 = -1 THEN b.updated_at END DESC,
+            b.number * $6
+    ) AS position
+    FROM bug b
+    WHERE b.project_id = $2
+      AND (b.deleted_at IS NOT NULL) = $7::boolean
+      AND ($8::uuid IS NULL OR b.reporter_user_id = $8)
+      AND ($9::text = '' OR b.status = $9)
+      AND (NOT $10::boolean OR EXISTS (SELECT 1 FROM images i WHERE i.object_id = b.id))
+      AND (NOT $11::boolean OR b.status <> 'closed')
+      AND ($12::int = 0 OR b.severity = $12)
+      AND ($13::int = 0 OR b.priority = $13)
+      AND ($14::text = '' OR b.kind = $14)
+      AND ($15::text = '' OR b.found_version_id IN (
+           SELECT v.id FROM version v WHERE v.project_id = $2 AND v.code = $15))
+      AND ($16::text = '' OR b.requirement_id IN (
+           SELECT r.id FROM requirement r WHERE r.project_id = $2 AND upper(r.code) = upper($16)))
+      AND ($17::uuid IS NULL OR coalesce(b.assignee_user_id, b.assignee_agent_id) = $17)
+      AND ($18::uuid IS NULL OR coalesce(b.reporter_user_id, b.reporter_agent_id) = $18)
+      AND ($19::text = '' OR b.assignee_kind = $19)
+      AND ($20::text = '' OR b.reporter_kind = $20)
+      AND ($21::text = '' OR strpos(lower(b.code || ' ' || b.title), lower($21)) > 0
+           OR strpos(lower(b.steps), lower($21)) > 0)
+)
+SELECT b.id, b.project_id, b.number, b.code, b.title, b.steps, b.severity, b.priority, b.kind, b.status, b.found_version_id, b.requirement_id, b.task_id, b.source_case_id, b.assignee_kind, b.assignee_user_id, b.assignee_agent_id, b.reporter_kind, b.reporter_user_id, b.reporter_agent_id, b.resolution, b.duplicate_of, b.resolved_by, b.resolved_at, b.closed_by, b.closed_at, b.activations, b.due_on, b.version, b.created_at, b.updated_at, b.sprint_id, b.resolver_kind, b.resolver_agent_id, b.deleted_at, p.total::bigint AS total,
+       CASE WHEN $1::boolean THEN coalesce((
+           SELECT left(c.body, 160) FROM comment c
+           WHERE c.project_id = b.project_id AND c.bug_id = b.id
+           ORDER BY c.created_at DESC, c.id DESC LIMIT 1
+       ), '') ELSE '' END::text AS latest_comment,
+       CASE WHEN $1::boolean THEN (
+           SELECT count(*) FROM attachment a
+           WHERE a.project_id = b.project_id AND a.object_type = 'bug' AND a.object_id = b.id AND a.deleted_at IS NULL
+       ) ELSE 0 END::bigint AS attachment_count,
+       CASE WHEN $1::boolean THEN ARRAY(
+           SELECT i.id::text FROM images i WHERE i.object_id = b.id
+           ORDER BY i.created_at DESC, i.id DESC LIMIT 3
+       ) ELSE '{}' END::text[] AS image_ids
+FROM ranked p
+JOIN bug b ON b.id = p.id AND b.project_id = $2
+WHERE p.position > $3::int
+  AND ($4::int = 0 OR p.position <= $3::bigint + $4)
+ORDER BY p.position
+`
+
+type FilterBugsParams struct {
+	Ledger       bool
+	ProjectID    uuid.UUID
+	PageOffset   int32
+	PageSize     int32
+	SortKey      string
+	Direction    int32
+	Trash        bool
+	TrashOwner   *uuid.UUID
+	Status       string
+	HasImage     bool
+	OpenOnly     bool
+	Severity     int32
+	Priority     int32
+	Kind         string
+	VersionCode  string
+	ReqCode      string
+	Assignee     *uuid.UUID
+	Reporter     *uuid.UUID
+	AssigneeKind string
+	ReporterKind string
+	Search       string
+}
+
+type FilterBugsRow struct {
+	Bug             Bug
+	Total           int64
+	LatestComment   string
+	AttachmentCount int64
+	ImageIds        []string
+}
+
+func (q *Queries) FilterBugs(ctx context.Context, arg FilterBugsParams) ([]FilterBugsRow, error) {
+	rows, err := q.db.Query(ctx, filterBugs,
+		arg.Ledger,
+		arg.ProjectID,
+		arg.PageOffset,
+		arg.PageSize,
+		arg.SortKey,
+		arg.Direction,
+		arg.Trash,
+		arg.TrashOwner,
+		arg.Status,
+		arg.HasImage,
+		arg.OpenOnly,
+		arg.Severity,
+		arg.Priority,
+		arg.Kind,
+		arg.VersionCode,
+		arg.ReqCode,
+		arg.Assignee,
+		arg.Reporter,
+		arg.AssigneeKind,
+		arg.ReporterKind,
+		arg.Search,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FilterBugsRow
+	for rows.Next() {
+		var i FilterBugsRow
+		if err := rows.Scan(
+			&i.Bug.ID,
+			&i.Bug.ProjectID,
+			&i.Bug.Number,
+			&i.Bug.Code,
+			&i.Bug.Title,
+			&i.Bug.Steps,
+			&i.Bug.Severity,
+			&i.Bug.Priority,
+			&i.Bug.Kind,
+			&i.Bug.Status,
+			&i.Bug.FoundVersionID,
+			&i.Bug.RequirementID,
+			&i.Bug.TaskID,
+			&i.Bug.SourceCaseID,
+			&i.Bug.AssigneeKind,
+			&i.Bug.AssigneeUserID,
+			&i.Bug.AssigneeAgentID,
+			&i.Bug.ReporterKind,
+			&i.Bug.ReporterUserID,
+			&i.Bug.ReporterAgentID,
+			&i.Bug.Resolution,
+			&i.Bug.DuplicateOf,
+			&i.Bug.ResolvedBy,
+			&i.Bug.ResolvedAt,
+			&i.Bug.ClosedBy,
+			&i.Bug.ClosedAt,
+			&i.Bug.Activations,
+			&i.Bug.DueOn,
+			&i.Bug.Version,
+			&i.Bug.CreatedAt,
+			&i.Bug.UpdatedAt,
+			&i.Bug.SprintID,
+			&i.Bug.ResolverKind,
+			&i.Bug.ResolverAgentID,
+			&i.Bug.DeletedAt,
+			&i.Total,
+			&i.LatestComment,
+			&i.AttachmentCount,
+			&i.ImageIds,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getBugByCode = `-- name: GetBugByCode :one
-SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id FROM bug
-WHERE project_id = $1 AND upper(code) = upper($2)
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at FROM bug
+WHERE deleted_at IS NULL AND project_id = $1 AND upper(code) = upper($2)
 `
 
 type GetBugByCodeParams struct {
@@ -200,13 +433,14 @@ func (q *Queries) GetBugByCode(ctx context.Context, arg GetBugByCodeParams) (Bug
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }
 
 const getBugInProject = `-- name: GetBugInProject :one
-SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id FROM bug
-WHERE id = $1 AND project_id = $2
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at FROM bug
+WHERE deleted_at IS NULL AND id = $1 AND project_id = $2
 `
 
 type GetBugInProjectParams struct {
@@ -252,6 +486,7 @@ func (q *Queries) GetBugInProject(ctx context.Context, arg GetBugInProjectParams
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -269,7 +504,7 @@ INSERT INTO bug (
     $12, $13, $14,
     $15, $16, $17, $18
 )
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type InsertBugParams struct {
@@ -350,6 +585,7 @@ func (q *Queries) InsertBug(ctx context.Context, arg InsertBugParams) (Bug, erro
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -358,7 +594,7 @@ const listOpenSevereBugs = `-- name: ListOpenSevereBugs :many
 SELECT id, code, requirement_id
 FROM bug
 WHERE project_id = $1
-  AND severity <= 2
+  AND deleted_at IS NULL AND severity <= 2
   AND status <> 'closed'
 ORDER BY number
 `
@@ -390,8 +626,8 @@ func (q *Queries) ListOpenSevereBugs(ctx context.Context, projectID uuid.UUID) (
 }
 
 const listProjectBugs = `-- name: ListProjectBugs :many
-SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id FROM bug
-WHERE project_id = $1
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at FROM bug
+WHERE project_id = $1 AND deleted_at IS NULL
 ORDER BY number DESC
 `
 
@@ -439,6 +675,7 @@ func (q *Queries) ListProjectBugs(ctx context.Context, projectID uuid.UUID) ([]B
 			&i.SprintID,
 			&i.ResolverKind,
 			&i.ResolverAgentID,
+			&i.DeletedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -455,7 +692,7 @@ SELECT b.code, r.code AS requirement_code
 FROM bug b
 JOIN requirement r ON r.id = b.requirement_id
 WHERE b.project_id = $1
-  AND b.status = 'resolved'
+  AND b.deleted_at IS NULL AND b.status = 'resolved'
   AND b.requirement_id = ANY($2::uuid[])
 ORDER BY r.number, b.number
 `
@@ -491,6 +728,60 @@ func (q *Queries) ListResolvedBugs(ctx context.Context, arg ListResolvedBugsPara
 	return items, nil
 }
 
+const lockBugForTrash = `-- name: LockBugForTrash :one
+SELECT id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at FROM bug
+WHERE project_id = $1 AND upper(code) = upper($2::text)
+FOR UPDATE
+`
+
+type LockBugForTrashParams struct {
+	ProjectID uuid.UUID
+	Code      string
+}
+
+func (q *Queries) LockBugForTrash(ctx context.Context, arg LockBugForTrashParams) (Bug, error) {
+	row := q.db.QueryRow(ctx, lockBugForTrash, arg.ProjectID, arg.Code)
+	var i Bug
+	err := row.Scan(
+		&i.ID,
+		&i.ProjectID,
+		&i.Number,
+		&i.Code,
+		&i.Title,
+		&i.Steps,
+		&i.Severity,
+		&i.Priority,
+		&i.Kind,
+		&i.Status,
+		&i.FoundVersionID,
+		&i.RequirementID,
+		&i.TaskID,
+		&i.SourceCaseID,
+		&i.AssigneeKind,
+		&i.AssigneeUserID,
+		&i.AssigneeAgentID,
+		&i.ReporterKind,
+		&i.ReporterUserID,
+		&i.ReporterAgentID,
+		&i.Resolution,
+		&i.DuplicateOf,
+		&i.ResolvedBy,
+		&i.ResolvedAt,
+		&i.ClosedBy,
+		&i.ClosedAt,
+		&i.Activations,
+		&i.DueOn,
+		&i.Version,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.SprintID,
+		&i.ResolverKind,
+		&i.ResolverAgentID,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
 const nextBugNumber = `-- name: NextBugNumber :one
 UPDATE project
 SET bug_seq = bug_seq + 1
@@ -521,8 +812,8 @@ UPDATE bug SET
 WHERE id = $1
   AND project_id = $2
   AND status IN ('resolved', 'closed')
-  AND version = $3
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+  AND deleted_at IS NULL AND version = $3
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type ReactivateBugParams struct {
@@ -569,6 +860,7 @@ func (q *Queries) ReactivateBug(ctx context.Context, arg ReactivateBugParams) (B
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }
@@ -589,8 +881,8 @@ UPDATE bug SET
 WHERE id = $10
   AND project_id = $11
   AND status = 'active'
-  AND version = $12
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+  AND deleted_at IS NULL AND version = $12
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type ResolveBugParams struct {
@@ -659,8 +951,25 @@ func (q *Queries) ResolveBug(ctx context.Context, arg ResolveBugParams) (Bug, er
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
+}
+
+const setBugDeletedAt = `-- name: SetBugDeletedAt :exec
+UPDATE bug SET deleted_at = $1, version = version + 1
+WHERE project_id = $2 AND id = $3
+`
+
+type SetBugDeletedAtParams struct {
+	DeletedAt *time.Time
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+}
+
+func (q *Queries) SetBugDeletedAt(ctx context.Context, arg SetBugDeletedAtParams) error {
+	_, err := q.db.Exec(ctx, setBugDeletedAt, arg.DeletedAt, arg.ProjectID, arg.ID)
+	return err
 }
 
 const updateBug = `-- name: UpdateBug :one
@@ -677,8 +986,8 @@ UPDATE bug SET
     version = version + 1
 WHERE id = $10
   AND project_id = $11
-  AND version = $12
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id
+  AND deleted_at IS NULL AND version = $12
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
 `
 
 type UpdateBugParams struct {
@@ -747,6 +1056,7 @@ func (q *Queries) UpdateBug(ctx context.Context, arg UpdateBugParams) (Bug, erro
 		&i.SprintID,
 		&i.ResolverKind,
 		&i.ResolverAgentID,
+		&i.DeletedAt,
 	)
 	return i, err
 }

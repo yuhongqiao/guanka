@@ -1,30 +1,35 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { SlidersHorizontal, ChevronDown } from '@lucide/vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/button.vue'
 
 defineProps<{ clearable?: boolean }>()
+const open = defineModel<boolean>('expanded', { default: false })
 const emit = defineEmits<{ clear: [] }>()
 const { t } = useI18n()
-const open = ref(false)
 </script>
 
 <template>
-  <div class="filter-bar flex flex-wrap items-center gap-2">
+  <div class="filter-bar flex flex-wrap items-center gap-2" @keydown.esc="open = false">
     <slot />
-    <div v-if="$slots.more" class="relative">
-      <Button variant="ghost" type="button" @click="open = !open">{{
-        t('nav.moreFilters')
-      }}</Button>
-      <div
-        v-if="open"
-        class="filter-more absolute left-0 z-20 mt-1 grid min-w-56 gap-2 rounded-lg border border-line bg-white p-3"
-      >
-        <slot name="more" />
-      </div>
-    </div>
+    <Button
+      v-if="$slots.more"
+      variant="ghost"
+      :aria-expanded="open"
+      type="button"
+      @click="open = !open"
+    >
+      <span class="flex items-center gap-2"
+        ><SlidersHorizontal :size="15" aria-hidden="true" />
+        {{ t('nav.moreFilters') }}
+        <ChevronDown :size="14" :class="{ 'rotate-180': open }" aria-hidden="true"
+      /></span>
+    </Button>
     <button v-if="clearable" type="button" class="text-sm text-primary" @click="emit('clear')">
       {{ t('nav.clearFilters') }}
     </button>
+    <div v-if="open && $slots.more" class="filter-more">
+      <slot name="more" />
+    </div>
   </div>
 </template>
