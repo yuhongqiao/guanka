@@ -11,7 +11,7 @@ import { topOverlayOrder } from '@/lib/overlay-stack'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canAttach, projectWritable } from '@/lib/phases'
-import { displayName, imageTypes } from './bodyImages'
+import { displayName, imageTypes, savedImages } from './bodyImages'
 import AttachmentField from './AttachmentField.vue'
 import AttachmentRow from './AttachmentRow.vue'
 import { useAttachmentQueue } from './queue'
@@ -98,7 +98,8 @@ function paste(event: ClipboardEvent) {
   if (queue.take(event)) void upload()
 }
 
-defineExpose({ paste })
+const imageUrls = computed(() => savedImages(props.project, data.value?.items))
+defineExpose({ paste, imageUrls })
 function onPaste(event: ClipboardEvent) {
   if (props.pasteEnabled) paste(event)
 }

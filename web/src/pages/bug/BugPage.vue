@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, reactive, ref } from 'vue'
+import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { useListReturn } from '@/lib/work-list'
@@ -10,13 +10,15 @@ import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
 import { useProjectLists } from '@/lib/work-list'
 import ActorName from '@/components/ActorName.vue'
 import BugComments from '@/pages/bugs/BugComments.vue'
+import RequirementBody from '@/components/RequirementBody.vue'
+import { useAttachmentQueue } from '@/components/attachments/queue'
 import AttachmentList from '@/components/attachments/AttachmentList.vue'
 import DetailPage from '@/components/templates/DetailPage.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
 import Alert from '@/components/ui/alert.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
-import Dialog from '@/components/ui/dialog.vue'
+import Sheet from '@/components/ui/sheet.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
@@ -25,6 +27,10 @@ import { projectWritable } from '@/lib/phases'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
+const RequirementEditor = defineAsyncComponent(() => import('@/components/RequirementEditor.vue'))
+const images = useAttachmentQueue()
+const attachments = ref<InstanceType<typeof AttachmentList>>()
+const saving = ref(false)
 const route = useRoute()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
@@ -40,7 +46,12 @@ const { projectInfo, people, versions } = useProjectLists(
   computed(() => showEdit.value || action.value === 'assign'),
   showEdit,
 )
+watch([project, code], () => {
+  showEdit.value = false
+  images.clear()
+})
 const edit = reactive({
+  rowVersion: 0,
   title: '',
   steps: '',
   severity: '3',
@@ -103,6 +114,8 @@ async function refresh() {
 
 function startEdit() {
   if (!bug.value?.code) return
+  images.clear()
+  edit.rowVersion = bug.value.rowVersion
   edit.title = bug.value.title
   edit.steps = bug.value.steps ?? ''
   edit.severity = String(bug.value.severity)
@@ -117,12 +130,24 @@ function startEdit() {
 }
 
 async function saveEdit() {
-  if (!bug.value) return
+  const row = bug.value
+  if (!row || saving.value) return
+  const path = { project: project.value, bug: code.value }
+  saving.value = true
   error.value = null
   try {
+    if (images.images.size) {
+      images.prepareImages(edit.steps)
+      const ok = await images.upload(path.project, 'bug', row.id)
+      await queryClient.invalidateQueries({
+        queryKey: ['attachments', path.project, 'bug', row.id],
+      })
+      if (!ok) throw images.error
+      if (bug.value?.id !== row.id) return
+    }
     await call(
       api.PATCH('/api/projects/{project}/bugs/{bug}', {
-        params: { path: { project: project.value, bug: code.value } },
+        params: { path },
         body: {
           title: edit.title,
           steps: edit.steps,
@@ -133,15 +158,18 @@ async function saveEdit() {
           requirement: edit.requirement,
           task: edit.task,
           dueOn: edit.dueOn,
-          rowVersion: bug.value.rowVersion,
+          rowVersion: edit.rowVersion,
         },
       }),
     )
+    images.clear()
     showEdit.value = false
     succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
     error.value = err
+  } finally {
+    saving.value = false
   }
 }
 </script>
@@ -182,14 +210,22 @@ async function saveEdit() {
       <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <div class="space-y-4">
         <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
-        <!-- The server already stripped scripts from stepsHtml. -->
-        <!-- eslint-disable-next-line vue/no-v-html -->
-        <div v-if="bug.stepsHtml" class="bug-steps md-body" v-html="bug.stepsHtml" />
+        <RequirementBody
+          v-if="bug.stepsHtml"
+          class="bug-steps"
+          :html="bug.stepsHtml"
+          :images="attachments?.imageUrls ?? new Map()"
+        />
         <p v-else-if="bug.steps" class="whitespace-pre-wrap text-sm leading-relaxed">
           {{ bug.steps }}
         </p>
         <p v-else class="text-sm text-muted">{{ t('bug.noSteps') }}</p>
-        <AttachmentList :project="project" object-type="bug" :object-id="bug.id" />
+        <AttachmentList
+          ref="attachments"
+          :project="project"
+          object-type="bug"
+          :object-id="bug.id"
+        />
         <p v-if="bug.resolution" class="text-sm">
           {{ t('bug.resolution') }}：{{ t(`bug.resolutionValue.${bug.resolution}`) }}
           <span v-if="bug.duplicateOf">{{ bug.duplicateOf }}</span>
@@ -335,64 +371,94 @@ async function saveEdit() {
     </DetailPage>
   </AsyncState>
 
-  <Dialog :open="showEdit" :title="t('bug.edit')" @close="showEdit = false">
-    <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
-    <div class="mt-3 space-y-3">
-      <Label for="bug-title"
-        >{{ t('bugs.name') }}<Input id="bug-title" v-model="edit.title" data-testid="bug-title"
-      /></Label>
-      <Label for="bug-steps">
-        {{ t('bug.steps') }}
-        <textarea
-          id="bug-steps"
-          v-model="edit.steps"
-          rows="6"
-          class="w-full rounded-lg border border-line px-3 py-2 text-sm"
-        />
-      </Label>
-      <Select id="bug-severity" v-model="edit.severity" :aria-label="t('bug.severity')">
-        <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-          {{ t(`bug.severityLevel.${level}`) }}
-        </option>
-      </Select>
-      <Select id="bug-priority" v-model="edit.priority" :aria-label="t('bug.priority')">
-        <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
-          {{ level }}
-        </option>
-      </Select>
-      <Select id="bug-kind" v-model="edit.kind" :aria-label="t('bug.kind')">
-        <option
-          v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
-          :key="kind"
-          :value="kind"
-        >
-          {{ t(`bug.kindValue.${kind}`) }}
-        </option>
-      </Select>
-      <Select id="bug-version" v-model="edit.version" :aria-label="t('bug.version')">
-        <option value="">{{ t('states.notSet') }}</option>
-        <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
-          {{ item.code }}
-        </option>
-      </Select>
-      <RequirementPicker
-        id="bug-requirement"
-        v-model="edit.requirement"
-        :project="project"
-        :placeholder="t('states.notSet')"
-      />
-      <Label for="bug-task">{{ t('bug.task') }}<Input id="bug-task" v-model="edit.task" /></Label>
-      <Label for="bug-due"
-        >{{ t('bug.due') }}<Input id="bug-due" v-model="edit.dueOn" type="date"
-      /></Label>
+  <Sheet
+    v-if="showEdit"
+    :open="showEdit"
+    editor
+    :title="t('bug.edit')"
+    @close="!saving && (showEdit = false)"
+  >
+    <div class="intake-form">
+      <fieldset class="intake-content" :disabled="saving">
+        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
+        <Label for="bug-title"
+          >{{ t('bugs.name') }}<Input id="bug-title" v-model="edit.title" data-testid="bug-title"
+        /></Label>
+        <div class="space-y-1">
+          <Label for="bug-steps">{{ t('bug.steps') }}</Label>
+          <RequirementEditor
+            v-model="edit.steps"
+            field-id="bug-steps"
+            :label="t('bug.steps')"
+            :images="images.images"
+            :saved="attachments?.imageUrls"
+            :disabled="saving"
+            :placeholder="t('bugs.stepsHint')"
+          />
+        </div>
+      </fieldset>
+      <fieldset class="intake-properties" :disabled="saving">
+        <div class="space-y-1">
+          <Label for="bug-severity">{{ t('bug.severity') }}</Label>
+          <Select id="bug-severity" v-model="edit.severity" :aria-label="t('bug.severity')">
+            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+              {{ t(`bug.severityLevel.${level}`) }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="bug-priority">{{ t('bug.priority') }}</Label>
+          <Select id="bug-priority" v-model="edit.priority" :aria-label="t('bug.priority')">
+            <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
+              {{ level }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="bug-kind">{{ t('bug.kind') }}</Label>
+          <Select id="bug-kind" v-model="edit.kind" :aria-label="t('bug.kind')">
+            <option
+              v-for="kind in ['code', 'design', 'config', 'performance', 'security', 'other']"
+              :key="kind"
+              :value="kind"
+            >
+              {{ t(`bug.kindValue.${kind}`) }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="bug-version">{{ t('bug.version') }}</Label>
+          <Select id="bug-version" v-model="edit.version" :aria-label="t('bug.version')">
+            <option value="">{{ t('states.notSet') }}</option>
+            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
+        </div>
+        <div class="space-y-1">
+          <Label for="bug-requirement">{{ t('bug.requirement') }}</Label>
+          <RequirementPicker
+            id="bug-requirement"
+            v-model="edit.requirement"
+            :project="project"
+            :placeholder="t('states.notSet')"
+          />
+        </div>
+        <Label for="bug-task">{{ t('bug.task') }}<Input id="bug-task" v-model="edit.task" /></Label>
+        <Label for="bug-due"
+          >{{ t('bug.due') }}<Input id="bug-due" v-model="edit.dueOn" type="date"
+        /></Label>
+      </fieldset>
     </div>
     <template #footer>
-      <Button variant="ghost" type="button" @click="showEdit = false">{{
+      <Button variant="ghost" type="button" :disabled="saving" @click="showEdit = false">{{
         t('actions.cancel')
       }}</Button>
-      <Button @click="saveEdit">{{ t('bug.save') }}</Button>
+      <Button :pending="saving" :disabled="!edit.title.trim()" @click="saveEdit">{{
+        t('bug.save')
+      }}</Button>
     </template>
-  </Dialog>
+  </Sheet>
 
   <BugAction
     v-if="action && bug"
