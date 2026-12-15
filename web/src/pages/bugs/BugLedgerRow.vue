@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { ChevronRight, ImageOff, MessageSquarePlus, Paperclip, Pencil, Trash2 } from '@lucide/vue'
+import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
+import { api, call } from '@/api/client'
+import RequirementBody from '@/components/RequirementBody.vue'
 import type { components } from '@/api/schema'
 import ActorName from '@/components/ActorName.vue'
 import StatusIcon from '@/components/StatusIcon.vue'
@@ -44,9 +47,23 @@ const can = (action: string) => writable && item.allowedActions?.includes(action
 const toggleLabel = computed(() =>
   expanded.value ? t('bugs.collapse', { code: item.code }) : t('bugs.expand', { code: item.code }),
 )
+const inline = computed(() => expanded.value && !!item.steps?.includes('](#img-'))
+const { data: detail } = useQuery({
+  queryKey: computed(() => ['projects', project, 'bug', item.code]),
+  enabled: inline,
+  queryFn: ({ signal }) =>
+    call(
+      api.GET('/api/projects/{project}/bugs/{bug}', {
+        params: { path: { project, bug: item.code } },
+        signal,
+      }),
+    ),
+})
 const description = computed(() => {
-  const raw = item.steps ?? ''
-  if (!full.value) {
+  const raw = (item.steps ?? '')
+    .replace(/!\[(?:\\.|[^\]\\\n])*\]\(#img-[a-f0-9]{24}\)/g, ' ')
+    .trim()
+  if (!full.value || inline.value) {
     if (!raw.includes('**')) return raw
     const sections = raw.split(/(?=^\*\*[^\n]+\*\*\r?\n)/m)
     for (const key of ['bugs.actual', 'bugs.steps']) {
@@ -284,6 +301,12 @@ const description = computed(() => {
             <span v-if="item.task">{{ t('bugs.task') }} · {{ item.task }}</span>
             <span v-if="item.resolverName">{{ t('bug.resolver') }} · {{ item.resolverName }}</span>
           </div>
+          <RequirementBody
+            v-if="inline && detail?.stepsHtml && attachments?.imageUrls"
+            class="bug-steps max-h-[50dvh] overflow-auto rounded-lg border bg-white px-4 py-2"
+            :html="detail.stepsHtml"
+            :images="attachments.imageUrls"
+          />
           <div class="grid grid-cols-2 gap-6" @paste="attachments?.paste($event)">
             <AttachmentList
               ref="attachments"

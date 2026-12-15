@@ -77,7 +77,7 @@ describe('requirement page', () => {
       .find((button) => button.text() === '提缺陷')!
       .trigger('click')
     await page.get('#bug-title').setValue('提交退货时白屏')
-    await page.get('#bug-steps').trigger('paste', {
+    await page.get('#bug-actual').trigger('paste', {
       clipboardData: { files: [new File(['img'], 'step.png', { type: 'image/png' })] },
     })
     await flushPromises()

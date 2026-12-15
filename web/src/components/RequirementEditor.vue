@@ -3,7 +3,12 @@ import { Bold, CodeXml, Heading2, ImagePlus, List, ListOrdered, Redo2, Undo2, X 
 import { baseKeymap, setBlockType, toggleMark } from 'prosemirror-commands'
 import { closeHistory, history, redo, undo } from 'prosemirror-history'
 import { keymap } from 'prosemirror-keymap'
-import { defaultMarkdownParser, defaultMarkdownSerializer, schema } from 'prosemirror-markdown'
+import {
+  defaultMarkdownParser,
+  defaultMarkdownSerializer,
+  MarkdownSerializer,
+  schema,
+} from 'prosemirror-markdown'
 import { Fragment } from 'prosemirror-model'
 import { liftListItem, splitListItem, wrapInList } from 'prosemirror-schema-list'
 import { EditorState, TextSelection, type Command } from 'prosemirror-state'
@@ -26,6 +31,8 @@ import ImagePreview from './attachments/ImagePreview.vue'
 import Textarea from './ui/textarea.vue'
 
 const props = defineProps<{
+  fieldId?: string
+  label?: string
   images: Map<string, File>
   saved?: Map<string, string>
   placeholder?: string
@@ -33,6 +40,8 @@ const props = defineProps<{
 }>()
 const model = defineModel<string>({ required: true })
 const { t } = useI18n()
+const fieldId = props.fieldId ?? 'req-body'
+const sourceId = props.fieldId ? fieldId + '-source' : 'req-source-body'
 const host = ref<HTMLDivElement>()
 const preview = ref<{ src: string; name: string }>()
 const picker = ref<HTMLInputElement>()
@@ -40,6 +49,20 @@ const raw = ref(false)
 const state = shallowRef<EditorState>()
 let view: EditorView | undefined
 let lastBody = model.value
+
+// Flush the preceding block before an inline image can emit its own Markdown.
+// Otherwise a break can move from the start of this paragraph to the image.
+const serializer = new MarkdownSerializer(
+  {
+    ...defaultMarkdownSerializer.nodes,
+    paragraph(state, node) {
+      state.write()
+      state.renderInline(node)
+      state.closeBlock(node)
+    },
+  },
+  defaultMarkdownSerializer.marks,
+)
 
 const bold = toggleMark(schema.marks.strong!)
 const item = schema.nodes.list_item!
@@ -163,15 +186,15 @@ function newState(doc = defaultMarkdownParser.parse(model.value)) {
 onMounted(() => {
   const doc = defaultMarkdownParser.parse(model.value)
   // Keep non-canonical Markdown (including GFM tables) lossless until the user opts in.
-  raw.value = defaultMarkdownSerializer.serialize(doc) !== model.value
+  raw.value = serializer.serialize(doc) !== model.value
   state.value = newState(doc)
   view = new EditorView(host.value!, {
     state: state.value,
     editable: () => !props.disabled,
     attributes: {
-      id: 'req-body',
+      id: fieldId,
       role: 'textbox',
-      'aria-label': t('requirement.body'),
+      'aria-label': props.label ?? t('requirement.body'),
       'aria-multiline': 'true',
     },
     nodeViews: { image: imageView },
@@ -181,7 +204,7 @@ onMounted(() => {
       const next = view.state.apply(tr)
       view.updateState(next)
       state.value = next
-      if (tr.docChanged) model.value = lastBody = defaultMarkdownSerializer.serialize(next.doc)
+      if (tr.docChanged) model.value = lastBody = serializer.serialize(next.doc)
     },
   })
 })
@@ -202,7 +225,7 @@ async function toggleSource() {
     view?.updateState((state.value = newState()))
   }
   await nextTick()
-  document.getElementById(raw.value ? 'req-source-body' : 'req-body')?.focus()
+  document.getElementById(raw.value ? sourceId : fieldId)?.focus()
 }
 
 function insert(files: File[], point?: number) {
@@ -213,14 +236,9 @@ function insert(files: File[], point?: number) {
     return schema.nodes.image!.create({ src: key, alt: file.name.replace(/[\r\n]/g, ' ') })
   })
   if (raw.value) {
-    const input = document.getElementById('req-source-body') as HTMLTextAreaElement
+    const input = document.getElementById(sourceId) as HTMLTextAreaElement
     const doc = schema.nodes.doc!.create(null, schema.nodes.paragraph!.create(null, images))
-    input.setRangeText(
-      defaultMarkdownSerializer.serialize(doc),
-      input.selectionStart,
-      input.selectionEnd,
-      'end',
-    )
+    input.setRangeText(serializer.serialize(doc), input.selectionStart, input.selectionEnd, 'end')
     model.value = input.value
     input.focus()
     return
@@ -344,11 +362,11 @@ function choose() {
     />
     <Textarea
       v-if="raw"
-      id="req-source-body"
+      :id="sourceId"
       v-model="model"
       rows="8"
       class="border-0 font-mono"
-      :aria-label="t('requirement.body')"
+      :aria-label="label ?? t('requirement.body')"
       :disabled="disabled"
     />
     <div

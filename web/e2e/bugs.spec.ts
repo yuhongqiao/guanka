@@ -11,7 +11,7 @@ test('bug moves from report through assign, resolve, and close', async ({ page }
   await page.getByRole('button', { name: '提缺陷', exact: true }).first().click()
   const sheet = dialog(page, '提缺陷')
   await expect(sheet).toBeVisible()
-  await sheet.getByLabel('标题').fill('结账时金额少了一分')
+  await sheet.getByTestId('bug-title').fill('结账时金额少了一分')
   await sheet.getByLabel('重现步骤').fill('商品标价 10.00，结账页显示 9.99。')
   await sheet.getByTestId('bug-save').click()
   await sheet.getByRole('link', { name: /打开详情/ }).click()

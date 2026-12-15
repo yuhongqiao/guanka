@@ -316,7 +316,9 @@ describe('bugs page', () => {
     await wrapper.get('#intake-form').trigger('submit')
     expect(bugs).toHaveLength(0)
     await wrapper.get('#bug-title').setValue('登录后白屏')
-    await wrapper.get('#bug-steps').setValue('点击登录')
+    await vi.waitFor(() => expect(wrapper.find('#bug-steps').exists()).toBe(true))
+    await wrapper.get('[aria-label="Markdown 源码"]').trigger('click')
+    await wrapper.get('#bug-steps-source').setValue('点击登录')
     await wrapper.get('#bug-expected').setValue('进入首页')
     await wrapper.get('#bug-actual').setValue('页面空白')
     expect(wrapper.get('#bug-severity input:checked').attributes('value')).toBe('3')
@@ -340,7 +342,7 @@ describe('bugs page', () => {
     const pasted = ['a.png', 'b.png', 'extra.png'].map(
       (name) => new File(['img'], name, { type: 'image/png' }),
     )
-    await wrapper.get('#bug-steps').trigger('paste', { clipboardData: { files: pasted } })
+    await wrapper.get('#bug-actual').trigger('paste', { clipboardData: { files: pasted } })
     await wrapper.get('[data-testid="unstage-file"]').trigger('click')
     await wrapper.get('[data-testid="bug-save"]').trigger('click')
     await vi.waitFor(() => expect(files).toEqual(['b.png', 'extra.png']))

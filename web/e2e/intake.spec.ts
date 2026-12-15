@@ -58,7 +58,7 @@ test('record a requirement and link it to a mobile bug report', async ({ page },
   await expect(page.getByText(/按月导出电子账单/).first()).toBeVisible()
   await page.getByRole('button', { name: '提缺陷', exact: true }).first().click()
   const bug = dialog(page, '提缺陷')
-  await bug.getByLabel('标题').fill('选择十一月后导出的账单为空')
+  await bug.getByTestId('bug-title').fill('选择十一月后导出的账单为空')
   await bug.getByLabel('重现步骤').fill('进入账单页，选择十一月，点击「导出」。')
   await bug.getByLabel('预期结果').fill('包含十一月全部交易')
   await bug.getByLabel('实际结果').fill('只有表头，没有数据')

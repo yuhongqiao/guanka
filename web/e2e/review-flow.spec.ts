@@ -63,6 +63,7 @@ test('reports and reviews screenshots from the filtered PC requirements list', a
   await expect(sheet.locator('#bug-requirement')).toHaveValue('REQ-001')
   await sheet.getByTestId('bug-title').fill('订单导出缺少时间')
   await sheet
+    .getByTestId('attachment-field')
     .locator('input[type=file]')
     .setInputFiles(
       [1, 2, 3, 4].map((n) => ({ name: `票价${n}.png`, mimeType: 'image/png', buffer: shot })),

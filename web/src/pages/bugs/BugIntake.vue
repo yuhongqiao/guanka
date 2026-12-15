@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronRight } from '@lucide/vue'
-import { computed, reactive } from 'vue'
+import { computed, defineAsyncComponent, reactive } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -12,6 +12,7 @@ import Textarea from '@/components/ui/textarea.vue'
 import { fieldMessage } from '@/lib/errors'
 import RequirementPicker from './RequirementPicker.vue'
 
+const RequirementEditor = defineAsyncComponent(() => import('@/components/RequirementEditor.vue'))
 const props = defineProps<{
   project: string
   versions: components['schemas']['Version'][]
@@ -84,11 +85,12 @@ function save() {
     kind="bug"
     :title="t('bugs.create')"
     :ready="!!form.title.trim() && !tooLong"
+    :body="steps"
     :create="save"
     @created="emit('created', $event.id)"
     @reset="reset"
   >
-    <template #default>
+    <template #default="{ images, busy, markEdited }">
       <div class="space-y-1">
         <Label for="bug-title"
           >{{ t('bugs.name') }} <span class="text-danger" aria-hidden="true">*</span></Label
@@ -104,7 +106,15 @@ function save() {
       </div>
       <div class="space-y-1">
         <Label for="bug-steps">{{ t('bugs.steps') }}</Label>
-        <Textarea id="bug-steps" v-model="form.steps" rows="4" :placeholder="t('bugs.stepsHint')" />
+        <RequirementEditor
+          v-model="form.steps"
+          field-id="bug-steps"
+          :label="t('bugs.steps')"
+          :images="images"
+          :disabled="busy"
+          :placeholder="t('bugs.stepsHint')"
+          @update:model-value="markEdited"
+        />
       </div>
       <div class="grid gap-3 sm:grid-cols-2">
         <div class="space-y-1">
