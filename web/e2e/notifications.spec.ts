@@ -30,11 +30,16 @@ test('personal bell pushes only new items and synchronizes read receipts', async
       data: { username, role: 'developer' },
     })
     expect(member.ok(), await member.text()).toBeTruthy()
-    const connected = dev.waitForResponse((res) => res.url().endsWith('/api/notifications/events'))
     await dev.goto('/projects/' + code + '/bugs')
-    expect((await connected).ok()).toBeTruthy()
     const bell = dev.getByRole('button', { name: /^通知/ })
     await expect(bell).toBeVisible()
+    const tabs = []
+    for (let i = 0; i < 6; i++) {
+      const tab = await client.newPage()
+      tabs.push(tab)
+      await tab.goto('/my', { timeout: 6000 })
+      await expect(tab.getByRole('button', { name: /^通知/ })).toBeVisible()
+    }
     const report = async (title: string) => {
       const res = await page.request.post(base + '/bugs', {
         data: {
@@ -50,6 +55,10 @@ test('personal bell pushes only new items and synchronizes read receipts', async
     }
     await report('结算页修改优惠券后应付金额未更新')
     await expect(dev.getByRole('status').filter({ hasText: '缺陷已指派给你' })).toBeVisible()
+    for (const tab of tabs) {
+      await expect(tab.getByRole('button', { name: /^通知/ })).toHaveText('1')
+      await tab.close()
+    }
     await expect(bell).toHaveText('1')
     await dev.screenshot({ path: info.outputPath('push.png'), animations: 'disabled' })
     await report('导出订单明细时筛选的日期范围丢失')
@@ -66,6 +75,14 @@ test('personal bell pushes only new items and synchronizes read receipts', async
     await expect(bell).toHaveText('1')
     await panel.getByRole('button', { name: /未读/ }).click()
     await expect(panel.getByText('缺陷已指派给你')).toHaveCount(1)
+    await dev.route(
+      '**/api/notifications/read',
+      (route) => route.fulfill({ status: 503, json: {} }),
+      { times: 1 },
+    )
+    await panel.getByRole('link', { name: /优惠券/ }).click()
+    await expect(panel.getByRole('alert')).toContainText('标记已读失败')
+    await expect(bell).toHaveText('1')
     await panel.getByRole('link', { name: /优惠券/ }).click()
     await expect(dev).toHaveURL(new RegExp('/bugs/BUG-1$'))
     await expect(bell).toHaveText('')

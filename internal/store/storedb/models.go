@@ -955,3 +955,15 @@ type VersionPhase struct {
 	UpdatedAt  time.Time
 	BaselineOn *time.Time
 }
+
+type VisibleNotification struct {
+	ID        uuid.UUID
+	UserID    uuid.UUID
+	ProjectID *uuid.UUID
+	Event     string
+	Title     string
+	Link      string
+	ReadAt    *time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}

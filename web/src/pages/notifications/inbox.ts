@@ -14,11 +14,24 @@ export function useInboxActions() {
   const router = useRouter()
   const mark = useMutation({
     mutationFn: (id: string) => call(api.POST('/api/notifications/read', { body: { id } })),
-    onSuccess: () => client.invalidateQueries({ queryKey: ['notifications'] }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: ['notifications'] })
+    },
   })
-  function visit(item: Notice) {
-    if (!item.read) mark.mutate(item.id)
-    void router.push(item.link)
+  async function visit(item: Notice) {
+    const from = router.currentRoute.value
+    if (!item.read) {
+      if (mark.isPending.value) return false
+      try {
+        await mark.mutateAsync(item.id)
+      } catch {
+        // The originating surface shows the mutation error and stays open for retry.
+        return false
+      }
+    }
+    if (router.currentRoute.value !== from) return false
+    await router.push(item.link)
+    return true
   }
   return { mark, visit }
 }

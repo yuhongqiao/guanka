@@ -15,14 +15,21 @@ import {
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { useRoute, useRouter } from 'vue-router'
 import { inbox, useInboxActions, type Notice } from './inbox'
 
 const props = defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ close: [] }>()
 const { t, locale } = useI18n()
 const { mark, visit } = useInboxActions()
-const unread = ref(false)
-const page = ref(1)
+const route = useRoute()
+const router = useRouter()
+const compactUnread = ref(false)
+const unread = computed(() => (props.compact ? compactUnread.value : route.query.unread === '1'))
+const page = computed(() => {
+  const n = Number(route.query.page)
+  return !props.compact && Number.isInteger(n) && n > 0 && n <= 100000000 ? n : 1
+})
 const size = props.compact ? 6 : 20
 const { data, isPending, isError, refetch } = useQuery({
   queryKey: computed(() => ['notifications', 'list', unread.value, size, page.value]),
@@ -31,7 +38,7 @@ const { data, isPending, isError, refetch } = useQuery({
   gcTime: 0,
 })
 watch(data, (value) => {
-  if (value && !value.items.length && page.value > 1) page.value = 1
+  if (value && !value.items.length && page.value > 1) go(1, unread.value, true)
 })
 const dateFormat = computed(
   () =>
@@ -61,13 +68,18 @@ function icon(event: string) {
       return Bell
   }
 }
-function open(item: Notice) {
-  visit(item)
-  emit('close')
+async function open(item: Notice) {
+  if (await visit(item)) emit('close')
 }
-function filter(value: boolean) {
-  unread.value = value
-  page.value = 1
+function go(next: number, onlyUnread = unread.value, replace = false) {
+  if (props.compact) {
+    compactUnread.value = onlyUnread
+    return
+  }
+  void router.push({
+    query: { unread: onlyUnread ? '1' : undefined, page: next > 1 ? next : undefined },
+    replace,
+  })
 }
 </script>
 
@@ -102,7 +114,7 @@ function filter(value: boolean) {
             : 'border-transparent text-muted'
         "
         :aria-pressed="unread === value"
-        @click="filter(value)"
+        @click="go(1, value)"
       >
         {{ value ? t('notifications.unread') : t('notifications.all')
         }}<span v-if="value && data?.unread" class="ml-1 text-xs">{{ data.unread }}</span>
@@ -177,7 +189,7 @@ function filter(value: boolean) {
     <RouterLink
       v-if="compact"
       class="block border-t border-line py-3 text-center text-primary hover:bg-slate-50"
-      to="/notifications"
+      :to="{ path: '/notifications', query: unread ? { unread: '1' } : {} }"
       @click="emit('close')"
       >{{ t('notifications.more') }}</RouterLink
     >
@@ -191,7 +203,7 @@ function filter(value: boolean) {
         :title="t('notifications.previous')"
         :aria-label="t('notifications.previous')"
         :disabled="page === 1"
-        @click="page--"
+        @click="go(page - 1)"
       >
         <ChevronLeft />
       </button>
@@ -202,7 +214,7 @@ function filter(value: boolean) {
         :title="t('notifications.next')"
         :aria-label="t('notifications.next')"
         :disabled="!data?.more"
-        @click="page++"
+        @click="go(page + 1)"
       >
         <ChevronRight />
       </button>

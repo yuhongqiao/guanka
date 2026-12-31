@@ -419,6 +419,9 @@ func (s *Service) SetBugDeleted(ctx context.Context, actor Actor, project, code 
 		if err := q.SetBugDeletedAt(ctx, params); err != nil {
 			return err
 		}
+		if err := s.refreshTarget(ctx, q, m.Project.ID, "bugs/"+row.Code); err != nil {
+			return err
+		}
 		return s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: action, ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, row.Title),
 		})

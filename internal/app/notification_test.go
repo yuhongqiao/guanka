@@ -93,6 +93,74 @@ func TestInboxDelivery(t *testing.T) {
 	}
 }
 
+func TestInboxSignalKeepsArrivals(t *testing.T) {
+	svc := &Service{}
+	user := Human(uuid.New(), SourceWeb)
+	updates, stop, err := svc.WatchInbox(user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	for _, arrived := range []bool{false, true, false} {
+		svc.inbox.publish(map[uuid.UUID]bool{user.UserID: arrived})
+	}
+	if len(updates) != 1 || !<-updates {
+		t.Fatal("read receipt suppressed a new arrival")
+	}
+}
+
+func TestInboxHidesTrashedItemsUntilRestored(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	manager := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, manager, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	dev := Human(mustUser(t, svc, manager, "dev@example.com", "开发", "developer").ID, SourceWeb)
+	bug, err := svc.ReportBug(ctx, manager, "shop", BugInput{Title: "打不开", Severity: 2, Priority: 1, Kind: "code", UserID: &dev.UserID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := svc.RegisterRequirement(ctx, manager, "shop", RequirementInput{Name: "退货", Pool: true, Team: TeamInput{DeveloperID: strPtr(dev.UserID.String())}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		got, err := svc.Notifications(ctx, dev, false, 20, 0)
+		if err != nil || len(got.Items) != want || int(got.Unread) != want {
+			t.Fatalf("want %d: %+v %v", want, got, err)
+		}
+	}
+	check(2)
+	updates, stop, err := svc.WatchInbox(dev)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	if err := svc.SetBugDeleted(ctx, manager, "shop", bug.Code, bug.RowVersion, true); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	if err := svc.ChangeRequirementLifecycle(ctx, manager, "shop", req.Code, RequirementLifecycleChange{Action: "delete", RowVersion: req.RowVersion, Confirm: true}); err != nil {
+		t.Fatal(err)
+	}
+	check(0)
+	if err := svc.ReadNotifications(ctx, dev, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.SetBugDeleted(ctx, manager, "shop", bug.Code, bug.RowVersion+1, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.ChangeRequirementLifecycle(ctx, manager, "shop", req.Code, RequirementLifecycleChange{Action: "restore", RowVersion: req.RowVersion + 1}); err != nil {
+		t.Fatal(err)
+	}
+	check(2)
+	if len(updates) != 1 || <-updates {
+		t.Fatal("visibility changes must refresh silently")
+	}
+}
+
 func TestInboxReviewAndHandoff(t *testing.T) {
 	svc := newTestService(t)
 	ctx := t.Context()

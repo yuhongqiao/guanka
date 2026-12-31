@@ -139,6 +139,11 @@ func (s *Service) ChangeRequirementLifecycle(ctx context.Context, actor Actor, p
 		if err := q.SetRequirementLifecycle(ctx, next); err != nil {
 			return err
 		}
+		if (next.DeletedAt == nil) != (row.DeletedAt == nil) {
+			if err := s.refreshTarget(ctx, q, m.Project.ID, "requirements/"+row.Code); err != nil {
+				return err
+			}
+		}
 		return s.record(ctx, q, actor, ActivityInput{ProjectID: &m.Project.ID, Action: action, ObjectType: "requirement", ObjectID: &row.ID, Label: row.Code, Detail: map[string]any{"reason": reason}})
 	})
 }

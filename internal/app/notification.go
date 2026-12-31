@@ -102,16 +102,31 @@ func (s *Service) deliver(ctx context.Context, q *storedb.Queries, actor Actor, 
 		ProjectID: project, Event: event, Title: title, Link: link, Sender: actor.UserID,
 		Recipients: to.users, AgentID: to.agent, Managers: to.managers,
 	})
-	if err != nil || len(ids) == 0 {
-		return err
+	if err == nil {
+		s.queueInbox(q, ids, true)
+	}
+	return err
+}
+
+func (s *Service) refreshTarget(ctx context.Context, q *storedb.Queries, project uuid.UUID, link string) error {
+	ids, err := q.NotificationRecipientsForTarget(ctx, storedb.NotificationRecipientsForTargetParams{ProjectID: &project, Link: link})
+	if err == nil {
+		s.queueInbox(q, ids, false)
+	}
+	return err
+}
+
+func (s *Service) queueInbox(q *storedb.Queries, ids []uuid.UUID, arrived bool) {
+	if len(ids) == 0 {
+		return
 	}
 	// Each transaction owns its Queries pointer and writes this set serially.
 	// Service.tx discards it on rollback and signals once per recipient.
 	pending, _ := s.inbox.pending.LoadOrStore(q, make(map[uuid.UUID]bool))
+	changes := pending.(map[uuid.UUID]bool)
 	for _, id := range ids {
-		pending.(map[uuid.UUID]bool)[id] = true
+		changes[id] = changes[id] || arrived
 	}
-	return nil
 }
 
 type inboxSignals struct {
@@ -152,10 +167,13 @@ func (h *inboxSignals) publish(changes map[uuid.UUID]bool) {
 	defer h.mu.Unlock()
 	for id, arrived := range changes {
 		for ch := range h.listeners[id] {
+			// Coalesce a slow tab's refreshes, but never demote an arrival
+			// to a read receipt. Only publishers holding mu can fill ch.
 			select {
-			case ch <- arrived:
+			case pending := <-ch:
+				ch <- pending || arrived
 			default:
-				// An outstanding refresh already covers this change.
+				ch <- arrived
 			}
 		}
 	}

@@ -12,21 +12,25 @@ RETURNING user_id;
 
 -- name: ListNotifications :many
 SELECT n.id, n.event, n.title, n.link, n.created_at, n.read_at, p.code, p.name
-FROM notification n
-JOIN member m ON m.project_id = n.project_id AND m.user_id = n.user_id AND m.status = 'active'
+FROM visible_notification n
 JOIN project p ON p.id = n.project_id
 WHERE n.user_id = sqlc.arg(user_id) AND (NOT sqlc.arg(unread)::boolean OR n.read_at IS NULL)
 ORDER BY n.created_at DESC, n.id DESC
 LIMIT sqlc.arg(row_limit) OFFSET sqlc.arg(row_offset);
 
 -- name: CountUnreadNotifications :one
-SELECT count(*) FROM notification n
-JOIN member m ON m.project_id = n.project_id AND m.user_id = n.user_id AND m.status = 'active'
+SELECT count(*) FROM visible_notification n
 WHERE n.user_id = $1 AND n.read_at IS NULL;
 
 -- name: ReadNotifications :execrows
-UPDATE notification n SET read_at = now()
-FROM member m
-WHERE n.user_id = sqlc.arg(user_id) AND n.read_at IS NULL
-  AND m.project_id = n.project_id AND m.user_id = n.user_id AND m.status = 'active'
+UPDATE notification target SET read_at = now()
+FROM visible_notification n
+WHERE target.id = n.id AND target.read_at IS NULL
+  AND n.user_id = sqlc.arg(user_id) AND n.read_at IS NULL
   AND (sqlc.narg(id)::uuid IS NULL OR n.id = sqlc.narg(id));
+
+-- name: NotificationRecipientsForTarget :many
+SELECT DISTINCT n.user_id FROM notification n
+JOIN member m ON m.project_id = n.project_id AND m.user_id = n.user_id AND m.status = 'active'
+WHERE n.project_id = $1 AND n.link = $2
+  AND (n.link LIKE 'bugs/%' OR n.link LIKE 'requirements/%');

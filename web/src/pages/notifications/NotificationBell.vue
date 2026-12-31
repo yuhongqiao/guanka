@@ -5,6 +5,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { inbox, useInboxActions, type Notice } from './inbox'
+import { listen } from './stream'
 
 const NotificationList = defineAsyncComponent(() => import('./NotificationList.vue'))
 const props = defineProps<{ user: string; open: boolean }>()
@@ -12,8 +13,10 @@ const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
 const route = useRoute()
 const client = useQueryClient()
-const { visit } = useInboxActions()
+const { mark, visit } = useInboxActions()
+const enabled = ref(typeof EventSource === 'undefined')
 const { data, refetch, isError } = useQuery({
+  enabled,
   queryKey: ['notifications', 'latest', props.user],
   queryFn: () => inbox(true, 1),
   retry: false,
@@ -27,26 +30,28 @@ const label = computed(() =>
 )
 const preview = ref<Notice>()
 const disconnected = ref(false)
-let stream: EventSource | undefined
+let stop: (() => void) | undefined
 let timer: ReturnType<typeof setTimeout>
 let refreshTimer: ReturnType<typeof setTimeout>
 let arrived = false
 let lastShown = ''
+let startup: ReturnType<typeof setTimeout>
 
 function dismiss() {
   clearTimeout(timer)
   preview.value = undefined
 }
-function follow(item: Notice) {
-  visit(item)
-  dismiss()
+async function follow(item: Notice) {
+  clearTimeout(timer)
+  if (await visit(item)) dismiss()
 }
 watch(
   () => props.open,
   (open) => {
     if (open) {
       dismiss()
-      void refetch()
+      if (!enabled.value) enabled.value = true
+      else if (disconnected.value || isError.value) void refetch()
     }
   },
 )
@@ -57,8 +62,9 @@ async function refresh() {
   const show = arrived
   arrived = false
   await client.invalidateQueries({ queryKey: ['notifications'] })
-  const item = data.value?.items[0]
+  const item = data.value?.items?.[0]
   if (
+    !stop ||
     !show ||
     !item ||
     isError.value ||
@@ -69,27 +75,64 @@ async function refresh() {
     return
   lastShown = item.id
   dismiss()
+  mark.reset()
   preview.value = item
   timer = setTimeout(dismiss, 6500)
 }
-onMounted(() => {
+function signal(value: string) {
+  clearTimeout(startup)
+  disconnected.value = value === 'offline'
+  if (!enabled.value) {
+    enabled.value = true
+    if (value !== 'new') return
+  }
+  if (disconnected.value) return
+  arrived ||= value === 'new'
+  clearTimeout(refreshTimer)
+  refreshTimer = setTimeout(refresh, 100)
+}
+
+function connect() {
   if (typeof EventSource === 'undefined') return
-  stream = new EventSource('/api/notifications/events')
-  stream.onmessage = ({ data }) => {
-    disconnected.value = false
-    arrived ||= data === 'new'
-    clearTimeout(refreshTimer)
-    refreshTimer = setTimeout(refresh, 100)
+  startup = setTimeout(() => signal('offline'), 1500)
+  if (typeof SharedWorker !== 'undefined') {
+    const worker = new SharedWorker(new URL('./inbox-worker.ts', import.meta.url), {
+      type: 'module',
+      name: 'inbox-' + props.user,
+    })
+    worker.port.onmessage = (event) => signal(event.data)
+    stop = () => {
+      worker.onerror = null
+      worker.port.postMessage('close')
+      worker.port.close()
+    }
+    worker.onerror = () => {
+      stop?.()
+      stop = listen(signal)
+    }
+  } else {
+    stop = listen(signal)
   }
-  stream.onerror = () => {
-    disconnected.value = true
-    if (stream?.readyState === EventSource.CLOSED) void refetch()
-  }
-})
-onUnmounted(() => {
-  stream?.close()
+}
+function disconnect() {
+  stop?.()
+  stop = undefined
+  clearTimeout(startup)
   clearTimeout(refreshTimer)
   dismiss()
+}
+onMounted(() => {
+  connect()
+  window.addEventListener('pagehide', disconnect)
+  window.addEventListener('pageshow', restore)
+})
+function restore(event: PageTransitionEvent) {
+  if (event.persisted) connect()
+}
+onUnmounted(() => {
+  disconnect()
+  window.removeEventListener('pagehide', disconnect)
+  window.removeEventListener('pageshow', restore)
 })
 </script>
 
@@ -127,6 +170,9 @@ onUnmounted(() => {
         <strong class="font-medium">{{ t(`notifications.${preview.event}`) }}</strong>
         <span class="line-clamp-2 break-words">{{ preview.title }}</span>
         <span class="truncate text-xs text-muted">{{ preview.project }}</span>
+        <span v-if="mark.isError.value" role="alert" class="text-xs text-red-600">{{
+          t('notifications.readFailed')
+        }}</span>
       </a>
       <button
         type="button"
