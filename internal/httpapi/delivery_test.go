@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"guanka/internal/app"
 	"guanka/internal/config"
@@ -96,15 +97,16 @@ func TestDeliveryFlow(t *testing.T) {
 	for _, text := range review.Criteria {
 		checks = append(checks, fmt.Sprintf(`{"text":%q,"result":"pass"}`, text))
 	}
+	deadline := time.Now().AddDate(0, 0, 7).Format(time.DateOnly)
 	callOK(t, handler, admin, http.MethodPost, "/api/projects/shop/reviews/"+review.ID+"/votes", fmt.Sprintf(
-		`{"conclusion":"conditional","comment":"先上线收银","issues":"小票抬头以后再改","deadline":"2026-12-31","checks":[%s]}`, strings.Join(checks, ",")))
+		`{"conclusion":"conditional","comment":"先上线收银","issues":"小票抬头以后再改","deadline":%q,"checks":[%s]}`, deadline, strings.Join(checks, ",")))
 
 	report := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/reviews/"+review.ID+"/report", "", admin))
 	if report.Code != http.StatusOK || !strings.Contains(report.Header().Get("Content-Type"), "text/html") {
 		t.Fatalf("report %d %s %s", report.Code, report.Header().Get("Content-Type"), report.Body.String())
 	}
 	page := report.Body.String()
-	for _, want := range []string{"门店收银", "v1.0", "需求", "REQ-001", "能结账", "能打出小票", "有条件通过", "小票抬头以后再改", "2026-12-31", "甲方签字", "日期", "&lt;script&gt;"} {
+	for _, want := range []string{"门店收银", "v1.0", "需求", "REQ-001", "能结账", "能打出小票", "有条件通过", "小票抬头以后再改", deadline, "甲方签字", "日期", "&lt;script&gt;"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("report missing %s", want)
 		}
