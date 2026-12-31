@@ -47,6 +47,8 @@ func (q *Queries) CommentIDInProject(ctx context.Context, arg CommentIDInProject
 const getAttachment = `-- name: GetAttachment :one
 SELECT id, project_id, object_type, object_id, filename, content_type, size_bytes, sha256, uploader_id, deleted_at, created_at, updated_at FROM attachment
 WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_at IS NULL
+  AND (object_type <> 'requirement' OR EXISTS (
+      SELECT 1 FROM requirement r WHERE r.id = attachment.object_id AND r.project_id = attachment.project_id AND r.deleted_at IS NULL))
   AND (object_type <> 'bug' OR EXISTS (
       SELECT 1 FROM bug b WHERE b.id = attachment.object_id AND b.project_id = attachment.project_id AND b.deleted_at IS NULL))
 `
@@ -180,10 +182,28 @@ func (q *Queries) ListAttachments(ctx context.Context, arg ListAttachmentsParams
 	return items, nil
 }
 
+const lockActiveRequirementAttachmentTarget = `-- name: LockActiveRequirementAttachmentTarget :one
+SELECT id FROM requirement WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL AND closed_at IS NULL FOR SHARE
+`
+
+type LockActiveRequirementAttachmentTargetParams struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+}
+
+func (q *Queries) LockActiveRequirementAttachmentTarget(ctx context.Context, arg LockActiveRequirementAttachmentTargetParams) (uuid.UUID, error) {
+	row := q.db.QueryRow(ctx, lockActiveRequirementAttachmentTarget, arg.ID, arg.ProjectID)
+	var id uuid.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const markAttachmentDeleted = `-- name: MarkAttachmentDeleted :one
 UPDATE attachment
 SET deleted_at = now()
 WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_at IS NULL
+  AND (object_type <> 'requirement' OR EXISTS (
+      SELECT 1 FROM requirement r WHERE r.id = attachment.object_id AND r.project_id = attachment.project_id AND r.deleted_at IS NULL AND r.closed_at IS NULL))
   AND (object_type <> 'bug' OR EXISTS (
       SELECT 1 FROM bug b WHERE b.id = attachment.object_id AND b.project_id = attachment.project_id AND b.deleted_at IS NULL))
 RETURNING id, project_id, object_type, object_id, filename, content_type, size_bytes, sha256, uploader_id, deleted_at, created_at, updated_at
@@ -215,7 +235,7 @@ func (q *Queries) MarkAttachmentDeleted(ctx context.Context, arg MarkAttachmentD
 }
 
 const requirementIDInProject = `-- name: RequirementIDInProject :one
-SELECT id FROM requirement WHERE id = $1 AND project_id = $2
+SELECT id FROM requirement WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL
 `
 
 type RequirementIDInProjectParams struct {

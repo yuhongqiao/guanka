@@ -44,11 +44,13 @@ test('bug moves from report through assign, resolve, and close', async ({ page }
   await expect(detail(page, '关闭人')).toContainText(adminName)
 })
 
-test('the toolbar and table head stay put while a long list scrolls', async ({ page }, info) => {
+test('the sticky ledger pager jumps across twelve pages and keeps the filtered address', async ({
+  page,
+}, info) => {
   const code = `${projectCode('b', runId(info.config.metadata))}s`
   await login(page, adminEmail, adminPassword)
   await createProject(page, code, '滚动市集')
-  for (let index = 0; index < 24; index += 1) {
+  for (let index = 0; index < 221; index += 1) {
     const response = await page.request.post(`/api/projects/${code}/bugs`, {
       data: {
         title: `结账少了一分 ${index + 1}`,
@@ -88,10 +90,78 @@ test('the toolbar and table head stay put while a long list scrolls', async ({ p
   await page.mouse.wheel(0, 400)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
 
+  const pager = page.getByTestId('list-pager')
+  const rows = list.locator('tbody tr')
+  const size = pager.getByRole('combobox', { name: '每页条数' })
+  await expect(pager).toBeInViewport({ ratio: 1 })
+  await expect(pager).toContainText('1–20')
+  await expect(pager).toContainText('共 221 条')
+  await page.getByTestId('filter-priority').selectOption('1')
+  await expect(list.locator('th[aria-sort="descending"] button')).toHaveText('创建日期')
+  await list.getByRole('button', { name: '编号', exact: true }).click()
+  await expect(page).toHaveURL(/order=asc/)
+  await expect(rows.first()).toContainText('结账少了一分 1')
+  await rows.first().getByRole('checkbox').check()
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   const bar = await page.locator('.app-toolbar').boundingBox()
   const head = await list.locator('thead').boundingBox()
   expect(bar?.y).toBe(0)
   expect(head).not.toBeNull()
   expect(Math.abs((head?.y ?? 0) - (bar?.height ?? 0))).toBeLessThanOrEqual(2)
+  await expect(rows.last()).toBeInViewport({ ratio: 1 })
+  await pager.getByRole('button', { name: '向后 5 页' }).click()
+  await expect(pager).toContainText('101–120')
+  await expect(pager.locator('[aria-current="page"]')).toHaveText('6')
+  await expect(rows.first()).toContainText('结账少了一分 101')
+  await expect(list.locator('input:checked')).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  for (const width of [1440, 1280]) {
+    await page.setViewportSize({ width, height: 820 })
+    await expect(pager).toBeInViewport({ ratio: 1 })
+    expect(await pager.evaluate((node) => node.getBoundingClientRect().height)).toBeLessThan(64)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    )
+    await page.screenshot({
+      path: info.outputPath('pager-' + width + '.png'),
+      animations: 'disabled',
+    })
+  }
+  await pager.getByRole('button', { name: '第 12 页' }).click()
+  await expect(rows).toHaveCount(1)
+  await expect(pager).toContainText('第 221 条')
+  await expect(pager.getByRole('button', { name: '下一页' })).toBeDisabled()
+  const jump = pager.getByRole('textbox')
+  await jump.fill('9')
+  await jump.press('Enter')
+  await expect(pager).toContainText('161–180')
+  await size.selectOption('50')
+  await expect(pager).toContainText('151–200')
+  await expect(rows).toHaveCount(50)
+  await page.reload()
+  await expect(size).toHaveValue('50')
+  await expect(rows.first()).toContainText('结账少了一分 151')
+  expect(Object.fromEntries(new URL(page.url()).searchParams)).toMatchObject({
+    priority: '1',
+    sort: 'number',
+    order: 'asc',
+    offset: '150',
+    size: '50',
+  })
+  await size.selectOption('100')
+  await expect(rows).toHaveCount(100)
+  await page.getByTestId('filter-severity').selectOption('2')
+  await expect(pager).toContainText('1–100')
+  await expect(rows.first()).toContainText('结账少了一分 1')
+  expect(new URL(page.url()).searchParams.has('offset')).toBe(false)
+  await size.selectOption('20')
+  await expect(rows).toHaveCount(20)
+  expect(new URL(page.url()).searchParams.has('size')).toBe(false)
+
+  const stale = new URL(page.url())
+  stale.searchParams.set('offset', '500')
+  await page.goto(stale.href)
+  await expect(page).toHaveURL(/offset=220/)
+  await expect(rows).toHaveCount(1)
+  await expect(rows.first()).toContainText('结账少了一分 221')
 })

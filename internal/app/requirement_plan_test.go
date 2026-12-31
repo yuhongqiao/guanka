@@ -401,3 +401,74 @@ func TestRequirementPageKeepsPhaseDetailsAndFilteredTotal(t *testing.T) {
 		}
 	}
 }
+
+func TestRequirementLifecyclePreservesLinks(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	svc.SetFiles(t.TempDir(), 1024)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: "订单查询"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file, err := svc.UploadAttachment(ctx, admin, "shop", "requirement", r.ID, "note.txt", "text/plain", strings.NewReader("test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bug, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: "筛选不正确", Requirement: r.Code, Severity: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	change := func(action string, version int) error {
+		return svc.ChangeRequirementLifecycle(ctx, admin, "shop", r.Code, RequirementLifecycleChange{Action: action, RowVersion: version, Confirm: true})
+	}
+	if err = change("close", r.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := svc.GetRequirement(ctx, admin, "shop", r.Code)
+	if err != nil || closed.ClosedAt == "" || closed.Phases[0].Status != r.Phases[0].Status || len(closed.Phases[0].AllowedActions) != 0 {
+		t.Fatal(closed, err)
+	}
+	if _, err = svc.MoveRequirements(ctx, admin, "shop", []string{r.Code}, "", ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("move closed: %v", err)
+	}
+	if board, err := svc.Board(ctx, admin, "shop", "v1.0", false); err != nil || len(board.Requirements) != 0 || board.Gates[0].Total != 0 {
+		t.Fatal(board, err)
+	}
+	if err = change("delete", closed.RowVersion); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err = svc.OpenAttachment(ctx, admin, "shop", file.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if err = change("restore", closed.RowVersion+1); err != nil {
+		t.Fatal(err)
+	}
+	if err = change("reopen", closed.RowVersion+2); err != nil {
+		t.Fatal(err)
+	}
+	if _, data, err := svc.OpenAttachment(ctx, admin, "shop", file.ID); err != nil || string(data) != "test" {
+		t.Fatal(err)
+	}
+	if got, err := svc.GetBug(ctx, admin, "shop", bug.Code); err != nil || got.Requirement != r.Code {
+		t.Fatal(err, got)
+	}
+	if _, err = svc.CreateRequirementTask(ctx, admin, "shop", r.Code, TaskInput{Phase: "requirement", Name: "核对", DoneWhen: "确认"}); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := svc.GetRequirement(ctx, admin, "shop", r.Code)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"close", "delete"} {
+		if err = change(action, fresh.RowVersion); !isCode(err, domain.CodeRequirementBusy) {
+			t.Fatal(action, err)
+		}
+	}
+}

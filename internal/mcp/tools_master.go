@@ -1,7 +1,6 @@
 package mcp
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"strings"
@@ -23,7 +22,7 @@ func registerMasterTools(server *sdkmcp.Server) {
 	}, submitMasterDoc)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "list_baselines",
-		Description: "List the project's baselines, oldest first. Each one records the four master-document version numbers at that time. An AI cannot take a baseline. There is no compare tool. HTTP compare accepts a baseline id or one of these names: an id is tried first, then the name. current is the live page.",
+		Description: "List the project's baselines, oldest first. Each one records the four master-document version numbers at that time. Creating one requires createBaselines. compare_master_docs accepts a baseline id or one of these names: an id is tried first, then the name. current is the live page.",
 	}, listBaselines)
 }
 
@@ -77,20 +76,13 @@ func submitMasterDoc(ctx context.Context, req *sdkmcp.CallToolRequest, in submit
 	}
 	submit := app.MasterSubmit{Kind: in.Kind, Note: in.Note, Requirements: in.Requirements, Body: in.Body}
 	if hasFile {
-		if len(in.File) > (1024<<20)/3*4+16 {
-			return fail(app.ErrTooLarge)
-		}
-		raw, err := base64.StdEncoding.DecodeString(in.File)
-		if err != nil {
-			return fail(&app.ValidationError{Fields: []app.FieldError{{Location: "file", Message: "file must be base64"}}})
-		}
 		submit.Body = ""
-		submit.File = bytes.NewReader(raw)
+		submit.File = base64.NewDecoder(base64.StdEncoding, strings.NewReader(in.File))
 		submit.FileName = in.FileName
 	}
 	view, err := who.svc.SubmitMasterDoc(ctx, who.actor, who.project, submit)
 	if err != nil {
-		return nil, app.MasterDocView{}, done(ctx, req, who, err)
+		return fail(uploadError("file", err))
 	}
 	view.HTML = ""
 	return nil, view, done(ctx, req, who, nil)

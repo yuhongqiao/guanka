@@ -94,6 +94,10 @@ func TestSyncRepoIsLimitedAndGuestCannot(t *testing.T) {
 	if !strings.Contains(doc.Body, "验收标准") {
 		t.Fatalf("get_doc %q", doc.Body)
 	}
+	piece := toolValue[args](t, ctx, devSession, "download_repo_doc", args{"path": "1_需求/REQ-001-收银.md", "offset": 0, "limit": 2})
+	if piece["base64"] != "IyA=" || piece["nextOffset"] != float64(2) {
+		t.Fatalf("mirror byte range: %v", piece)
+	}
 	svc.SetRepoFetcher(func(context.Context, gitsync.Request) (gitsync.Result, error) {
 		return gitsync.Result{}, fmt.Errorf("fatal: Authentication failed for 'https://example.com/shop.git'")
 	})

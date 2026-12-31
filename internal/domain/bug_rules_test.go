@@ -26,6 +26,11 @@ func TestBugRulesAllowAndDeny(t *testing.T) {
 		{"business agent reports", CanReportBug(RoleBusiness, true), ""},
 		{"developer agent reports", CanReportBug(RoleDeveloper, true), ""},
 
+		{"manager confirms", CanConfirmBug(RoleManager, BugActive, false), ""},
+		{"developer confirms", CanConfirmBug(RoleDeveloper, BugActive, false), ""},
+		{"tester cannot confirm for development", CanConfirmBug(RoleTester, BugActive, false), CodeForbidden},
+		{"confirmed already", CanConfirmBug(RoleDeveloper, BugActive, true), CodeStatusNotAllowed},
+		{"resolved cannot confirm", CanConfirmBug(RoleDeveloper, BugResolved, false), CodeStatusNotAllowed},
 		{"edit active", CanEditBug(BugActive), ""},
 		{"edit resolved", CanEditBug(BugResolved), CodeStatusNotAllowed},
 		{"edit closed", CanEditBug(BugClosed), CodeStatusNotAllowed},

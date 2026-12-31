@@ -4,8 +4,10 @@ import (
 	"context"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"guanka/internal/files"
@@ -32,7 +34,8 @@ type Service struct {
 	publicURL     string
 	prototypeURL  string
 	appSecret     string
-	signupFromEnv bool
+	signupFromEnv atomic.Bool
+	inbox         inboxSignals
 }
 
 // New returns a service that uses time.Now. pool stays open for the process.
@@ -56,7 +59,7 @@ func (s *Service) SetPublicURL(raw string) {
 }
 
 // SetSignupFromEnv records ALLOW_SIGNUP. True forces self-service registration on.
-func (s *Service) SetSignupFromEnv(open bool) { s.signupFromEnv = open }
+func (s *Service) SetSignupFromEnv(open bool) { s.signupFromEnv.Store(open) }
 
 // SetPrototype is the separate origin that serves HTML prototypes, plus the
 // secret that signs a short-lived preview address. An empty address disables preview.
@@ -83,6 +86,9 @@ func (s *Service) SetFiles(dir string, maxBytes int64) {
 	s.files = files.Store{Dir: dir, MaxBytes: maxBytes}
 }
 
+// UploadLimit returns the maximum decoded file size in bytes.
+func (s *Service) UploadLimit() int64 { return s.files.MaxBytes }
+
 // SetNow replaces the clock. Tests use it so expiry does not depend on the wall clock.
 func (s *Service) SetNow(now func() time.Time) {
 	if now == nil {
@@ -103,5 +109,17 @@ func (s *Service) Today() time.Time {
 }
 
 func (s *Service) tx(ctx context.Context, constraints map[string]string, fn func(q *storedb.Queries) error) error {
-	return MapDBError(store.InTx(ctx, s.pool, fn), constraints)
+	var changes map[uuid.UUID]bool
+	err := store.InTx(ctx, s.pool, func(q *storedb.Queries) error {
+		defer func() {
+			if pending, ok := s.inbox.pending.LoadAndDelete(q); ok {
+				changes = pending.(map[uuid.UUID]bool)
+			}
+		}()
+		return fn(q)
+	})
+	if err == nil && len(changes) > 0 {
+		s.inbox.publish(changes)
+	}
+	return MapDBError(err, constraints)
 }

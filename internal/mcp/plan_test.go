@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -14,6 +15,8 @@ import (
 func TestPlanTools(t *testing.T) {
 	pool := storetest.Pool(t)
 	svc := app.New(pool)
+	// Keep the clock between M1 and M2 so the board has a next milestone.
+	svc.SetNow(func() time.Time { return time.Date(2026, 12, 10, 12, 0, 0, 0, time.Local) })
 	ctx := context.Background()
 	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
@@ -108,7 +111,7 @@ func TestPlanTools(t *testing.T) {
 		t.Fatalf("after refusal %+v progress %+v", seen.Milestones, seen.Progress)
 	}
 	board := toolValue[app.Board](t, ctx, session, "get_board", map[string]any{"version": "v1.0"})
-	if board.Milestones.Next == nil || board.Milestones.Next.Code == "" {
+	if board.Milestones.Next == nil || board.Milestones.Next.Code != "M2" {
 		t.Fatalf("board %+v", board.Milestones)
 	}
 }

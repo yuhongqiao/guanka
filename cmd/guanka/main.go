@@ -158,7 +158,7 @@ func serve() error {
 	}
 
 	srv := newHTTPServer(net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)), httpapi.New(httpapi.Deps{
-		Service: svc, Config: cfg, Logger: logger,
+		Service: svc, Config: cfg, Logger: logger, Shutdown: ctx.Done(),
 	}))
 	var prototype *http.Server
 	if cfg.PrototypeURL != "" {

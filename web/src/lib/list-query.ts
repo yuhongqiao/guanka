@@ -2,10 +2,21 @@
 
 export const searchWaitMs = 300
 
+export function listPageSize(value: unknown) {
+  return value === '50' || value === '100' ? Number(value) : 20
+}
+
+export function pageNumbers(page: number, pages: number): (number | 'before' | 'after')[] {
+  if (pages <= 7) return Array.from({ length: pages }, (_, i) => i + 1)
+  if (page <= 4) return [1, 2, 3, 4, 5, 'after', pages]
+  if (page >= pages - 3) return [1, 'before', pages - 4, pages - 3, pages - 2, pages - 1, pages]
+  return [1, 'before', page - 1, page, page + 1, 'after', pages]
+}
+
 export function listOffset(value: unknown) {
   const text = typeof value === 'string' ? value : ''
   const n = Number(text)
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
+  return Number.isInteger(n) && n > 0 && n <= 2147483647 ? n : 0
 }
 
 export function nextSort(currentSort: string, currentOrder: string, key: string) {
@@ -31,7 +42,7 @@ export function activeSort(
   return { sort: fallbackSort, order: fallbackOrder }
 }
 
-/** Hide the bar when the list is one page. `pages` is null when the total is unknown. */
+/** Keep the size selector available after switching to a larger page. `pages` is null when the total is unknown. */
 export function pagerState(
   offset: number,
   total: number | null | undefined,
@@ -55,7 +66,7 @@ export function pagerState(
     page,
     pages,
     pageSize: size,
-    visible: pages > 1,
+    visible: pages > 1 || size > 20,
     last: page >= pages,
   }
 }

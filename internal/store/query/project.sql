@@ -83,14 +83,47 @@ JOIN "user" u ON u.id = m.user_id
 WHERE m.project_id = $1 AND m.user_id = $2 AND m.kind = 'human'
   AND m.status = 'active' AND u.status = 'active';
 
--- name: GetActiveAgentMember :one
-SELECT m.id, m.project_id, m.kind, m.user_id, m.agent_id, m.role, m.status, m.created_at, m.updated_at
+-- name: ListActiveAgentMembers :many
+WITH managers AS (
+    SELECT pm.user_id FROM member pm JOIN "user" pu ON pu.id = pm.user_id
+    WHERE pm.project_id = sqlc.arg(project_id) AND pm.status = 'active' AND pm.role = 'manager' AND pu.status = 'active'
+), admins AS NOT MATERIALIZED (
+    SELECT id FROM "user" WHERE status = 'active' AND global_role = 'admin'
+)
+SELECT sqlc.embed(m), a.owner_id,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.account_grantor_id) AS create_users,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.add_grantor_id) AS can_add_members,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.role_grantor_id) AS can_edit_roles,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.remove_grantor_id) AS can_remove_members,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.cancel_grantor_id) AS can_cancel_tasks,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.close_grantor_id) AS can_close_bugs,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.import_bug_grantor_id) AS can_import_bugs,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.edit_project_grantor_id) AS can_edit_project,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.manage_versions_grantor_id) AS can_manage_versions,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.manage_sprints_grantor_id) AS can_manage_sprints,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.edit_environments_grantor_id) AS can_edit_environments,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.add_decisions_grantor_id) AS can_add_decisions,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.create_baselines_grantor_id) AS can_create_baselines,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.manage_milestones_grantor_id) AS can_manage_milestones,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.withdraw_reviews_grantor_id) AS can_withdraw_reviews,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_bugs_grantor_id) AS can_delete_bugs,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.close_requirements_grantor_id) AS can_close_requirements,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_requirements_grantor_id) AS can_delete_requirements,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_bug_modules_grantor_id) AS can_delete_bug_modules,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_attachments_grantor_id) AS can_delete_attachments,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_plan_lines_grantor_id) AS can_delete_plan_lines,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_milestones_grantor_id) AS can_delete_milestones,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.edit_departments_grantor_id) AS can_edit_departments,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.delete_departments_grantor_id) AS can_delete_departments,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.disable_users_grantor_id) AS can_disable_users,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.edit_users_grantor_id) AS can_edit_users
 FROM member m
 JOIN agent a ON a.id = m.agent_id AND a.project_id = m.project_id
 JOIN "user" u ON u.id = a.owner_id
 JOIN member owner_m ON owner_m.project_id = m.project_id
   AND owner_m.user_id = a.owner_id AND owner_m.kind = 'human' AND owner_m.status = 'active'
-WHERE m.project_id = $1 AND m.agent_id = $2 AND m.kind = 'agent'
+WHERE m.project_id = sqlc.arg(project_id) AND m.kind = 'agent'
+  AND (sqlc.narg(agent_id)::uuid IS NULL OR m.agent_id = sqlc.narg(agent_id))
   AND m.status = 'active' AND a.enabled AND u.status = 'active';
 
 -- name: ListProjectMembers :many
@@ -105,7 +138,7 @@ SELECT
     m.created_at,
     m.updated_at,
     coalesce(u.name, ag.name, '')::text AS display_name,
-    coalesce(u.email, '')::text AS email,
+    coalesce(u.email, '')::text AS email, coalesce(u.username, '')::text AS username,
     coalesce(owner.name, '')::text AS owner_name,
     coalesce(u.status, '')::text AS user_status,
     coalesce(ag.enabled, false) AS agent_enabled,
@@ -158,7 +191,7 @@ WHERE p.project_id = $1
 ORDER BY c.position;
 
 -- name: ListPhaseApproverRows :many
-SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase,
+SELECT a.phase_config_id, a.user_id, u.name, u.email, u.username, p.phase,
     m.id AS member_id, m.role
 FROM phase_approver a
 JOIN phase_config p ON p.id = a.phase_config_id

@@ -141,6 +141,15 @@ func (s *Service) ListAgents(ctx context.Context, actor Actor, project string) (
 		if err != nil {
 			return err
 		}
+		active, err := q.ListActiveAgentMembers(ctx, storedb.ListActiveAgentMembersParams{ProjectID: m.Project.ID})
+		if err != nil {
+			return err
+		}
+		live := make(map[uuid.UUID]domain.MemberGrants, len(active))
+		for _, row := range active {
+			agent := membership{Project: m.Project, Member: row.Member, Role: domain.Role(row.Member.Role), Agent: true, AgentGrants: liveGrants(row)}
+			live[row.Member.ID] = agent.effectiveGrants()
+		}
 		items := make([]AIAgent, 0, len(rows))
 		for _, row := range rows {
 			memberID := uuid.Nil
@@ -151,7 +160,33 @@ func (s *Service) ListAgents(ctx context.Context, actor Actor, project string) (
 			if row.Role != nil {
 				role = *row.Role
 			}
+			effective := live[memberID]
 			items = append(items, AIAgent{
+				EffectiveGrants: &effective,
+				Grants: &domain.MemberGrants{
+					CreateUsers: row.CreateUsers, AddMembers: row.CanAddMembers,
+					EditRoles: row.CanEditRoles, RemoveMembers: row.CanRemoveMembers,
+					CancelTasks: row.CanCancelTasks, CloseBugs: row.CanCloseBugs, ImportBugs: row.CanImportBugs,
+					EditProject:        row.CanEditProject,
+					ManageVersions:     row.CanManageVersions,
+					ManageSprints:      row.CanManageSprints,
+					EditEnvironments:   row.CanEditEnvironments,
+					AddDecisions:       row.CanAddDecisions,
+					CreateBaselines:    row.CanCreateBaselines,
+					ManageMilestones:   row.CanManageMilestones,
+					WithdrawReviews:    row.CanWithdrawReviews,
+					CloseRequirements:  row.CanCloseRequirements,
+					DeleteRequirements: row.CanDeleteRequirements,
+					DeleteBugs:         row.CanDeleteBugs,
+					DeleteBugModules:   row.CanDeleteBugModules,
+					DeleteAttachments:  row.CanDeleteAttachments,
+					DeletePlanLines:    row.CanDeletePlanLines,
+					DeleteMilestones:   row.CanDeleteMilestones,
+					EditDepartments:    row.CanEditDepartments,
+					DeleteDepartments:  row.CanDeleteDepartments,
+					DisableUsers:       row.CanDisableUsers,
+					EditUsers:          row.CanEditUsers,
+				},
 				ID: row.ID, Name: row.Name, Kind: row.Kind, Role: role, Enabled: row.Enabled,
 				OwnerName: row.OwnerName, LastUsedAt: row.LastUsedAt, MemberID: memberID,
 			})
@@ -170,6 +205,9 @@ func (s *Service) RevokeAgent(ctx context.Context, actor Actor, project string, 
 			return err
 		}
 		if err := m.can(domain.ActionManage, false); err != nil {
+			return err
+		}
+		if _, err = q.LockProject(ctx, m.Project.ID); err != nil {
 			return err
 		}
 		agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: agentID, ProjectID: m.Project.ID})
@@ -204,27 +242,14 @@ func (s *Service) AuthenticateAgent(ctx context.Context, token string) (Actor, s
 	if !s.mcpLimit.allow(hex.EncodeToString(sum[:])) {
 		return Actor{}, "", ErrRateLimited
 	}
-	var actor Actor
-	var code string
-	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		row, err := q.GetAgentByToken(ctx, sum[:])
-		if errors.Is(err, pgx.ErrNoRows) || err == nil && !row.Enabled {
-			return ErrUnauthenticated
-		}
-		if err != nil {
-			return err
-		}
-		if _, err := q.GetActiveAgentMember(ctx, storedb.GetActiveAgentMemberParams{ProjectID: row.ProjectID, AgentID: &row.ID}); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return ErrUnauthenticated
-			}
-			return err
-		}
-		actor = Agent(row.ID, row.OwnerID, SourceMCP)
-		code = row.ProjectCode
-		return nil
-	})
-	return actor, code, err
+	row, err := storedb.New(s.pool).GetAgentByToken(ctx, sum[:])
+	if errors.Is(err, pgx.ErrNoRows) {
+		return Actor{}, "", ErrUnauthenticated
+	}
+	if err != nil {
+		return Actor{}, "", err
+	}
+	return Agent(row.ID, row.OwnerID, SourceMCP), row.ProjectCode, nil
 }
 
 // NoteAgentUse records that a token was used, at most once a minute.

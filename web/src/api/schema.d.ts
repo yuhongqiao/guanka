@@ -384,10 +384,59 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Workbench: my tasks, bugs, reviews, cases, blockers, agent tasks, and tasks I can claim */
+        /** Workbench: my handoffs, tasks, bugs, reviews, cases, blockers, agent tasks, and tasks I can claim */
         get: operations["my-desk"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["notifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server-sent refresh signals for the signed-in user */
+        get: operations["notification-events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["read-notifications"];
         delete?: never;
         options?: never;
         head?: never;
@@ -473,6 +522,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/agents/{agentId}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["set-agent-grants"];
         trace?: never;
     };
     "/api/projects/{project}/agents/{agentId}/revoke": {
@@ -621,6 +686,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/bug-batches/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["close-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bug-batches/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reactivate-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/bug-batches/resolve": {
         parameters: {
             query?: never;
@@ -635,6 +732,54 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bug-batches/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["update-bugs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bug-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["list-bug-modules"];
+        put?: never;
+        post: operations["create-bug-module"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bug-modules/{module}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["delete-bug-module"];
+        options?: never;
+        head?: never;
+        patch: operations["rename-bug-module"];
         trace?: never;
     };
     "/api/projects/{project}/bugs": {
@@ -711,6 +856,54 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["close-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["convert-bug"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/bugs/{bug}/copy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["copy-bug"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1186,6 +1379,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/members/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["commit-member-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members/initial-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["issue-initial-passwords"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview-member-import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members/requests/{requestId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["decide-member-change"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/members/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get-member-setup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/members/{memberId}": {
         parameters: {
             query?: never;
@@ -1594,6 +1867,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project}/requirements/handoff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["handoff-requirements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{project}/requirements/start-next": {
         parameters: {
             query?: never;
@@ -1625,6 +1914,38 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["update-requirement"];
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/business-confirmation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["confirm-requirement-business"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["change-requirement-lifecycle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/projects/{project}/requirements/{req}/move": {
@@ -1669,6 +1990,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["start-phase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{project}/requirements/{req}/quick-phase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["quick-requirement-phase"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2407,7 +2744,9 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         AIAgent: {
+            effectiveGrants?: components["schemas"]["MemberGrants"];
             enabled: boolean;
+            grants?: components["schemas"]["MemberGrants"];
             id: string;
             kind: string;
             /** Format: date-time */
@@ -2458,6 +2797,7 @@ export interface components {
             conclusion?: string;
             /** Format: int64 */
             count?: number;
+            fixedVersion?: string;
             ok?: boolean;
             phase?: string;
             reason?: string;
@@ -2473,8 +2813,9 @@ export interface components {
             summary: string;
         };
         "Add-memberRequest": {
-            email: string;
+            email?: string;
             role: string;
+            username?: string;
         };
         "Add-run-casesRequest": {
             cases?: string[];
@@ -2506,6 +2847,7 @@ export interface components {
             allowSignup: boolean;
             oidcButtonText: string;
             oidcEnabled: boolean;
+            signupEmailRequired?: boolean;
             systemName: string;
         };
         "Backfill-phasesRequest": {
@@ -2545,6 +2887,7 @@ export interface components {
             /** Format: int64 */
             line: number;
             ok: boolean;
+            username?: string;
         };
         Blocker: {
             dependencyAgreedOn?: string;
@@ -2642,6 +2985,7 @@ export interface components {
         "BodyStruct { Sent bool \"json:\\\"sent\\\"\" }Body": {
             sent: boolean;
         };
+        "BodyStruct {}Body": Record<string, never>;
         Bug: {
             /** Format: int64 */
             activations: number;
@@ -2653,17 +2997,30 @@ export interface components {
             /** Format: int64 */
             attachmentCount?: number;
             closedAt?: string;
+            closerKind?: string;
             closerName?: string;
+            closerOwner?: string;
             code: string;
+            confirmedAt?: string;
+            confirmerName?: string;
+            convertedRequirement?: string;
             createdAt: string;
             dueOn?: string;
             duplicateOf?: string;
+            externalId?: string;
+            fixedVersion?: string;
             id: string;
             imageIds?: string[];
+            importSource?: string;
             kind: string;
             latestComment?: string;
+            moduleId?: string;
+            moduleName?: string;
             /** Format: int64 */
             priority: number;
+            releaseEnvironments?: components["schemas"]["BugEnvironment"][];
+            releaseHistory?: components["schemas"]["Deployment"][];
+            releaseStatus?: string;
             reporterId?: string;
             reporterKind: string;
             reporterName?: string;
@@ -2698,6 +3055,8 @@ export interface components {
             agentId?: string;
             dueOn?: string;
             kind?: string;
+            /** @description Module UUID. Omit to keep, empty string to clear. */
+            moduleId?: string;
             /** Format: int64 */
             priority?: number;
             requirement?: string;
@@ -2711,13 +3070,38 @@ export interface components {
             userId?: string;
             version?: string;
         };
+        BugChange: {
+            code: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
         BugChangeBody: {
             code: string;
             /** Format: int64 */
             rowVersion: number;
         };
+        BugEnvironment: {
+            deployedAt: string;
+            id: string;
+            name: string;
+            purpose: string;
+        };
+        BugModule: {
+            id: string;
+            name: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        BugModules: {
+            canCreate: boolean;
+            canDelete: boolean;
+            canManage: boolean;
+            canRename: boolean;
+            items: components["schemas"]["BugModule"][];
+        };
         BugResolveBody: {
             duplicateOf?: string;
+            fixedVersion?: string;
             resolution: string;
             /** Format: int64 */
             rowVersion: number;
@@ -2769,6 +3153,17 @@ export interface components {
             oldPassword: string;
             password: string;
         };
+        ChangeRequest: {
+            agent: string;
+            currentRole: string;
+            disable: boolean;
+            email: string;
+            id: string;
+            name: string;
+            role: string;
+            stale: boolean;
+            username?: string;
+        };
         Check: {
             result: string;
             text: string;
@@ -2776,6 +3171,9 @@ export interface components {
         "Close-bugRequest": {
             /** Format: int64 */
             rowVersion: number;
+        };
+        "Close-bugsRequest": {
+            items: components["schemas"]["BugChangeBody"][];
         };
         "Close-sprintRequest": {
             move?: string;
@@ -2791,9 +3189,20 @@ export interface components {
             id: string;
             ownerName?: string;
         };
+        "Commit-member-importRequest": {
+            previewId: string;
+        };
         "Complete-taskRequest": {
             /** @description 测试命令和结果、提交号 */
             evidence: string;
+        };
+        "Confirm-bugRequest": {
+            /** Format: int64 */
+            rowVersion: number;
+        };
+        "Confirm-requirement-businessRequest": {
+            /** Format: int64 */
+            rowVersion: number;
         };
         CoverageRow: {
             /** Format: int64 */
@@ -2819,6 +3228,9 @@ export interface components {
             ownerId?: string;
             /** @description Project role. Defaults to developer. */
             role?: string;
+        };
+        "Create-bug-moduleRequest": {
+            name: string;
         };
         "Create-departmentRequest": {
             leaderId?: string;
@@ -2852,13 +3264,14 @@ export interface components {
         };
         "Create-userRequest": {
             departmentId?: string;
-            email: string;
+            email?: string;
             globalRole?: string;
             isAdmin?: boolean;
             jobTitle?: string;
             name: string;
             password: string;
             phone?: string;
+            username?: string;
         };
         CreateRequirementBody: {
             acceptance?: string;
@@ -2872,8 +3285,12 @@ export interface components {
             confirmedBy?: string;
             /** @description http(s) URL or a relative path. Omit to use a suggested path. */
             docPath?: string;
+            /** @description Expected completion YYYY-MM-DD, empty clears it. */
+            dueOn?: string;
             /** @description change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides. */
             join?: string;
+            /** @description Project module UUID, empty clears it. */
+            moduleId?: string;
             /** @description Short name */
             name: string;
             /** @description Owner user id. Omit for none. */
@@ -2892,6 +3309,7 @@ export interface components {
             source?: string;
             /** Format: double */
             storyPoints?: number;
+            team?: components["schemas"]["TeamInput"];
             /** @description Version code. Omit to use the default open version. Ignored when pool is true. */
             version?: string;
         };
@@ -2964,6 +3382,9 @@ export interface components {
         CsvFile: {
             body: string;
             filename: string;
+        };
+        "Decide-member-changeRequest": {
+            approve: boolean;
         };
         Decision: {
             decidedBy: string;
@@ -3093,6 +3514,7 @@ export interface components {
             jobTitle?: string;
             name: string;
             status: string;
+            username?: string;
         };
         Dependency: {
             agreedOn?: string;
@@ -3191,6 +3613,7 @@ export interface components {
             actorKind: string;
             actorName?: string;
             actorOwner?: string;
+            bugs?: string[];
             commit: string;
             deployedAt: string;
             environment: string;
@@ -3203,13 +3626,15 @@ export interface components {
             version?: string;
         };
         DeploymentBody: {
-            /** @description Commit id or package name. */
-            commit: string;
+            /** @description Fixed bugs with current row versions. Without explicit requirements, records fixes only and leaves the live build unchanged. */
+            bugs?: components["schemas"]["BugChange"][];
+            /** @description Commit or package. Optional for bug-only records. */
+            commit?: string;
             /** @description When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now. */
             deployedAt?: string;
             environmentId: string;
             note?: string;
-            /** @description Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none. */
+            /** @description Requirement codes. Omit with bugs to record only those fixes. Omit without bugs to include testing-passed requirements on production or development-passed requirements otherwise. An empty list includes none. */
             requirements?: string[];
             /** @description success, failed, or rolled_back. */
             result: string;
@@ -3219,6 +3644,11 @@ export interface components {
         DeploymentRequirement: {
             code: string;
             name: string;
+        };
+        DeriveBugBody: {
+            /** Format: int64 */
+            rowVersion: number;
+            title: string;
         };
         Desk: {
             activity: components["schemas"]["Activity"][];
@@ -3237,6 +3667,8 @@ export interface components {
             cases: number;
             /** Format: int64 */
             claimable: number;
+            /** Format: int64 */
+            handoffs: number;
             /** Format: int64 */
             reviews: number;
             /** Format: int64 */
@@ -3399,12 +3831,84 @@ export interface components {
             /** @description Replaces grants. Empty leaves only the project manager. Duplicates are ignored. */
             userIds: string[];
         };
+        GrantPatch: {
+            addDecisions?: boolean;
+            addMembers?: boolean;
+            cancelTasks?: boolean;
+            closeBugs?: boolean;
+            closeRequirements?: boolean;
+            createBaselines?: boolean;
+            createUsers?: boolean;
+            deleteAttachments?: boolean;
+            deleteBugModules?: boolean;
+            deleteBugs?: boolean;
+            deleteDepartments?: boolean;
+            deleteMilestones?: boolean;
+            deletePlanLines?: boolean;
+            deleteRequirements?: boolean;
+            disableUsers?: boolean;
+            editDepartments?: boolean;
+            editEnvironments?: boolean;
+            editProject?: boolean;
+            editRoles?: boolean;
+            editUsers?: boolean;
+            importBugs?: boolean;
+            manageMilestones?: boolean;
+            manageSprints?: boolean;
+            manageVersions?: boolean;
+            removeMembers?: boolean;
+            withdrawReviews?: boolean;
+        };
+        HandoffInput: {
+            /** @enum {string} */
+            action: "assign" | "submit" | "start" | "return" | "pass" | "accept";
+            environment?: string;
+            items: components["schemas"]["HandoffTarget"][];
+            note?: string;
+            team?: components["schemas"]["TeamInput"];
+        };
+        HandoffTarget: {
+            code: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
         HealthBody: {
             /**
              * @description Always ok while the server is up
              * @enum {string}
              */
             status: "ok";
+        };
+        ImportLine: {
+            action: string;
+            currentRole?: string;
+            department?: string;
+            email?: string;
+            /** Format: int64 */
+            line: number;
+            name?: string;
+            role?: string;
+            username?: string;
+        };
+        Inbox: {
+            items: components["schemas"]["Notification"][];
+            more: boolean;
+            /** Format: int64 */
+            unread: number;
+        };
+        InitialAccount: {
+            email: string;
+            id: string;
+            name: string;
+            username?: string;
+        };
+        InitialPassword: {
+            email: string;
+            password: string;
+            username?: string;
+        };
+        "Issue-initial-passwordsRequest": {
+            ids: string[];
         };
         Item: {
             /** @description Why this phase counts as passed. At most 500 characters. */
@@ -3441,8 +3945,9 @@ export interface components {
             spentOn?: string;
         };
         LoginRequest: {
-            email: string;
+            email?: string;
             password: string;
+            username?: string;
         };
         LookupHit: {
             code: string;
@@ -3555,6 +4060,52 @@ export interface components {
             role: string;
             status: string;
             userId?: string;
+            username?: string;
+        };
+        MemberChange: {
+            requestId?: string;
+            settings?: string;
+            status: string;
+        };
+        MemberGrants: {
+            addDecisions: boolean;
+            addMembers: boolean;
+            cancelTasks: boolean;
+            closeBugs: boolean;
+            closeRequirements: boolean;
+            createBaselines: boolean;
+            createUsers: boolean;
+            deleteAttachments: boolean;
+            deleteBugModules: boolean;
+            deleteBugs: boolean;
+            deleteDepartments: boolean;
+            deleteMilestones: boolean;
+            deletePlanLines: boolean;
+            deleteRequirements: boolean;
+            disableUsers: boolean;
+            editDepartments: boolean;
+            editEnvironments: boolean;
+            editProject: boolean;
+            editRoles: boolean;
+            editUsers: boolean;
+            importBugs: boolean;
+            manageMilestones: boolean;
+            manageSprints: boolean;
+            manageVersions: boolean;
+            removeMembers: boolean;
+            withdrawReviews: boolean;
+        };
+        MemberImport: {
+            committed: boolean;
+            /** Format: int64 */
+            count: number;
+            handoff?: string;
+            items: components["schemas"]["ImportLine"][];
+            previewId?: string;
+        };
+        MemberSetup: {
+            initial: components["schemas"]["InitialAccount"][];
+            requests: components["schemas"]["ChangeRequest"][];
         };
         Methodology: {
             digestAt: string;
@@ -3621,6 +4172,16 @@ export interface components {
             reason?: string;
             /** @description Target version. Omit or leave empty to move back to the backlog. */
             version?: string;
+        };
+        Notification: {
+            /** Format: date-time */
+            createdAt: string;
+            event: string;
+            id: string;
+            link: string;
+            project: string;
+            read: boolean;
+            title: string;
         };
         OIDCInput: {
             autoCreate: boolean;
@@ -3807,6 +4368,10 @@ export interface components {
             confirmedBy?: string;
             /** @description New document path. An empty string restores the suggested path. Omit to leave it unchanged. */
             docPath?: string;
+            /** @description Expected completion YYYY-MM-DD, empty clears it. */
+            dueOn?: string;
+            /** @description Project module UUID, empty clears it. */
+            moduleId?: string;
             /** @description New name. Omit to leave it unchanged. */
             name?: string;
             /** @description New owner user id. An empty string clears the owner. Omit to leave it unchanged. */
@@ -3818,6 +4383,11 @@ export interface components {
             raisedBy?: string;
             related?: string;
             relation?: string;
+            /**
+             * Format: int64
+             * @description Reject stale edits if supplied.
+             */
+            rowVersion?: number;
             source?: string;
             /** Format: double */
             storyPoints?: number;
@@ -3899,6 +4469,7 @@ export interface components {
         };
         PlanChange: {
             action?: string;
+            archiveChange?: boolean;
             changedBy: string;
             createdAt: string;
             fromKind?: string;
@@ -4031,6 +4602,11 @@ export interface components {
         "Preview-docRequest": {
             text: string;
         };
+        "Preview-member-importRequest": {
+            /** @enum {string} */
+            defaultRole: "developer" | "tester" | "product" | "business" | "guest";
+            text: string;
+        };
         Project: {
             allowedActions: string[];
             code: string;
@@ -4063,6 +4639,19 @@ export interface components {
         "Put-settings-gatesRequest": {
             phases: components["schemas"]["GatePhase"][];
         };
+        QuickPhaseInput: {
+            environment?: string;
+            note?: string;
+            /** @description Phase row versions in the order returned on the requirement. */
+            phaseVersions: number[];
+            reason: string;
+            /** Format: int64 */
+            rowVersion: number;
+            /** @enum {string} */
+            target: "development" | "testing";
+            team?: components["schemas"]["TeamInput"];
+            version: string;
+        };
         "Rank-requirementRequest": {
             /** Format: int64 */
             index: number;
@@ -4080,19 +4669,33 @@ export interface components {
             /** Format: int64 */
             rowVersion: number;
         };
+        "Reactivate-bugsRequest": {
+            items: components["schemas"]["BugChangeBody"][];
+            reason: string;
+        };
+        "Read-notificationsRequest": {
+            /** @description Notification UUID or all. */
+            id: string;
+        };
         "Record-run-resultsRequest": {
             items: components["schemas"]["ResultBody"][];
         };
-        RegisterRequest: {
-            email: string;
+        RegistrationInput: {
+            email?: string;
             name: string;
             password: string;
+            username?: string;
         };
         Rejection: {
             comments: string[];
             date: string;
             phase: string;
             reviewId: string;
+        };
+        "Rename-bug-moduleRequest": {
+            name: string;
+            /** Format: int64 */
+            rowVersion: number;
         };
         RepoBody: {
             /** @description Branch to fetch. Defaults to main. */
@@ -4221,33 +4824,55 @@ export interface components {
         Requirement: {
             acceptance: string;
             affectedDocs: string[];
+            allowedActions: string[];
             appendReason?: string;
             appended: boolean;
             appendedAt?: string;
+            archivedAfterGate?: boolean;
             body: string;
             bodyHtml: string;
             bodyLocked: boolean;
             bugs?: components["schemas"]["RequirementBugs"];
+            businessConfirmedAt?: string;
+            businessConfirmedBy?: string;
+            changeSource?: string;
             children: components["schemas"]["RequirementLink"][];
+            closedAt?: string;
             code: string;
             confirmVia: string;
             confirmedAt?: string;
             confirmedBy: string;
             createdAt: string;
             currentPhase: string;
+            deletedAt?: string;
             dependencies?: components["schemas"]["DependencyRef"][];
             deployments?: components["schemas"]["RequirementDeployment"][];
+            developerId?: string;
             docPath: string;
+            dueOn?: string;
+            handoff?: string;
+            handoffActions?: string[];
+            handoffNote?: string;
             id: string;
+            moduleId?: string;
+            moduleName?: string;
             name: string;
+            noAcceptance?: boolean;
             ownerId?: string;
             phases: components["schemas"]["PhaseState"][];
             placementNote?: string;
             priority: string;
+            productId?: string;
+            quickBlocked?: string;
+            quickTarget?: string;
             raisedBy: string;
+            registeredBy?: string;
+            registeredKind?: string;
             related?: string;
             relation?: string;
             revisions: components["schemas"]["RequirementRevision"][];
+            /** Format: int64 */
+            rowVersion: number;
             /** Format: int64 */
             sortOrder: number;
             source: string;
@@ -4255,6 +4880,8 @@ export interface components {
             storyPoints?: number;
             /** Format: int64 */
             taskCount: number;
+            testEnvironment?: string;
+            testerId?: string;
             updatedAt: string;
             version: string;
         };
@@ -4269,6 +4896,16 @@ export interface components {
             deployedAt: string;
             environment: string;
         };
+        RequirementLifecycleChange: {
+            /** @enum {string} */
+            action: "close" | "reopen" | "delete" | "restore";
+            /** @description Explicit confirmation required to move to trash. */
+            confirm?: boolean;
+            /** @description Required for changes to approved version scope. */
+            reason?: string;
+            /** Format: int64 */
+            rowVersion: number;
+        };
         RequirementLink: {
             code: string;
             name: string;
@@ -4282,6 +4919,7 @@ export interface components {
         };
         "Resolve-bugsRequest": {
             duplicateOf?: string;
+            fixedVersion?: string;
             items: components["schemas"]["BugChangeBody"][];
             resolution: string;
         };
@@ -4299,6 +4937,11 @@ export interface components {
              * @description Required when fileBug is true. 1 to 4. Levels 1 and 2 block the testing gate.
              */
             severity?: number;
+        };
+        Retest: {
+            change?: string;
+            regression?: string[];
+            waiting?: string[];
         };
         RevealedCredential: {
             file?: string;
@@ -4391,6 +5034,7 @@ export interface components {
             precondition?: string;
             requirement: string;
             result: string;
+            retest?: components["schemas"]["Retest"];
             steps: components["schemas"]["CaseStep"][];
             title: string;
         };
@@ -4618,6 +5262,11 @@ export interface components {
             /** @description YYYY-MM-DD. A start requires a due date. Empty clears it. */
             startsOn?: string;
         };
+        TeamInput: {
+            developerId?: string;
+            productId?: string;
+            testerId?: string;
+        };
         TemplateItem: {
             directory: string;
             id: string;
@@ -4638,6 +5287,7 @@ export interface components {
             /** Format: int64 */
             priority: number;
             requirement: string;
+            retest?: components["schemas"]["Retest"];
             /** Format: int64 */
             rowVersion: number;
             runResult?: string;
@@ -4730,6 +5380,12 @@ export interface components {
             /** Format: int64 */
             rowVersion: number;
         };
+        "Update-bugsRequest": {
+            items: components["schemas"]["BugChangeBody"][];
+            moduleId?: string;
+            /** Format: int64 */
+            priority?: number;
+        };
         "Update-departmentRequest": {
             leaderId?: string;
             name: string;
@@ -4805,6 +5461,7 @@ export interface components {
             name: string;
             phone?: string;
             status: string;
+            username?: string;
         };
         Version: {
             activeSprints?: components["schemas"]["ActiveSprint"][];
@@ -5531,7 +6188,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RegisterRequest"];
+                "application/json": components["schemas"]["RegistrationInput"];
             };
         };
         responses: {
@@ -5867,7 +6524,7 @@ export interface operations {
     "my-desk": {
         parameters: {
             query?: {
-                /** @description tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks. */
+                /** @description handoffs, tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks. */
                 kind?: string;
                 /** @description current limits tasks to the active sprint. Claimable tasks are always the active sprint. */
                 sprint?: string;
@@ -5885,6 +6542,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Desk"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    notifications: {
+        parameters: {
+            query?: {
+                unread?: boolean;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Inbox"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "notification-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "read-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Read-notificationsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BodyStruct {}Body"];
                 };
             };
             /** @description Error */
@@ -6168,6 +6918,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreatedAgent"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "set-agent-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                agentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GrantPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberGrants"];
                 };
             };
             /** @description Error */
@@ -6590,6 +7376,76 @@ export interface operations {
             };
         };
     };
+    "close-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Close-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "reactivate-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reactivate-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "resolve-bugs": {
         parameters: {
             query?: never;
@@ -6625,9 +7481,189 @@ export interface operations {
             };
         };
     };
+    "update-bugs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Update-bugsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageBug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "list-bug-modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugModules"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "create-bug-module": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Create-bug-moduleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugModule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "delete-bug-module": {
+        parameters: {
+            query: {
+                rowVersion: number;
+            };
+            header?: never;
+            path: {
+                project: string;
+                module: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "rename-bug-module": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                module: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Rename-bug-moduleRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BugModule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "list-bugs": {
         parameters: {
             query?: {
+                /** @description published, unpublished, unnecessary, waiting, verifiable or preproduction */
+                release?: string;
+                /** @description Environment UUID. Limits availability checks to this environment. */
+                releaseEnvironment?: string;
+                /** @description Member UUID or me */
+                resolver?: string;
+                fixedVersion?: string;
+                /** @description pending or confirmed, active bugs only */
+                confirmation?: string;
+                /** @description Module UUID or none for unclassified */
+                moduleId?: string;
                 search?: string;
                 status?: string;
                 severity?: string;
@@ -6637,7 +7673,9 @@ export interface operations {
                 reporter?: string;
                 version?: string;
                 requirement?: string;
+                /** @description created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group. */
                 sort?: string;
+                /** @description asc or desc (default) */
                 order?: string;
                 open?: string;
                 ledger?: boolean;
@@ -6712,6 +7750,17 @@ export interface operations {
     "export-bugs": {
         parameters: {
             query?: {
+                /** @description published, unpublished, unnecessary, waiting, verifiable or preproduction */
+                release?: string;
+                /** @description Environment UUID. Limits availability checks to this environment. */
+                releaseEnvironment?: string;
+                /** @description Member UUID or me */
+                resolver?: string;
+                fixedVersion?: string;
+                /** @description pending or confirmed, active bugs only */
+                confirmation?: string;
+                /** @description Module UUID or none for unclassified */
+                moduleId?: string;
                 search?: string;
                 status?: string;
                 severity?: string;
@@ -6721,7 +7770,9 @@ export interface operations {
                 reporter?: string;
                 version?: string;
                 requirement?: string;
+                /** @description created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group. */
                 sort?: string;
+                /** @description asc or desc (default) */
                 order?: string;
                 open?: string;
                 ledger?: boolean;
@@ -6929,6 +7980,114 @@ export interface operations {
             };
         };
     };
+    "confirm-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Confirm-bugRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "convert-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeriveBugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "copy-bug": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                bug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeriveBugBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Bug"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "reactivate-bug": {
         parameters: {
             query?: never;
@@ -7079,6 +8238,7 @@ export interface operations {
                 sort?: string;
                 order?: string;
                 run?: string;
+                retest?: string;
                 pending?: string;
                 limit?: string;
                 offset?: string;
@@ -8379,6 +9539,179 @@ export interface operations {
             };
         };
     };
+    "commit-member-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Commit-member-importRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberImport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "issue-initial-passwords": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Issue-initial-passwordsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InitialPassword"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "preview-member-import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Preview-member-importRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberImport"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "decide-member-change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Decide-member-changeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberChange"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "get-member-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MemberSetup"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "update-member": {
         parameters: {
             query?: never;
@@ -9151,13 +10484,23 @@ export interface operations {
             query?: {
                 version?: string;
                 pool?: boolean;
+                /** @description Current phase: not_started, in_progress, pending_review, blocked or done. */
+                status?: string;
+                /** @description open (default), closed or trash. Trash requires deletion access. */
+                state?: string;
                 /** @description List fields, phases and bug counts only; excludes body and acceptance text. */
                 overview?: boolean;
                 phase?: string;
                 priority?: string;
                 q?: string;
                 ownerId?: string;
+                handoff?: "pending" | "testing" | "returned" | "retest" | "verified" | "accepted";
+                participantId?: string;
+                /** @description Module UUID or none for unclassified. */
+                moduleId?: string;
+                /** @description code, name, priority, created or updated. Omit for planning order. */
                 sort?: string;
+                /** @description asc or desc. Defaults to desc for created, asc otherwise. */
                 order?: string;
                 limit?: string;
                 offset?: string;
@@ -9230,10 +10573,22 @@ export interface operations {
             query?: {
                 version?: string;
                 pool?: boolean;
+                /** @description Current phase: not_started, in_progress, pending_review, blocked or done. */
+                status?: string;
+                /** @description open (default), closed or trash. Trash requires deletion access. */
+                state?: string;
                 phase?: string;
                 priority?: string;
                 q?: string;
                 ownerId?: string;
+                handoff?: "pending" | "testing" | "returned" | "retest" | "verified" | "accepted";
+                participantId?: string;
+                /** @description Module UUID or none for unclassified. */
+                moduleId?: string;
+                /** @description code, name, priority, created or updated. Omit for planning order. */
+                sort?: string;
+                /** @description asc or desc. Defaults to desc for created, asc otherwise. */
+                order?: string;
             };
             header?: never;
             path: {
@@ -9286,6 +10641,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["PageRequirement"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "handoff-requirements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HandoffInput"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
@@ -9401,6 +10789,76 @@ export interface operations {
             };
         };
     };
+    "confirm-requirement-business": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Confirm-requirement-businessRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "change-requirement-lifecycle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequirementLifecycleChange"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     "move-requirement": {
         parameters: {
             query?: never;
@@ -9488,6 +10946,42 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["PhaseChangeBody"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Requirement"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    "quick-requirement-phase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project: string;
+                req: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickPhaseInput"];
             };
         };
         responses: {

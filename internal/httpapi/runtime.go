@@ -18,9 +18,10 @@ type currentUserKey struct{}
 // Deps is everything an HTTP module needs. `guanka openapi` passes the zero value
 // and does not open a database.
 type Deps struct {
-	Service *app.Service
-	Config  config.Config
-	Logger  *slog.Logger
+	Shutdown <-chan struct{}
+	Service  *app.Service
+	Config   config.Config
+	Logger   *slog.Logger
 }
 
 func (d Deps) service() (*app.Service, error) {

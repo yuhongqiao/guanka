@@ -1,6 +1,9 @@
 package domain
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // JoinChange adds a requirement to a version that has already passed the requirement gate.
 // JoinNew keeps it out of that version: the backlog, or a version that has not passed the gate.
@@ -202,9 +205,63 @@ func ParseRequirementRelation(value string) (RequirementRelation, bool) {
 // RequirementSource is where a requirement was raised. Empty means not filled in.
 func RequirementSourceOK(value string) bool {
 	switch value {
-	case "", "contract", "meeting", "chat", "email", "verbal", "other", "import":
+	case "", "contract", "meeting", "chat", "email", "verbal", "other", "import", "internal", "customer", "testing", "wechat":
 		return true
 	default:
 		return false
 	}
+}
+
+// Business confirmation is personal and never advances a phase.
+func CanConfirmRequirement(agent bool) *Violation {
+	if agent {
+		return &Violation{Code: CodeForbidden, Message: "only a person can confirm the business requirement"}
+	}
+	return nil
+}
+
+// RequirementActions keeps trash independent of closure so restore never reopens a closed item.
+func RequirementActions(closed, deleted, canClose, canDelete bool) []string {
+	actions := []string{}
+	if deleted {
+		if canDelete {
+			actions = append(actions, "restore")
+		}
+		return actions
+	}
+	if canClose {
+		if closed {
+			actions = append(actions, "reopen")
+		} else {
+			actions = append(actions, "close")
+		}
+	}
+	if canDelete {
+		actions = append(actions, "delete")
+	}
+	return actions
+}
+
+// RestoreExemptions preserves prior exclusions without removing completed work from the gate totals.
+func RestoreExemptions(previous []string, gates map[Phase]Status, statuses []Status) []string {
+	exempt := slices.Clone(previous)
+	for i, phase := range phases {
+		if gates[phase] == StatusPassed && statuses[i] != StatusPassed && statuses[i] != StatusSkipped && !slices.Contains(exempt, string(phase)) {
+			exempt = append(exempt, string(phase))
+		}
+	}
+	return exempt
+}
+
+// CanArchiveRequirement protects outstanding work without changing any phase.
+func CanArchiveRequirement(phases []Status, unfinished bool) *Violation {
+	for _, status := range phases {
+		if status == StatusPendingReview || status == StatusBlocked {
+			unfinished = true
+		}
+	}
+	if unfinished {
+		return &Violation{Code: CodeRequirementBusy, Message: "finish or cancel outstanding tasks, resolve blockers and settle pending reviews first"}
+	}
+	return nil
 }

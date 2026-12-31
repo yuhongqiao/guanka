@@ -26,16 +26,53 @@ type Activity struct {
 }
 
 type Agent struct {
-	ID         uuid.UUID
-	ProjectID  uuid.UUID
-	Name       string
-	Kind       string
-	OwnerID    uuid.UUID
-	TokenHash  []byte
-	LastUsedAt *time.Time
-	Enabled    bool
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	ID                          uuid.UUID
+	ProjectID                   uuid.UUID
+	Name                        string
+	Kind                        string
+	OwnerID                     uuid.UUID
+	TokenHash                   []byte
+	LastUsedAt                  *time.Time
+	Enabled                     bool
+	CreatedAt                   time.Time
+	UpdatedAt                   time.Time
+	AccountGrantorID            *uuid.UUID
+	AddGrantorID                *uuid.UUID
+	RoleGrantorID               *uuid.UUID
+	RemoveGrantorID             *uuid.UUID
+	CancelGrantorID             *uuid.UUID
+	CloseGrantorID              *uuid.UUID
+	ImportBugGrantorID          *uuid.UUID
+	EditProjectGrantorID        *uuid.UUID
+	ManageVersionsGrantorID     *uuid.UUID
+	ManageSprintsGrantorID      *uuid.UUID
+	EditEnvironmentsGrantorID   *uuid.UUID
+	AddDecisionsGrantorID       *uuid.UUID
+	CreateBaselinesGrantorID    *uuid.UUID
+	ManageMilestonesGrantorID   *uuid.UUID
+	WithdrawReviewsGrantorID    *uuid.UUID
+	DeleteBugsGrantorID         *uuid.UUID
+	DeleteBugModulesGrantorID   *uuid.UUID
+	DeleteAttachmentsGrantorID  *uuid.UUID
+	DeletePlanLinesGrantorID    *uuid.UUID
+	DeleteMilestonesGrantorID   *uuid.UUID
+	EditDepartmentsGrantorID    *uuid.UUID
+	DeleteDepartmentsGrantorID  *uuid.UUID
+	EditUsersGrantorID          *uuid.UUID
+	DisableUsersGrantorID       *uuid.UUID
+	CloseRequirementsGrantorID  *uuid.UUID
+	DeleteRequirementsGrantorID *uuid.UUID
+}
+
+type AgentClosurePreview struct {
+	ID        uuid.UUID
+	ProjectID uuid.UUID
+	AgentID   uuid.UUID
+	Operation string
+	Plan      []byte
+	ExpiresAt time.Time
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 type Artifact struct {
@@ -112,41 +149,76 @@ type BlockerRequirement struct {
 }
 
 type Bug struct {
-	ID              uuid.UUID
-	ProjectID       uuid.UUID
-	Number          int32
-	Code            string
-	Title           string
-	Steps           string
-	Severity        int32
-	Priority        int32
-	Kind            string
-	Status          string
-	FoundVersionID  *uuid.UUID
-	RequirementID   *uuid.UUID
-	TaskID          *uuid.UUID
-	SourceCaseID    *uuid.UUID
-	AssigneeKind    *string
-	AssigneeUserID  *uuid.UUID
-	AssigneeAgentID *uuid.UUID
-	ReporterKind    string
-	ReporterUserID  *uuid.UUID
-	ReporterAgentID *uuid.UUID
-	Resolution      string
-	DuplicateOf     *uuid.UUID
-	ResolvedBy      *uuid.UUID
-	ResolvedAt      *time.Time
-	ClosedBy        *uuid.UUID
-	ClosedAt        *time.Time
-	Activations     int32
-	DueOn           *time.Time
-	Version         int32
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
-	SprintID        *uuid.UUID
-	ResolverKind    *string
-	ResolverAgentID *uuid.UUID
-	DeletedAt       *time.Time
+	ID                     uuid.UUID
+	ProjectID              uuid.UUID
+	Number                 int32
+	Code                   string
+	Title                  string
+	Steps                  string
+	Severity               int32
+	Priority               int32
+	Kind                   string
+	Status                 string
+	FoundVersionID         *uuid.UUID
+	RequirementID          *uuid.UUID
+	TaskID                 *uuid.UUID
+	SourceCaseID           *uuid.UUID
+	AssigneeKind           *string
+	AssigneeUserID         *uuid.UUID
+	AssigneeAgentID        *uuid.UUID
+	ReporterKind           string
+	ReporterUserID         *uuid.UUID
+	ReporterAgentID        *uuid.UUID
+	Resolution             string
+	DuplicateOf            *uuid.UUID
+	ResolvedBy             *uuid.UUID
+	ResolvedAt             *time.Time
+	ClosedBy               *uuid.UUID
+	ClosedAt               *time.Time
+	Activations            int32
+	DueOn                  *time.Time
+	Version                int32
+	CreatedAt              time.Time
+	UpdatedAt              time.Time
+	SprintID               *uuid.UUID
+	ResolverKind           *string
+	ResolverAgentID        *uuid.UUID
+	DeletedAt              *time.Time
+	ModuleID               *uuid.UUID
+	CloserAgentID          *uuid.UUID
+	ConfirmedAt            *time.Time
+	ConfirmedBy            *uuid.UUID
+	ConfirmerAgentID       *uuid.UUID
+	FixedVersionID         *uuid.UUID
+	ConvertedRequirementID *uuid.UUID
+	ImportSource           string
+	ExternalID             string
+	ImportAgentID          *uuid.UUID
+	ExternalReporter       string
+	ExternalAssignee       string
+	ExternalResolver       string
+	ExternalCloser         string
+}
+
+type BugImportPreview struct {
+	ID          uuid.UUID
+	ProjectID   uuid.UUID
+	AgentID     uuid.UUID
+	Source      string
+	ExternalIds []string
+	BugCodes    []string
+	Plan        []byte
+	ExpiresAt   time.Time
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+type BugModule struct {
+	ProjectID uuid.UUID
+	ID        uuid.UUID
+	Name      string
+	Version   int32
+	CreatedAt time.Time
 }
 
 type BurndownSnapshot struct {
@@ -262,6 +334,14 @@ type Deployment struct {
 	Version       int32
 	CreatedAt     time.Time
 	UpdatedAt     time.Time
+	BugOnly       bool
+}
+
+type DeploymentBug struct {
+	DeploymentID uuid.UUID
+	BugID        uuid.UUID
+	ProjectID    uuid.UUID
+	Activations  int32
 }
 
 type DeploymentRequirement struct {
@@ -343,6 +423,13 @@ type LintIssue struct {
 	UpdatedAt  time.Time
 }
 
+type LiveBugRelease struct {
+	BugID         uuid.UUID
+	EnvironmentID uuid.UUID
+	DeploymentID  uuid.UUID
+	DeployedAt    time.Time
+}
+
 type MasterDoc struct {
 	ID        uuid.UUID
 	ProjectID uuid.UUID
@@ -381,6 +468,31 @@ type Member struct {
 	Status    string
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+type MemberChangeRequest struct {
+	ID            uuid.UUID
+	ProjectID     uuid.UUID
+	AgentID       uuid.UUID
+	MemberID      uuid.UUID
+	MemberVersion time.Time
+	Role          string
+	Disable       bool
+	Status        string
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+type MemberImportPreview struct {
+	ID         uuid.UUID
+	ProjectID  uuid.UUID
+	CallerID   uuid.UUID
+	CallerKind string
+	Mode       string
+	Plan       []byte
+	ExpiresAt  time.Time
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 type Milestone struct {
@@ -476,6 +588,7 @@ type PlanChange struct {
 	MilestoneID   *uuid.UUID
 	MilestoneCode string
 	MilestoneName string
+	ArchiveChange bool
 }
 
 type PlanChangeRequirement struct {
@@ -563,6 +676,20 @@ type Requirement struct {
 	AppendReason         string
 	AppendedAt           *time.Time
 	ExemptPhases         []string
+	ClosedAt             *time.Time
+	DeletedAt            *time.Time
+	ArchivedAfterGate    bool
+	RowVersion           int32
+	ModuleID             *uuid.UUID
+	DueOn                *time.Time
+	BusinessConfirmedBy  *uuid.UUID
+	BusinessConfirmedAt  *time.Time
+	ProductID            *uuid.UUID
+	DeveloperID          *uuid.UUID
+	TesterID             *uuid.UUID
+	Handoff              string
+	HandoffNote          string
+	TestEnvironment      string
 }
 
 type RequirementPhase struct {
@@ -803,6 +930,8 @@ type User struct {
 	MustChangePassword bool
 	EmailNotify        bool
 	FailedWindowAt     *time.Time
+	InitialProjectID   *uuid.UUID
+	Username           string
 }
 
 type Version struct {

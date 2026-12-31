@@ -24,7 +24,6 @@ import Textarea from '@/components/ui/textarea.vue'
 import { plainError } from '@/lib/errors'
 import { useListAddress, useProjectLists, useQuickEntry, saveCSV } from '@/lib/work-list'
 import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
-import { pagerState } from '@/lib/list-query'
 import { sprintWithVersion } from '@/lib/sprintLabel'
 import { succeeded } from '@/lib/toast'
 import { PHASES, projectWritable } from '@/lib/phases'
@@ -126,7 +125,6 @@ const { data: sprints } = useQuery({
     ),
 })
 const items = computed(() => page.value?.items ?? [])
-const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
 
 watch(
   [activeVersion, () => route.query.create],
@@ -552,14 +550,13 @@ async function act(id: string, action: 'claim' | 'release' | 'complete') {
         </section>
       </div>
     </AsyncState>
-    <template v-if="view === 'list' && pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="page?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      v-if="view === 'list'"
+      :offset="offset"
+      :total="page?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
   </ListPage>
 
   <Dialog v-if="worker" :open="showCreate" :title="t('tasks.create')" @close="showCreate = false">

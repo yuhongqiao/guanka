@@ -133,7 +133,7 @@ describe('onboarding page', () => {
     const wrapper = await mountApp('/projects/shop/onboarding')
     await vi.waitFor(() => expect(wrapper.text()).toContain('REQ-001'))
     expect(wrapper.text()).toContain('已导入的需求')
-    expect(wrapper.text()).toContain('还在需求池里')
+    expect(wrapper.text()).toContain('尚未安排版本')
     const pool = wrapper.get('[data-testid="phase-REQ-002-requirement"]').get('input')
     expect((pool.element as HTMLInputElement).disabled).toBe(true)
     await wrapper.get('[data-testid="phase-REQ-001-requirement"]').get('input').setValue(true)

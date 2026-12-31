@@ -50,10 +50,32 @@ function page(url: URL, items: unknown[]) {
 }
 
 describe('backlog page', () => {
+  it('protects points with the displayed version and reloads a conflicting estimate', async () => {
+    const sent: unknown[] = []
+    stubFetch((url, init) => {
+      if (init?.method === 'PATCH') {
+        sent.push(JSON.parse(String(init.body)))
+        return json({ error: { code: 'CONFLICT' } }, 409)
+      }
+      return page(url, [
+        { ...requirement, rowVersion: sent.length ? 6 : 5, storyPoints: sent.length ? 8 : 3 },
+      ])
+    })
+    const wrapper = await mountApp('/projects/shop/backlog')
+    const estimate = () => wrapper.get('input[name="points-REQ-001"]')
+    await vi.waitFor(() => expect(estimate().element).toHaveProperty('value', '3'))
+    await estimate().setValue('4')
+    await flushPromises()
+    expect(sent).toEqual([{ rowVersion: 5, storyPoints: 4 }])
+    await vi.waitFor(() => expect(estimate().element).toHaveProperty('value', '8'))
+    expect(wrapper.text()).toContain('刚被别人改过')
+    wrapper.unmount()
+  })
+
   it('shows the empty backlog and a requirement that can be ranked', async () => {
     stubFetch((url) => page(url, []))
     const empty = await mountApp('/projects/shop/backlog')
-    await vi.waitFor(() => expect(empty.text()).toContain('需求池是空的，新想法先登记到这里'))
+    await vi.waitFor(() => expect(empty.text()).toContain('暂无待排期需求，可以先登记新想法'))
     expect(empty.text()).toContain('登记需求')
     empty.unmount()
 
@@ -62,7 +84,7 @@ describe('backlog page', () => {
       return page(url, [])
     })
     const closed = await mountApp('/projects/shop/backlog')
-    await vi.waitFor(() => expect(closed.get('.empty-copy').text()).toBe('需求池是空的。'))
+    await vi.waitFor(() => expect(closed.get('.empty-copy').text()).toBe('暂无待排期需求。'))
     expect(closed.text()).not.toContain('新想法先登记')
     expect(closed.findAll('button').some((button) => button.text() === '登记需求')).toBe(false)
     closed.unmount()
@@ -90,10 +112,10 @@ describe('backlog page', () => {
     expect(requests.filter((u) => u.pathname.endsWith('/backlog'))).toHaveLength(2)
     expect(requests.filter((u) => u.pathname.endsWith('/members'))).toHaveLength(1)
     expect(requests.filter((u) => u.pathname.endsWith('/reviews'))).toHaveLength(1)
-    expect(data.get('[role="tab"][aria-selected="true"]').text()).toBe('需求池')
+    expect(data.get('[role="tab"][aria-selected="true"]').text()).toBe('待排期')
     await data
       .findAll('[role="tab"]')
-      .find((b) => b.text() === '全部需求')!
+      .find((b) => b.text() === '当前需求')!
       .trigger('click')
     await vi.waitFor(() =>
       expect(data.get('[data-testid="shell-path"]').text()).toBe('/projects/shop/requirements'),

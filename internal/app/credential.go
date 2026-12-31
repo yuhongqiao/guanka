@@ -380,6 +380,17 @@ func (s *Service) projectCredentials(ctx context.Context, q *storedb.Queries, m 
 	if err != nil {
 		return nil, err
 	}
+	// Filter before pagination, including credentials nested in environments
+	// and dependencies. Never expose human grants to an agent.
+	if m.Agent {
+		items := make([]Credential, 0, len(rows))
+		for _, row := range rows {
+			if domain.CanReadTestCredential(domain.CredentialPurpose(row.Purpose), row.AllowAi, m.Agent) == nil {
+				items = append(items, Credential{ID: row.ID, Name: row.Name, Kind: row.Kind, Purpose: row.Purpose, AllowAI: row.AllowAi, EnvironmentID: row.EnvironmentID, DependencyID: row.DependencyID})
+			}
+		}
+		return items, nil
+	}
 	ids := make([]uuid.UUID, 0, len(rows))
 	for _, row := range rows {
 		ids = append(ids, row.ID)

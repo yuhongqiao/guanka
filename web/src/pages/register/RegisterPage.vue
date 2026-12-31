@@ -16,6 +16,7 @@ import { succeeded } from '@/lib/toast'
 const { t } = useI18n()
 const router = useRouter()
 const client = useQueryClient()
+const username = ref('')
 const {
   data: options,
   isPending: optionsPending,
@@ -38,7 +39,12 @@ const translate = (key: string, values?: Record<string, unknown>) => String(t(ke
 
 function showAlert(err: unknown) {
   if (err instanceof ApiError && err.code === 'ALREADY_EXISTS') return true
-  return Boolean(err) && !fieldMessage(translate, err, 'body.email')
+  return (
+    Boolean(err) &&
+    !['body.email', 'body.username', 'body.name', 'body.password'].some((field) =>
+      fieldMessage(translate, err, field),
+    )
+  )
 }
 
 async function submit() {
@@ -49,7 +55,12 @@ async function submit() {
   try {
     const user = await call(
       api.POST('/api/auth/register', {
-        body: { name: name.value, email: email.value, password: password.value },
+        body: {
+          name: name.value,
+          username: username.value,
+          email: email.value,
+          password: password.value,
+        },
       }),
     )
     client.setQueryData(['me'], user)
@@ -64,10 +75,10 @@ async function submit() {
 </script>
 
 <template>
-  <div class="flex min-h-screen items-center justify-center px-4 py-16">
+  <div class="flex min-h-screen items-center justify-center px-4 py-6">
     <div
       v-if="!allowSignup"
-      class="flex w-full max-w-md flex-col gap-5 rounded-lg border border-line bg-white p-8"
+      class="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-line bg-white p-8"
     >
       <h1 class="text-xl font-semibold text-ink">{{ t('register.title') }}</h1>
       <p class="text-sm text-muted">
@@ -79,7 +90,7 @@ async function submit() {
     </div>
     <form
       v-else
-      class="flex w-full max-w-md flex-col gap-5 rounded-lg border border-line bg-white p-8"
+      class="flex w-full max-w-lg flex-col gap-3 rounded-lg border border-line bg-white p-8"
       @submit.prevent="submit"
     >
       <p class="flex items-center gap-2 text-base font-semibold text-ink">
@@ -88,7 +99,11 @@ async function submit() {
       </p>
       <h1 class="text-xl font-semibold text-ink">{{ t('register.title') }}</h1>
       <p class="text-sm text-muted">{{ t('register.lead') }}</p>
-      <Alert v-if="showAlert(error)">{{ errorText(translate, error) }}</Alert>
+      <Alert v-if="showAlert(error)">{{
+        error instanceof ApiError && error.code === 'ALREADY_EXISTS'
+          ? t('account.taken')
+          : errorText(translate, error)
+      }}</Alert>
       <p v-if="mismatch" class="text-sm text-danger">{{ t('register.mismatch') }}</p>
       <div>
         <Label for="name">{{ t('register.name') }}</Label>
@@ -104,17 +119,45 @@ async function submit() {
         <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.name') }}</p>
       </div>
       <div>
-        <Label for="email">{{ t('register.email') }}</Label>
+        <Label for="username">{{ t('account.username') }}</Label>
+        <Input
+          id="username"
+          v-model="username"
+          name="username"
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          class="mt-1"
+          required
+          maxlength="32"
+          aria-describedby="username-hint"
+          :aria-invalid="fieldMessage(translate, error, 'body.username') ? 'true' : undefined"
+        />
+        <p
+          id="username-hint"
+          class="mt-1 text-sm"
+          :class="fieldMessage(translate, error, 'body.username') ? 'text-danger' : 'text-muted'"
+        >
+          {{ t('account.usernameHint') }}
+        </p>
+      </div>
+      <div>
+        <Label for="email">{{
+          t(options?.signupEmailRequired ? 'register.email' : 'account.emailOptional')
+        }}</Label>
         <Input
           id="email"
           v-model="email"
           name="email"
           type="email"
-          autocomplete="username"
+          autocomplete="email"
           class="mt-1"
-          required
+          :required="options?.signupEmailRequired"
           :aria-invalid="fieldMessage(translate, error, 'body.email') ? 'true' : undefined"
         />
+        <p v-if="options?.signupEmailRequired" class="mt-1 text-sm text-muted">
+          {{ t('register.requiredEmail') }}
+        </p>
         <p class="mt-1 text-sm text-danger">{{ fieldMessage(translate, error, 'body.email') }}</p>
       </div>
       <div>

@@ -197,6 +197,7 @@ type caseListQuery struct {
 	Sort        string `query:"sort"`
 	Order       string `query:"order"`
 	Run         string `query:"run"`
+	Retest      string `query:"retest"`
 	Pending     string `query:"pending"`
 	Limit       string `query:"limit"`
 	Offset      string `query:"offset"`
@@ -260,7 +261,7 @@ func caseFilter(in *caseListQuery) (app.CaseFilter, error) {
 	}
 	return app.CaseFilter{
 		Search: in.Search, Requirement: in.Requirement, Kind: in.Kind, Priority: in.Priority, Status: in.Status,
-		Sort: in.Sort, Order: in.Order, Run: in.Run, Pending: truthy(in.Pending), Limit: limit, Offset: offset,
+		Sort: in.Sort, Order: in.Order, Run: in.Run, Retest: in.Retest, Pending: truthy(in.Pending), Limit: limit, Offset: offset,
 	}, nil
 }
 

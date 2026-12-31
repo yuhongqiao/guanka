@@ -11,11 +11,12 @@ const (
 	RoleManager   Role = "manager"
 	RoleDeveloper Role = "developer"
 	RoleTester    Role = "tester"
+	RoleProduct   Role = "product"
 	RoleBusiness  Role = "business"
 	RoleGuest     Role = "guest"
 )
 
-var roles = [...]Role{RoleManager, RoleDeveloper, RoleTester, RoleBusiness, RoleGuest}
+var roles = [...]Role{RoleManager, RoleDeveloper, RoleTester, RoleProduct, RoleBusiness, RoleGuest}
 
 // AllRoles returns every project role.
 func AllRoles() []Role {
@@ -38,7 +39,8 @@ func (r Role) Valid() bool {
 type Action string
 
 const (
-	ActionView          Action = "view"           // 查看项目、需求、文档
+	ActionView          Action = "view" // 查看项目、需求、文档
+	ActionRequirement   Action = "plan_requirement"
 	ActionPlan          Action = "plan"           // 登记需求、拆任务
 	ActionWorkTask      Action = "work_task"      // 认领、更新任务
 	ActionSetPhase      Action = "set_phase"      // 把需求阶段改为进行中或阻塞
@@ -54,6 +56,7 @@ const (
 
 var actions = [...]Action{
 	ActionView,
+	ActionRequirement,
 	ActionPlan,
 	ActionWorkTask,
 	ActionSetPhase,
@@ -108,7 +111,7 @@ func Allow(role Role, agent, approver bool, action Action) *Violation {
 
 func allowAgent(action Action) *Violation {
 	switch action {
-	case ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc, ActionReportBug:
+	case ActionView, ActionRequirement, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc, ActionReportBug:
 		return nil
 	case ActionApprove:
 		return forbidden("agents cannot accept or reject a phase")
@@ -127,6 +130,11 @@ func allowHuman(role Role, approver bool, action Action) *Violation {
 	switch action {
 	case ActionView:
 		return nil
+	case ActionRequirement:
+		if role == RoleProduct {
+			return nil
+		}
+		fallthrough
 	case ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview:
 		if role == RoleManager || role == RoleDeveloper || role == RoleTester {
 			return nil

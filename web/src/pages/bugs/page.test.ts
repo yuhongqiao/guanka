@@ -89,6 +89,70 @@ afterEach(() => {
 })
 
 describe('bugs page', () => {
+  it('keeps the ledger usable during module errors and filters without granting settings access', async () => {
+    const id = '00000000-0000-0000-0000-000000000033'
+    let requests = 0
+    const queries: URLSearchParams[] = []
+    let finish!: (value: Response) => void
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/bug-modules')) {
+        requests++
+        if (requests === 1)
+          return new Promise<Response>((resolve) => {
+            finish = resolve
+          })
+        return json({ canManage: false, items: [{ id, name: '订单结算', rowVersion: 1 }] })
+      }
+      if (url.pathname.endsWith('/bugs')) queries.push(url.searchParams)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/bugs?open=1&priority=2&offset=20')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    const moduleFilter = '.filter-bar select[aria-label="功能模块"]'
+    expect(wrapper.find(moduleFilter).exists()).toBe(false)
+    finish(json({ error: { code: 'INTERNAL', message: 'failed' } }, 500))
+    await vi.waitFor(() => expect(wrapper.text()).toContain('模块加载失败'))
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('模块加载失败'))!
+      .trigger('click')
+    await vi.waitFor(() => expect(wrapper.find(moduleFilter).exists()).toBe(true))
+    expect(wrapper.find('aside[aria-label="功能模块"]').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('模块设置')
+    await check(wrapper)
+    await wrapper.get(moduleFilter).setValue(id)
+    await vi.waitFor(() => expect(queries.at(-1)?.get('moduleId')).toBe(id))
+    expect(queries.at(-1)?.get('open')).toBe('true')
+    expect(queries.at(-1)?.get('priority')).toBe('2')
+    expect(queries.at(-1)?.has('offset')).toBe(false)
+    expect(wrapper.find('tbody input:checked').exists()).toBe(false)
+    await wrapper.get(moduleFilter).setValue('none')
+    await vi.waitFor(() => expect(queries.at(-1)?.get('moduleId')).toBe('none'))
+    await wrapper.get(moduleFilter).setValue('')
+    await vi.waitFor(() => expect(queries.at(-1)?.has('moduleId')).toBe(false))
+    expect(queries.at(-1)?.get('priority')).toBe('2')
+    expect(requests).toBe(2)
+    wrapper.unmount()
+  })
+
+  it('keeps an obsolete module visible and removable from a bookmarked view', async () => {
+    const queries: URLSearchParams[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/bugs')) queries.push(url.searchParams)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp(
+      '/projects/shop/bugs?moduleId=00000000-0000-0000-0000-000000000033&open=1',
+    )
+    const filter = '.filter-bar select[aria-label="功能模块"]'
+    await vi.waitFor(() => expect(wrapper.get(filter).text()).toContain('模块已不存在'))
+    await wrapper.get(filter).setValue('')
+    await vi.waitFor(() => expect(queries.at(-1)?.has('moduleId')).toBe(false))
+    expect(queries.at(-1)?.get('open')).toBe('true')
+    expect(wrapper.find(filter).exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('selects only the visible page, resets conflicting filters, and loads pickers on demand', async () => {
     const calls: URL[] = []
     stubFetch((url, init) => {
@@ -132,6 +196,47 @@ describe('bugs page', () => {
     )
     wrapper.unmount()
   })
+  it('only offers actions common to the checked rows', async () => {
+    const resolved = {
+      ...bug,
+      id: '00000000-0000-0000-0000-0000000000b2',
+      code: 'BUG-2',
+      status: 'resolved',
+      allowedActions: ['close', 'reactivate'],
+      resolution: 'fixed',
+      fixedVersion: 'v1.0',
+    }
+    stubFetch((url, init) =>
+      url.pathname.endsWith('/bugs')
+        ? json({ items: [bug, resolved], total: 2 })
+        : page(url, init, 'data'),
+    )
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('BUG-2'))
+    await check(wrapper)
+    expect(wrapper.text()).toContain('所选缺陷没有共同操作，请按状态分组选择。')
+    expect(wrapper.text()).not.toContain('批量关闭')
+    expect(wrapper.findAll('tbody input:checked')).toHaveLength(2)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '取消选择')!
+      .trigger('click')
+    expect(wrapper.find('tbody input:checked').exists()).toBe(false)
+    await wrapper.get('input[aria-label="BUG-2"]').setValue(true)
+    expect(wrapper.get('thead input').element).toHaveProperty('indeterminate', true)
+    expect(wrapper.text()).toContain('批量激活')
+    expect(wrapper.text()).not.toContain('批量编辑')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '批量关闭')!
+      .trigger('click')
+    const review = wrapper.get('[role="dialog"]')
+    expect(review.text()).toContain('BUG-2')
+    expect(review.text()).not.toContain('BUG-1')
+    expect(review.text()).toContain('v1.0')
+    wrapper.unmount()
+  })
+
   it('shows loading, an empty list, and an error', async () => {
     stubFetch((url, init) => page(url, init, 'hang'))
     const loading = await mountApp('/projects/shop/bugs')
@@ -159,7 +264,7 @@ describe('bugs page', () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/bugs')
     await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
-    expect(wrapper.get('.cell-clip').attributes('title')).toBe('打不开')
+    expect(wrapper.get('.ledger-row .primary a').text()).toBe('打不开')
     expect(wrapper.text()).toContain('致命')
 
     await wrapper.get('[data-testid="filter-status"]').setValue('active')
@@ -190,7 +295,7 @@ describe('bugs page', () => {
     expect(urls.some((url) => url.includes('offset=20'))).toBe(true)
     const header = (label: string) =>
       wrapper.findAll('th button').find((button) => button.text() === label)
-    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('编号')
+    expect(wrapper.get('th[aria-sort="descending"]').text()).toContain('创建日期')
     await header('编号')?.trigger('click')
     await flushPromises()
     expect(wrapper.get('th[aria-sort="ascending"]').text()).toContain('编号')
@@ -245,6 +350,39 @@ describe('bugs page', () => {
     expect(resolved.some((body) => body.includes('external'))).toBe(true)
   })
 
+  it('sorts the filtered ledger by status and creation time from page one', async () => {
+    const queries: URLSearchParams[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/bugs')) queries.push(url.searchParams)
+      return page(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/bugs?open=1&priority=2&offset=20')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('打不开'))
+    expect(queries.at(-1)?.get('sort')).toBe('created')
+    expect(queries.at(-1)?.get('order')).toBe('desc')
+    for (const [label, sort, order] of [
+      ['状态', 'status', 'asc'],
+      ['状态', 'status', 'desc'],
+      ['创建日期', 'created', 'desc'],
+      ['创建日期', 'created', 'asc'],
+    ] as const) {
+      await wrapper
+        .findAll('th button')
+        .find((b) => b.text() === label)!
+        .trigger('click')
+      await vi.waitFor(() => {
+        expect(queries.at(-1)?.get('sort')).toBe(sort)
+        expect(queries.at(-1)?.get('order')).toBe(order)
+        const direction = order === 'asc' ? 'ascending' : 'descending'
+        expect(wrapper.get(`th[aria-sort="${direction}"] button`).text()).toBe(label)
+      })
+      expect(queries.at(-1)?.get('open')).toBe('true')
+      expect(queries.at(-1)?.get('priority')).toBe('2')
+      expect(queries.at(-1)?.has('offset')).toBe(false)
+    }
+    wrapper.unmount()
+  })
+
   it('walks the shared pager and returns to the first page when the word changes', async () => {
     stubFetch((url, init) => page(url, init, 'data'))
     const wrapper = await mountApp('/projects/shop/bugs?offset=20')
@@ -257,17 +395,17 @@ describe('bugs page', () => {
     await vi.waitFor(() =>
       expect(wrapper.get('[data-testid="list-pager"]').text()).toContain('第 1 / 3 页'),
     )
+    const next = '[data-testid="list-pager"] [aria-label="下一页"]'
     expect(
-      (wrapper.get('[data-testid="list-pager"]').findAll('button')[0]?.element as HTMLButtonElement)
-        .disabled,
-    ).toBe(true)
-    await wrapper.get('[data-testid="list-pager"]').findAll('button')[1]?.trigger('click')
+      wrapper.get('[data-testid="list-pager"] [aria-label="上一页"]').attributes('disabled'),
+    ).toBeDefined()
+    await wrapper.get(next).trigger('click')
     await flushPromises()
-    await wrapper.get('[data-testid="list-pager"]').findAll('button')[1]?.trigger('click')
+    await wrapper.get(next).trigger('click')
     await flushPromises()
     const last = wrapper.get('[data-testid="list-pager"]')
     expect(last.text()).toContain('第 3 / 3 页')
-    expect((last.findAll('button')[1]?.element as HTMLButtonElement).disabled).toBe(true)
+    expect(wrapper.get(next).attributes('disabled')).toBeDefined()
     await search.setValue('')
     await flushPromises()
     const urls = vi
@@ -400,6 +538,86 @@ describe('bugs page', () => {
     wrapper.unmount()
   })
 
+  it('shows the creator and local creation date without opening the bug', async () => {
+    const items = [
+      { ...bug, assigneeName: '开发', createdAt: new Date(2026, 9, 1, 8, 30).toISOString() },
+      {
+        ...bug,
+        id: 'ai',
+        code: 'BUG-2',
+        reporterKind: 'agent',
+        reporterName: '巡检',
+        reporterOwner: 'Lin',
+      },
+      { ...bug, id: 'other', code: 'BUG-3', reporterName: '' },
+    ]
+    stubFetch((url, init) =>
+      url.pathname.endsWith('/bugs')
+        ? json({ items, total: items.length })
+        : page(url, init, 'data'),
+    )
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.findAll('.ledger-row')).toHaveLength(3))
+    const table = wrapper.get('.bug-table')
+    expect(table.get('thead').text()).toContain('创建人')
+    expect(table.get('thead').text()).toContain('创建日期')
+    const [first, ai, other] = table.findAll('.ledger-row')
+    expect(first!.get('.bug-creator').text()).toBe('Ada')
+    expect(first!.get('.bug-owner').text()).toBe('开发')
+    expect(first!.get('time').attributes('datetime')).toBe(items[0]!.createdAt)
+    expect(first!.get('time').text()).toBe('2026-10-01')
+    expect(first!.get('time').attributes('title')).toBe('2026-10-01 08:30')
+    expect(ai!.get('.bug-creator').text()).toBe('AI（巡检·Lin）')
+    expect(other!.get('.bug-creator').text()).toBe('—')
+    wrapper.unmount()
+  })
+
+  it('keeps image markup out of the description and shows screenshots in their own column', async () => {
+    const id = '00000000-0000-0000-0000-0000000000f1'
+    const image = '![订单截图.png](/api/projects/shop/attachments/' + id + ')'
+    const items = [
+      { ...bug, steps: image, imageIds: [id], attachmentCount: 1 },
+      {
+        ...bug,
+        id: 'mixed',
+        code: 'BUG-2',
+        steps: '点击保存\n' + image + '\n![图](#img-1234567890abcdef12345678)\n[订单](issues/1)',
+        imageIds: [id, 'second'],
+        attachmentCount: 3,
+      },
+      { ...bug, id: 'plain', code: 'BUG-3', attachmentCount: 1 },
+    ]
+    stubFetch((url, init) =>
+      url.pathname.endsWith('/bugs')
+        ? json({ items, total: items.length })
+        : page(url, init, 'data'),
+    )
+    const wrapper = await mountApp('/projects/shop/bugs')
+    await vi.waitFor(() => expect(wrapper.findAll('.ledger-row')).toHaveLength(3))
+    const table = wrapper.get('.bug-table')
+    const [only, mixed, plain] = table.findAll('.ledger-row')
+    expect(only!.get('.primary').text()).toBe(bug.title)
+    expect(mixed!.get('.primary').text()).toContain('点击保存')
+    expect(mixed!.get('.primary').text()).toContain('[订单](issues/1)')
+    expect(table.text()).not.toMatch(/!\[|\/attachments\/|#img-/)
+    expect(table.get('th.primary + th').text()).toBe('图片')
+    expect(only!.get('.primary + td img').attributes('src')).toBe(
+      '/api/projects/shop/attachments/' + id + '?thumbnail=true',
+    )
+    expect(mixed!.findAll('.primary + td img')).toHaveLength(2)
+    expect(mixed!.get('[data-testid="bug-files"]').text()).toBe('3')
+    expect(plain!.get('.primary + td').text()).toBe('—')
+    expect(plain!.get('[data-testid="bug-files"]').text()).toBe('1')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '展开全部描述')!
+      .trigger('click')
+    await only!.get('[data-testid="expand-bug"]').trigger('click')
+    expect(table.text()).not.toMatch(/!\[|\/attachments\/|#img-/)
+    expect(table.get('td[colspan]').attributes('colspan')).toBe(String(table.findAll('th').length))
+    wrapper.unmount()
+  })
+
   it('keeps a failed inline edit, protects the displayed revision and preserves all links', async () => {
     const edits: string[] = []
     const calls: URL[] = []
@@ -482,6 +700,10 @@ describe('bugs page', () => {
           .exists(),
       ).toBe(false)
       expect(wrapper.get('tbody').text()).not.toContain('指派')
+      const table = wrapper.get('.bug-table')
+      expect(table.get('td[colspan]').attributes('colspan')).toBe(
+        String(table.findAll('th').length),
+      )
       wrapper.unmount()
     },
   )

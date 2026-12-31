@@ -72,7 +72,7 @@ const messages: LocaleMessages = {
       unknown_assignee: '负责人不是项目成员',
       ambiguous_assignee: '负责人重名，请改用邮箱',
       missing_version: '版本级任务要先选版本',
-      backlog: '需求还在需求池，先排进版本',
+      backlog: '请先为需求安排版本',
       phase_closed: '这个阶段已经不能加任务',
       phaseClosed: '{version} 的{phase}阶段{status}，不能再加任务。还能加任务的阶段：{open}',
       phaseClosedOf:
@@ -161,7 +161,7 @@ const messages: LocaleMessages = {
       unknown_assignee: 'Assignee is not a project member',
       ambiguous_assignee: 'More than one member has that name; use an email',
       missing_version: 'A version task needs a version',
-      backlog: 'That requirement is still in the backlog',
+      backlog: 'Choose a version for the requirement first',
       phase_closed: 'That phase cannot take new tasks',
       phaseClosed:
         'Phase {phase} of {version} is {status} and takes no new tasks. Phases that still take new tasks: {open}',

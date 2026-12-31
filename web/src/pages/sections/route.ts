@@ -13,7 +13,12 @@ const route: RouteRecordRaw[] = [
     redirect: { path: '/projects', query: { view: 'overview' } },
   },
   soon('/projects/:project/reports', 'reports', 'nav.reports'),
-  soon('/notifications', 'notifications', 'nav.bell'),
+  {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('../notifications/NotificationList.vue'),
+    meta: { title: 'nav.bell' },
+  },
 ]
 
 export default route

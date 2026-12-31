@@ -1,10 +1,18 @@
 <script setup lang="ts">
+import RequirementSchedule from '@/components/RequirementSchedule.vue'
+import RequirementHandoff from '@/pages/requirements/RequirementHandoff.vue'
+import QuickPhase from '@/pages/requirements/QuickPhase.vue'
+import RequirementLifecycle from '@/pages/requirements/RequirementLifecycle.vue'
+import RequirementWriting from '@/components/RequirementWriting.vue'
+import RequirementFormat from '@/components/RequirementFormat.vue'
+import { prototypeURL, writePrototype, readPrototype } from '@/lib/prototype'
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, defineAsyncComponent, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { useListReturn } from '@/lib/work-list'
-import { api, call } from '@/api/client'
+import { api, ApiError, call } from '@/api/client'
+import { showDate } from '@/lib/date'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import ArtifactLink from '@/components/ArtifactLink.vue'
@@ -29,14 +37,13 @@ import Label from '@/components/ui/label.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { acceptanceLines as splitAcceptance } from '@/lib/acceptance'
-import { showDate } from '@/lib/date'
 import { canManageProject, plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { safeHref } from '@/lib/href'
+import RequirementAside from './RequirementAside.vue'
+import RequirementFields from '@/components/RequirementFields.vue'
 import BugIntake from '@/pages/bugs/BugIntake.vue'
-import { canReportBug, canWork, projectWritable } from '@/lib/phases'
+import { canReportBug, canPlanRequirements, canWork, projectWritable } from '@/lib/phases'
 
-const RequirementEditor = defineAsyncComponent(() => import('@/components/RequirementEditor.vue'))
 const images = useAttachmentQueue()
 const client = useQueryClient()
 const saving = ref(false)
@@ -53,8 +60,25 @@ const priority = ref('medium')
 const docPath = ref('')
 const ownerId = ref('')
 const bodyText = ref('')
+const prototype = ref(false)
+const prototypeLink = ref('')
+const prototypeLabel = ref('')
+const draftBody = computed(() =>
+  prototype.value
+    ? writePrototype(
+        prototypeLink.value,
+        bodyText.value,
+        prototypeLabel.value || t('requirements.prototypeLabel'),
+      )
+    : bodyText.value,
+)
+const invalidLink = computed(
+  () => !detail.value?.bodyLocked && prototype.value && !prototypeURL(prototypeLink.value),
+)
 const acceptance = ref('')
 const points = ref('')
+const moduleId = ref('')
+const dueOn = ref('')
 const source = ref('')
 const raisedBy = ref('')
 const confirmedBy = ref('')
@@ -67,13 +91,13 @@ const blockerOpen = ref(false)
 const reviewOpen = ref(false)
 const copied = ref(false)
 const tab = ref('summary')
-const moveTarget = ref('')
+const moveTarget = ref<string | null>('')
 const moveReason = ref('')
 const childName = ref('')
 const childRelation = ref('supplement')
 const childDocs = ref<string[]>([])
 const childNone = ref(false)
-const childPlace = ref('')
+const childPlace = ref<string | null>(null)
 const childReason = ref('')
 const docKinds = ['requirements', 'prototype', 'design', 'test_plan'] as const
 const comment = ref('')
@@ -87,21 +111,47 @@ const evidence = reactive<Record<string, string>>({})
 const reasonOpen = ref(false)
 const reason = ref('')
 const reasonError = ref('')
-const draftBase = ref<{
-  code: string
-  name: string
-  priority: string
-  docPath: string
-  ownerId: string
-  body: string
-  acceptance: string
-  points: string
-  source: string
-  raisedBy: string
-  confirmedBy: string
-  confirmVia: string
-  confirmedAt: string
-} | null>(null)
+
+function draftValues() {
+  return {
+    moduleId: moduleId.value,
+    dueOn: dueOn.value,
+    name: name.value,
+    priority: priority.value,
+    docPath: docPath.value,
+    ownerId: ownerId.value,
+    body: draftBody.value,
+    acceptance: acceptance.value,
+    points: points.value,
+    source: source.value,
+    raisedBy: raisedBy.value,
+    confirmedBy: confirmedBy.value,
+    confirmVia: confirmVia.value,
+    confirmedAt: confirmedAt.value,
+  }
+}
+const draftBase = ref<{ rowVersion: number; fields: ReturnType<typeof draftValues> }>()
+const changes = computed(() => {
+  const base = draftBase.value?.fields
+  if (!base) return {}
+  const values = draftValues()
+  const patch: Partial<typeof values> = { ...values }
+  for (const key of Object.keys(values) as (keyof typeof values)[]) {
+    if (values[key] === base[key]) delete patch[key]
+  }
+  const { points, confirmedAt, ...fields } = patch
+  return {
+    ...fields,
+    ...(points !== undefined &&
+      (points === '' ? { clearPoints: true } : { storyPoints: Number(points) })),
+    ...(confirmedAt !== undefined &&
+      (confirmedAt === ''
+        ? { clearConfirmed: true }
+        : { confirmedAt: new Date(confirmedAt + 'T00:00:00').toISOString() })),
+  }
+})
+const dirty = computed(() => Object.keys(changes.value).length > 0)
+
 const pendingAction = ref<null | {
   kind: 'skip' | 'force' | 'cancel'
   phase?: string
@@ -124,6 +174,16 @@ const {
     ),
 })
 
+const staleDraft = computed(
+  () => editing.value && dirty.value && draftBase.value?.rowVersion !== detail.value?.rowVersion,
+)
+const canSave = computed(
+  () => dirty.value && !staleDraft.value && !invalidLink.value && !!name.value.trim(),
+)
+watch(editing, () => {
+  error.value = null
+})
+
 watch(detail, (next, prev) => {
   if (!next || !prev || next.code !== prev.code) {
     phasePlay.value = new Set()
@@ -138,53 +198,29 @@ watch(detail, (next, prev) => {
 })
 
 watch(
-  detail,
-  (row) => {
+  [detail, editing],
+  ([row]) => {
     if (!row) return
-    const base = draftBase.value
-    const dirty =
-      base !== null &&
-      base.code === row.code &&
-      (name.value !== base.name ||
-        priority.value !== base.priority ||
-        docPath.value !== base.docPath ||
-        ownerId.value !== base.ownerId ||
-        bodyText.value !== base.body ||
-        acceptance.value !== base.acceptance ||
-        points.value !== base.points ||
-        source.value !== base.source ||
-        raisedBy.value !== base.raisedBy ||
-        confirmedBy.value !== base.confirmedBy ||
-        confirmVia.value !== base.confirmVia ||
-        confirmedAt.value !== base.confirmedAt)
-    if (dirty) return
+    if (editing.value && dirty.value) return
     name.value = row.name
     priority.value = row.priority
     docPath.value = row.docPath
     ownerId.value = row.ownerId ?? ''
-    bodyText.value = row.body
+    const parsed = readPrototype(row.body)
+    prototype.value = !!parsed.url
+    prototypeLink.value = parsed.url
+    prototypeLabel.value = parsed.label ?? ''
+    bodyText.value = parsed.notes
     acceptance.value = row.acceptance
     points.value = row.storyPoints == null ? '' : String(row.storyPoints)
+    moduleId.value = row.moduleId ?? ''
+    dueOn.value = row.dueOn ?? ''
     source.value = row.source
     raisedBy.value = row.raisedBy
     confirmedBy.value = row.confirmedBy
     confirmVia.value = row.confirmVia
-    confirmedAt.value = row.confirmedAt ? row.confirmedAt.slice(0, 10) : ''
-    draftBase.value = {
-      code: row.code,
-      name: name.value,
-      priority: priority.value,
-      docPath: docPath.value,
-      ownerId: ownerId.value,
-      body: bodyText.value,
-      acceptance: acceptance.value,
-      points: points.value,
-      source: source.value,
-      raisedBy: raisedBy.value,
-      confirmedBy: confirmedBy.value,
-      confirmVia: confirmVia.value,
-      confirmedAt: confirmedAt.value,
-    }
+    confirmedAt.value = showDate(row.confirmedAt)
+    draftBase.value = { rowVersion: row.rowVersion, fields: draftValues() }
   },
   { immediate: true },
 )
@@ -261,7 +297,6 @@ const comments = computed(() => {
 const humans = computed(() =>
   (members.value?.items ?? []).filter((item) => item.kind === 'human' && item.status === 'active'),
 )
-const docHref = computed(() => safeHref(docPath.value))
 function tasksFor(phase: string) {
   return (tasks.value?.items ?? []).filter((item) => item.phase === phase)
 }
@@ -274,24 +309,36 @@ const links = computed(() =>
   ),
 )
 const worker = computed(
-  () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
+  () =>
+    !detail.value?.closedAt &&
+    projectWritable(projectInfo.value?.status) &&
+    canWork(projectInfo.value?.myRole),
+)
+const planner = computed(
+  () =>
+    !detail.value?.closedAt &&
+    projectWritable(projectInfo.value?.status) &&
+    canPlanRequirements(projectInfo.value?.myRole),
 )
 const canReport = computed(
-  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
+  () =>
+    !detail.value?.closedAt &&
+    projectWritable(projectInfo.value?.status) &&
+    canReportBug(projectInfo.value?.myRole),
 )
 const canManage = computed(() => canManageProject(projectInfo.value))
-const childPassed = computed(() => {
-  if (childPlace.value === '' || childPlace.value === 'pool') return false
-  return (versions.value?.items ?? []).some(
-    (item) => item.code === childPlace.value && item.requirementPassed,
-  )
+const childVersion = computed(() => openVersions.value.find((v) => v.code === childPlace.value))
+const childPassed = computed(() => childVersion.value?.requirementPassed)
+watch(childPlace, () => {
+  childReason.value = ''
 })
 const childReady = computed(
   () =>
     childName.value.trim() !== '' &&
     (childNone.value || childDocs.value.length > 0) &&
-    childPlace.value !== '' &&
-    (!childPassed.value || childReason.value.trim() !== ''),
+    (childPlace.value === null || !!childVersion.value) &&
+    (!childPassed.value ||
+      (projectInfo.value?.myRole === 'manager' && childReason.value.trim() !== '')),
 )
 const moveNeedsReason = computed(() => {
   const codes = [detail.value?.version ?? '', moveTarget.value]
@@ -315,16 +362,14 @@ const { data: files } = useQuery({
     ),
 })
 const imageUrls = computed(() => savedImages(project.value, files.value?.items))
-watch(
-  () => detail.value?.id,
-  () => images.clear(),
-)
+watch([() => detail.value?.id, editing], ([id, open], [old]) => {
+  if (!open || id !== old) images.clear()
+})
 const currentPhaseRow = computed(() => {
   const rows = detail.value?.phases ?? []
   return (
     rows.find((row) => row.phase === detail.value?.currentPhase) ??
-    rows.find((row) => row.status !== 'passed' && row.status !== 'skipped') ??
-    rows[0]
+    rows.find((row) => row.status !== 'passed' && row.status !== 'skipped')
   )
 })
 const phaseTasks = computed(() =>
@@ -338,9 +383,9 @@ const phaseReady = computed(() =>
 )
 const primary = computed(() => {
   const phase = currentPhaseRow.value
-  if (!phase || !worker.value) return ''
+  if (!phase || !worker.value || !detail.value?.version) return ''
   if (phase.status === 'not_started' && phase.allowedActions.includes('start')) return 'start'
-  if (phase.status === 'in_progress' && phaseReady.value) return 'review'
+  if (phase.allowedActions.includes('request_review') && phaseReady.value) return 'review'
   if (phase.allowedActions.includes('create_task')) return 'task'
   return ''
 })
@@ -367,7 +412,8 @@ const tabs = computed(() => [
 const openVersions = computed(() =>
   (versions.value?.items ?? []).filter((item) => item.status !== 'closed'),
 )
-const acceptanceLines = computed(() => splitAcceptance(acceptance.value))
+const acceptanceLines = computed(() => splitAcceptance(detail.value?.acceptance ?? ''))
+const draftCriteria = computed(() => splitAcceptance(acceptance.value).length)
 const requestRows = computed(() => {
   const row = detail.value
   if (!row) return []
@@ -383,7 +429,7 @@ async function refresh() {
 }
 
 async function save() {
-  if (saving.value || !detail.value) return
+  if (saving.value || !detail.value || !draftBase.value || !canSave.value) return
   saving.value = true
   error.value = null
   try {
@@ -399,30 +445,15 @@ async function save() {
     await call(
       api.PATCH('/api/projects/{project}/requirements/{req}', {
         params: { path: { project: project.value, req: req.value } },
-        body: {
-          name: name.value,
-          priority: priority.value,
-          docPath: docPath.value,
-          ownerId: ownerId.value,
-          body: detail.value?.bodyLocked ? undefined : bodyText.value,
-          acceptance: detail.value?.bodyLocked ? undefined : acceptance.value,
-          source: source.value,
-          raisedBy: raisedBy.value,
-          confirmedBy: confirmedBy.value,
-          confirmVia: confirmVia.value,
-          confirmedAt: confirmedAt.value || undefined,
-          clearConfirmed: confirmedAt.value === '',
-          storyPoints: points.value === '' ? undefined : Number(points.value),
-          clearPoints: points.value === '',
-        },
+        body: { rowVersion: draftBase.value.rowVersion, ...changes.value },
       }),
     )
     images.clear()
-    draftBase.value = null
     editing.value = false
     succeeded(translate('actions.saved'))
     await refresh()
   } catch (err) {
+    if (err instanceof ApiError && err.code === 'CONFLICT') await refetch()
     error.value = err
   } finally {
     saving.value = false
@@ -608,14 +639,22 @@ async function clearBlocker(id: string) {
   }
 }
 
+const moveReady = computed(
+  () =>
+    (moveTarget.value === null || openVersions.value.some((v) => v.code === moveTarget.value)) &&
+    (moveTarget.value ?? '') !== detail.value?.version &&
+    (!moveNeedsReason.value || !!moveReason.value.trim()),
+)
 function openMove() {
+  moveTarget.value =
+    detail.value?.version || (openVersions.value.length === 1 ? openVersions.value[0]!.code : '')
   moveReason.value = ''
   error.value = null
   moveOpen.value = true
 }
 
 async function moveRequirement() {
-  if (moveNeedsReason.value && moveReason.value.trim() === '') return
+  if (!moveReady.value) return
   error.value = null
   try {
     await call(
@@ -656,11 +695,12 @@ async function addChild() {
         params: { path: { project: project.value } },
         body: {
           name: childName.value.trim(),
+          moduleId: detail.value?.moduleId,
           priority: 'medium',
           related: req.value,
           relation: childRelation.value,
           affectedDocs: childNone.value ? ['none'] : [...childDocs.value],
-          ...(childPlace.value === 'pool' ? { pool: true } : { version: childPlace.value }),
+          ...(childPlace.value === null ? { pool: true } : { version: childPlace.value }),
           ...(childPassed.value ? { join: 'change', reason: childReason.value.trim() } : {}),
         },
       }),
@@ -668,7 +708,7 @@ async function addChild() {
     childName.value = ''
     childDocs.value = []
     childNone.value = false
-    childPlace.value = ''
+    childPlace.value = null
     childReason.value = ''
     succeeded(translate('done.registered', { code: created.code }))
     await refresh()
@@ -714,15 +754,55 @@ async function addComment() {
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ detail.code }} {{ detail.name }}</h1>
         <div class="mt-2 flex flex-wrap items-center gap-2">
+          <button
+            v-if="detail.revisions.length"
+            type="button"
+            class="pill hover:underline"
+            data-tone="blocked"
+            :title="t('requirements.compare')"
+            @click="tab = 'history'"
+          >
+            {{ t('requirements.changed') }} · V{{ detail.revisions.length + 1 }}
+          </button>
+          <span
+            v-else-if="detail.changeSource || detail.relation === 'change' || detail.appended"
+            class="pill"
+            data-tone="blocked"
+            >{{ t('requirements.changed') }}</span
+          >
+          <RouterLink
+            v-if="detail.changeSource || detail.relation === 'change'"
+            class="text-sm text-primary hover:underline"
+            :to="{
+              name: 'cases',
+              params: { project },
+              query: {
+                requirement:
+                  detail.relation === 'change' && detail.related ? detail.related : detail.code,
+                retest: 'change',
+              },
+            }"
+            >{{ t('requirements.checkCases') }}</RouterLink
+          >
+          <span v-if="detail.closedAt" class="pill">{{ t('requirements.closed') }}</span>
           <span class="status">{{ t(`priority.${detail.priority}`) }}</span>
           <StatusMark
-            v-if="currentPhaseRow"
+            v-if="currentPhaseRow && !detail.closedAt"
             :status="currentPhaseRow.status"
             :label="t(`phase.${currentPhaseRow.phase}`)"
           />
+          <span v-else-if="!detail.closedAt" class="pill">{{ t('requirements.finished') }}</span>
         </div>
       </template>
       <template #actions>
+        <QuickPhase
+          v-if="worker && detail.quickTarget"
+          :people="humans"
+          :project="project"
+          :item="detail"
+          :versions="versions?.items"
+          :manager="projectInfo?.myRole === 'manager'"
+        />
         <Button
           v-if="primary === 'start' && currentPhaseRow"
           @click="start(currentPhaseRow.phase, currentPhaseRow.rowVersion)"
@@ -735,7 +815,7 @@ async function addComment() {
         <Button v-else-if="primary === 'task'" @click="tab = 'tasks'">{{
           t('requirement.createTask')
         }}</Button>
-        <Button v-if="worker" variant="ghost" @click="editing = true">{{
+        <Button v-if="planner" variant="ghost" @click="editing = true">{{
           t('requirement.edit')
         }}</Button>
         <RouterLink
@@ -746,14 +826,27 @@ async function addComment() {
         <Button v-if="canReport" variant="ghost" @click="reporting = true">{{
           t('bugs.create')
         }}</Button>
-        <DropdownMenu v-if="worker">
+        <RequirementLifecycle
+          v-if="detail.allowedActions?.length"
+          :key="detail.code + ':' + detail.rowVersion"
+          :project="project"
+          :item="detail"
+          :versions="versions?.items"
+          :return-to="listReturn"
+        />
+        <DropdownMenu v-if="planner">
           <template #trigger>
             <Button variant="ghost" :aria-label="t('requirement.more')">⋯</Button>
           </template>
           <button type="button" class="menu-item w-full" @click="openMove">
             {{ t('requirement.move') }}
           </button>
-          <button type="button" class="menu-item w-full" @click="blockerOpen = true">
+          <button
+            v-if="currentPhaseRow?.allowedActions.includes('report_blocker')"
+            type="button"
+            class="menu-item w-full"
+            @click="blockerOpen = true"
+          >
             {{ t('requirement.blocker') }}
           </button>
           <button type="button" class="menu-item w-full" @click="copyLink">
@@ -785,6 +878,13 @@ async function addComment() {
           </li>
         </ol>
       </template>
+      <RequirementHandoff
+        :key="detail.id"
+        detail
+        :project="project"
+        :items="[detail]"
+        :people="humans"
+      />
       <div class="mb-3 flex gap-4 border-b border-line" role="tablist">
         <button
           v-for="item in tabs"
@@ -808,19 +908,35 @@ async function addComment() {
           data-testid="requirement-locked"
           class="mb-4 rounded-md border border-line bg-canvas px-3 py-2 text-sm"
         >
-          {{ worker ? t('requirement.locked') : t('requirement.lockedAsk') }}
+          {{ planner ? t('requirement.locked') : t('requirement.lockedAsk') }}
         </p>
         <section class="rounded-lg border border-line bg-white p-5">
-          <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
-          <RequirementBody v-if="detail.bodyHtml" :html="detail.bodyHtml" :images="imageUrls" />
-          <p v-else class="mt-2 text-sm text-muted">{{ t('states.none') }}</p>
-          <h2 class="mt-4 text-base font-semibold">{{ t('requirement.acceptance') }}</h2>
-          <ul class="req-acceptance mt-2 list-disc pl-5 text-sm">
-            <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
-            <li v-if="acceptanceLines.length === 0">{{ t('states.none') }}</li>
-          </ul>
+          <template v-if="detail.bodyHtml">
+            <h2 class="text-base font-semibold">{{ t('requirement.body') }}</h2>
+            <RequirementBody :html="detail.bodyHtml" :images="imageUrls" />
+          </template>
+          <template v-if="acceptanceLines.length">
+            <h2 class="text-base font-semibold" :class="{ 'mt-4': detail.bodyHtml }">
+              {{ t('requirement.acceptance') }}
+            </h2>
+            <ul class="req-acceptance mt-2 list-disc pl-5 text-sm">
+              <li v-for="line in acceptanceLines" :key="line">{{ line }}</li>
+            </ul>
+          </template>
+          <div
+            v-else-if="!detail.bodyHtml"
+            class="flex items-center justify-between gap-3 text-sm text-muted"
+          >
+            {{ t('requirement.emptyBody') }}
+            <Button v-if="planner && !detail.bodyLocked" variant="ghost" @click="editing = true">{{
+              t('requirement.addContent')
+            }}</Button>
+          </div>
         </section>
-        <section class="rounded-lg border border-line bg-white p-5">
+        <section
+          v-if="detail.bodyLocked || detail.related || detail.children?.length"
+          class="rounded-lg border border-line bg-white p-5"
+        >
           <h2 class="text-base font-semibold">{{ t('requirement.children') }}</h2>
           <p v-if="detail.related" class="mt-2 text-sm">
             {{ t(`requirement.${detail.relation || 'supplement'}`) }}
@@ -844,7 +960,7 @@ async function addComment() {
             </li>
           </ul>
           <form
-            v-if="worker && detail.bodyLocked"
+            v-if="planner && detail.bodyLocked"
             class="mt-3 grid gap-2"
             @submit.prevent="addChild"
           >
@@ -875,15 +991,11 @@ async function addComment() {
               </label>
               <p class="text-xs text-muted">{{ t('requirement.affectedRequired') }}</p>
             </fieldset>
-            <Label for="child-place">{{ t('scope.place') }}</Label>
-            <Select id="child-place" v-model="childPlace">
-              <option value="">{{ t('scope.choose') }}</option>
-              <option value="pool">{{ t('scope.pool') }}</option>
-              <option v-for="item in openVersions" :key="item.id" :value="item.code">
-                {{ item.code }}
-              </option>
-            </Select>
-            <template v-if="childPassed">
+            <RequirementSchedule id="child-place" v-model="childPlace" :versions="openVersions" />
+            <p v-if="childPassed && projectInfo?.myRole !== 'manager'" class="text-xs text-muted">
+              {{ t('requirements.quickManager') }}
+            </p>
+            <template v-else-if="childPassed">
               <Label for="child-reason">{{ t('scope.reason') }}</Label>
               <Textarea id="child-reason" v-model="childReason" rows="2" />
             </template>
@@ -894,7 +1006,11 @@ async function addComment() {
             }}</Button>
           </form>
         </section>
-        <section class="rounded-lg border border-line bg-white p-5" data-testid="requirement-links">
+        <section
+          v-if="detail.bodyLocked || links.length"
+          class="rounded-lg border border-line bg-white p-5"
+          data-testid="requirement-links"
+        >
           <h2 class="text-base font-semibold">{{ t('requirement.links') }}</h2>
           <p v-if="links.length === 0" class="mt-2 text-sm text-muted" data-testid="links-empty">
             {{ t('requirement.noLinks') }}
@@ -1086,6 +1202,7 @@ async function addComment() {
           v-if="detail.id"
           :project="project"
           object-type="requirement"
+          :read-only="!!detail.closedAt"
           :paste-enabled="tab === 'files' && !reporting"
           :object-id="detail.id"
         />
@@ -1125,7 +1242,11 @@ async function addComment() {
           {{ commentQuery.isFetchingNextPage.value ? t('states.loading') : t('actions.more') }}
         </Button>
         <CommentBox
-          v-if="projectWritable(projectInfo?.status) && projectInfo?.myRole !== 'guest'"
+          v-if="
+            !detail.closedAt &&
+            projectWritable(projectInfo?.status) &&
+            projectInfo?.myRole !== 'guest'
+          "
           v-model="comment"
           :label="t('requirement.comment')"
           input-id="comment"
@@ -1172,79 +1293,18 @@ async function addComment() {
           {{ t('requirement.emptyHistory') }}
         </p>
       </div>
-      <Alert v-if="error" class="mt-3">{{ plainError(translate, error) }}</Alert>
+      <Alert v-if="error && !editing" class="mt-3">{{ plainError(translate, error) }}</Alert>
       <template #aside>
-        <button type="button" class="prop" @click="openMove">
-          <span class="text-muted">{{ t('requirements.version') }}</span>
-          <span>{{ detail.version || t('states.none') }}</span>
-        </button>
-        <button type="button" class="prop" @click="editing = true">
-          <span class="text-muted">{{ t('requirement.owner') }}</span>
-          <span>{{
-            humans.find((member) => member.userId === ownerId)?.name || t('states.none')
-          }}</span>
-        </button>
-        <button type="button" class="prop" @click="editing = true">
-          <span class="text-muted">{{ t('priority.label') }}</span>
-          <span>{{ t(`priority.${priority}`) }}</span>
-        </button>
-        <button type="button" class="prop" @click="editing = true">
-          <span class="text-muted">{{ t('requirement.points') }}</span>
-          <span>{{ points || t('states.none') }}</span>
-        </button>
-        <button type="button" class="prop" @click="editing = true">
-          <span class="text-muted">{{ t('requirement.source') }}</span>
-          <span>{{
-            source
-              ? t(`requirement.source${source[0]?.toUpperCase()}${source.slice(1)}`)
-              : t('states.none')
-          }}</span>
-        </button>
-        <p class="prop" data-testid="req-raised">
-          <span class="text-muted">{{ t('requirement.raisedBy') }}</span>
-          <span>{{ raisedBy || t('states.none') }}</span>
-        </p>
-        <p class="prop" data-testid="req-confirmed-by">
-          <span class="text-muted">{{ t('requirement.confirmedBy') }}</span>
-          <span>{{ confirmedBy || t('states.none') }}</span>
-        </p>
-        <p class="prop" data-testid="req-via">
-          <span class="text-muted">{{ t('requirement.confirmVia') }}</span>
-          <span>{{ confirmVia || t('states.none') }}</span>
-        </p>
-        <p class="prop" data-testid="req-confirmed-at">
-          <span class="text-muted">{{ t('requirement.confirmedAt') }}</span>
-          <span>{{ showDate(detail.confirmedAt) || t('states.none') }}</span>
-        </p>
-        <p v-if="detail.createdAt" class="prop" data-testid="req-registered-at">
-          <span class="text-muted">{{ t('requirement.registeredAt') }}</span>
-          <span>{{ showDate(detail.createdAt) }}</span>
-        </p>
-        <p class="prop">
-          <span class="text-muted">{{ t('requirement.doc') }}</span>
-          <a v-if="docHref" :href="docHref">{{ docPath }}</a>
-          <span v-else>{{ docPath || t('states.none') }}</span>
-        </p>
-        <p class="prop" data-testid="req-deployed">
-          <span class="text-muted">{{ t('requirement.deployed') }}</span>
-          <span>
-            <template v-if="(detail.deployments ?? []).length === 0">{{
-              t('states.none')
-            }}</template>
-            <span
-              v-for="place in detail.deployments ?? []"
-              :key="place.environment + place.deployedAt"
-              class="block"
-            >
-              {{
-                t('requirement.deployedItem', {
-                  name: place.environment,
-                  date: showDate(place.deployedAt).slice(5, 10),
-                })
-              }}
-            </span>
-          </span>
-        </p>
+        <RequirementAside
+          :key="detail.id"
+          :item="detail"
+          :project="project"
+          :humans="humans"
+          :editable="planner"
+          @move="openMove"
+          @edit="editing = true"
+          @tasks="tab = 'tasks'"
+        />
       </template>
     </DetailPage>
     <BugIntake
@@ -1256,81 +1316,152 @@ async function addComment() {
       :versions="versions?.items ?? []"
       :initial-version="detail.version"
       :initial-requirement="detail.code"
+      :initial-developer="detail.developerId"
+      :initial-module="detail.moduleId"
     />
-    <Sheet :open="editing" :title="t('requirement.edit')" @close="!saving && (editing = false)">
-      <form v-if="detail" id="edit-requirement" class="grid gap-3" @submit.prevent="save">
-        <Label for="req-name">{{ t('board.name') }}</Label>
-        <Input id="req-name" v-model="name" />
-        <Label for="req-priority">{{ t('priority.label') }}</Label>
-        <Select id="req-priority" v-model="priority">
-          <option value="low">{{ t('priority.low') }}</option>
-          <option value="medium">{{ t('priority.medium') }}</option>
-          <option value="high">{{ t('priority.high') }}</option>
-        </Select>
-        <Label for="req-doc">{{ t('requirement.doc') }}</Label>
-        <Input id="req-doc" v-model="docPath" />
-        <Label for="req-owner">{{ t('requirement.owner') }}</Label>
-        <Select id="req-owner" v-model="ownerId">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option v-for="member in humans" :key="member.id" :value="member.userId">
-            {{ member.name }}
-          </option>
-        </Select>
-        <Label for="req-body">{{ t('requirement.body') }}</Label>
-        <RequirementBody
-          v-if="detail.bodyLocked"
-          id="req-body"
-          :html="detail.bodyHtml"
-          :images="imageUrls"
-          aria-readonly="true"
-        />
-        <RequirementEditor
-          v-else
-          v-model="bodyText"
-          :images="images.images"
-          :saved="imageUrls"
-          :disabled="saving"
-          :placeholder="t('requirements.bodyHint')"
-        />
-        <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
-        <Textarea
-          id="req-acceptance"
-          v-model="acceptance"
-          rows="4"
-          :disabled="detail.bodyLocked"
-          :placeholder="t('requirement.acceptanceHint')"
-        />
-        <p v-if="detail.bodyLocked" class="text-sm text-muted">
-          {{ t('requirement.lockedFields') }}
-        </p>
-        <Label for="req-points">{{ t('requirement.points') }}</Label>
-        <Input id="req-points" v-model="points" type="number" min="0" step="0.5" />
-        <Label for="req-source">{{ t('requirement.source') }}</Label>
-        <Select id="req-source" v-model="source">
-          <option value="">{{ t('states.notSet') }}</option>
-          <option value="contract">{{ t('requirement.sourceContract') }}</option>
-          <option value="meeting">{{ t('requirement.sourceMeeting') }}</option>
-          <option value="chat">{{ t('requirement.sourceChat') }}</option>
-          <option value="email">{{ t('requirement.sourceEmail') }}</option>
-          <option value="verbal">{{ t('requirement.sourceVerbal') }}</option>
-          <option value="other">{{ t('requirement.sourceOther') }}</option>
-          <option value="import">{{ t('requirement.sourceImport') }}</option>
-        </Select>
-        <Label for="req-raised">{{ t('requirement.raisedBy') }}</Label>
-        <Input id="req-raised" v-model="raisedBy" />
-        <Label for="req-confirmed-by">{{ t('requirement.confirmedBy') }}</Label>
-        <Input id="req-confirmed-by" v-model="confirmedBy" />
-        <Label for="req-via">{{ t('requirement.confirmVia') }}</Label>
-        <Input id="req-via" v-model="confirmVia" />
-        <Label for="req-confirmed-at">{{ t('requirement.confirmedAt') }}</Label>
-        <Input id="req-confirmed-at" v-model="confirmedAt" type="date" />
-        <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
+    <Sheet
+      :open="editing"
+      editor
+      :title="t('requirement.edit')"
+      @close="!saving && (editing = false)"
+    >
+      <template #context
+        ><span class="border-l pl-3 text-sm text-muted">{{ req }}</span></template
+      >
+      <form
+        v-if="detail"
+        id="edit-requirement"
+        class="intake-form requirement-form"
+        @submit.prevent="save"
+      >
+        <fieldset class="intake-content" :disabled="saving">
+          <div class="space-y-1">
+            <Label for="req-name">{{ t('board.name') }}</Label>
+            <Input id="req-name" v-model="name" />
+          </div>
+          <div class="space-y-1">
+            <RequirementFormat
+              v-if="!detail.bodyLocked"
+              v-model:prototype="prototype"
+              v-model:link="prototypeLink"
+            />
+            <Label for="req-body" :class="{ 'sr-only': !detail.bodyLocked }">{{
+              t(prototype ? 'requirements.prototypeNotes' : 'requirement.body')
+            }}</Label>
+            <RequirementBody
+              v-if="detail.bodyLocked"
+              id="req-body"
+              :html="detail.bodyHtml"
+              :images="imageUrls"
+              aria-readonly="true"
+            />
+            <RequirementWriting
+              v-else
+              v-model="bodyText"
+              :images="images.images"
+              :saved="imageUrls"
+              :disabled="saving"
+              :placeholder="t(prototype ? 'requirements.prototypeNotes' : 'requirements.bodyHint')"
+            />
+          </div>
+          <div class="space-y-1">
+            <div class="flex items-center justify-between">
+              <Label for="req-acceptance">{{ t('requirement.acceptance') }}</Label>
+              <span class="text-xs text-muted">{{
+                draftCriteria
+                  ? t('requirements.criteriaCount', { count: draftCriteria })
+                  : t('requirement.acceptanceHint')
+              }}</span>
+            </div>
+            <Textarea
+              id="req-acceptance"
+              v-model="acceptance"
+              rows="5"
+              :disabled="detail.bodyLocked"
+              :placeholder="t('requirement.acceptanceHint')"
+            />
+            <p v-if="detail.bodyLocked" class="text-sm text-muted">
+              {{ t('requirement.lockedFields') }}
+            </p>
+          </div>
+        </fieldset>
+        <fieldset class="intake-properties" :disabled="saving">
+          <div class="grid grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <Label for="req-priority">{{ t('priority.label') }}</Label>
+              <Select id="req-priority" v-model="priority">
+                <option value="low">{{ t('priority.low') }}</option>
+                <option value="medium">{{ t('priority.medium') }}</option>
+                <option value="high">{{ t('priority.high') }}</option>
+              </Select>
+            </div>
+            <div class="space-y-1">
+              <Label for="req-owner">{{ t('requirement.owner') }}</Label>
+              <Select id="req-owner" v-model="ownerId">
+                <option value="">{{ t('requirement.unassigned') }}</option>
+                <option
+                  v-if="ownerId && !humans.some((m) => m.userId === ownerId)"
+                  :value="ownerId"
+                  disabled
+                >
+                  {{ t('requirement.unrecorded') }}
+                </option>
+                <option v-for="member in humans" :key="member.id" :value="member.userId">
+                  {{ member.name }}
+                </option>
+              </Select>
+            </div>
+          </div>
+          <RequirementFields
+            v-model:module-id="moduleId"
+            v-model:due-on="dueOn"
+            v-model:source="source"
+            v-model:raised-by="raisedBy"
+            :project="project"
+            :humans="humans"
+          />
+          <p v-if="detail.businessConfirmedAt" class="text-xs text-muted">
+            {{ t('requirement.reconfirm') }}
+          </p>
+          <details class="space-y-2" :open="points !== ''">
+            <summary class="cursor-pointer text-sm text-muted">
+              {{ t('requirement.moreInfo') }}
+            </summary>
+            <div class="space-y-1">
+              <Label for="req-doc">{{ t('requirement.doc') }}</Label>
+              <Input id="req-doc" v-model="docPath" />
+            </div>
+            <div class="space-y-1">
+              <Label for="req-points">{{ t('requirement.points') }}</Label>
+              <Input id="req-points" v-model="points" type="number" min="0" step="0.5" />
+            </div>
+          </details>
+          <details class="space-y-2" :open="!!(confirmedBy || confirmVia || confirmedAt)">
+            <summary class="cursor-pointer text-sm text-muted">
+              {{ t('requirement.external') }}
+            </summary>
+            <div class="space-y-1">
+              <Label for="req-confirmed-by">{{ t('requirement.confirmedBy') }}</Label>
+              <Input id="req-confirmed-by" v-model="confirmedBy" />
+            </div>
+            <div class="space-y-1">
+              <Label for="req-via">{{ t('requirement.confirmVia') }}</Label>
+              <Input id="req-via" v-model="confirmVia" />
+            </div>
+            <div class="space-y-1">
+              <Label for="req-confirmed-at">{{ t('requirement.confirmedAt') }}</Label>
+              <Input id="req-confirmed-at" v-model="confirmedAt" type="date" />
+            </div>
+          </details>
+        </fieldset>
       </form>
       <template #footer>
+        <Alert v-if="staleDraft" class="mr-auto">{{ t('requirement.draftConflict') }}</Alert>
+        <Alert v-else-if="error" class="mr-auto">{{ plainError(translate, error) }}</Alert>
         <Button variant="ghost" type="button" :disabled="saving" @click="editing = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button type="submit" :pending="saving" form="edit-requirement">{{
+        <Button type="submit" :disabled="!canSave" :pending="saving" form="edit-requirement">{{
           t('actions.save')
         }}</Button>
       </template>
@@ -1362,13 +1493,12 @@ async function addComment() {
     />
     <Dialog :open="moveOpen" :title="t('requirement.move')" @close="moveOpen = false">
       <form id="move-requirement" class="space-y-3" @submit.prevent="moveRequirement">
-        <Label for="move-version">{{ t('requirements.version') }}</Label>
-        <Select id="move-version" v-model="moveTarget">
-          <option value="">{{ t('requirement.backToPool') }}</option>
-          <option v-for="item in openVersions" :key="item.id" :value="item.code">
-            {{ item.code }}
-          </option>
-        </Select>
+        <RequirementSchedule
+          id="move-version"
+          v-model="moveTarget"
+          :versions="openVersions"
+          :mode="detail?.version ? 'move' : 'plan'"
+        />
         <template v-if="moveNeedsReason">
           <Label for="move-reason">{{ t('scope.reason') }}</Label>
           <Textarea id="move-reason" v-model="moveReason" rows="2" />
@@ -1378,12 +1508,9 @@ async function addComment() {
         <Button variant="ghost" type="button" @click="moveOpen = false">{{
           t('actions.cancel')
         }}</Button>
-        <Button
-          type="submit"
-          form="move-requirement"
-          :disabled="moveNeedsReason && moveReason.trim() === ''"
-          >{{ t('requirement.move') }}</Button
-        >
+        <Button type="submit" form="move-requirement" :disabled="!moveReady">{{
+          t('requirement.move')
+        }}</Button>
       </template>
     </Dialog>
     <ReasonDialog

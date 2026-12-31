@@ -1,15 +1,23 @@
 <script setup lang="ts">
-import { Download, Plus } from '@lucide/vue'
+import RequirementHandoff from './RequirementHandoff.vue'
+import RequirementPreview from './RequirementPreview.vue'
+import QuickPhase from '@/pages/requirements/QuickPhase.vue'
+import RequirementMetaLine from '@/components/RequirementMetaLine.vue'
+import { ChevronDown, Download, Plus } from '@lucide/vue'
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import BugIntake from '@/pages/bugs/BugIntake.vue'
+import RequirementLifecycle from './RequirementLifecycle.vue'
+import RequirementPhaseActions from './RequirementPhaseActions.vue'
 import MoveRequirements from './MoveRequirements.vue'
+import RequirementQuickEdit from './RequirementQuickEdit.vue'
 import RequirementIntake from '@/components/RequirementIntake.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import ListPager from '@/components/ListPager.vue'
+import { useBugModules } from '@/pages/bugs/bug-modules'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
@@ -18,12 +26,11 @@ import PhaseMark from '@/components/templates/PhaseMark.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Select from '@/components/ui/select.vue'
-import { showWhen } from '@/lib/date'
-import { plainError } from '@/lib/errors'
-import { pagerState } from '@/lib/list-query'
+import { showDateTime, showWhen } from '@/lib/date'
+import { canManageProject, plainError } from '@/lib/errors'
 import { useListAddress, useProjectLists, saveCSV, useQuickEntry } from '@/lib/work-list'
 import { succeeded } from '@/lib/toast'
-import { PHASES, projectWritable, canReportBug } from '@/lib/phases'
+import { PHASES, canPlanRequirements, projectWritable, canReportBug } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -31,6 +38,7 @@ const queryClient = useQueryClient()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
+const { data: modules } = useBugModules(() => project.value)
 const error = ref<unknown>(null)
 const more = ref(false)
 const showRegister = ref(false)
@@ -46,7 +54,7 @@ const startNote = ref('')
 const {
   filters,
   filtered,
-  query,
+  query: listQuery,
   paging,
   pageSize,
   offset,
@@ -56,7 +64,44 @@ const {
   setOffset,
   toggleSort,
   headerSort,
-} = useListAddress(['q', 'version', 'phase', 'priority', 'ownerId'])
+} = useListAddress(
+  [
+    'q',
+    'version',
+    'phase',
+    'status',
+    'priority',
+    'ownerId',
+    'moduleId',
+    'participantId',
+    'handoff',
+  ],
+  'created',
+  'desc',
+)
+const state = computed(() =>
+  route.query.state === 'closed' || route.query.state === 'trash' ? route.query.state : undefined,
+)
+const query = computed(() => ({ ...listQuery.value, state: state.value }))
+const editable = computed(
+  () =>
+    !state.value &&
+    projectWritable(projectInfo.value?.status) &&
+    canPlanRequirements(projectInfo.value?.myRole),
+)
+const me = queryClient.getQueryData<{ id: string }>(['me'])?.id
+const preview = ref('')
+const adjusting = ref('')
+const hasActions = computed(
+  () => editable.value || items.value.some((item) => item.allowedActions?.length),
+)
+function changeView(view: string) {
+  if (view === 'pool') return router.push({ name: 'backlog', params: { project: project.value } })
+  setQuery({ state: view === 'all' ? undefined : view })
+}
+function sortCreated() {
+  setQuery({ sort: 'created', order: headerSort('created') === 'descending' ? 'asc' : 'desc' })
+}
 const {
   data: page,
   isPending,
@@ -83,19 +128,90 @@ const {
     ),
 })
 const items = computed(() => page.value?.items ?? [])
-const canReport = computed(
-  () => projectWritable(projectInfo.value?.status) && canReportBug(projectInfo.value?.myRole),
+type Requirement = (typeof items.value)[number]
+const mover = ref<InstanceType<typeof MoveRequirements>>()
+const editing = ref('')
+const starting = ref('')
+watch(items, (rows) => {
+  if (!selected.value.length) return
+  const visible = new Set(rows.map((row) => row.code))
+  selected.value = selected.value.filter((code) => visible.has(code))
+})
+watch(
+  () => route.fullPath,
+  () => {
+    preview.value = ''
+    editing.value = ''
+    adjusting.value = ''
+    startNote.value = ''
+    error.value = null
+  },
 )
-const reportFor = ref<{ code: string; version: string }>()
+const canReport = computed(
+  () =>
+    !state.value &&
+    projectWritable(projectInfo.value?.status) &&
+    canReportBug(projectInfo.value?.myRole),
+)
+const reportFor = ref<Requirement>()
 const reporting = ref(false)
-function report(item: (typeof items.value)[number]) {
-  reportFor.value = { code: item.code, version: item.version }
+function report(item: Requirement) {
+  reportFor.value = item
   reporting.value = true
 }
-const pager = computed(() => pagerState(offset.value, page.value?.total, pageSize))
 const owners = computed(() => new Map(humans.value.map((m) => [m.userId, m.name])))
-function phaseStatus(item: (typeof items.value)[number], phase: string) {
+function phaseStatus(item: Requirement, phase: string) {
   return item.phases.find((row) => row.phase === phase)?.status ?? 'not_started'
+}
+
+function current(item: Requirement) {
+  return item.phases.find((row) => row.phase === item.currentPhase)
+}
+function startable(item: Requirement) {
+  return item.phases.find(
+    (row) => row.phase === item.currentPhase && row.allowedActions.includes('start'),
+  )
+}
+
+function edited(item: Requirement) {
+  if (editing.value === item.id) editing.value = ''
+  return refreshRequirements()
+}
+
+async function phaseChanged() {
+  adjusting.value = ''
+  await queryClient.invalidateQueries({ queryKey: ['projects', project.value] })
+}
+function refreshRequirements() {
+  return queryClient.invalidateQueries({
+    queryKey: ['projects', project.value],
+    predicate: (q) =>
+      ['requirements', 'backlog', 'board', 'activity', 'requirement'].includes(
+        String(q.queryKey[2]),
+      ),
+  })
+}
+
+async function startPhase(item: Requirement) {
+  const phase = startable(item)
+  if (!phase || starting.value) return
+  starting.value = item.code
+  error.value = null
+  startNote.value = ''
+  try {
+    await call(
+      api.POST('/api/projects/{project}/requirements/{req}/phases/{phase}/start', {
+        params: { path: { project: project.value, req: item.code, phase: phase.phase } },
+        body: { rowVersion: phase.rowVersion },
+      }),
+    )
+    succeeded(t('requirement.started'))
+    await refreshRequirements()
+  } catch (err) {
+    error.value = err
+  } finally {
+    starting.value = ''
+  }
 }
 
 function startFailureLine(item: { code: string; error: string; status?: string }) {
@@ -125,11 +241,7 @@ async function startNext() {
     } else {
       selected.value = []
     }
-    await queryClient.invalidateQueries({
-      queryKey: ['projects', project.value],
-      predicate: (q) =>
-        ['requirements', 'board', 'activity', 'requirement'].includes(String(q.queryKey[2])),
-    })
+    await refreshRequirements()
   } catch (err) {
     error.value = err
   }
@@ -142,7 +254,7 @@ async function download() {
       api.GET('/api/projects/{project}/requirements-export', {
         params: {
           path: { project: project.value },
-          query: filters.value,
+          query: query.value,
         },
       }),
     )
@@ -160,9 +272,13 @@ async function download() {
     :views="[
       { id: 'all', label: t('requirements.allItems') },
       { id: 'pool', label: t('backlog.title') },
+      { id: 'closed', label: t('requirements.closed') },
+      ...(canManageProject(projectInfo) || projectInfo?.myRole === 'manager'
+        ? [{ id: 'trash', label: t('requirements.trash') }]
+        : []),
     ]"
-    view="all"
-    @update:view="$event === 'pool' && router.push({ name: 'backlog', params: { project } })"
+    :view="state ?? 'all'"
+    @update:view="changeView"
   >
     <template #actions>
       <Button variant="ghost" @click="download"
@@ -170,7 +286,7 @@ async function download() {
           ><Download :size="15" aria-hidden="true" />{{ t('requirements.export') }}</span
         ></Button
       >
-      <Button v-if="worker" @click="register()"
+      <Button v-if="editable" @click="register()"
         ><span class="flex items-center gap-1"
           ><Plus :size="17" aria-hidden="true" />{{ t('board.register') }}</span
         ></Button
@@ -205,6 +321,57 @@ async function download() {
             {{ t(`phase.${phase}`) }}
           </option>
         </Select>
+        <Select
+          :model-value="filters.status ?? ''"
+          name="status"
+          :aria-label="t('requirements.phaseStatus')"
+          @update:model-value="setQuery({ status: $event || undefined })"
+        >
+          <option value="">{{ t('requirements.allStatuses') }}</option>
+          <option
+            v-for="status in ['not_started', 'in_progress', 'pending_review', 'blocked']"
+            :key="status"
+            :value="status"
+          >
+            {{ t(`status.${status}`) }}
+          </option>
+          <option value="done">{{ t('requirements.finished') }}</option>
+        </Select>
+        <Select
+          :model-value="filters.moduleId ?? ''"
+          name="moduleId"
+          :aria-label="t('bugs.module')"
+          class="max-w-40"
+          @update:model-value="setQuery({ moduleId: $event || undefined })"
+        >
+          <option value="">{{ t('bugs.allModules') }}</option>
+          <option value="none">{{ t('bugs.unclassified') }}</option>
+          <option v-for="item in modules?.items" :key="item.id" :value="item.id">
+            {{ item.name }}
+          </option>
+        </Select>
+        <Select
+          name="handoff"
+          :aria-label="t('requirements.allHandoffs')"
+          :model-value="filters.handoff ?? ''"
+          @update:model-value="setQuery({ handoff: $event || undefined })"
+        >
+          <option value="">{{ t('requirements.allHandoffs') }}</option>
+          <option
+            v-for="s in ['pending', 'testing', 'returned', 'retest', 'verified', 'accepted']"
+            :key="s"
+            :value="s"
+          >
+            {{ t(`requirements.handoffStatus.${s}`) }}
+          </option>
+        </Select>
+        <label v-if="me" class="flex items-center gap-2 text-sm whitespace-nowrap"
+          ><input
+            type="checkbox"
+            :checked="filters.participantId === me"
+            @change="setQuery({ participantId: filters.participantId === me ? undefined : me })"
+          />{{ t('requirements.mine') }}</label
+        >
         <template #more>
           <Select
             :model-value="filters.priority"
@@ -249,16 +416,27 @@ async function download() {
         {{ owners.get(filters.ownerId) || t('requirement.owner') }} ✕
       </button>
     </template>
-    <template v-if="worker && selected.length" #batch>
+    <template v-if="editable && selected.length" #batch>
       <span class="text-sm">{{ t('nav.selected', { count: selected.length }) }}</span>
-      <Button variant="ghost" @click="startNext">{{ t('scope.startNext') }}</Button>
-      <MoveRequirements
-        v-model="selected"
+      <RequirementHandoff
+        batch
         :project="project"
-        :versions="versions?.items ?? []"
-        :items="items"
+        :items="items.filter((r) => selected.includes(r.code))"
+        :people="humans"
+        @saved="selected = []"
       />
+      <Button v-if="worker" variant="ghost" @click="startNext">{{ t('scope.startNext') }}</Button>
+      <Button variant="ghost" @click="mover?.start()">{{ t('requirements.move') }}</Button>
     </template>
+    <MoveRequirements
+      v-if="editable"
+      :key="project"
+      ref="mover"
+      v-model="selected"
+      :project="project"
+      :versions="versions?.items ?? []"
+      :items="items"
+    />
     <Alert v-if="error && !showRegister">{{ plainError(translate, error) }}</Alert>
     <Alert v-if="startNote" data-testid="start-next-failed">{{ startNote }}</Alert>
     <AsyncState
@@ -272,18 +450,20 @@ async function download() {
           {{
             filtered
               ? t('requirements.noMatch')
-              : projectWritable(projectInfo?.status)
-                ? t('requirements.empty')
-                : t('requirements.emptyQuiet')
+              : state
+                ? t(`requirements.${state}Empty`)
+                : projectWritable(projectInfo?.status)
+                  ? t('requirements.empty')
+                  : t('requirements.emptyQuiet')
           }}
         </p>
-        <Button v-if="worker" @click="register()">{{ t('board.register') }}</Button>
+        <Button v-if="editable" @click="register()">{{ t('board.register') }}</Button>
       </template>
-      <div class="overflow-x-auto rounded-lg border bg-white">
+      <div class="requirement-list overflow-x-auto rounded-lg border bg-white">
         <table class="list-table w-full text-sm">
           <thead>
             <tr class="border-b text-left">
-              <th class="fit p-2"></th>
+              <th v-if="editable" class="fit p-2"></th>
               <SortHeader class="fit" :order="headerSort('code')" @sort="toggleSort('code')">
                 {{ t('board.requirement') }}
               </SortHeader>
@@ -302,15 +482,15 @@ async function download() {
                 >
               </th>
               <th class="fit p-2">{{ t('requirements.version') }}</th>
-              <th class="fit p-2">{{ t('requirements.phase') }}</th>
-              <th
-                v-for="phase in PHASES"
-                :key="phase"
-                class="fit p-2"
-                :title="t(`phase.${phase}`)"
-                :aria-label="t(`phase.${phase}`)"
-              >
-                {{ t(`phaseShort.${phase}`) }}
+              <th class="fit p-2">
+                <div class="phase-progress">
+                  {{ t('requirements.phase') }}
+                  <div class="steps">
+                    <span v-for="phase in PHASES" :key="phase" :title="t(`phase.${phase}`)">
+                      {{ t(`phaseShort.${phase}`) }}
+                    </span>
+                  </div>
+                </div>
               </th>
               <SortHeader
                 class="fit"
@@ -321,14 +501,18 @@ async function download() {
               </SortHeader>
               <th class="fit p-2">{{ t('requirement.owner') }}</th>
               <th class="fit p-2">{{ t('requirements.tasks') }}</th>
+              <SortHeader class="fit" :order="headerSort('created')" @sort="sortCreated">
+                {{ t('requirements.created') }}
+              </SortHeader>
               <SortHeader class="fit" :order="headerSort('updated')" @sort="toggleSort('updated')">
                 {{ t('requirements.updated') }}
               </SortHeader>
+              <th v-if="hasActions" class="fit p-2">{{ t('requirements.actions') }}</th>
             </tr>
           </thead>
-          <tbody>
-            <tr v-for="item in items" :key="item.code" class="border-b">
-              <td class="fit p-2">
+          <tbody v-for="item in items" :key="item.id" class="border-b last:border-b-0">
+            <tr :class="{ 'bg-primary-soft': editing === item.id }">
+              <td v-if="editable" class="fit p-2">
                 <input
                   v-model="selected"
                   type="checkbox"
@@ -337,7 +521,9 @@ async function download() {
                 />
               </td>
               <td class="fit p-2">
+                <span v-if="item.deletedAt">{{ item.code }}</span>
                 <RouterLink
+                  v-else
                   class="cell-fit underline"
                   :to="`/projects/${project}/requirements/${item.code}`"
                 >
@@ -345,12 +531,62 @@ async function download() {
                 </RouterLink>
               </td>
               <td class="primary p-2">
+                <div v-if="item.deletedAt" class="[overflow-wrap:anywhere]">
+                  {{ item.name }}
+                  <span class="block text-xs text-muted">{{
+                    t('requirements.restoreWhere', {
+                      state: t(item.closedAt ? 'requirements.closed' : 'requirements.allItems'),
+                    })
+                  }}</span>
+                </div>
                 <RouterLink
-                  class="cell-clip quiet-link hover:text-primary"
+                  v-else
+                  class="quiet-link block [overflow-wrap:anywhere] hover:text-primary"
                   :to="`/projects/${project}/requirements/${item.code}`"
                   :title="item.name"
                   >{{ item.name }}</RouterLink
                 >
+                <div class="flex flex-wrap items-baseline gap-x-3">
+                  <RequirementMetaLine :item="item" />
+                  <button
+                    v-if="!item.deletedAt"
+                    type="button"
+                    class="inline-flex items-center gap-1 text-xs whitespace-nowrap text-primary hover:underline"
+                    :aria-expanded="preview === item.id"
+                    @click="preview = preview === item.id ? '' : item.id"
+                  >
+                    <ChevronDown
+                      :size="14"
+                      aria-hidden="true"
+                      :class="preview === item.id ? 'rotate-180' : ''"
+                    />
+                    {{ t(preview === item.id ? 'requirements.collapse' : 'requirements.preview') }}
+                  </button>
+                </div>
+                <RequirementHandoff
+                  v-if="!item.deletedAt"
+                  :expanded="preview === item.id"
+                  :project="project"
+                  :items="[item]"
+                  :people="humans"
+                />
+                <RouterLink
+                  v-if="
+                    !item.deletedAt &&
+                    (item.changeSource || item.relation === 'change' || item.appended)
+                  "
+                  class="pill mt-1 hover:underline"
+                  data-tone="blocked"
+                  :to="{
+                    name: 'requirement',
+                    params: { project, req: item.changeSource || item.code },
+                  }"
+                >
+                  {{ t('requirements.changed')
+                  }}<template v-if="item.changeSource && item.changeSource !== item.code">
+                    · {{ item.changeSource }}</template
+                  >
+                </RouterLink>
               </td>
               <td class="fit p-2">
                 <div class="flex items-center gap-1">
@@ -378,42 +614,186 @@ async function download() {
                   </button>
                 </div>
               </td>
-              <td class="fit p-2">{{ item.version || t('requirements.pool') }}</td>
               <td class="fit p-2">
-                {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+                <span class="block max-w-24 truncate" :title="item.version">{{
+                  item.version || t('requirements.pool')
+                }}</span>
               </td>
-              <td v-for="phase in PHASES" :key="phase" class="fit p-2">
-                <PhaseMark :status="phaseStatus(item, phase)" :label="t(`phase.${phase}`)" />
+              <td class="fit p-2">
+                <div class="phase-progress">
+                  <div class="flex items-center gap-2">
+                    <div>
+                      <span>{{
+                        item.currentPhase
+                          ? t(`phase.${item.currentPhase}`)
+                          : t('requirements.finished')
+                      }}</span>
+                      <span v-if="current(item)" class="block text-xs text-muted">{{
+                        t(`status.${current(item)?.status}`)
+                      }}</span>
+                    </div>
+                    <div class="flex flex-col items-start gap-0.5">
+                      <QuickPhase
+                        v-if="editable && item.quickTarget"
+                        :people="humans"
+                        :project="project"
+                        :item="item"
+                        :versions="versions?.items"
+                        :manager="projectInfo?.myRole === 'manager'"
+                      />
+                      <button
+                        v-if="
+                          editable &&
+                          item.version &&
+                          current(item) &&
+                          (current(item)?.allowedActions.length || current(item)?.reviewId)
+                        "
+                        type="button"
+                        class="text-xs text-primary hover:underline"
+                        :aria-label="t('requirements.adjustTitle', { code: item.code })"
+                        :aria-expanded="adjusting === item.id"
+                        @click="adjusting = adjusting === item.id ? '' : item.id"
+                      >
+                        {{ t('requirements.adjust') }}
+                      </button>
+                      <button
+                        v-if="editable && startable(item)"
+                        type="button"
+                        class="block text-xs text-primary hover:underline disabled:opacity-50"
+                        data-testid="start-phase"
+                        :aria-label="
+                          t('requirements.startPhase', {
+                            code: item.code,
+                            phase: t(`phase.${item.currentPhase}`),
+                          })
+                        "
+                        :disabled="!!starting"
+                        @click="startPhase(item)"
+                      >
+                        {{ t('actions.start') }}
+                      </button>
+                    </div>
+                  </div>
+                  <div class="steps">
+                    <PhaseMark
+                      v-for="phase in PHASES"
+                      :key="phase"
+                      :status="phaseStatus(item, phase)"
+                      :label="t(`phase.${phase}`)"
+                    />
+                  </div>
+                </div>
               </td>
               <td class="fit p-2">{{ t(`priority.${item.priority}`) }}</td>
-              <td class="fit p-2">{{ owners.get(item.ownerId) || t('states.none') }}</td>
-              <td class="fit p-2">{{ item.taskCount }}</td>
               <td class="fit p-2">
+                <span class="block max-w-24 truncate" :title="owners.get(item.ownerId)">{{
+                  owners.get(item.ownerId) ||
+                  (item.productId || item.developerId || item.testerId
+                    ? t('states.none')
+                    : t('requirement.unassigned'))
+                }}</span>
+              </td>
+              <td class="fit p-2">{{ item.taskCount }}</td>
+              <td class="fit p-2 text-[13px] tabular-nums">
+                <time :datetime="item.createdAt" :title="showDateTime(item.createdAt)">
+                  {{ showDateTime(item.createdAt).slice(0, 10) }}
+                  <span class="block text-xs text-muted">{{
+                    showDateTime(item.createdAt).slice(11)
+                  }}</span>
+                </time>
+              </td>
+              <td
+                class="fit p-2 text-[13px] tabular-nums text-muted"
+                :title="showDateTime(item.updatedAt)"
+              >
                 {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
+              </td>
+              <td v-if="hasActions" class="fit p-2">
+                <div
+                  class="grid w-max items-center gap-x-3 text-[13px] text-primary"
+                  :class="{ 'grid-cols-[max-content_max-content]': !item.deletedAt }"
+                >
+                  <template v-if="editable">
+                    <button
+                      type="button"
+                      class="py-1 hover:underline"
+                      data-testid="quick-edit"
+                      :aria-label="t('requirements.quickEdit', { code: item.code })"
+                      :aria-expanded="editing === item.id"
+                      @click="editing = editing === item.id ? '' : item.id"
+                    >
+                      {{ t('requirements.edit') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="py-1 hover:underline disabled:opacity-50"
+                      data-testid="move-requirement"
+                      :aria-label="t('requirements.moveRow', { code: item.code })"
+                      :disabled="!versions"
+                      @click="mover?.start(item)"
+                    >
+                      {{ t('requirements.moveShort') }}
+                    </button>
+                  </template>
+                  <RequirementLifecycle
+                    v-if="item.allowedActions?.length"
+                    :key="item.rowVersion"
+                    :project="project"
+                    :item="item"
+                    :versions="versions?.items"
+                  />
+                </div>
+              </td>
+            </tr>
+            <tr v-if="!item.deletedAt && preview === item.id" class="bg-canvas">
+              <td colspan="12">
+                <RequirementPreview :id="item.id" :project="project" :code="item.code" />
+              </td>
+            </tr>
+            <tr v-if="editable && adjusting === item.id" class="bg-canvas">
+              <td colspan="12">
+                <RequirementPhaseActions
+                  :key="item.currentPhase + ':' + current(item)?.rowVersion"
+                  :item="item"
+                  :project="project"
+                  :can-manage="canManageProject(projectInfo)"
+                  @close="adjusting = ''"
+                  @saved="phaseChanged"
+                />
+              </td>
+            </tr>
+            <tr v-if="editable && editing === item.id" class="bg-canvas">
+              <td colspan="12">
+                <RequirementQuickEdit
+                  :project="project"
+                  :item="item"
+                  :humans="humans"
+                  @close="editing = ''"
+                  @saved="edited(item)"
+                />
               </td>
             </tr>
           </tbody>
         </table>
       </div>
     </AsyncState>
-    <template v-if="pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="page?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      :offset="offset"
+      :total="page?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
     <KeepAlive :key="project"
       ><RequirementIntake
-        v-if="worker"
+        v-if="editable"
         :key="mode"
         v-model="showRegister"
         :mode="mode"
         :project="project"
         :manager="projectInfo?.myRole === 'manager'"
-        :versions="versions?.items ?? []"
+        :versions="versions?.items"
         :initial-version="filters.version ?? ''"
+        :initial-module="modules?.items.find((m) => m.id === filters.moduleId)?.id"
     /></KeepAlive>
     <KeepAlive>
       <BugIntake
@@ -425,7 +805,46 @@ async function download() {
         :versions="versions?.items ?? []"
         :initial-version="reportFor.version"
         :initial-requirement="reportFor.code"
+        :initial-developer="reportFor.developerId"
+        :initial-module="reportFor.moduleId"
       />
     </KeepAlive>
   </ListPage>
 </template>
+
+<style scoped>
+.requirement-list {
+  container: requirements / inline-size;
+}
+.requirement-list :deep(table.list-table :is(th, td)) {
+  padding-inline: 8px;
+}
+.phase-progress {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.steps {
+  display: grid;
+  grid-template-columns: repeat(6, 2.4rem);
+  justify-items: center;
+}
+@container requirements (max-width: 1190px) {
+  .requirement-list :deep(table.list-table :is(th, td)) {
+    padding-inline: 5px;
+  }
+  .phase-progress {
+    flex-direction: column;
+    align-items: start;
+    gap: 4px;
+  }
+  .steps {
+    grid-template-columns: repeat(6, 1.375rem);
+  }
+  th .steps,
+  .requirement-list :deep(th[aria-sort='none'] .sort-mark) {
+    display: none;
+  }
+}
+</style>

@@ -44,7 +44,12 @@ async function submit() {
   pending.value = true
   try {
     const user = await call(
-      api.POST('/api/auth/login', { body: { email: email.value, password: password.value } }),
+      api.POST('/api/auth/login', {
+        body: {
+          ...(email.value.includes('@') ? { email: email.value } : { username: email.value }),
+          password: password.value,
+        },
+      }),
     )
     client.setQueryData(['me'], user)
     succeeded(translate('done.loggedIn'))
@@ -83,7 +88,9 @@ async function submit() {
         <Input
           id="email"
           v-model="email"
-          type="email"
+          type="text"
+          autocapitalize="none"
+          spellcheck="false"
           autocomplete="username"
           class="mt-1"
           required

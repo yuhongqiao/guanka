@@ -118,6 +118,7 @@ func (s *Service) ListPlanChanges(ctx context.Context, actor Actor, project, cod
 				item.FromVersion = row.FromVersionCode
 				item.ToVersion = row.ToVersionCode
 				item.FromKind = row.FromKind
+				item.ArchiveChange = row.ArchiveChange
 				if item.Requirements == nil {
 					item.Requirements = []string{}
 				}
@@ -425,8 +426,10 @@ func (s *Service) versionLeftovers(ctx context.Context, q *storedb.Queries, vers
 	removed := make([]DeliveryRemoval, 0, len(rows))
 	for _, row := range rows {
 		to := row.ToVersion
-		if to == "" {
-			to = "需求池"
+		if row.ArchiveChange {
+			to = "归档"
+		} else if to == "" {
+			to = "待排期"
 		}
 		removed = append(removed, DeliveryRemoval{
 			Code: row.Code, Name: row.Name, To: to, Reason: row.Reason,

@@ -1,3 +1,8 @@
+-- name: GetUserByLogin :one
+SELECT * FROM "user"
+WHERE (username <> '' AND username = sqlc.arg(login)::text)
+   OR (email <> '' AND lower(email) = sqlc.arg(login)::text);
+
 -- name: InsertSession :one
 INSERT INTO session (token_hash, user_id, expires_at, last_seen_at)
 VALUES ($1, $2, $3, $4)
@@ -9,7 +14,7 @@ SELECT
     s.expires_at,
     s.last_seen_at,
     u.id AS user_id,
-    u.email,
+    u.email, u.username,
     u.name,
     u.password_hash,
     u.is_admin,
@@ -40,6 +45,17 @@ DELETE FROM session WHERE user_id = $1;
 -- name: ListUserProjectIDs :many
 SELECT project_id FROM member WHERE user_id = $1 AND kind = 'human';
 
+-- name: ProtectedAccount :one
+SELECT EXISTS (
+    SELECT 1 FROM phase_approver WHERE user_id = $1
+    UNION ALL SELECT 1 FROM agent WHERE owner_id = $1 AND enabled
+    UNION ALL SELECT 1 FROM project WHERE owner_id = $1
+    UNION ALL SELECT 1 FROM department WHERE leader_id = $1
+) AS protected;
+
+-- name: LockUser :one
+SELECT * FROM "user" WHERE id = $1 FOR UPDATE;
+
 -- name: GetUser :one
 SELECT * FROM "user" WHERE id = $1;
 
@@ -53,7 +69,7 @@ SELECT count(*)::bigint FROM "user";
 UPDATE "user" SET status = $2 WHERE id = $1;
 
 -- name: SetUserPassword :exec
-UPDATE "user" SET password_hash = $2, must_change_password = $3 WHERE id = $1;
+UPDATE "user" SET password_hash = $2, must_change_password = $3, initial_project_id = NULL WHERE id = $1;
 
 -- name: DeleteOtherSessions :exec
 DELETE FROM session WHERE user_id = $1 AND token_hash <> $2;

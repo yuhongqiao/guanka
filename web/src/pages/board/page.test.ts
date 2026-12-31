@@ -426,8 +426,8 @@ describe('board page', () => {
     const open = wrapper.findAll('button').find((button) => button.text().trim() === '登记需求')
     await open?.trigger('click')
     await vi.waitFor(() => wrapper.get('[data-testid="join-choice"]'))
-    expect(wrapper.text()).toContain('需求变更：加入本版本')
-    expect(wrapper.text()).toContain('新需求：放进需求池或其他版本')
+    expect(wrapper.text()).toContain('作为需求变更追加到本版本')
+    expect(wrapper.text()).toContain('暂不安排')
     expect(wrapper.get('[data-testid="join-choice"]').find('input:checked').exists()).toBe(false)
     await wrapper.get('#req-name').setValue('换货')
     const submit = wrapper

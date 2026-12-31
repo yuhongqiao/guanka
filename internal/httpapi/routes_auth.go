@@ -84,7 +84,8 @@ func registerAuth(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "login", Method: http.MethodPost, Path: "/api/auth/login", Tags: []string{"auth"}},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Email    string `json:"email"`
+				Username string `json:"username,omitempty"`
+				Email    string `json:"email,omitempty"`
 				Password string `json:"password"`
 			}
 		}) (*struct {
@@ -96,7 +97,11 @@ func registerAuth(api huma.API, deps Deps) {
 				return nil, fail(ctx, err)
 			}
 			request, _ := ctx.Value(httpRequestKey{}).(*http.Request)
-			logged, err := svc.Login(ctx, in.Body.Email, in.Body.Password, deps.ClientIP(request))
+			login, err := loginInput(in.Body.Username, in.Body.Email)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			logged, err := svc.Login(ctx, login, in.Body.Password, deps.ClientIP(request))
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
@@ -111,13 +116,7 @@ func registerAuth(api huma.API, deps Deps) {
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "register", Method: http.MethodPost, Path: "/api/auth/register", Tags: []string{"auth"}},
-		func(ctx context.Context, in *struct {
-			Body struct {
-				Name     string `json:"name"`
-				Email    string `json:"email"`
-				Password string `json:"password"`
-			}
-		}) (*struct {
+		func(ctx context.Context, in *struct{ Body app.RegistrationInput }) (*struct {
 			SetCookie string `header:"Set-Cookie"`
 			Body      app.User
 		}, error) {
@@ -127,7 +126,7 @@ func registerAuth(api huma.API, deps Deps) {
 			}
 			svc.SetSignupFromEnv(deps.Config.AllowSignup)
 			request, _ := ctx.Value(httpRequestKey{}).(*http.Request)
-			registered, err := svc.Register(ctx, in.Body.Name, in.Body.Email, in.Body.Password, deps.ClientIP(request))
+			registered, err := svc.Register(ctx, in.Body, deps.ClientIP(request))
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
@@ -207,7 +206,8 @@ func registerAuth(api huma.API, deps Deps) {
 	huma.Register(api, huma.Operation{OperationID: "create-user", Method: http.MethodPost, Path: "/api/users", Tags: []string{"users"}},
 		func(ctx context.Context, in *struct {
 			Body struct {
-				Email        string `json:"email"`
+				Username     string `json:"username,omitempty"`
+				Email        string `json:"email,omitempty"`
 				Name         string `json:"name"`
 				Password     string `json:"password"`
 				IsAdmin      bool   `json:"isAdmin,omitempty"`
@@ -230,7 +230,7 @@ func registerAuth(api huma.API, deps Deps) {
 				return nil, fail(ctx, err)
 			}
 			value, err := svc.CreateAccount(ctx, who, app.AccountInput{
-				Email: in.Body.Email, Name: in.Body.Name, Password: in.Body.Password,
+				Username: in.Body.Username, Email: in.Body.Email, Name: in.Body.Name, Password: in.Body.Password,
 				JobTitle: in.Body.JobTitle, Phone: in.Body.Phone, GlobalRole: role, DepartmentID: departmentID,
 			})
 			return result(ctx, value, err)
@@ -295,4 +295,16 @@ func actorService(ctx context.Context, deps Deps) (app.Actor, *app.Service, erro
 		return app.Actor{}, nil, fail(ctx, app.ErrUnauthenticated)
 	}
 	return app.Human(user.ID, app.SourceWeb), svc, nil
+}
+
+// Keep the legacy email field, but never silently choose between two login identifiers.
+func loginInput(username, email string) (string, error) {
+	username, email = strings.TrimSpace(username), strings.TrimSpace(email)
+	if (username == "") == (email == "") || strings.ContainsRune(username+email, 0) {
+		return "", &app.ValidationError{Fields: []app.FieldError{{Location: "body.username", Message: "enter a username or email address"}}}
+	}
+	if username != "" {
+		return username, nil
+	}
+	return email, nil
 }

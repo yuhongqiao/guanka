@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RetestBadges from '@/components/RetestBadges.vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -99,15 +100,17 @@ const resultFilter = computed(() => {
   return value
 })
 const visible = computed(() =>
-  (run.value?.cases ?? []).filter(
-    (item) => !resultFilter.value || item.result === resultFilter.value,
+  (run.value?.cases ?? []).filter((item) =>
+    resultFilter.value === 'retest'
+      ? !!(item.retest?.change || item.retest?.regression?.length)
+      : !resultFilter.value || item.result === resultFilter.value,
   ),
 )
 const current = computed(() => {
   const picked = typeof route.query.case === 'string' ? route.query.case : ''
   const shown = visible.value.find((item) => item.case === picked)
   if (shown) return shown
-  if (picked) {
+  if (picked && resultFilter.value !== 'retest') {
     const any = (run.value?.cases ?? []).find((item) => item.case === picked)
     if (any) return any
   }
@@ -484,6 +487,7 @@ async function saveRun() {
             @update:model-value="setResult"
           >
             <option value="">{{ t('test-run.allResult') }}</option>
+            <option value="retest">{{ t('cases.actionable') }}</option>
             <option value="pending">{{ t('test-run.resultValue.pending') }}</option>
             <option v-for="item in results" :key="item" :value="item">
               {{ t(`test-run.resultValue.${item}`) }}
@@ -500,6 +504,15 @@ async function saveRun() {
               >
                 <span
                   >{{ item.case }} {{ item.title }}
+                  <span v-if="item.retest?.change" class="pill" data-tone="blocked">{{
+                    t('cases.change')
+                  }}</span>
+                  <span v-if="item.retest?.regression?.length" class="pill" data-tone="blocked">{{
+                    t('cases.regression')
+                  }}</span>
+                  <span v-if="item.retest?.waiting?.length" class="pill" data-tone="fail">{{
+                    t('cases.waiting')
+                  }}</span>
                   <span
                     v-if="(item.result === 'skipped' || item.result === 'blocked') && item.actual"
                     class="text-muted"
@@ -515,6 +528,7 @@ async function saveRun() {
         </div>
         <section v-if="current" class="space-y-4" data-testid="run-current">
           <h2 class="text-base font-semibold">{{ current.case }} {{ current.title }}</h2>
+          <RetestBadges :project="project" :retest="current.retest" />
           <p v-if="current.requirement" class="text-sm">
             <RouterLink
               class="underline"
@@ -640,6 +654,10 @@ async function saveRun() {
             {{ t('test-run.fileBug') }}
           </Button>
         </section>
+        <EmptyState v-else>
+          <p>{{ t('cases.noMatch') }}</p>
+          <Button variant="ghost" @click="setResult('')">{{ t('test-run.allResult') }}</Button>
+        </EmptyState>
       </div>
     </DetailPage>
   </AsyncState>

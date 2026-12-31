@@ -355,3 +355,37 @@ func TestCurrentIndexAndClosedVersion(t *testing.T) {
 		t.Fatal("open")
 	}
 }
+
+func TestQuickIteration(t *testing.T) {
+	n, w, s, p := StatusNotStarted, StatusInProgress, StatusSkipped, StatusPassed
+	for _, tc := range []struct {
+		name   string
+		states []Status
+		task   int
+		target Phase
+		block  string
+	}{
+		{"new", []Status{w, n, n, n, n, n}, -1, PhaseDevelopment, ""},
+		{"keep settled gates", []Status{p, s, w, n, n, n}, -1, PhaseDevelopment, ""},
+		{"already working", []Status{w, n, n, w, n, n}, 3, PhaseDevelopment, ""},
+		{"handoff", []Status{s, s, s, w, n, n}, -1, PhaseTesting, ""},
+		{"earlier task", []Status{w, n, n, n, n, n}, 1, PhaseDevelopment, "tasks"},
+		{"development task", []Status{s, s, s, w, n, n}, 3, PhaseTesting, "tasks"},
+		{"waiting review", []Status{StatusPendingReview, n, n, n, n, n}, -1, PhaseDevelopment, "pending_review"},
+		{"blocked target", []Status{w, n, n, StatusBlocked, n, n}, -1, PhaseDevelopment, "blocked"},
+		{"settled target", []Status{w, n, n, p, n, n}, -1, "", ""},
+		{"testing", []Status{s, s, s, s, w, n}, -1, "", ""},
+		{"no release shortcut", []Status{p, s, s, p, p, n}, -1, "", ""},
+		{"done", []Status{p, s, s, p, p, p}, -1, "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tasks := make([]int64, 6)
+			if tc.task >= 0 {
+				tasks[tc.task] = 1
+			}
+			if phase, reason := QuickIteration(tc.states, tasks); phase != tc.target || reason != tc.block {
+				t.Fatalf("got %s %q", phase, reason)
+			}
+		})
+	}
+}

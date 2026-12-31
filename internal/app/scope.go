@@ -54,6 +54,7 @@ func (s *Service) gateSnap(ctx context.Context, q *storedb.Queries, versionID uu
 }
 
 type scopeNote struct {
+	archive   bool
 	versionID uuid.UUID
 	action    string
 	from      *uuid.UUID
@@ -66,7 +67,7 @@ type scopeNote struct {
 func (s *Service) writeScope(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, reason string, note scopeNote) error {
 	row, err := q.InsertScopePlanChange(ctx, storedb.InsertScopePlanChangeParams{
 		ProjectID: projectID, VersionID: note.versionID, Reason: reason, ChangedBy: actor.UserID,
-		ScopeAction: note.action, FromVersionID: note.from, ToVersionID: note.to, FromKind: note.fromKind,
+		ScopeAction: note.action, FromVersionID: note.from, ToVersionID: note.to, FromKind: note.fromKind, ArchiveChange: note.archive,
 	})
 	if err != nil {
 		return err
@@ -85,6 +86,14 @@ func (s *Service) writeScope(ctx context.Context, q *storedb.Queries, actor Acto
 	toCode, err := s.versionCodeOf(ctx, q, note.to)
 	if err != nil {
 		return err
+	}
+	if note.archive {
+		if note.from == nil {
+			fromCode = "归档"
+		}
+		if note.to == nil {
+			toCode = "归档"
+		}
 	}
 	verb := "加入"
 	if note.action == "remove" {
@@ -111,14 +120,14 @@ func (s *Service) flushScope(ctx context.Context, q *storedb.Queries, actor Acto
 
 func (s *Service) versionCodeOf(ctx context.Context, q *storedb.Queries, id *uuid.UUID) (string, error) {
 	if id == nil {
-		return "需求池", nil
+		return "待排期", nil
 	}
 	code, err := q.VersionCode(ctx, *id)
 	if err != nil {
 		return "", err
 	}
 	if code == "" {
-		return "需求池", nil
+		return "待排期", nil
 	}
 	return code, nil
 }

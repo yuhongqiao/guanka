@@ -29,7 +29,43 @@ type Rule =
 
 // Values are the codes the page substitutes. They come from the option lists and
 // `as const` arrays in those pages, not from the message files.
+const requirementActions = ['close', 'reopen', 'delete', 'restore']
 const rules: Record<string, Rule> = {
+  'notifications.{}': {
+    values: [
+      'bug.assigned',
+      'bug.resolved',
+      'bug.reactivated',
+      'requirement.assigned',
+      'requirement.submit',
+      'requirement.return',
+      'requirement.pass',
+      'task.assigned',
+      'review.requested',
+      'review.concluded',
+      'blocker.reported',
+      'comment.mentioned',
+    ],
+  },
+  'requirements.handoffStatus.{}': {
+    values: [
+      'pending',
+      'testing',
+      'returned',
+      'retest',
+      'verified',
+      'accepted',
+      'development',
+      'ready',
+    ],
+  },
+  'requirements.handoffAction.{}': {
+    values: ['assign', 'submit', 'start', 'return', 'pass', 'accept'],
+  },
+  'requirements.{}': { values: requirementActions },
+  'requirements.{}Done': { values: requirementActions },
+  'requirements.{}Hint': { values: requirementActions },
+  'requirements.{}Empty': { values: ['closed', 'trash'] },
   'phase.{}': { values: PHASES },
   'phaseShort.{}': { values: PHASES },
   'status.{}': {
@@ -38,7 +74,43 @@ const rules: Record<string, Rule> = {
   'taskStatus.{}': {
     values: ['not_started', 'in_progress', 'pending_review', 'passed', 'cancelled'],
   },
-  'role.{}': { values: ['manager', 'developer', 'tester', 'business', 'guest'] },
+  'project-settings.{}': {
+    values: [
+      'createUsers',
+      'addMembers',
+      'editRoles',
+      'removeMembers',
+      'cancelTasks',
+      'closeBugs',
+      'person',
+      'username',
+      'mail',
+      'dept',
+      'role',
+      'outcome',
+    ],
+  },
+  'project-settings.{}Hint': {
+    values: ['createUsers', 'addMembers', 'editRoles', 'removeMembers', 'cancelTasks', 'closeBugs'],
+  },
+  'project-settings.outcomes.{}': {
+    values: [
+      'onboard',
+      'add',
+      'member',
+      'invalid_email',
+      'invalid_username',
+      'identity_mismatch',
+      'duplicate',
+      'invalid_role',
+      'disabled',
+      'missing',
+      'name_mismatch',
+      'missing_name',
+      'unknown_department',
+    ],
+  },
+  'role.{}': { values: ['manager', 'developer', 'tester', 'product', 'business', 'guest'] },
   'priority.{}': { values: ['low', 'medium', 'high'] },
   'reviewStatus.{}': { values: ['pending', 'passed', 'conditional', 'rejected', 'withdrawn'] },
   'conclusion.{}': { values: ['pass', 'conditional', 'reject', 'pending', 'fail', 'na'] },
@@ -46,7 +118,18 @@ const rules: Record<string, Rule> = {
   'org-users.{}': { values: ['admin', 'manager', 'user', 'active', 'disabled', 'locked'] },
   'projects.status_{}': { values: ['active', 'paused', 'closed'] },
   'admin-settings.{}': { values: ['general', 'access', 'gates', 'mail', 'oidc', 'signup'] },
-  'my.{}': { values: ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks', 'claimable'] },
+  'my.{}': {
+    values: [
+      'tasks',
+      'handoffs',
+      'bugs',
+      'reviews',
+      'cases',
+      'blockers',
+      'agentTasks',
+      'claimable',
+    ],
+  },
   'nav.{}': {
     values: [
       'board',
@@ -73,6 +156,13 @@ const rules: Record<string, Rule> = {
   },
   'bugs.{}': {
     values: [
+      'waiting',
+      'verifiable',
+      'preproduction',
+      'published',
+      'unpublished',
+      'unnecessary',
+      'resolver',
       'all',
       'mine',
       'reported',
@@ -116,7 +206,19 @@ const rules: Record<string, Rule> = {
   'master-docs.change.{}': { values: ['added', 'removed', 'changed'] },
   'requirement.{}': { values: ['supplement', 'change'] },
   'requirement.source{}{}': {
-    join: ['contract', 'meeting', 'chat', 'email', 'verbal', 'other', 'import'],
+    join: [
+      'contract',
+      'meeting',
+      'chat',
+      'email',
+      'verbal',
+      'other',
+      'import',
+      'internal',
+      'customer',
+      'testing',
+      'wechat',
+    ],
     head: 'requirement.source',
   },
   'environments.{}.{}': {

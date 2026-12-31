@@ -14,7 +14,7 @@ import (
 func registerPlanTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_plan",
-		Description: "Read one version's progress plan. version empty uses the latest open version. Returns lines (position, name, progress), tasks (ref, WBS, name, line, start, due, workdays, assignee, status, predecessors, schedule conflicts, unfinished predecessors, overdue days), milestones (code, name, date, original date, owner, criteria, linked tasks and how many are done, status, overdue days), people (id and name of each active person; a shared name includes the email), allowedActions (edit, reach, manage; empty when the plan is read-only; an agent has edit only), the workday rule, and today's date. Conflicts and unfinished predecessors are warnings. They do not block a save.",
+		Description: "Read one version's progress plan. version empty uses the latest open version. Returns lines (position, name, progress), tasks (ref, WBS, name, line, start, due, workdays, assignee, status, predecessors, schedule conflicts, unfinished predecessors, overdue days), milestones (code, name, date, original date, owner, criteria, linked tasks and how many are done, status, overdue days), people (id and name of each active person; a shared name includes the email), allowedActions (edit, reach, manage; empty when the plan is read-only; agents may have delegated reach, unreach, deleteLine or deleteMilestone), the workday rule, and today's date. Conflicts and unfinished predecessors are warnings. They do not block a save.",
 	}, getPlan)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "update_task_plan",
@@ -26,11 +26,11 @@ func registerPlanTools(server *sdkmcp.Server) {
 	}, savePlanLine)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "create_milestone",
-		Description: "Create a milestone in a version. version empty uses the latest open version. name and date (YYYY-MM-DD) are required. That first date is the original date. ownerId is an active person's uuid, name, or email, or empty. A name or email that matches nobody or more than one person is refused, and the message lists the names you can choose. tasks are task refs (v1.0/T3, REQ-012/T1, uuid) or WBS codes in the same version. An AI cannot mark a milestone reached, undo that, or delete one.",
+		Description: "Create a milestone in a version. version empty uses the latest open version. name and date (YYYY-MM-DD) are required. That first date is the original date. ownerId is an active person's uuid, name, or email, or empty. A name or email that matches nobody or more than one person is refused, and the message lists the names you can choose. tasks are task refs (v1.0/T3, REQ-012/T1, uuid) or WBS codes in the same version. Reaching, undoing and deleting use separate delegated tools.",
 	}, createMilestone)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "update_milestone",
-		Description: "Change a milestone's name, date, owner, criteria, or linked tasks. id is a milestone uuid or a code such as M3, resolved in version. version empty uses the latest open version. There is no rowVersion; the current row is used. date is YYYY-MM-DD. Changing the date requires reason, records a plan change, and writes a decision under the agent's owner. ownerId accepts a uuid, a name, or an email; an empty string clears the owner. A name or email that matches nobody or more than one person is refused, and the message lists the names you can choose. tasks replaces the linked tasks; an empty list clears them. Each task is a ref or a WBS code. An AI cannot mark a milestone reached, undo that, or delete one. This tool has no field for those.",
+		Description: "Change a milestone's name, date, owner, criteria, or linked tasks. id is a milestone uuid or a code such as M3, resolved in version. version empty uses the latest open version. There is no rowVersion; the current row is used. date is YYYY-MM-DD. Changing the date requires reason, records a plan change, and writes a decision under the agent's owner. ownerId accepts a uuid, a name, or an email; an empty string clears the owner. A name or email that matches nobody or more than one person is refused, and the message lists the names you can choose. tasks replaces the linked tasks; an empty list clears them. Each task is a ref or a WBS code. Reaching, undoing and deleting use separate delegated tools. This tool has no field for those.",
 	}, updateMilestone)
 }
 
@@ -244,9 +244,9 @@ func parsePlanDate(value, location string) (*time.Time, bool, error) {
 
 func planRules() []string {
 	return []string{
-		"可以新建、改名和移动主线。不能删除主线。",
+		"可以新建、改名和移动主线。未授权 deletePlanLines 时不能删除主线。",
 		"可以改任务的主线、位置、开始日期、截止日期和前置。传了前置就整体替换。清空用 clearLine、clearStart、clearDue。",
-		"可以新建和修改里程碑。改日期必须写 reason。不能把里程碑标为已达成，不能撤销达成，不能删除里程碑。",
+		"可以新建和修改里程碑。改日期必须写 reason。未授权 manageMilestones 时不能把里程碑标为已达成或撤销达成。未授权 deleteMilestones 时不能删除里程碑。",
 		"排期冲突和前置未完成只是提示，不拦保存。前置和位置按这次调用开始时的编号解析。",
 		"版本关闭、项目暂停或关闭后，进度计划只读。",
 	}

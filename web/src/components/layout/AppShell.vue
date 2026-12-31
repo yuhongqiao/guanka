@@ -11,7 +11,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
 } from '@lucide/vue'
-import { canReportBug, canWork, projectWritable } from '@/lib/phases'
+import { canReportBug, canPlanRequirements, canWork, projectWritable } from '@/lib/phases'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -21,9 +21,16 @@ import { productName } from '@/lib/brand'
 import BrandMark from '@/components/BrandMark.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LineIcon from '@/components/LineIcon.vue'
+import NotificationBell from '@/pages/notifications/NotificationBell.vue'
 
 const props = defineProps<{
-  me?: { name: string; isAdmin: boolean; globalRole?: string } | null
+  me?: {
+    id: string
+    name: string
+    isAdmin: boolean
+    globalRole?: string
+    mustChangePassword?: boolean
+  } | null
   brand?: string
 }>()
 const brandName = computed(() => productName(props.brand, String(t('app.name'))))
@@ -40,6 +47,8 @@ const quick = ref<HTMLDetailsElement | null>(null)
 const quickOpen = ref(false)
 const account = ref<HTMLDetailsElement | null>(null)
 const help = ref<HTMLDetailsElement | null>(null)
+const bell = ref<HTMLDetailsElement | null>(null)
+const bellOpen = ref(false)
 const lookupInput = ref<HTMLInputElement | null>(null)
 const collapsed = ref(localStorage.getItem('guanka.nav') === 'icons')
 const navOpen = ref(false)
@@ -208,7 +217,7 @@ const entries = computed(() => {
   const value = projectRecord.data.value
   if (!value || !projectWritable(value.status) || !canReportBug(value.myRole)) return []
   const bug = { kind: 'bug', path: 'bugs', title: t('nav.bugs'), icon: Bug, style: 'text-danger' }
-  if (!canWork(value.myRole)) return [bug]
+  if (!canPlanRequirements(value.myRole)) return [bug]
   return [
     {
       kind: 'requirement',
@@ -239,7 +248,7 @@ const entries = computed(() => {
       icon: ClipboardList,
       style: 'text-muted',
     },
-  ]
+  ].filter((e) => e.kind !== 'task' || canWork(value.myRole))
 })
 function entryTo(path: string, create: string) {
   const target = `/projects/${project.value}/${path}`
@@ -304,6 +313,7 @@ function closeMenus() {
   if (account.value) account.value.open = false
   if (quick.value) quick.value.open = false
   if (help.value) help.value.open = false
+  if (bell.value) bell.value.open = false
 }
 
 function onMenuToggle(event: Event) {
@@ -311,6 +321,7 @@ function onMenuToggle(event: Event) {
   if (!(details instanceof HTMLDetailsElement)) return
   if (details === switcher.value) switcherOpen.value = details.open
   if (details === quick.value) quickOpen.value = details.open
+  if (details === bell.value) bellOpen.value = details.open
   if (details.open) {
     void nextTick(() => {
       details
@@ -329,6 +340,7 @@ function onDocumentClick(event: MouseEvent) {
   if (quick.value && !quick.value.contains(target)) quick.value.open = false
   if (account.value && !account.value.contains(target)) account.value.open = false
   if (help.value && !help.value.contains(target)) help.value.open = false
+  if (bell.value && !bell.value.contains(target)) bell.value.open = false
 }
 
 function onKey(event: KeyboardEvent) {
@@ -500,6 +512,19 @@ async function jump() {
       <button v-if="!props.me" type="button" class="text-sm text-muted" @click="toggleLocale">
         {{ t('app.switchLanguage') }}
       </button>
+      <details
+        v-if="props.me && !props.me.mustChangePassword"
+        ref="bell"
+        class="menu"
+        @toggle="onMenuToggle"
+      >
+        <NotificationBell
+          :key="props.me.id"
+          :user="props.me.id"
+          :open="bellOpen"
+          @close="closeMenus"
+        />
+      </details>
       <details ref="help" class="menu" @toggle="onMenuToggle">
         <summary class="icon-button" role="button" :aria-label="t('nav.help')">
           <LineIcon name="help" :size="18" />

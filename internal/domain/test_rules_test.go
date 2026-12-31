@@ -3,6 +3,7 @@ package domain
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestTestRulesAllowAndDeny(t *testing.T) {
@@ -151,5 +152,25 @@ func TestNextRunStatusStartsOnTheFirstResult(t *testing.T) {
 	}
 	if NextRunStatus(RunInProgress) != RunInProgress || NextRunStatus(RunCompleted) != RunCompleted {
 		t.Fatal("later statuses stay")
+	}
+}
+
+func TestNeedsRetest(t *testing.T) {
+	change := time.Unix(100, 0)
+	before, after := change.Add(-time.Second), change.Add(time.Second)
+	for _, tc := range []struct {
+		name            string
+		created, passed time.Time
+		want            bool
+	}{
+		{"new case", after, time.Time{}, false},
+		{"never passed", before, time.Time{}, true},
+		{"passed before change", before, before, true},
+		{"not proven later", before, change, true},
+		{"verified after change", before, after, false},
+	} {
+		if got := NeedsRetest(tc.created, change, tc.passed); got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

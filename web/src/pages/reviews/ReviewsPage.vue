@@ -2,10 +2,11 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
@@ -13,15 +14,12 @@ import ListPage from '@/components/templates/ListPage.vue'
 import Input from '@/components/ui/input.vue'
 import Select from '@/components/ui/select.vue'
 import { showWhen } from '@/lib/date'
-import { listOffset, pagerState } from '@/lib/list-query'
 import { PHASES, projectWritable } from '@/lib/phases'
 
-const pageSize = 20
 const statuses = ['pending', 'passed', 'conditional', 'rejected', 'withdrawn'] as const
 const sorts = ['created', 'version', 'phase', 'applicant', 'status'] as const
 
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
 
@@ -41,7 +39,7 @@ const sort = computed(() =>
     : 'created',
 )
 const order = computed(() => (queryText(route.query.order) === 'asc' ? 'asc' : 'desc'))
-const offset = computed(() => listOffset(route.query.offset))
+const { offset, pageSize, setOffset, setQuery } = useListPaging()
 const view = computed(() => {
   if (mine.value) return 'mine'
   if (status.value === 'pending') return 'pending'
@@ -56,23 +54,6 @@ const filtered = computed(
     status.value !== '' ||
     mine.value,
 )
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(next: number) {
-  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
-}
 
 function setView(next: string) {
   if (next === 'mine') setQuery({ mine: '1', status: undefined })
@@ -168,8 +149,7 @@ const rows = computed(() => {
   })
   return items
 })
-const pageRows = computed(() => rows.value.slice(offset.value, offset.value + pageSize))
-const pager = computed(() => pagerState(offset.value, rows.value.length, pageSize))
+const pageRows = computed(() => rows.value.slice(offset.value, offset.value + pageSize.value))
 
 const views = computed(() => [
   { id: 'all', label: t('reviews.all') },
@@ -291,13 +271,12 @@ const views = computed(() => [
         </li>
       </ul>
     </AsyncState>
-    <template v-if="pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="rows.length"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      v-if="reviews"
+      :offset="offset"
+      :total="rows.length"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
   </ListPage>
 </template>

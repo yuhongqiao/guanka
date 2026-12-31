@@ -25,16 +25,49 @@ import (
 func TestToolNames(t *testing.T) {
 	names := mcp.ToolNames()
 	want := []string{
-		"get_board", "get_requirement", "list_tasks", "get_rules",
-		"create_requirement", "update_requirement", "move_requirement", "start_phase", "create_task",
-		"get_plan", "update_task_plan", "save_plan_line", "create_milestone", "update_milestone", "claim_task",
-		"complete_task", "release_task", "log_effort", "get_doc", "sync_repo", "save_doc", "upload_attachment",
-		"request_review", "add_comment", "report_blocker",
+		"get_board", "get_requirement", "get_rules", "move_requirement",
+		"start_phase", "create_task", "claim_task", "log_effort",
+		"get_doc", "sync_repo", "save_doc", "upload_attachment",
+		"complete_task", "cancel_task", "batch_cancel_tasks", "release_task", "request_review", "add_comment",
+		"report_blocker",
+		"list_bug_modules", "create_bug_module", "import_bugs", "list_bugs", "export_bugs", "get_bug", "report_bug",
+		"confirm_bug", "copy_bug", "convert_bug_to_requirement", "update_bugs", "reactivate_bugs",
+		"update_bug", "assign_bug", "assign_bugs", "resolve_bug",
+		"resolve_bugs", "close_bug", "batch_close_bugs", "reactivate_bug",
+		"list_test_cases", "get_test_case", "create_test_case", "update_test_case",
+		"case_coverage", "list_test_gaps", "list_test_runs", "get_test_run",
+		"create_test_run", "update_test_run", "record_test_results", "file_run_bug",
+		"complete_test_run",
 		"create_dependency", "update_dependency",
-		"list_bugs", "report_bug", "resolve_bug",
-		"list_test_cases", "create_test_case", "create_test_run", "record_test_results",
+		"list_docs", "preview_doc", "list_doc_versions", "compare_docs",
+		"get_master_docs", "compare_master_docs", "download_master_doc", "list_attachments",
+		"download_attachment", "delete_attachment", "get_repo", "list_repo_docs",
+		"get_repo_doc", "download_repo_doc", "download_repo_template", "export_plan",
+		"export_delivery", "get_review_report",
 		"record_deployment", "get_test_credential",
 		"get_master_doc", "submit_master_doc", "list_baselines",
+		"get_plan", "update_task_plan", "save_plan_line", "create_milestone",
+		"update_milestone",
+		"get_project", "list_members", "list_versions", "list_templates", "get_onboarding",
+		"lookup_code", "list_activity", "list_comments", "list_decisions",
+		"list_blockers", "clear_blocker", "list_dependencies", "get_dependency",
+		"list_reviews", "get_review", "list_plan_changes", "get_delivery",
+		"list_environments", "list_deployments", "list_credentials",
+		"get_methodology", "list_sprints", "get_sprint", "update_sprint",
+		"get_sprint_plan", "change_sprint_items", "get_sprint_burndown", "get_sprint_review",
+		"sprint_actions_to_tasks",
+		"close_requirement", "reopen_requirement", "delete_requirement", "restore_requirement",
+		"handoff_requirements", "list_requirements", "export_requirements", "create_requirement", "update_requirement",
+		"batch_move_requirements", "rank_requirement", "start_next_phases", "list_tasks",
+		"export_tasks", "get_task", "update_task", "assign_task",
+		"list_efforts", "preview_task_import", "commit_task_import",
+		"lookup_users", "list_departments", "preview_member_import", "batch_create_users",
+		"batch_add_members", "onboard_members", "update_member_role", "remove_member",
+		"get_agent_permissions", "rename_bug_module", "delete_bug_module", "delete_bug", "restore_bug",
+		"delete_plan_line", "delete_milestone", "create_department", "rename_department", "delete_department", "update_user_profile", "disable_user",
+		"update_project", "create_version", "update_version", "add_decision", "create_baseline", "withdraw_review",
+		"reach_milestone", "unreach_milestone", "create_environment", "update_environment",
+		"create_sprint", "start_sprint", "close_sprint", "update_methodology",
 	}
 	if !slices.Equal(names, want) {
 		t.Fatalf("tools = %v", names)
@@ -477,6 +510,10 @@ func TestAgentWalksFromARequirementToTheNextPhase(t *testing.T) {
 		"version": "v1.0", "phase": "requirement", "selfCheck": "已自查",
 		"items": []map[string]any{{"requirement": "REQ-001", "links": []string{"https://example.com/req"}}},
 	})
+	detail := toolValue[app.Review](t, ctx, session, "get_review", args{"id": review.ID})
+	if detail.ID != review.ID {
+		t.Fatalf("review %+v", detail)
+	}
 	checks := make([]app.Check, len(review.Criteria))
 	for i, text := range review.Criteria {
 		checks[i] = app.Check{Text: text, Result: "pass"}
@@ -486,11 +523,25 @@ func TestAgentWalksFromARequirementToTheNextPhase(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	toolValue[args](t, ctx, session, "get_review_report", args{"id": review.ID})
+	stale, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		Name: "start_phase", Arguments: args{"requirement": "REQ-001", "phase": "prototype", "rowVersion": registered.Phases[1].RowVersion + 1},
+	})
+	if err != nil || !stale.IsError || !strings.Contains(toolText(stale), "CONFLICT") {
+		t.Fatalf("starting from a stale phase: %v %+v", err, stale)
+	}
 	next := toolValue[app.Requirement](t, ctx, session, "start_phase", map[string]any{
-		"requirement": "REQ-001", "phase": "prototype",
+		"requirement": "REQ-001", "phase": "prototype", "rowVersion": registered.Phases[1].RowVersion,
 	})
 	if len(next.Phases) < 2 || next.Phases[1].Status != "in_progress" {
 		t.Fatalf("prototype %+v", next.Phases)
+	}
+	grant := true
+	if _, err := svc.SetAgentGrants(ctx, admin, "shop", created.Agent.ID, app.GrantPatch{CloseRequirements: &grant, DeleteRequirements: &grant}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"close_requirement", "delete_requirement"} {
+		rejectOperation(t, session, name, args{"requirement": next.Code, "rowVersion": next.RowVersion, "confirm": true}, "FORBIDDEN")
 	}
 	agents, err := svc.ListAgents(ctx, admin, "shop")
 	if err != nil || len(agents.Items) != 1 || agents.Items[0].LastUsedAt == nil {
@@ -801,6 +852,16 @@ func TestAgentSeesAnExternalDependency(t *testing.T) {
 	if err != nil || comment.IsError {
 		t.Fatalf("comment %v %+v", err, comment)
 	}
+	toolValue[app.Dependency](t, ctx, session, "get_dependency", args{"id": created.ID})
+	comments := toolValue[app.Page[app.Comment]](t, ctx, session, "list_comments", args{"target": "dependency:" + created.ID.String()})
+	if comments.Total != 1 {
+		t.Fatalf("discussion %+v", comments)
+	}
+	blockers := toolValue[app.Page[app.Blocker]](t, ctx, session, "list_blockers", args{"status": "open"})
+	if len(blockers.Items) != 1 {
+		t.Fatalf("blockers %+v", blockers)
+	}
+	toolValue[app.Blocker](t, ctx, session, "clear_blocker", args{"id": blockers.Items[0].ID})
 	uploaded, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "upload_attachment", Arguments: map[string]any{
 		"objectType": "dependency", "objectId": created.ID.String(), "filename": "note.txt",
 		"content": base64.StdEncoding.EncodeToString([]byte("虚构的接口说明")),

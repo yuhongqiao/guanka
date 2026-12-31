@@ -189,7 +189,7 @@ WHERE d.project_id = $1
       SELECT 1
       FROM dependency_requirement dr
       JOIN requirement r ON r.id = dr.requirement_id
-      WHERE dr.dependency_id = d.id AND r.version_id = $2
+      WHERE dr.dependency_id = d.id AND r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $2
     )
   )
 ORDER BY d.updated_at DESC, d.id

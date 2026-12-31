@@ -37,31 +37,34 @@ const countActivityFiltered = `-- name: CountActivityFiltered :one
 SELECT count(*)::bigint
 FROM activity a
 WHERE a.project_id = $1
+  AND (NOT $2::boolean OR a.object_type <> 'credential')
   AND (
-    $2::uuid IS NULL
-    OR a.actor_user_id = $2
-    OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = $2)
+    $3::uuid IS NULL
+    OR a.actor_user_id = $3
+    OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = $3)
   )
-  AND ($3::uuid IS NULL OR a.actor_agent_id = $3)
-  AND ($4::text IS NULL OR a.object_type = $4)
-  AND ($5::uuid IS NULL OR a.object_id = $5)
-  AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR a.created_at < $7::timestamptz)
+  AND ($4::uuid IS NULL OR a.actor_agent_id = $4)
+  AND ($5::text IS NULL OR a.object_type = $5)
+  AND ($6::uuid IS NULL OR a.object_id = $6)
+  AND ($7::timestamptz IS NULL OR a.created_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR a.created_at < $8::timestamptz)
 `
 
 type CountActivityFilteredParams struct {
-	ProjectID    *uuid.UUID
-	ActorUserID  *uuid.UUID
-	ActorAgentID *uuid.UUID
-	ObjectType   *string
-	ObjectID     *uuid.UUID
-	CreatedFrom  *time.Time
-	CreatedTo    *time.Time
+	ProjectID       *uuid.UUID
+	HideCredentials bool
+	ActorUserID     *uuid.UUID
+	ActorAgentID    *uuid.UUID
+	ObjectType      *string
+	ObjectID        *uuid.UUID
+	CreatedFrom     *time.Time
+	CreatedTo       *time.Time
 }
 
 func (q *Queries) CountActivityFiltered(ctx context.Context, arg CountActivityFilteredParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countActivityFiltered,
 		arg.ProjectID,
+		arg.HideCredentials,
 		arg.ActorUserID,
 		arg.ActorAgentID,
 		arg.ObjectType,
@@ -161,42 +164,30 @@ func (q *Queries) DisableAgentMember(ctx context.Context, arg DisableAgentMember
 }
 
 const getAgentByToken = `-- name: GetAgentByToken :one
-SELECT a.id, a.project_id, a.name, a.kind, a.owner_id, a.enabled, a.last_used_at,
-       p.code AS project_code
+SELECT a.id, a.owner_id, p.code AS project_code
 FROM agent a
 JOIN project p ON p.id = a.project_id
-WHERE a.token_hash = $1
+JOIN member m ON m.project_id = a.project_id AND m.agent_id = a.id AND m.kind = 'agent' AND m.status = 'active'
+JOIN "user" u ON u.id = a.owner_id AND u.status = 'active'
+JOIN member pm ON pm.project_id = a.project_id AND pm.user_id = a.owner_id AND pm.kind = 'human' AND pm.status = 'active'
+WHERE a.token_hash = $1 AND a.enabled
 `
 
 type GetAgentByTokenRow struct {
 	ID          uuid.UUID
-	ProjectID   uuid.UUID
-	Name        string
-	Kind        string
 	OwnerID     uuid.UUID
-	Enabled     bool
-	LastUsedAt  *time.Time
 	ProjectCode string
 }
 
 func (q *Queries) GetAgentByToken(ctx context.Context, tokenHash []byte) (GetAgentByTokenRow, error) {
 	row := q.db.QueryRow(ctx, getAgentByToken, tokenHash)
 	var i GetAgentByTokenRow
-	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.Name,
-		&i.Kind,
-		&i.OwnerID,
-		&i.Enabled,
-		&i.LastUsedAt,
-		&i.ProjectCode,
-	)
+	err := row.Scan(&i.ID, &i.OwnerID, &i.ProjectCode)
 	return i, err
 }
 
 const getAgentInProject = `-- name: GetAgentInProject :one
-SELECT id, project_id, name, kind, owner_id, token_hash, last_used_at, enabled, created_at, updated_at FROM agent WHERE id = $1 AND project_id = $2
+SELECT id, project_id, name, kind, owner_id, token_hash, last_used_at, enabled, created_at, updated_at, account_grantor_id, add_grantor_id, role_grantor_id, remove_grantor_id, cancel_grantor_id, close_grantor_id, import_bug_grantor_id, edit_project_grantor_id, manage_versions_grantor_id, manage_sprints_grantor_id, edit_environments_grantor_id, add_decisions_grantor_id, create_baselines_grantor_id, manage_milestones_grantor_id, withdraw_reviews_grantor_id, delete_bugs_grantor_id, delete_bug_modules_grantor_id, delete_attachments_grantor_id, delete_plan_lines_grantor_id, delete_milestones_grantor_id, edit_departments_grantor_id, delete_departments_grantor_id, edit_users_grantor_id, disable_users_grantor_id, close_requirements_grantor_id, delete_requirements_grantor_id FROM agent WHERE id = $1 AND project_id = $2
 `
 
 type GetAgentInProjectParams struct {
@@ -218,6 +209,32 @@ func (q *Queries) GetAgentInProject(ctx context.Context, arg GetAgentInProjectPa
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountGrantorID,
+		&i.AddGrantorID,
+		&i.RoleGrantorID,
+		&i.RemoveGrantorID,
+		&i.CancelGrantorID,
+		&i.CloseGrantorID,
+		&i.ImportBugGrantorID,
+		&i.EditProjectGrantorID,
+		&i.ManageVersionsGrantorID,
+		&i.ManageSprintsGrantorID,
+		&i.EditEnvironmentsGrantorID,
+		&i.AddDecisionsGrantorID,
+		&i.CreateBaselinesGrantorID,
+		&i.ManageMilestonesGrantorID,
+		&i.WithdrawReviewsGrantorID,
+		&i.DeleteBugsGrantorID,
+		&i.DeleteBugModulesGrantorID,
+		&i.DeleteAttachmentsGrantorID,
+		&i.DeletePlanLinesGrantorID,
+		&i.DeleteMilestonesGrantorID,
+		&i.EditDepartmentsGrantorID,
+		&i.DeleteDepartmentsGrantorID,
+		&i.EditUsersGrantorID,
+		&i.DisableUsersGrantorID,
+		&i.CloseRequirementsGrantorID,
+		&i.DeleteRequirementsGrantorID,
 	)
 	return i, err
 }
@@ -251,7 +268,7 @@ func (q *Queries) GetBlocker(ctx context.Context, arg GetBlockerParams) (Blocker
 const insertAgentRow = `-- name: InsertAgentRow :one
 INSERT INTO agent (project_id, name, kind, owner_id, token_hash, enabled)
 VALUES ($1, $2, $3, $4, $5, true)
-RETURNING id, project_id, name, kind, owner_id, token_hash, last_used_at, enabled, created_at, updated_at
+RETURNING id, project_id, name, kind, owner_id, token_hash, last_used_at, enabled, created_at, updated_at, account_grantor_id, add_grantor_id, role_grantor_id, remove_grantor_id, cancel_grantor_id, close_grantor_id, import_bug_grantor_id, edit_project_grantor_id, manage_versions_grantor_id, manage_sprints_grantor_id, edit_environments_grantor_id, add_decisions_grantor_id, create_baselines_grantor_id, manage_milestones_grantor_id, withdraw_reviews_grantor_id, delete_bugs_grantor_id, delete_bug_modules_grantor_id, delete_attachments_grantor_id, delete_plan_lines_grantor_id, delete_milestones_grantor_id, edit_departments_grantor_id, delete_departments_grantor_id, edit_users_grantor_id, disable_users_grantor_id, close_requirements_grantor_id, delete_requirements_grantor_id
 `
 
 type InsertAgentRowParams struct {
@@ -282,6 +299,32 @@ func (q *Queries) InsertAgentRow(ctx context.Context, arg InsertAgentRowParams) 
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.AccountGrantorID,
+		&i.AddGrantorID,
+		&i.RoleGrantorID,
+		&i.RemoveGrantorID,
+		&i.CancelGrantorID,
+		&i.CloseGrantorID,
+		&i.ImportBugGrantorID,
+		&i.EditProjectGrantorID,
+		&i.ManageVersionsGrantorID,
+		&i.ManageSprintsGrantorID,
+		&i.EditEnvironmentsGrantorID,
+		&i.AddDecisionsGrantorID,
+		&i.CreateBaselinesGrantorID,
+		&i.ManageMilestonesGrantorID,
+		&i.WithdrawReviewsGrantorID,
+		&i.DeleteBugsGrantorID,
+		&i.DeleteBugModulesGrantorID,
+		&i.DeleteAttachmentsGrantorID,
+		&i.DeletePlanLinesGrantorID,
+		&i.DeleteMilestonesGrantorID,
+		&i.EditDepartmentsGrantorID,
+		&i.DeleteDepartmentsGrantorID,
+		&i.EditUsersGrantorID,
+		&i.DisableUsersGrantorID,
+		&i.CloseRequirementsGrantorID,
+		&i.DeleteRequirementsGrantorID,
 	)
 	return i, err
 }
@@ -453,30 +496,32 @@ LEFT JOIN "user" u ON u.id = a.actor_user_id
 LEFT JOIN agent ag ON ag.id = a.actor_agent_id
 LEFT JOIN "user" owner ON owner.id = ag.owner_id
 WHERE a.project_id = $1
+  AND (NOT $2::boolean OR a.object_type <> 'credential')
   AND (
-    $2::uuid IS NULL
-    OR a.actor_user_id = $2
-    OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = $2)
+    $3::uuid IS NULL
+    OR a.actor_user_id = $3
+    OR a.actor_agent_id IN (SELECT id FROM agent WHERE owner_id = $3)
   )
-  AND ($3::uuid IS NULL OR a.actor_agent_id = $3)
-  AND ($4::text IS NULL OR a.object_type = $4)
-  AND ($5::uuid IS NULL OR a.object_id = $5)
-  AND ($6::timestamptz IS NULL OR a.created_at >= $6::timestamptz)
-  AND ($7::timestamptz IS NULL OR a.created_at < $7::timestamptz)
+  AND ($4::uuid IS NULL OR a.actor_agent_id = $4)
+  AND ($5::text IS NULL OR a.object_type = $5)
+  AND ($6::uuid IS NULL OR a.object_id = $6)
+  AND ($7::timestamptz IS NULL OR a.created_at >= $7::timestamptz)
+  AND ($8::timestamptz IS NULL OR a.created_at < $8::timestamptz)
 ORDER BY a.created_at DESC, a.id DESC
-LIMIT $9 OFFSET $8
+LIMIT $10 OFFSET $9
 `
 
 type ListActivityFilteredParams struct {
-	ProjectID    *uuid.UUID
-	ActorUserID  *uuid.UUID
-	ActorAgentID *uuid.UUID
-	ObjectType   *string
-	ObjectID     *uuid.UUID
-	CreatedFrom  *time.Time
-	CreatedTo    *time.Time
-	RowOffset    int32
-	RowLimit     int32
+	ProjectID       *uuid.UUID
+	HideCredentials bool
+	ActorUserID     *uuid.UUID
+	ActorAgentID    *uuid.UUID
+	ObjectType      *string
+	ObjectID        *uuid.UUID
+	CreatedFrom     *time.Time
+	CreatedTo       *time.Time
+	RowOffset       int32
+	RowLimit        int32
 }
 
 type ListActivityFilteredRow struct {
@@ -499,6 +544,7 @@ type ListActivityFilteredRow struct {
 func (q *Queries) ListActivityFiltered(ctx context.Context, arg ListActivityFilteredParams) ([]ListActivityFilteredRow, error) {
 	rows, err := q.db.Query(ctx, listActivityFiltered,
 		arg.ProjectID,
+		arg.HideCredentials,
 		arg.ActorUserID,
 		arg.ActorAgentID,
 		arg.ObjectType,
@@ -543,7 +589,31 @@ func (q *Queries) ListActivityFiltered(ctx context.Context, arg ListActivityFilt
 
 const listAgents = `-- name: ListAgents :many
 SELECT a.id, a.name, a.kind, a.owner_id, a.enabled, a.last_used_at, a.created_at,
-       u.name AS owner_name, m.role, m.id AS member_id, m.status AS member_status
+       u.name AS owner_name, m.role, m.id AS member_id, m.status AS member_status,
+       (a.account_grantor_id IS NOT NULL)::boolean AS create_users, (a.add_grantor_id IS NOT NULL)::boolean AS can_add_members,
+       (a.role_grantor_id IS NOT NULL)::boolean AS can_edit_roles, (a.remove_grantor_id IS NOT NULL)::boolean AS can_remove_members,
+       (a.cancel_grantor_id IS NOT NULL)::boolean AS can_cancel_tasks,
+       (a.close_grantor_id IS NOT NULL)::boolean AS can_close_bugs,
+       (a.import_bug_grantor_id IS NOT NULL)::boolean AS can_import_bugs,
+       (a.edit_project_grantor_id IS NOT NULL)::boolean AS can_edit_project,
+       (a.manage_versions_grantor_id IS NOT NULL)::boolean AS can_manage_versions,
+       (a.manage_sprints_grantor_id IS NOT NULL)::boolean AS can_manage_sprints,
+       (a.edit_environments_grantor_id IS NOT NULL)::boolean AS can_edit_environments,
+       (a.add_decisions_grantor_id IS NOT NULL)::boolean AS can_add_decisions,
+       (a.create_baselines_grantor_id IS NOT NULL)::boolean AS can_create_baselines,
+       (a.manage_milestones_grantor_id IS NOT NULL)::boolean AS can_manage_milestones,
+       (a.withdraw_reviews_grantor_id IS NOT NULL)::boolean AS can_withdraw_reviews,
+       (a.delete_bugs_grantor_id IS NOT NULL)::boolean AS can_delete_bugs,
+       (a.close_requirements_grantor_id IS NOT NULL)::boolean AS can_close_requirements,
+       (a.delete_requirements_grantor_id IS NOT NULL)::boolean AS can_delete_requirements,
+       (a.delete_bug_modules_grantor_id IS NOT NULL)::boolean AS can_delete_bug_modules,
+       (a.delete_attachments_grantor_id IS NOT NULL)::boolean AS can_delete_attachments,
+       (a.delete_plan_lines_grantor_id IS NOT NULL)::boolean AS can_delete_plan_lines,
+       (a.delete_milestones_grantor_id IS NOT NULL)::boolean AS can_delete_milestones,
+       (a.edit_departments_grantor_id IS NOT NULL)::boolean AS can_edit_departments,
+       (a.delete_departments_grantor_id IS NOT NULL)::boolean AS can_delete_departments,
+       (a.disable_users_grantor_id IS NOT NULL)::boolean AS can_disable_users,
+       (a.edit_users_grantor_id IS NOT NULL)::boolean AS can_edit_users
 FROM agent a
 JOIN "user" u ON u.id = a.owner_id
 LEFT JOIN member m ON m.agent_id = a.id AND m.project_id = a.project_id
@@ -552,17 +622,43 @@ ORDER BY a.created_at, a.id
 `
 
 type ListAgentsRow struct {
-	ID           uuid.UUID
-	Name         string
-	Kind         string
-	OwnerID      uuid.UUID
-	Enabled      bool
-	LastUsedAt   *time.Time
-	CreatedAt    time.Time
-	OwnerName    string
-	Role         *string
-	MemberID     *uuid.UUID
-	MemberStatus *string
+	ID                    uuid.UUID
+	Name                  string
+	Kind                  string
+	OwnerID               uuid.UUID
+	Enabled               bool
+	LastUsedAt            *time.Time
+	CreatedAt             time.Time
+	OwnerName             string
+	Role                  *string
+	MemberID              *uuid.UUID
+	MemberStatus          *string
+	CreateUsers           bool
+	CanAddMembers         bool
+	CanEditRoles          bool
+	CanRemoveMembers      bool
+	CanCancelTasks        bool
+	CanCloseBugs          bool
+	CanImportBugs         bool
+	CanEditProject        bool
+	CanManageVersions     bool
+	CanManageSprints      bool
+	CanEditEnvironments   bool
+	CanAddDecisions       bool
+	CanCreateBaselines    bool
+	CanManageMilestones   bool
+	CanWithdrawReviews    bool
+	CanDeleteBugs         bool
+	CanCloseRequirements  bool
+	CanDeleteRequirements bool
+	CanDeleteBugModules   bool
+	CanDeleteAttachments  bool
+	CanDeletePlanLines    bool
+	CanDeleteMilestones   bool
+	CanEditDepartments    bool
+	CanDeleteDepartments  bool
+	CanDisableUsers       bool
+	CanEditUsers          bool
 }
 
 func (q *Queries) ListAgents(ctx context.Context, projectID uuid.UUID) ([]ListAgentsRow, error) {
@@ -586,6 +682,32 @@ func (q *Queries) ListAgents(ctx context.Context, projectID uuid.UUID) ([]ListAg
 			&i.Role,
 			&i.MemberID,
 			&i.MemberStatus,
+			&i.CreateUsers,
+			&i.CanAddMembers,
+			&i.CanEditRoles,
+			&i.CanRemoveMembers,
+			&i.CanCancelTasks,
+			&i.CanCloseBugs,
+			&i.CanImportBugs,
+			&i.CanEditProject,
+			&i.CanManageVersions,
+			&i.CanManageSprints,
+			&i.CanEditEnvironments,
+			&i.CanAddDecisions,
+			&i.CanCreateBaselines,
+			&i.CanManageMilestones,
+			&i.CanWithdrawReviews,
+			&i.CanDeleteBugs,
+			&i.CanCloseRequirements,
+			&i.CanDeleteRequirements,
+			&i.CanDeleteBugModules,
+			&i.CanDeleteAttachments,
+			&i.CanDeletePlanLines,
+			&i.CanDeleteMilestones,
+			&i.CanEditDepartments,
+			&i.CanDeleteDepartments,
+			&i.CanDisableUsers,
+			&i.CanEditUsers,
 		); err != nil {
 			return nil, err
 		}

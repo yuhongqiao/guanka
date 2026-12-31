@@ -17,7 +17,13 @@ import AttachmentRow from './AttachmentRow.vue'
 import { useAttachmentQueue } from './queue'
 
 const props = withDefaults(
-  defineProps<{ project: string; objectType: string; objectId: string; pasteEnabled?: boolean }>(),
+  defineProps<{
+    project: string
+    objectType: string
+    objectId: string
+    pasteEnabled?: boolean
+    readOnly?: boolean
+  }>(),
   { pasteEnabled: true },
 )
 const { t } = useI18n()
@@ -34,7 +40,10 @@ const { data: projectInfo } = useQuery({
     call(api.GET('/api/projects/{project}', { params: { path: { project: props.project } } })),
 })
 const canUpload = computed(
-  () => projectWritable(projectInfo.value?.status) && canAttach(projectInfo.value?.myRole),
+  () =>
+    !props.readOnly &&
+    projectWritable(projectInfo.value?.status) &&
+    canAttach(projectInfo.value?.myRole),
 )
 
 const {

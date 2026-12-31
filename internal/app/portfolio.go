@@ -220,7 +220,7 @@ func calendar(day time.Time) time.Time {
 	return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
 }
 
-func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.UUID, global domain.GlobalRole, rows []listedProject, sprintOnly bool) ([]Project, error) {
+func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.UUID, global domain.GlobalRole, rows []listedProject, todos *workLists) ([]Project, error) {
 	if len(rows) == 0 {
 		return []Project{}, nil
 	}
@@ -236,10 +236,13 @@ func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.
 	if err != nil {
 		return nil, err
 	}
-	todos, err := s.todoByProject(ctx, q, userID, sprintOnly)
-	if err != nil {
-		return nil, err
+	if todos == nil {
+		todos, err = loadWorkLists(ctx, q, userID, false)
+		if err != nil {
+			return nil, err
+		}
 	}
+	counts := todos.byProject()
 	byID := map[uuid.UUID]storedb.ListProjectsByIDsRow{}
 	for _, profile := range profiles {
 		byID[profile.ID] = profile
@@ -258,7 +261,7 @@ func (s *Service) decorate(ctx context.Context, q *storedb.Queries, userID uuid.
 			Template: profile.Template, Onboarding: profile.Onboarding,
 			CurrentVersion: fact.version, CurrentPhase: fact.phase,
 			Health: health.Level, HealthReasons: health.Reasons,
-			MyTodoCount: todos[profile.Code], AllowedActions: manageActions(row.Role, global, profile.Status),
+			MyTodoCount: counts[profile.Code], AllowedActions: manageActions(row.Role, global, profile.Status),
 		})
 	}
 	return out, nil
@@ -295,54 +298,73 @@ func listActions(role domain.GlobalRole, everyone bool) []string {
 	return out
 }
 
-// todoByProject counts the six workbench lists per project code.
-// Tasks follow the sprint filter. A project the person does not belong to stays absent.
-func (s *Service) todoByProject(ctx context.Context, q *storedb.Queries, userID uuid.UUID, sprintOnly bool) (map[string]int, error) {
-	counts := map[string]int{}
-	add := func(code string, n int) { counts[code] += n }
+// Claimable tasks are not personal assignments and never count towards project totals.
+type workLists struct {
+	tasks    []storedb.MyTasksRow
+	bugs     []storedb.MyBugsRow
+	reviews  []storedb.MyReviewsRow
+	cases    []storedb.MyPendingCasesRow
+	blockers []storedb.MyOpenBlockersRow
+	agents   []storedb.MyAgentTasksRow
+	handoffs []storedb.MyHandoffsRow
+}
+
+func loadWorkLists(ctx context.Context, q *storedb.Queries, userID uuid.UUID, sprintOnly bool) (*workLists, error) {
 	tasks, err := q.MyTasks(ctx, storedb.MyTasksParams{UserID: &userID, CurrentOnly: sprintOnly})
 	if err != nil {
 		return nil, err
-	}
-	for _, row := range tasks {
-		add(row.ProjectCode, 1)
 	}
 	bugs, err := q.MyBugs(ctx, &userID)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range bugs {
-		add(row.ProjectCode, 1)
-	}
 	reviews, err := q.MyReviews(ctx, userID)
 	if err != nil {
 		return nil, err
-	}
-	for _, row := range reviews {
-		add(row.ProjectCode, 1)
 	}
 	cases, err := q.MyPendingCases(ctx, &userID)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range cases {
-		add(row.ProjectCode, 1)
-	}
 	blockers, err := q.MyOpenBlockers(ctx, &userID)
 	if err != nil {
 		return nil, err
-	}
-	for _, row := range blockers {
-		add(row.ProjectCode, 1)
 	}
 	agents, err := q.MyAgentTasks(ctx, &userID)
 	if err != nil {
 		return nil, err
 	}
-	for _, row := range agents {
-		add(row.ProjectCode, 1)
+	handoffs, err := q.MyHandoffs(ctx, &userID)
+	if err != nil {
+		return nil, err
 	}
-	return counts, nil
+	return &workLists{tasks: tasks, bugs: bugs, reviews: reviews, cases: cases, blockers: blockers, agents: agents, handoffs: handoffs}, nil
+}
+
+func (w *workLists) byProject() map[string]int {
+	counts := map[string]int{}
+	for _, row := range w.tasks {
+		counts[row.ProjectCode]++
+	}
+	for _, row := range w.bugs {
+		counts[row.ProjectCode]++
+	}
+	for _, row := range w.reviews {
+		counts[row.ProjectCode]++
+	}
+	for _, row := range w.cases {
+		counts[row.ProjectCode]++
+	}
+	for _, row := range w.blockers {
+		counts[row.ProjectCode]++
+	}
+	for _, row := range w.agents {
+		counts[row.ProjectCode]++
+	}
+	for _, row := range w.handoffs {
+		counts[row.ProjectCode]++
+	}
+	return counts
 }
 
 // Portfolio lists the projects the caller may see, with health and the overview columns.

@@ -145,16 +145,19 @@ func TestSignupSettingAndEnv(t *testing.T) {
 	svc := newTestService(t)
 	ctx := context.Background()
 	actor := bootAdmin(t, svc)
-	if _, err := svc.Register(ctx, "林", "lin@example.com", "correct-horse-9", "10.4.0.1"); !isCode(err, domain.CodeForbidden) {
+	if _, err := svc.Register(ctx, RegistrationInput{Name: "林", Email: "lin@example.com", Password: "correct-horse-9"}, "10.4.0.1"); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("closed = %v", err)
 	}
 	if err := svc.SaveSignup(ctx, actor, SignupInput{AllowSignup: true, EmailDomains: []string{"example.com"}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Register(ctx, "外人", "lin@other.test", "correct-horse-9", "10.4.0.2"); !isCode(err, domain.CodeSignupDomainDenied) {
+	if _, err := svc.Register(ctx, RegistrationInput{Name: "林", Username: "lin", Password: "correct-horse-9"}, "10.4.0.2"); !isCode(err, domain.CodeSignupDomainDenied) {
+		t.Fatalf("missing email: %v", err)
+	}
+	if _, err := svc.Register(ctx, RegistrationInput{Name: "外人", Email: "lin@other.test", Password: "correct-horse-9"}, "10.4.0.2"); !isCode(err, domain.CodeSignupDomainDenied) {
 		t.Fatalf("domain = %v", err)
 	}
-	if _, err := svc.Register(ctx, "林", "lin@example.com", "correct-horse-9", "10.4.0.3"); err != nil {
+	if _, err := svc.Register(ctx, RegistrationInput{Name: "林", Email: "lin@example.com", Password: "correct-horse-9"}, "10.4.0.3"); err != nil {
 		t.Fatal(err)
 	}
 	svc.SetSignupFromEnv(true)

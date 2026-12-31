@@ -570,13 +570,13 @@ test('a project goes from kickoff to delivery', async ({ page, browser }, info) 
       })
 
       await side(pm).getByRole('link', { name: '需求', exact: true }).click()
-      await pm.getByRole('tab', { name: '需求池', exact: true }).click()
+      await pm.getByRole('tab', { name: '待排期', exact: true }).click()
       const down = pm.getByRole('button', { name: '下移', exact: true })
       const firstRow = pm.locator('tbody tr').filter({ has: down }).first()
       await expect(firstRow.getByRole('link')).toHaveText('REQ-001')
       await firstRow.getByRole('button', { name: '下移', exact: true }).click()
       await expect(firstRow.getByRole('link')).toHaveText('REQ-002')
-      await shoot(pm, '需求池')
+      await shoot(pm, '待排期')
       for (const code of codes) {
         await pm.getByRole('checkbox', { name: code, exact: true }).check()
       }

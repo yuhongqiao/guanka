@@ -35,7 +35,7 @@ SELECT r.version_id, r.id AS requirement_id, rp.phase, rp.status,
     r.appended, r.exempt_phases
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
-WHERE r.version_id = ANY(sqlc.arg('version_ids')::uuid[]);
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = ANY(sqlc.arg('version_ids')::uuid[]);
 
 -- name: OverdueTaskCounts :many
 SELECT v.project_id, count(*)::bigint AS total

@@ -79,6 +79,17 @@ describe('register page', () => {
     english.unmount()
   })
 
+  it('requires an email when the organization restricts signup domains', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => json({ allowSignup: true, signupEmailRequired: true })),
+    )
+    const wrapper = await mountApp('/register')
+    await vi.waitFor(() => expect(wrapper.get('#email').attributes('required')).toBeDefined())
+    expect(wrapper.text()).toContain('本组织限制注册域名')
+    wrapper.unmount()
+  })
+
   it('hides the form when sign-up is closed', async () => {
     vi.stubGlobal(
       'fetch',
@@ -140,7 +151,7 @@ describe('register page', () => {
     wrapper.unmount()
   })
 
-  it('creates an ordinary account and opens the project list', async () => {
+  it('registers a username without email and signs in immediately', async () => {
     const calls: string[] = []
     vi.stubGlobal(
       'fetch',
@@ -150,7 +161,8 @@ describe('register page', () => {
         calls.push(`${request.method} ${url.pathname}`)
         if (url.pathname === '/api/auth/options') return json({ allowSignup: true })
         if (url.pathname === '/api/auth/register') {
-          return json({ ...me, name: '林夏', email: 'lin@example.com', isAdmin: false })
+          expect(await request.json()).toMatchObject({ username: 'lin.xia', email: '' })
+          return json({ ...me, name: '林夏', username: 'lin.xia', email: '', isAdmin: false })
         }
         return json({ items: [], total: 0 })
       }),
@@ -158,12 +170,14 @@ describe('register page', () => {
     const wrapper = await mountApp('/register')
     await vi.waitFor(() => wrapper.get('#name'))
     await wrapper.get('#name').setValue('林夏')
-    await wrapper.get('#email').setValue('lin@example.com')
+    await wrapper.get('#username').setValue('lin.xia')
+    expect(wrapper.get('#email').attributes('required')).toBeUndefined()
     await wrapper.get('#password').setValue('correct-horse-9')
     await wrapper.get('#confirm').setValue('correct-horse-9')
     await wrapper.get('form').trigger('submit')
     await flushPromises()
     await vi.waitFor(() => expect(calls).toContain('POST /api/auth/register'))
+    await vi.waitFor(() => expect(wrapper.find('#password').exists()).toBe(false))
     wrapper.unmount()
   })
 

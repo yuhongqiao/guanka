@@ -164,14 +164,9 @@ func TestMasterDocFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = session.Close() })
-	listed, err := session.ListTools(t.Context(), nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tool := range listed.Tools {
-		if strings.Contains(tool.Name, "baseline") && tool.Name != "list_baselines" {
-			t.Fatalf("agent can take a baseline via %s", tool.Name)
-		}
+	denied, err := session.CallTool(t.Context(), &sdkmcp.CallToolParams{Name: "create_baseline", Arguments: map[string]any{"name": "未授权"}})
+	if err != nil || !denied.IsError || !strings.Contains(masterToolText(denied), "FORBIDDEN") {
+		t.Fatalf("baseline without grant: %v %+v", err, denied)
 	}
 	third := masterTool[app.MasterDocView](t, session, "submit_master_doc", map[string]any{
 		"kind": "design", "note": "AI 补充退货说明", "body": "# 方案\n先做收银\n再做退货\nAI 补了一句\n", "requirements": []string{"REQ-003"},

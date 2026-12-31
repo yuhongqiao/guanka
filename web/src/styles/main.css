@@ -668,6 +668,12 @@ button.side-label[aria-expanded='false'] svg {
   }
 }
 
+html:has(.list-pager) {
+  scroll-padding-bottom: 60px;
+}
+section:has(> .list-pager) {
+  scroll-margin-top: 72px;
+}
 .work-list .list-count {
   display: inline-block;
   vertical-align: middle;
@@ -2170,6 +2176,59 @@ input[type='radio'] {
 
 .editor-expanded :is(#bug-steps, #req-body) {
   min-height: 28dvh;
+}
+
+@media (min-width: 900px) {
+  .sheet-panel.editor-panel:has(.requirement-form):not(.editor-expanded) {
+    width: min(1500px, calc(100vw - 56px));
+    height: calc(100dvh - 40px);
+    max-height: none;
+  }
+
+  .requirement-form {
+    --writing-height: clamp(300px, 100dvh - 530px, 700px);
+    height: 100%;
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .intake-form.requirement-form {
+    grid-template-columns: minmax(0, 1fr) clamp(300px, 24vw, 360px);
+  }
+
+  .requirement-form :is(.intake-content, .intake-properties) {
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+
+  .requirement-form .intake-content > * {
+    flex-shrink: 0;
+  }
+
+  .editor-expanded .requirement-form {
+    --writing-height: max(360px, 100dvh - 370px);
+  }
+
+  .requirement-form :is(.ProseMirror#req-body, textarea#req-body, #req-source-body) {
+    min-height: var(--writing-height);
+    max-height: max(var(--writing-height), 62dvh);
+    padding: 14px 16px;
+    font-size: 16px;
+    line-height: 1.8;
+  }
+
+  .requirement-form #req-acceptance {
+    min-height: 124px;
+    max-height: 42dvh;
+    field-sizing: content;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+
+  .requirement-form .attachment-drop {
+    border-color: #adc3e8;
+    background: white;
+  }
 }
 
 @media (max-width: 899px) {

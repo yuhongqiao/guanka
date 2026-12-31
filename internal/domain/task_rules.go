@@ -154,14 +154,19 @@ func CanCompleteTask(from TaskStatus, mine bool, evidence string) *Violation {
 	return nil
 }
 
-// CanCancelTask is 规则 5 for cancelling. Only a human project manager can cancel a
-// task that has not passed, and must give a reason. Agents cannot cancel, even when
-// their role is project manager.
-func CanCancelTask(from TaskStatus, manager, agent bool, reason string) *Violation {
+func cancellable(from TaskStatus) *Violation {
 	switch from {
 	case TaskStatusNotStarted, TaskStatusInProgress, TaskStatusPendingReview:
+		return nil
 	default:
 		return &Violation{Code: CodeStatusNotAllowed, Message: "a passed or cancelled task cannot be cancelled"}
+	}
+}
+
+// CanCancelTask is the human path. An agent needs a separate project grant.
+func CanCancelTask(from TaskStatus, manager, agent bool, reason string) *Violation {
+	if v := cancellable(from); v != nil {
+		return v
 	}
 	if agent {
 		return forbidden("agents cannot cancel a task")

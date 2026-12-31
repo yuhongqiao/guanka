@@ -21,6 +21,7 @@ func registerWork(api huma.API, deps Deps) {
 	registerCollab(api, deps)
 	registerLookup(api, deps)
 	registerAgents(api, deps)
+	registerMemberIntake(api, deps)
 	registerDocs(api, deps)
 	registerRepo(api, deps)
 	registerAttachments(api, deps)
@@ -106,20 +107,82 @@ type patchVersionBody struct {
 func (b patchVersionBody) input() app.VersionInput { return versionFields(b).input() }
 
 func registerRequirements(api huma.API, deps Deps) {
+	huma.Register(api, huma.Operation{OperationID: "handoff-requirements", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/handoff", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    app.HandoffInput
+		}) (*struct{}, error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			if err := svc.ChangeHandoffs(ctx, who, in.Project, in.Body); err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &struct{}{}, nil
+		})
+	huma.Register(api, huma.Operation{OperationID: "quick-requirement-phase", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/quick-phase", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    app.QuickPhaseInput
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.QuickRequirementPhase(ctx, who, in.Project, in.Req, in.Body)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "confirm-requirement-business", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/business-confirmation", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    struct {
+				RowVersion int `json:"rowVersion" minimum:"1" maximum:"1000000000"`
+			}
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ConfirmRequirement(ctx, who, in.Project, in.Req, in.Body.RowVersion)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "change-requirement-lifecycle", Method: http.MethodPost, Path: "/api/projects/{project}/requirements/{req}/lifecycle", Tags: []string{"requirements"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Req     string `path:"req"`
+			Body    app.RequirementLifecycleChange
+		}) (*struct{}, error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			if err := svc.ChangeRequirementLifecycle(ctx, who, in.Project, in.Req, in.Body); err != nil {
+				return nil, fail(ctx, err)
+			}
+			return &struct{}{}, nil
+		})
 	huma.Register(api, huma.Operation{OperationID: "list-requirements", Method: http.MethodGet, Path: "/api/projects/{project}/requirements", Tags: []string{"requirements"}},
 		func(ctx context.Context, in *struct {
-			Project  string `path:"project"`
-			Version  string `query:"version"`
-			Pool     bool   `query:"pool"`
-			Overview bool   `query:"overview" doc:"List fields, phases and bug counts only; excludes body and acceptance text."`
-			Phase    string `query:"phase"`
-			Priority string `query:"priority"`
-			Query    string `query:"q"`
-			OwnerID  string `query:"ownerId"`
-			Sort     string `query:"sort"`
-			Order    string `query:"order"`
-			Limit    string `query:"limit"`
-			Offset   string `query:"offset"`
+			Project       string `path:"project"`
+			Version       string `query:"version"`
+			Pool          bool   `query:"pool"`
+			Status        string `query:"status" doc:"Current phase: not_started, in_progress, pending_review, blocked or done."`
+			State         string `query:"state" doc:"open (default), closed or trash. Trash requires deletion access."`
+			Overview      bool   `query:"overview" doc:"List fields, phases and bug counts only; excludes body and acceptance text."`
+			Phase         string `query:"phase"`
+			Priority      string `query:"priority"`
+			Query         string `query:"q"`
+			OwnerID       string `query:"ownerId"`
+			Handoff       string `query:"handoff" enum:"pending,testing,returned,retest,verified,accepted"`
+			ParticipantID string `query:"participantId"`
+			ModuleID      string `query:"moduleId" doc:"Module UUID or none for unclassified."`
+			Sort          string `query:"sort" doc:"code, name, priority, created or updated. Omit for planning order."`
+			Order         string `query:"order" doc:"asc or desc. Defaults to desc for created, asc otherwise."`
+			Limit         string `query:"limit"`
+			Offset        string `query:"offset"`
 		}) (*body[app.Page[app.Requirement]], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
@@ -137,25 +200,44 @@ func registerRequirements(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
+			filter.State, filter.Status, filter.ModuleID = in.State, in.Status, in.ModuleID
+			filter.Handoff = in.Handoff
+			filter.ParticipantID, err = parseOptionalID(in.ParticipantID, "query.participantId")
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
 			filter.Overview = in.Overview
 			value, err := svc.ListRequirements(ctx, who, in.Project, filter)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "export-requirements", Method: http.MethodGet, Path: "/api/projects/{project}/requirements-export", Tags: []string{"requirements"}},
 		func(ctx context.Context, in *struct {
-			Project  string `path:"project"`
-			Version  string `query:"version"`
-			Pool     bool   `query:"pool"`
-			Phase    string `query:"phase"`
-			Priority string `query:"priority"`
-			Query    string `query:"q"`
-			OwnerID  string `query:"ownerId"`
+			Project       string `path:"project"`
+			Version       string `query:"version"`
+			Pool          bool   `query:"pool"`
+			Status        string `query:"status" doc:"Current phase: not_started, in_progress, pending_review, blocked or done."`
+			State         string `query:"state" doc:"open (default), closed or trash. Trash requires deletion access."`
+			Phase         string `query:"phase"`
+			Priority      string `query:"priority"`
+			Query         string `query:"q"`
+			OwnerID       string `query:"ownerId"`
+			Handoff       string `query:"handoff" enum:"pending,testing,returned,retest,verified,accepted"`
+			ParticipantID string `query:"participantId"`
+			ModuleID      string `query:"moduleId" doc:"Module UUID or none for unclassified."`
+			Sort          string `query:"sort" doc:"code, name, priority, created or updated. Omit for planning order."`
+			Order         string `query:"order" doc:"asc or desc. Defaults to desc for created, asc otherwise."`
 		}) (*body[csvFile], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID, "", "", 0, 0)
+			filter, err := requirementFilter(in.Version, in.Pool, in.Phase, in.Priority, in.Query, in.OwnerID, in.Sort, in.Order, 0, 0)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			filter.State, filter.Status, filter.ModuleID = in.State, in.Status, in.ModuleID
+			filter.Handoff = in.Handoff
+			filter.ParticipantID, err = parseOptionalID(in.ParticipantID, "query.participantId")
 			if err != nil {
 				return nil, fail(ctx, err)
 			}
@@ -310,6 +392,9 @@ func registerRequirements(api huma.API, deps Deps) {
 }
 
 type requirementFields struct {
+	Team           app.TeamInput
+	ModuleID       *string
+	DueOn          *string
 	Version        string
 	Pool           bool
 	Name           string
@@ -334,27 +419,30 @@ type requirementFields struct {
 }
 
 type createRequirementBody struct {
-	Version        string    `json:"version,omitempty" doc:"Version code. Omit to use the default open version. Ignored when pool is true."`
-	Pool           bool      `json:"pool,omitempty" doc:"Put the requirement in the backlog instead of a version."`
-	Name           string    `json:"name" doc:"Short name"`
-	Priority       string    `json:"priority,omitempty" doc:"low, medium or high. Defaults to medium."`
-	DocPath        string    `json:"docPath,omitempty" doc:"http(s) URL or a relative path. Omit to use a suggested path."`
-	OwnerID        string    `json:"ownerId,omitempty" doc:"Owner user id. Omit for none."`
-	Body           *string   `json:"body,omitempty"`
-	Acceptance     *string   `json:"acceptance,omitempty"`
-	StoryPoints    *float64  `json:"storyPoints,omitempty"`
-	ClearPoints    bool      `json:"clearPoints,omitempty"`
-	Source         *string   `json:"source,omitempty"`
-	RaisedBy       *string   `json:"raisedBy,omitempty"`
-	ConfirmedBy    *string   `json:"confirmedBy,omitempty"`
-	ConfirmVia     *string   `json:"confirmVia,omitempty"`
-	ConfirmedAt    *string   `json:"confirmedAt,omitempty"`
-	ClearConfirmed bool      `json:"clearConfirmed,omitempty"`
-	Related        *string   `json:"related,omitempty" doc:"Code of the original requirement. Send it with relation to link a supplement or a change in this same call."`
-	Relation       *string   `json:"relation,omitempty" doc:"supplement or change. Required together with related."`
-	Join           string    `json:"join,omitempty" doc:"change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides."`
-	Reason         string    `json:"reason,omitempty" doc:"Required when join is change."`
-	AffectedDocs   *[]string `json:"affectedDocs,omitempty" doc:"Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none."`
+	Team           app.TeamInput `json:"team,omitempty"`
+	ModuleID       *string       `json:"moduleId,omitempty" doc:"Project module UUID, empty clears it."`
+	DueOn          *string       `json:"dueOn,omitempty" doc:"Expected completion YYYY-MM-DD, empty clears it."`
+	Version        string        `json:"version,omitempty" doc:"Version code. Omit to use the default open version. Ignored when pool is true."`
+	Pool           bool          `json:"pool,omitempty" doc:"Put the requirement in the backlog instead of a version."`
+	Name           string        `json:"name" doc:"Short name"`
+	Priority       string        `json:"priority,omitempty" doc:"low, medium or high. Defaults to medium."`
+	DocPath        string        `json:"docPath,omitempty" doc:"http(s) URL or a relative path. Omit to use a suggested path."`
+	OwnerID        string        `json:"ownerId,omitempty" doc:"Owner user id. Omit for none."`
+	Body           *string       `json:"body,omitempty"`
+	Acceptance     *string       `json:"acceptance,omitempty"`
+	StoryPoints    *float64      `json:"storyPoints,omitempty"`
+	ClearPoints    bool          `json:"clearPoints,omitempty"`
+	Source         *string       `json:"source,omitempty"`
+	RaisedBy       *string       `json:"raisedBy,omitempty"`
+	ConfirmedBy    *string       `json:"confirmedBy,omitempty"`
+	ConfirmVia     *string       `json:"confirmVia,omitempty"`
+	ConfirmedAt    *string       `json:"confirmedAt,omitempty"`
+	ClearConfirmed bool          `json:"clearConfirmed,omitempty"`
+	Related        *string       `json:"related,omitempty" doc:"Code of the original requirement. Send it with relation to link a supplement or a change in this same call."`
+	Relation       *string       `json:"relation,omitempty" doc:"supplement or change. Required together with related."`
+	Join           string        `json:"join,omitempty" doc:"change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides."`
+	Reason         string        `json:"reason,omitempty" doc:"Required when join is change."`
+	AffectedDocs   *[]string     `json:"affectedDocs,omitempty" doc:"Master documents a supplement or a change affects: requirements, prototype, design, test_plan, or none."`
 }
 
 func (b createRequirementBody) input() (app.RequirementInput, error) {
@@ -362,6 +450,9 @@ func (b createRequirementBody) input() (app.RequirementInput, error) {
 }
 
 type patchRequirementBody struct {
+	RowVersion     *int      `json:"rowVersion,omitempty" minimum:"1" maximum:"1000000000" doc:"Reject stale edits if supplied."`
+	ModuleID       *string   `json:"moduleId,omitempty" doc:"Project module UUID, empty clears it."`
+	DueOn          *string   `json:"dueOn,omitempty" doc:"Expected completion YYYY-MM-DD, empty clears it."`
 	Version        string    `json:"version,omitempty" doc:"Ignored. Move the requirement to change its version."`
 	Pool           bool      `json:"pool,omitempty" doc:"Ignored."`
 	Name           string    `json:"name,omitempty" doc:"New name. Omit to leave it unchanged."`
@@ -384,7 +475,7 @@ type patchRequirementBody struct {
 }
 
 func (b patchRequirementBody) input() (app.RequirementInput, error) {
-	fields := requirementFields{
+	fields := requirementFields{ModuleID: b.ModuleID, DueOn: b.DueOn,
 		Version: b.Version, Pool: b.Pool, Name: b.Name, Priority: b.Priority,
 		Body: b.Body, Acceptance: b.Acceptance, StoryPoints: b.StoryPoints, ClearPoints: b.ClearPoints,
 		Source: b.Source, RaisedBy: b.RaisedBy, ConfirmedBy: b.ConfirmedBy, ConfirmVia: b.ConfirmVia,
@@ -394,6 +485,7 @@ func (b patchRequirementBody) input() (app.RequirementInput, error) {
 	if err != nil {
 		return app.RequirementInput{}, err
 	}
+	out.RowVersion = b.RowVersion
 	if b.DocPath != nil {
 		out.DocPath = strings.TrimSpace(*b.DocPath)
 		out.DocPathSet = true
@@ -433,7 +525,7 @@ func (b requirementFields) input() (app.RequirementInput, error) {
 		clearConfirmed = true
 		confirmedAt = nil
 	}
-	out := app.RequirementInput{
+	out := app.RequirementInput{Team: b.Team, ModuleID: b.ModuleID, DueOn: b.DueOn,
 		Version: b.Version, Pool: b.Pool, Name: b.Name, Priority: b.Priority, DocPath: b.DocPath, OwnerID: owner,
 		Body: b.Body, Acceptance: b.Acceptance, StoryPoints: b.StoryPoints, ClearPoints: b.ClearPoints,
 		Source: b.Source, RaisedBy: b.RaisedBy, ConfirmedBy: b.ConfirmedBy, ConfirmVia: b.ConfirmVia,

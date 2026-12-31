@@ -184,6 +184,9 @@ func (s *Service) RequestReview(ctx context.Context, actor Actor, project string
 		}); err != nil {
 			return err
 		}
+		if err := s.deliver(ctx, q, actor, m.Project.ID, "review.requested", reviewLabel(locked.Code, in.Phase), "reviews/"+review.ID.String(), audience{users: approvers}); err != nil {
+			return err
+		}
 		out, err = s.reviewView(ctx, q, actor, m, review, true)
 		return err
 	})
@@ -371,12 +374,12 @@ func (s *Service) Vote(ctx context.Context, actor Actor, project string, reviewI
 func (s *Service) WithdrawReview(ctx context.Context, actor Actor, project string, reviewID uuid.UUID) (Review, error) {
 	var out Review
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if actor.Kind != KindHuman {
-			return forbid("an agent cannot withdraw a review")
+		if m.Agent && !m.AgentGrants.WithdrawReviews {
+			return forbid("withdrawal is not delegated")
 		}
 		if err := m.can(domain.ActionRequestReview, false); err != nil {
 			return err
@@ -389,7 +392,7 @@ func (s *Service) WithdrawReview(ctx context.Context, actor Actor, project strin
 			return err
 		}
 		owner := false
-		if row.ApplicantAgentID != nil {
+		if !m.Agent && row.ApplicantAgentID != nil {
 			agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: *row.ApplicantAgentID, ProjectID: m.Project.ID})
 			if errors.Is(err, pgx.ErrNoRows) {
 				owner = false
@@ -400,6 +403,9 @@ func (s *Service) WithdrawReview(ctx context.Context, actor Actor, project strin
 			}
 		}
 		applicant := row.ApplicantUserID != nil && *row.ApplicantUserID == actor.UserID
+		if m.Agent {
+			applicant = row.ApplicantAgentID != nil && *row.ApplicantAgentID == actor.AgentID
+		}
 		if v := domain.CanWithdrawReview(row.Status, applicant, owner, m.Role == domain.RoleManager && !m.Agent); v != nil {
 			return v
 		}
@@ -526,6 +532,9 @@ func (s *Service) finishReview(ctx context.Context, q *storedb.Queries, actor Ac
 	}); err != nil {
 		return err
 	}
+	if err := s.notifyConclusion(ctx, q, actor, projectID, row, title); err != nil {
+		return err
+	}
 	if row.Phase == string(domain.PhaseDesign) {
 		if err := s.maybeDesignBaseline(ctx, q, actor, projectID, row.VersionID); err != nil {
 			return err
@@ -573,10 +582,21 @@ func (s *Service) returnPhases(ctx context.Context, q *storedb.Queries, actor Ac
 	if err != nil {
 		return err
 	}
+	if action == "review.concluded" {
+		if err := s.notifyConclusion(ctx, q, actor, projectID, row, title); err != nil {
+			return err
+		}
+	}
 	return s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &projectID, Action: action, ObjectType: "review", ObjectID: &row.ID, Label: title,
 		Detail: map[string]any{"status": status},
 	})
+}
+
+func (s *Service) notifyConclusion(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, row storedb.Review, title string) error {
+	to := assigned(row.ApplicantUserID, row.ApplicantAgentID)
+	to.managers = true
+	return s.deliver(ctx, q, actor, projectID, "review.concluded", title, "reviews/"+row.ID.String(), to)
 }
 
 func reviewTitle(ctx context.Context, q *storedb.Queries, row storedb.Review) (string, error) {
@@ -990,8 +1010,8 @@ func (s *Service) attachResolvedBugs(ctx context.Context, q *storedb.Queries, pr
 }
 
 func actorMayWithdraw(actor Actor, m membership, row storedb.Review, ownerID uuid.UUID) bool {
-	if actor.Kind != KindHuman {
-		return false
+	if m.Agent {
+		return m.AgentGrants.WithdrawReviews && row.ApplicantAgentID != nil && *row.ApplicantAgentID == actor.AgentID
 	}
 	if row.ApplicantUserID != nil && *row.ApplicantUserID == actor.UserID {
 		return true

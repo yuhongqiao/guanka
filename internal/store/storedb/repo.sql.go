@@ -368,7 +368,7 @@ func (q *Queries) ListRepoJobs(ctx context.Context) ([]ListRepoJobsRow, error) {
 }
 
 const listRequirementCodes = `-- name: ListRequirementCodes :many
-SELECT code FROM requirement WHERE project_id = $1 ORDER BY code
+SELECT code FROM requirement WHERE deleted_at IS NULL AND project_id = $1 ORDER BY code
 `
 
 func (q *Queries) ListRequirementCodes(ctx context.Context, projectID uuid.UUID) ([]string, error) {

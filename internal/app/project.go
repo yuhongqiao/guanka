@@ -142,7 +142,7 @@ func (s *Service) OpenProject(ctx context.Context, actor Actor, in ProjectInput)
 				return err
 			}
 		}
-		items, err := s.decorate(ctx, q, user.ID, domain.GlobalRole(user.GlobalRole), []listedProject{{ID: id, Role: string(domain.RoleManager)}}, false)
+		items, err := s.decorate(ctx, q, user.ID, domain.GlobalRole(user.GlobalRole), []listedProject{{ID: id, Role: string(domain.RoleManager)}}, nil)
 		if err != nil {
 			return err
 		}
@@ -173,7 +173,7 @@ func (s *Service) ListProjects(ctx context.Context, actor Actor, status string) 
 		if err != nil {
 			return err
 		}
-		items, err := s.decorate(ctx, q, actor.UserID, global, rows, false)
+		items, err := s.decorate(ctx, q, actor.UserID, global, rows, nil)
 		if err != nil {
 			return err
 		}
@@ -212,18 +212,30 @@ func (s *Service) GetProject(ctx context.Context, actor Actor, code string) (Pro
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
-		userID := actor.UserID
-		if actor.Kind != KindHuman {
-			userID = uuid.Nil
-		}
-		items, err := s.decorate(ctx, q, userID, m.Global, []listedProject{{ID: m.Project.ID, Role: string(m.Role)}}, false)
-		if err != nil {
-			return err
-		}
-		out = items[0]
-		return nil
+		out, err = s.projectDetails(ctx, q, actor, m)
+		return err
 	})
 	return out, err
+}
+
+func (s *Service) projectDetails(ctx context.Context, q *storedb.Queries, actor Actor, m membership) (Project, error) {
+	userID := actor.UserID
+	if m.Agent {
+		userID = uuid.Nil
+	}
+	items, err := s.decorate(ctx, q, userID, m.Global, []listedProject{{ID: m.Project.ID, Role: string(m.Role)}}, nil)
+	if err != nil {
+		return Project{}, err
+	}
+	out := items[0]
+	if m.Agent {
+		// Portfolio actions are for humans. Agents can only edit the profile, never the status.
+		out.AllowedActions = []string{}
+		if m.manageOrDelegated(m.AgentGrants.EditProject) == nil {
+			out.AllowedActions = []string{"edit"}
+		}
+	}
+	return out, nil
 }
 
 // UpdateProject renames a project. The code stays as it was.
@@ -289,11 +301,18 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 	}
 	var out Project
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, code)
+		m, err := s.enterWrite(ctx, q, actor, code)
 		if err != nil {
 			return err
 		}
-		if err := m.permit(domain.ActionManage, false); err != nil {
+		if m.Agent {
+			if patch.Status != nil || patch.OwnerID != nil || patch.DepartmentID != nil {
+				return forbid("only a person can change ownership, department or status")
+			}
+			if err := m.manageOrDelegated(m.AgentGrants.EditProject); err != nil {
+				return err
+			}
+		} else if err := m.permit(domain.ActionManage, false); err != nil {
 			return err
 		}
 		row, err := q.LockProject(ctx, m.Project.ID)
@@ -385,16 +404,8 @@ func (s *Service) PatchProject(ctx context.Context, actor Actor, code string, pa
 				return err
 			}
 		}
-		userID := actor.UserID
-		if actor.Kind != KindHuman {
-			userID = uuid.Nil
-		}
-		items, err := s.decorate(ctx, q, userID, m.Global, []listedProject{{ID: row.ID, Role: string(m.Role)}}, false)
-		if err != nil {
-			return err
-		}
-		out = items[0]
-		return nil
+		out, err = s.projectDetails(ctx, q, actor, m)
+		return err
 	})
 	return out, err
 }
@@ -521,9 +532,9 @@ func (s *Service) ListMembers(ctx context.Context, actor Actor, code string) (Pa
 	return out, err
 }
 
-// AddMember adds a person by email. AI members are created with an agent.
-func (s *Service) AddMember(ctx context.Context, actor Actor, code, email, role string) (Member, error) {
-	email = strings.ToLower(trim(email))
+// AddMember adds a person by username or email. AI members are created with an agent.
+func (s *Service) AddMember(ctx context.Context, actor Actor, code, login, role string) (Member, error) {
+	login = strings.ToLower(trim(login))
 	role = trim(role)
 	if !domain.Role(role).Valid() {
 		return Member{}, invalid("body.role", "unknown role")
@@ -540,7 +551,7 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, code, email, role 
 		if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
 			return err
 		}
-		user, err := q.GetUserByEmail(ctx, email)
+		user, err := q.GetUserByLogin(ctx, login)
 		if errors.Is(err, pgx.ErrNoRows) || err == nil && user.Status != "active" {
 			if err == nil || errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
@@ -561,7 +572,7 @@ func (s *Service) AddMember(ctx context.Context, actor Actor, code, email, role 
 		}); err != nil {
 			return err
 		}
-		out = Member{ID: row.ID, Kind: row.Kind, Role: row.Role, Status: row.Status, Name: user.Name, Email: user.Email, UserID: row.UserID}
+		out = Member{ID: row.ID, Kind: row.Kind, Role: row.Role, Status: row.Status, Name: user.Name, Username: user.Username, Email: user.Email, UserID: row.UserID}
 		return nil
 	})
 	return out, err
@@ -595,55 +606,59 @@ func (s *Service) UpdateMember(ctx context.Context, actor Actor, code string, me
 		if err != nil {
 			return err
 		}
-		tokenEnabled := true
-		agentName := ""
-		if row.Kind == "agent" {
-			agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: *row.AgentID, ProjectID: m.Project.ID})
-			if err != nil {
-				return err
-			}
-			tokenEnabled = agent.Enabled
-			agentName = agent.Name
-		}
-		if v := domain.CanRestoreAgent(row.Kind, status == "active" && row.Status != "active", tokenEnabled); v != nil {
-			return v
-		}
-		if err := s.keepManager(ctx, q, m.Project.ID, row, role, status); err != nil {
-			return err
-		}
-		updated, err := q.UpdateMember(ctx, storedb.UpdateMemberParams{
-			ID: row.ID, ProjectID: m.Project.ID, Role: role, Status: status,
-		})
+		return s.applyMemberChange(ctx, q, actor, m.Project.ID, row, role, status, &out)
+	})
+	return out, err
+}
+
+func (s *Service) applyMemberChange(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, row storedb.Member, role, status string, out *Member) error {
+	tokenEnabled := true
+	agentName := ""
+	if row.Kind == "agent" {
+		agent, err := q.GetAgentInProject(ctx, storedb.GetAgentInProjectParams{ID: *row.AgentID, ProjectID: projectID})
 		if err != nil {
 			return err
 		}
-		if err := s.recomputeProjectReviews(ctx, q, actor, m.Project.ID); err != nil {
-			return err
-		}
-		label := role
-		if row.Kind == "human" && row.UserID != nil {
-			person, err := q.GetUser(ctx, *row.UserID)
-			if err != nil {
-				return err
-			}
-			label = person.Name
-		}
-		if row.Kind == "agent" && agentName != "" {
-			label = agentName
-		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "member.updated", ObjectType: "member", ObjectID: &row.ID, Label: label,
-			Detail: map[string]any{
-				"before": map[string]any{"role": row.Role, "status": row.Status},
-				"after":  map[string]any{"role": role, "status": status},
-			},
-		}); err != nil {
-			return err
-		}
-		out = Member{ID: updated.ID, Kind: updated.Kind, Role: updated.Role, Status: updated.Status, UserID: updated.UserID, AgentID: updated.AgentID}
-		return nil
+		tokenEnabled = agent.Enabled
+		agentName = agent.Name
+	}
+	if v := domain.CanRestoreAgent(row.Kind, status == "active" && row.Status != "active", tokenEnabled); v != nil {
+		return v
+	}
+	if err := s.keepManager(ctx, q, projectID, row, role, status); err != nil {
+		return err
+	}
+	updated, err := q.UpdateMember(ctx, storedb.UpdateMemberParams{
+		ID: row.ID, ProjectID: projectID, Role: role, Status: status,
 	})
-	return out, err
+	if err != nil {
+		return err
+	}
+	if err := s.recomputeProjectReviews(ctx, q, actor, projectID); err != nil {
+		return err
+	}
+	label := role
+	if row.Kind == "human" && row.UserID != nil {
+		person, err := q.GetUser(ctx, *row.UserID)
+		if err != nil {
+			return err
+		}
+		label = person.Name
+	}
+	if row.Kind == "agent" && agentName != "" {
+		label = agentName
+	}
+	if err := s.record(ctx, q, actor, ActivityInput{
+		ProjectID: &projectID, Action: "member.updated", ObjectType: "member", ObjectID: &row.ID, Label: label,
+		Detail: map[string]any{
+			"before": map[string]any{"role": row.Role, "status": row.Status},
+			"after":  map[string]any{"role": role, "status": status},
+		},
+	}); err != nil {
+		return err
+	}
+	*out = Member{ID: updated.ID, Kind: updated.Kind, Role: updated.Role, Status: updated.Status, UserID: updated.UserID, AgentID: updated.AgentID}
+	return nil
 }
 
 func (s *Service) keepManager(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, row storedb.Member, role, status string) error {
@@ -737,7 +752,7 @@ func (s *Service) UpdatePhaseConfig(ctx context.Context, actor Actor, code, phas
 				return uerr
 			}
 			if !domain.ApproverAllowed(domain.Role(member.Role), member.Status == "active" && user.Status == "active") {
-				return invalid("body.approvers", user.Email+" cannot be an approver")
+				return invalid("body.approvers", accountLabel(user.Username, user.Email)+" cannot be an approver")
 			}
 			_ = i
 		}
@@ -829,7 +844,7 @@ func (s *Service) phaseConfigs(ctx context.Context, q *storedb.Queries, projectI
 		item := byPhase[row.Phase]
 		id := row.UserID
 		item.Approvers = append(item.Approvers, Member{
-			ID: row.MemberID, Kind: "human", Role: row.Role, Name: row.Name, Email: row.Email, UserID: &id, Status: "active",
+			ID: row.MemberID, Kind: "human", Role: row.Role, Name: row.Name, Username: row.Username, Email: row.Email, UserID: &id, Status: "active",
 		})
 		byPhase[row.Phase] = item
 	}
@@ -843,7 +858,7 @@ func (s *Service) phaseConfigs(ctx context.Context, q *storedb.Queries, projectI
 func memberFromRow(row storedb.ListProjectMembersRow) Member {
 	return Member{
 		ID: row.ID, Kind: row.Kind, Role: row.Role, Status: row.Status, Name: row.DisplayName,
-		Email: row.Email, OwnerName: row.OwnerName, UserID: row.UserID, AgentID: row.AgentID,
+		Username: row.Username, Email: row.Email, OwnerName: row.OwnerName, UserID: row.UserID, AgentID: row.AgentID,
 		AgentKind: row.AgentKind, LastUsedAt: row.LastUsedAt,
 	}
 }

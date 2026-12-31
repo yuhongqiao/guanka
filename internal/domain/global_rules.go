@@ -118,12 +118,15 @@ func KeepLastAdmin(activeAdmins int, removing bool) *Violation {
 	return nil
 }
 
-// CanDeleteDepartment refuses a delete while people or child departments remain.
-func CanDeleteDepartment(users, children int) *Violation {
-	if users > 0 || children > 0 {
+// CanDeleteDepartment refuses a delete while the department is still referenced.
+func CanDeleteDepartment(users, children, projects bool) *Violation {
+	if projects {
+		return &Violation{Code: CodeDepartmentInUse, Message: "a project still uses this department"}
+	}
+	if users || children {
 		return &Violation{
 			Code:    CodeStatusNotAllowed,
-			Message: "delete the people and child departments first",
+			Message: "move the people and child departments first",
 		}
 	}
 	return nil

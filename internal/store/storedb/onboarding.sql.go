@@ -70,7 +70,7 @@ const countBackfilledPhases = `-- name: CountBackfilledPhases :one
 SELECT count(*)::bigint
 FROM requirement_phase rp
 JOIN requirement r ON r.id = rp.requirement_id
-WHERE r.project_id = $1 AND rp.backfilled
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.project_id = $1 AND rp.backfilled
 `
 
 func (q *Queries) CountBackfilledPhases(ctx context.Context, projectID uuid.UUID) (int64, error) {
@@ -81,7 +81,7 @@ func (q *Queries) CountBackfilledPhases(ctx context.Context, projectID uuid.UUID
 }
 
 const countImportedRequirements = `-- name: CountImportedRequirements :one
-SELECT count(*)::bigint FROM requirement WHERE project_id = $1 AND source = 'import'
+SELECT count(*)::bigint FROM requirement WHERE deleted_at IS NULL AND closed_at IS NULL AND project_id = $1 AND source = 'import'
 `
 
 func (q *Queries) CountImportedRequirements(ctx context.Context, projectID uuid.UUID) (int64, error) {
@@ -119,7 +119,7 @@ SELECT
 FROM requirement r
 JOIN requirement_phase rp ON rp.requirement_id = r.id
 LEFT JOIN version v ON v.id = r.version_id
-WHERE r.project_id = $1
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.project_id = $1
 ORDER BY r.number, r.code, rp.phase
 `
 

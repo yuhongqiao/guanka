@@ -124,10 +124,11 @@ type SignupInput struct {
 
 // AuthOptions is what the login page needs before anyone has signed in.
 type AuthOptions struct {
-	AllowSignup    bool   `json:"allowSignup"`
-	OIDCEnabled    bool   `json:"oidcEnabled"`
-	OIDCButtonText string `json:"oidcButtonText"`
-	SystemName     string `json:"systemName"`
+	SignupEmailRequired bool   `json:"signupEmailRequired,omitempty"`
+	AllowSignup         bool   `json:"allowSignup"`
+	OIDCEnabled         bool   `json:"oidcEnabled"`
+	OIDCButtonText      string `json:"oidcButtonText"`
+	SystemName          string `json:"systemName"`
 }
 
 // PutSettings replaces one group. Sensitive strings are encrypted before they are stored.
@@ -228,21 +229,21 @@ func (s *Service) ReadSignup(ctx context.Context, actor Actor) (SignupSettings, 
 		return SignupSettings{}, err
 	}
 	return SignupSettings{
-		AllowSignup: domain.SignupOpen(s.signupFromEnv, stored.AllowSignup), EmailDomains: nonNil(stored.EmailDomains),
-		ForcedByEnv: s.signupFromEnv, Saved: saved,
+		AllowSignup: domain.SignupOpen(s.signupFromEnv.Load(), stored.AllowSignup), EmailDomains: nonNil(stored.EmailDomains),
+		ForcedByEnv: s.signupFromEnv.Load(), Saved: saved,
 	}, nil
 }
 
 // SaveSignup stores the registration switch. Turning it off is refused while ALLOW_SIGNUP=true. Domains can still change.
 func (s *Service) SaveSignup(ctx context.Context, actor Actor, in SignupInput) error {
-	if s.signupFromEnv && !in.AllowSignup {
+	if s.signupFromEnv.Load() && !in.AllowSignup {
 		return &domain.Violation{Code: domain.CodeStatusNotAllowed, Message: "sign-up is opened by the environment variable"}
 	}
 	domains, problem := domain.NormalizeDomains(in.EmailDomains)
 	if problem != "" {
 		return invalid("body.emailDomains", problem)
 	}
-	flag := in.AllowSignup || s.signupFromEnv
+	flag := in.AllowSignup || s.signupFromEnv.Load()
 	return s.writeSetting(ctx, actor, SettingSignup, signupStored{AllowSignup: flag, EmailDomains: domains}, map[string]any{
 		"group": SettingSignup, "allowSignup": flag, "emailDomains": domains,
 	})
@@ -256,7 +257,8 @@ func (s *Service) AuthOptions(ctx context.Context) (AuthOptions, error) {
 		if err != nil {
 			return err
 		}
-		out.AllowSignup = domain.SignupOpen(s.signupFromEnv, signup.AllowSignup)
+		out.SignupEmailRequired = len(signup.EmailDomains) > 0
+		out.AllowSignup = domain.SignupOpen(s.signupFromEnv.Load(), signup.AllowSignup)
 		oidc, _, err := loadOIDC(ctx, q)
 		if err != nil {
 			return err

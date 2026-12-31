@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch, type Ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
-import { activeSort, ariaSort, listOffset, nextSort } from '@/lib/list-query'
+import { activeSort, ariaSort, listOffset, listPageSize, nextSort } from '@/lib/list-query'
 import { canWork, projectWritable } from '@/lib/phases'
 
 // Keep the detail URL shareable; only restore this project's own list.
@@ -13,12 +13,33 @@ export function useListReturn(list: 'requirements' | 'bugs') {
   return typeof back === 'string' && back.startsWith(path + '?') ? back : path
 }
 
-export function useListAddress(keys: string[], defaultSort = '', defaultOrder = '') {
+export function useListPaging() {
   const route = useRoute()
   const router = useRouter()
-  const pageSize = 20
+  const pageSize = computed(() => listPageSize(route.query.size))
+  const offset = computed(() => {
+    const start = listOffset(route.query.offset)
+    return start - (start % pageSize.value)
+  })
+  function setQuery(patch: Record<string, string | undefined>, reset = true) {
+    const query = { ...route.query, ...patch }
+    if (reset) delete query.offset
+    delete query.page
+    void router.replace({ query })
+  }
+  function setOffset(value: number, size = pageSize.value) {
+    setQuery(
+      { offset: value ? String(value) : undefined, size: size === 20 ? undefined : String(size) },
+      false,
+    )
+  }
+  return { offset, pageSize, setOffset, setQuery }
+}
+
+export function useListAddress(keys: string[], defaultSort = '', defaultOrder = '') {
+  const route = useRoute()
+  const { offset, pageSize, setOffset, setQuery } = useListPaging()
   const selected = ref<string[]>([])
-  const offset = computed(() => listOffset(route.query.offset))
   const filters = computed(() => {
     const values: Record<string, string> = {}
     for (const key of keys) {
@@ -43,7 +64,7 @@ export function useListAddress(keys: string[], defaultSort = '', defaultOrder = 
       : {}),
   }))
   const paging = computed(() => ({
-    limit: String(pageSize),
+    limit: String(pageSize.value),
     offset: offset.value ? String(offset.value) : undefined,
   }))
   watch(
@@ -52,17 +73,8 @@ export function useListAddress(keys: string[], defaultSort = '', defaultOrder = 
       selected.value = []
     },
   )
-  function setQuery(patch: Record<string, string | undefined>, reset = true) {
-    const query = { ...route.query, ...patch }
-    if (reset) delete query.offset
-    delete query.page
-    void router.replace({ query })
-  }
   function clearFilters() {
     setQuery(Object.fromEntries(keys.map((key) => [key, undefined])))
-  }
-  function setOffset(value: number) {
-    setQuery({ offset: value ? String(value) : undefined }, false)
   }
   function toggleSort(key: string) {
     setQuery(nextSort(sorting.value.sort, sorting.value.order, key))

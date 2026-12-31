@@ -22,6 +22,9 @@ const (
 	CodeAccountLocked          RuleCode = "ACCOUNT_LOCKED"            // REQ-012: too many failed logins
 	CodePasswordChangeRequired RuleCode = "PASSWORD_CHANGE_REQUIRED"  // REQ-012: the next login must change the password
 	CodeLastAdmin              RuleCode = "LAST_ADMIN"                // REQ-012: the last active system administrator stays
+	CodeDepartmentInUse        RuleCode = "DEPARTMENT_IN_USE"         // REQ-008: a project still references this department
+	CodeBugModuleInUse         RuleCode = "BUG_MODULE_IN_USE"         // REQ-016: bugs, including trashed ones, still reference this module
+	CodeRequirementBusy        RuleCode = "REQUIREMENT_BUSY"          // REQ-014: resolve tasks, reviews and blockers before archiving
 	CodeOpenSevereBugs         RuleCode = "OPEN_SEVERE_BUGS"          // REQ-016: testing and release wait for severe bugs
 	CodeResultsIncomplete      RuleCode = "RESULTS_INCOMPLETE"        // REQ-017: a run finishes only after every case has a result
 	CodeAIReadNotAllowed       RuleCode = "AI_READ_NOT_ALLOWED"       // REQ-026: production secrets, and test secrets not marked for AI

@@ -16,9 +16,9 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) 
 		kind = "tasks"
 	}
 	switch kind {
-	case "tasks", "bugs", "reviews", "cases", "blockers", "agentTasks", "claimable":
+	case "handoffs", "tasks", "bugs", "reviews", "cases", "blockers", "agentTasks", "claimable":
 	default:
-		return Desk{}, invalid("query.kind", "kind must be tasks, bugs, reviews, cases, blockers, agentTasks or claimable")
+		return Desk{}, invalid("query.kind", "kind must be handoffs, tasks, bugs, reviews, cases, blockers, agentTasks or claimable")
 	}
 	sprint = trim(sprint)
 	currentOnly := false
@@ -39,27 +39,7 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) 
 			return err
 		}
 		id := actor.UserID
-		tasks, err := q.MyTasks(ctx, storedb.MyTasksParams{UserID: &id, CurrentOnly: currentOnly})
-		if err != nil {
-			return err
-		}
-		bugs, err := q.MyBugs(ctx, &id)
-		if err != nil {
-			return err
-		}
-		reviews, err := q.MyReviews(ctx, id)
-		if err != nil {
-			return err
-		}
-		cases, err := q.MyPendingCases(ctx, &id)
-		if err != nil {
-			return err
-		}
-		blockers, err := q.MyOpenBlockers(ctx, &id)
-		if err != nil {
-			return err
-		}
-		agents, err := q.MyAgentTasks(ctx, &id)
+		work, err := loadWorkLists(ctx, q, id, currentOnly)
 		if err != nil {
 			return err
 		}
@@ -69,26 +49,30 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) 
 		}
 		today := s.Today()
 		out.Counts = DeskCounts{
-			Tasks: len(tasks), Bugs: len(bugs), Reviews: len(reviews),
-			Cases: len(cases), Blockers: len(blockers), AgentTasks: len(agents),
+			Handoffs: len(work.handoffs), Tasks: len(work.tasks), Bugs: len(work.bugs), Reviews: len(work.reviews),
+			Cases: len(work.cases), Blockers: len(work.blockers), AgentTasks: len(work.agents),
 			Claimable: len(claimable),
 		}
 		var items []WorkItem
 		switch kind {
+		case "handoffs":
+			for _, row := range work.handoffs {
+				items = append(items, WorkItem{Kind: "handoff", ID: row.ID.String(), Code: row.Code, Title: row.Name, Project: row.ProjectCode, ProjectName: row.ProjectName, Status: row.Status, DueOn: formatDate(row.DueOn), Overdue: beforeDay(row.DueOn, today)})
+			}
 		case "tasks":
-			items = taskItems(tasks, today)
+			items = taskItems(work.tasks, today)
 		case "bugs":
-			items = bugItems(bugs, today)
+			items = bugItems(work.bugs, today)
 		case "reviews":
-			items = reviewItems(reviews)
+			items = reviewItems(work.reviews)
 		case "cases":
-			items = caseItems(cases, today)
+			items = caseItems(work.cases, today)
 		case "blockers":
-			items = blockerItems(blockers)
+			items = blockerItems(work.blockers)
 		case "claimable":
 			items = claimableItems(claimable, today)
 		default:
-			items = agentItems(agents, today)
+			items = agentItems(work.agents, today)
 		}
 		out.Groups = groupWork(items)
 		mine, err := q.ListProjectsForUser(ctx, &id)
@@ -99,7 +83,7 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, kind, sprint string) 
 		for i, row := range mine {
 			rows[i] = listedProject{ID: row.ID, Role: row.Role}
 		}
-		out.Projects, err = s.decorate(ctx, q, id, domain.GlobalRole(user.GlobalRole), rows, currentOnly)
+		out.Projects, err = s.decorate(ctx, q, id, domain.GlobalRole(user.GlobalRole), rows, work)
 		if err != nil {
 			return err
 		}

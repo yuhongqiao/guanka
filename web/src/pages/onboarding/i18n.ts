@@ -14,8 +14,8 @@ const messages: LocaleMessages = {
     instructionsTitle: '交给 AI 的说明',
     copy: '复制',
     copied: '已复制',
-    noneYet: '还没有导入需求。把下面的说明交给 AI，登记进需求池后再回来补录。',
-    pool: '还在需求池里，排进版本之后才能补录。',
+    noneYet: '还没有导入需求。把下面的说明交给 AI，登记需求后再回来补录。',
+    pool: '尚未安排版本，排期后才能补录。',
     backfill: '补录已通过的阶段',
     backfillTitle: '补录',
     passedOn: '实际通过日期',
@@ -36,7 +36,7 @@ const messages: LocaleMessages = {
 MCP：{mcp}
 
 请用本项目的令牌读仓库，然后：
-1. 用 create_requirement 把已有需求登记进需求池：pool 为 true，source 为 import，先不要指定版本。
+1. 用 create_requirement 登记已有需求，暂不安排版本：pool 为 true，source 为 import，先不要指定版本。
 2. 用 create_dependency 登记外部依赖（对方、类型、需要对方提供什么、关联的需求编号）。
 3. 任务用导入或 create_task。前面的阶段在系统里通过之后，才能给后面的阶段建任务。
 4. 停下来，让项目经理确认需求、排进版本，并把已经过了的阶段补录上。不要自己把阶段标成通过。`,
@@ -56,7 +56,7 @@ MCP：{mcp}
     copied: 'Copied',
     noneYet:
       'Nothing is imported yet. Give the instructions below to the AI, then come back to record the phases.',
-    pool: 'Still in the backlog. Schedule it into a version before recording a phase.',
+    pool: 'Choose a version before recording a phase.',
     backfill: 'Record phases that already passed',
     backfillTitle: 'Record a pass',
     passedOn: 'Actual pass date',

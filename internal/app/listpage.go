@@ -53,16 +53,17 @@ func cleanOrder(order string) (string, error) {
 func orderRequirements(items []Requirement, sortKey, order string) ([]Requirement, error) {
 	sortKey = strings.TrimSpace(sortKey)
 	order = strings.TrimSpace(order)
-	if sortKey == "" {
-		if order != "" {
-			return nil, invalid("query.sort", "sort must be code, name, priority, or updated")
-		}
+	if sortKey == "" && order == "" {
 		return items, nil
 	}
 	switch sortKey {
+	case "created":
+		if order == "" {
+			order = "desc"
+		}
 	case "code", "name", "priority", "updated":
 	default:
-		return nil, invalid("query.sort", "sort must be code, name, priority, or updated")
+		return nil, invalid("query.sort", "sort must be code, name, priority, created, or updated")
 	}
 	dir, err := cleanOrder(order)
 	if err != nil {
@@ -72,8 +73,11 @@ func orderRequirements(items []Requirement, sortKey, order string) ([]Requiremen
 	slices.SortStableFunc(out, func(a, b Requirement) int {
 		cmp := compareRequirement(a, b, sortKey)
 		if cmp == 0 {
-			// Ties stay in numeric code order. Descending does not flip the tie.
-			return compareCodeNumber(a.Code, b.Code, "REQ-")
+			// Registrations in the same second follow the creation direction.
+			cmp = compareCodeNumber(a.Code, b.Code, "REQ-")
+			if sortKey != "created" {
+				return cmp
+			}
 		}
 		return applyOrder(cmp, dir)
 	})
@@ -86,6 +90,8 @@ func compareRequirement(a, b Requirement, key string) int {
 		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
 	case "priority":
 		return priorityRank(a.Priority) - priorityRank(b.Priority)
+	case "created":
+		return strings.Compare(a.CreatedAt, b.CreatedAt)
 	case "updated":
 		return strings.Compare(a.UpdatedAt, b.UpdatedAt)
 	default:

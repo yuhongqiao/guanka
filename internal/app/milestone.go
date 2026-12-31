@@ -216,7 +216,7 @@ func (s *Service) UpdateMilestone(ctx context.Context, actor Actor, project, mil
 	return out, err
 }
 
-// ReachMilestone marks a milestone reached. Only a person with ActionPlan can do it.
+// ReachMilestone marks a milestone reached.
 func (s *Service) ReachMilestone(ctx context.Context, actor Actor, project, milestoneID string, in ReachInput) (MilestoneView, error) {
 	id, err := uuid.Parse(strings.TrimSpace(milestoneID))
 	if err != nil {
@@ -228,7 +228,11 @@ func (s *Service) ReachMilestone(ctx context.Context, actor Actor, project, mile
 		if err != nil {
 			return err
 		}
-		if v := domain.CanReachMilestone(m.Role, m.Agent); v != nil {
+		if m.Agent {
+			if v := domain.AllowDelegation(m.Role, m.AgentGrants.ManageMilestones); v != nil {
+				return v
+			}
+		} else if v := domain.CanReachMilestone(m.Role, m.Agent); v != nil {
 			return v
 		}
 		if row.ReachedOn != nil {
@@ -250,6 +254,10 @@ func (s *Service) ReachMilestone(ctx context.Context, actor Actor, project, mile
 		}
 		userID := actor.UserID
 		note := trim(in.Note)
+		if m.Agent {
+			userID = actor.OwnerID
+			note = "[AI] " + note
+		}
 		var updated storedb.Milestone
 		if in.UseCurrent {
 			updated, err = q.ReachMilestoneCurrent(ctx, storedb.ReachMilestoneCurrentParams{
@@ -278,7 +286,7 @@ func (s *Service) ReachMilestone(ctx context.Context, actor Actor, project, mile
 	return out, err
 }
 
-// UnreachMilestone clears a reached milestone. Only a human project manager can do it.
+// UnreachMilestone clears a reached milestone.
 func (s *Service) UnreachMilestone(ctx context.Context, actor Actor, project, milestoneID string, in UnreachInput) (MilestoneView, error) {
 	id, err := uuid.Parse(strings.TrimSpace(milestoneID))
 	if err != nil {
@@ -293,7 +301,7 @@ func (s *Service) UnreachMilestone(ctx context.Context, actor Actor, project, mi
 		if err != nil {
 			return err
 		}
-		if err := m.managePlan("undo a reached milestone"); err != nil {
+		if err := m.manageOrDelegated(m.AgentGrants.ManageMilestones); err != nil {
 			return err
 		}
 		if row.ReachedOn == nil {
@@ -326,7 +334,7 @@ func (s *Service) UnreachMilestone(ctx context.Context, actor Actor, project, mi
 	return out, err
 }
 
-// DeleteMilestone removes a milestone and its task links. Only a human project manager can do it.
+// DeleteMilestone removes a milestone and its task links.
 func (s *Service) DeleteMilestone(ctx context.Context, actor Actor, project, milestoneID string) error {
 	id, err := uuid.Parse(strings.TrimSpace(milestoneID))
 	if err != nil {
@@ -337,7 +345,7 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor Actor, project, mil
 		if err != nil {
 			return err
 		}
-		if err := m.managePlan("delete a milestone"); err != nil {
+		if err := m.manageOrDelegated(m.AgentGrants.DeleteMilestones); err != nil {
 			return err
 		}
 		if err := q.DeleteMilestoneTasks(ctx, row.ID); err != nil {
@@ -354,7 +362,7 @@ func (s *Service) DeleteMilestone(ctx context.Context, actor Actor, project, mil
 }
 
 func (s *Service) milestoneForEdit(ctx context.Context, q *storedb.Queries, actor Actor, project string, id uuid.UUID, manage bool) (membership, storedb.Milestone, error) {
-	m, err := s.enter(ctx, q, actor, project)
+	m, err := s.enterWrite(ctx, q, actor, project)
 	if err != nil {
 		return membership{}, storedb.Milestone{}, err
 	}

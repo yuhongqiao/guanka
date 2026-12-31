@@ -80,13 +80,16 @@ func TestOwnAccountAndLastAdmin(t *testing.T) {
 }
 
 func TestDepartmentShape(t *testing.T) {
-	if CanDeleteDepartment(0, 0) != nil {
+	if CanDeleteDepartment(false, false, false) != nil {
 		t.Fatal("an empty department can be deleted")
 	}
-	if got := CanDeleteDepartment(1, 0); got == nil || got.Code != CodeStatusNotAllowed {
+	if got := CanDeleteDepartment(true, false, false); got == nil || got.Code != CodeStatusNotAllowed {
 		t.Fatalf("people = %v", got)
 	}
-	if CanDeleteDepartment(0, 1) == nil {
+	if got := CanDeleteDepartment(false, false, true); got == nil || got.Code != CodeDepartmentInUse {
+		t.Fatalf("project link = %v", got)
+	}
+	if CanDeleteDepartment(false, true, false) == nil {
 		t.Fatal("a child department blocks the delete")
 	}
 	if DepartmentDepthOK(5) != nil || DepartmentDepthOK(6) == nil {

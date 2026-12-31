@@ -18,50 +18,66 @@ import (
 
 // Bug is one defect. StepsHTML is set on the detail, not on the list.
 type Bug struct {
-	ID              uuid.UUID `json:"id"`
-	Code            string    `json:"code"`
-	Title           string    `json:"title"`
-	Steps           string    `json:"steps,omitempty"`
-	StepsHTML       string    `json:"stepsHtml,omitempty"`
-	LatestComment   string    `json:"latestComment,omitempty"`
-	AttachmentCount int64     `json:"attachmentCount,omitempty"`
-	ImageIDs        []string  `json:"imageIds,omitempty"`
-	Severity        int       `json:"severity"`
-	Priority        int       `json:"priority"`
-	Kind            string    `json:"kind"`
-	Status          string    `json:"status"`
-	Resolution      string    `json:"resolution,omitempty"`
-	DuplicateOf     string    `json:"duplicateOf,omitempty"`
-	Version         string    `json:"version,omitempty"`
-	Sprint          string    `json:"sprint,omitempty"`
-	Requirement     string    `json:"requirement,omitempty"`
-	Task            string    `json:"task,omitempty"`
-	SourceCase      string    `json:"sourceCase,omitempty"`
-	AssigneeKind    string    `json:"assigneeKind,omitempty"`
-	AssigneeName    string    `json:"assigneeName,omitempty"`
-	AssigneeOwner   string    `json:"assigneeOwner,omitempty"`
-	AssigneeID      string    `json:"assigneeId,omitempty"`
-	ReporterKind    string    `json:"reporterKind"`
-	ReporterName    string    `json:"reporterName,omitempty"`
-	ReporterOwner   string    `json:"reporterOwner,omitempty"`
-	ReporterID      string    `json:"reporterId,omitempty"`
-	DueOn           string    `json:"dueOn,omitempty"`
-	Activations     int       `json:"activations"`
-	RowVersion      int       `json:"rowVersion"`
-	AllowedActions  []string  `json:"allowedActions"`
-	ResolverKind    string    `json:"resolverKind,omitempty"`
-	ResolverName    string    `json:"resolverName,omitempty"`
-	ResolverOwner   string    `json:"resolverOwner,omitempty"`
-	ResolvedAt      string    `json:"resolvedAt,omitempty"`
-	CloserName      string    `json:"closerName,omitempty"`
-	ClosedAt        string    `json:"closedAt,omitempty"`
-	CreatedAt       string    `json:"createdAt"`
-	UpdatedAt       string    `json:"updatedAt"`
+	ReleaseStatus        string           `json:"releaseStatus,omitempty"`
+	ReleaseEnvironments  []BugEnvironment `json:"releaseEnvironments,omitempty"`
+	ReleaseHistory       []Deployment     `json:"releaseHistory,omitempty"`
+	ImportSource         string           `json:"importSource,omitempty"`
+	ExternalID           string           `json:"externalId,omitempty"`
+	ID                   uuid.UUID        `json:"id"`
+	Code                 string           `json:"code"`
+	Title                string           `json:"title"`
+	Steps                string           `json:"steps,omitempty"`
+	StepsHTML            string           `json:"stepsHtml,omitempty"`
+	LatestComment        string           `json:"latestComment,omitempty"`
+	AttachmentCount      int64            `json:"attachmentCount,omitempty"`
+	ImageIDs             []string         `json:"imageIds,omitempty"`
+	Severity             int              `json:"severity"`
+	Priority             int              `json:"priority"`
+	Kind                 string           `json:"kind"`
+	Status               string           `json:"status"`
+	FixedVersion         string           `json:"fixedVersion,omitempty"`
+	ConfirmedAt          string           `json:"confirmedAt,omitempty"`
+	ConfirmerName        string           `json:"confirmerName,omitempty"`
+	ConvertedRequirement string           `json:"convertedRequirement,omitempty"`
+	Resolution           string           `json:"resolution,omitempty"`
+	DuplicateOf          string           `json:"duplicateOf,omitempty"`
+	Version              string           `json:"version,omitempty"`
+	Sprint               string           `json:"sprint,omitempty"`
+	Requirement          string           `json:"requirement,omitempty"`
+	Task                 string           `json:"task,omitempty"`
+	SourceCase           string           `json:"sourceCase,omitempty"`
+	AssigneeKind         string           `json:"assigneeKind,omitempty"`
+	AssigneeName         string           `json:"assigneeName,omitempty"`
+	AssigneeOwner        string           `json:"assigneeOwner,omitempty"`
+	AssigneeID           string           `json:"assigneeId,omitempty"`
+	ReporterKind         string           `json:"reporterKind"`
+	ReporterName         string           `json:"reporterName,omitempty"`
+	ReporterOwner        string           `json:"reporterOwner,omitempty"`
+	ReporterID           string           `json:"reporterId,omitempty"`
+	DueOn                string           `json:"dueOn,omitempty"`
+	Activations          int              `json:"activations"`
+	RowVersion           int              `json:"rowVersion"`
+	AllowedActions       []string         `json:"allowedActions"`
+	ResolverKind         string           `json:"resolverKind,omitempty"`
+	ResolverName         string           `json:"resolverName,omitempty"`
+	ResolverOwner        string           `json:"resolverOwner,omitempty"`
+	ResolvedAt           string           `json:"resolvedAt,omitempty"`
+	CloserName           string           `json:"closerName,omitempty"`
+	CloserKind           string           `json:"closerKind,omitempty"`
+	CloserOwner          string           `json:"closerOwner,omitempty"`
+	ClosedAt             string           `json:"closedAt,omitempty"`
+	CreatedAt            string           `json:"createdAt"`
+	UpdatedAt            string           `json:"updatedAt"`
+
+	ModuleID   *uuid.UUID `json:"moduleId,omitempty"`
+	ModuleName string     `json:"moduleName,omitempty"`
 }
 
 // BugInput creates or edits a bug. Empty version, requirement, task, and due
 // clear those links on an edit.
 type BugInput struct {
+	copyOf      *BugChange
+	ModuleID    *string // Omitted on edit keeps the old module. An empty string clears it.
 	Title       string
 	Steps       string
 	Severity    int
@@ -77,31 +93,37 @@ type BugInput struct {
 }
 
 // BugFilter selects bugs. Assignee and Reporter are "me" or a member id.
-// Sort is number, severity, priority, or updated. Order is asc or desc.
+// Sort is created, number, severity, priority, status, or updated. Defaults to created desc.
 type BugFilter struct {
-	Search      string
-	Status      string
-	Severity    string
-	Priority    string
-	Kind        string
-	Assignee    string
-	Reporter    string
-	Version     string
-	Requirement string
-	Sort        string
-	Order       string
-	Open        bool
-	Ledger      bool
-	HasImage    bool
-	Trash       bool
-	Limit       int
-	Offset      int
+	Release            string
+	ReleaseEnvironment string
+	Resolver           string
+	Confirmation       string
+	FixedVersion       string
+	ModuleID           string // A module UUID, "none" for unclassified, or empty for all.
+	Search             string
+	Status             string
+	Severity           string
+	Priority           string
+	Kind               string
+	Assignee           string
+	Reporter           string
+	Version            string
+	Requirement        string
+	Sort               string
+	Order              string
+	Open               bool
+	Ledger             bool
+	HasImage           bool
+	Trash              bool
+	Limit              int
+	Offset             int
 }
 
 // BugChange is one row in a batch, with the version the caller last read.
 type BugChange struct {
-	Code       string
-	RowVersion int
+	Code       string `json:"code"`
+	RowVersion int    `json:"rowVersion"`
 }
 
 type bugDraft struct {
@@ -115,6 +137,7 @@ type bugDraft struct {
 }
 
 type bugRefs struct {
+	moduleID      *uuid.UUID
 	versionID     *uuid.UUID
 	requirementID *uuid.UUID
 	taskID        *uuid.UUID
@@ -142,6 +165,19 @@ func (s *Service) ReportBug(ctx context.Context, actor Actor, project string, in
 		if err != nil {
 			return err
 		}
+		var original storedb.Bug
+		if in.copyOf != nil {
+			// Take project and bug locks in the same order as conversion.
+			if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
+				return err
+			}
+			original, err = sourceBug(ctx, q, m.Project.ID, *in.copyOf)
+			if err != nil {
+				return err
+			}
+			draft.steps, draft.kind, draft.severity, draft.priority = original.Steps, original.Kind, original.Severity, original.Priority
+			draft.refs = bugRefs{moduleID: original.ModuleID, versionID: original.FoundVersionID, requirementID: original.RequirementID, taskID: original.TaskID}
+		}
 		kind, userID, agentID, err := s.optionalAssignee(ctx, q, m.Project.ID, in.UserID, in.AgentID)
 		if err != nil {
 			return err
@@ -157,17 +193,28 @@ func (s *Service) ReportBug(ctx context.Context, actor Actor, project string, in
 		row, err := q.InsertBug(ctx, storedb.InsertBugParams{
 			ProjectID: m.Project.ID, Number: number, Code: bugCode(number),
 			Title: draft.title, Steps: draft.steps, Severity: draft.severity, Priority: draft.priority, Kind: draft.kind,
-			FoundVersionID: draft.refs.versionID, RequirementID: draft.refs.requirementID, TaskID: draft.refs.taskID,
+			FoundVersionID: draft.refs.versionID, RequirementID: draft.refs.requirementID, ModuleID: draft.refs.moduleID, TaskID: draft.refs.taskID,
 			AssigneeKind: kind, AssigneeUserID: userID, AssigneeAgentID: agentID,
 			ReporterKind: *reporterKind, ReporterUserID: reporterUser, ReporterAgentID: reporterAgent, DueOn: draft.due,
 		})
+		if bugModuleReferenceError(err) {
+			return invalid("body.moduleId", "unknown module")
+		}
 		if err != nil {
 			return MapDBError(err, map[string]string{"bug_code_unique": "body.title", "bug_number_unique": "body.title"})
+		}
+		if in.copyOf != nil {
+			if err := copyBugFiles(ctx, q, actor, original, "bug", row.ID); err != nil {
+				return err
+			}
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: "bug.reported", ObjectType: "bug", ObjectID: &row.ID,
 			Label: bugLabel(row.Code, row.Title),
 		}); err != nil {
+			return err
+		}
+		if err := s.notifyBug(ctx, q, actor, row, "bug.assigned"); err != nil {
 			return err
 		}
 		out, err = bugDetail(ctx, q, m, row)
@@ -195,27 +242,41 @@ func (s *Service) UpdateBug(ctx context.Context, actor Actor, project, code stri
 		if err != nil {
 			return Bug{}, err
 		}
-		if bugSame(row, draft) {
-			return bugDetail(ctx, q, m, row)
+		if in.ModuleID == nil {
+			draft.refs.moduleID = row.ModuleID
 		}
-		updated, err := q.UpdateBug(ctx, storedb.UpdateBugParams{
-			ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
-			Title: draft.title, Steps: draft.steps, Severity: draft.severity, Priority: draft.priority, Kind: draft.kind,
-			FoundVersionID: draft.refs.versionID, RequirementID: draft.refs.requirementID, TaskID: draft.refs.taskID, DueOn: draft.due,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Bug{}, s.staleBug(ctx, q, m.Project.ID, row.ID)
-		}
+		updated, err := s.saveBug(ctx, q, actor, m, row, draft)
 		if err != nil {
-			return Bug{}, err
-		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "bug.updated", ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, draft.title),
-		}); err != nil {
 			return Bug{}, err
 		}
 		return bugDetail(ctx, q, m, updated)
 	})
+}
+
+func (s *Service) saveBug(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Bug, draft bugDraft) (storedb.Bug, error) {
+	if bugSame(row, draft) {
+		return row, nil
+	}
+	updated, err := q.UpdateBug(ctx, storedb.UpdateBugParams{
+		ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
+		Title: draft.title, Steps: draft.steps, Severity: draft.severity, Priority: draft.priority, Kind: draft.kind,
+		FoundVersionID: draft.refs.versionID, RequirementID: draft.refs.requirementID, ModuleID: draft.refs.moduleID, TaskID: draft.refs.taskID, DueOn: draft.due,
+	})
+	if bugModuleReferenceError(err) {
+		return storedb.Bug{}, invalid("body.moduleId", "unknown module")
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storedb.Bug{}, s.staleBug(ctx, q, m.Project.ID, row.ID)
+	}
+	if err != nil {
+		return storedb.Bug{}, err
+	}
+	if err := s.record(ctx, q, actor, ActivityInput{
+		ProjectID: &m.Project.ID, Action: "bug.updated", ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, draft.title),
+	}); err != nil {
+		return storedb.Bug{}, err
+	}
+	return updated, nil
 }
 
 // GetBug returns one bug, including the rendered steps.
@@ -234,7 +295,15 @@ func (s *Service) GetBug(ctx context.Context, actor Actor, project, code string)
 			return err
 		}
 		out, err = bugDetail(ctx, q, m, row)
-		return err
+		if err != nil {
+			return err
+		}
+		history, err := q.ListDeployments(ctx, storedb.ListDeploymentsParams{ProjectID: m.Project.ID, BugID: &row.ID, IncludeBugOnly: true})
+		if err != nil {
+			return err
+		}
+		out.ReleaseHistory = s.deploymentsFrom(history)
+		return nil
 	})
 	return out, err
 }
@@ -257,13 +326,13 @@ func (s *Service) ExportBugs(ctx context.Context, actor Actor, project string, f
 		return "", err
 	}
 	var b strings.Builder
-	b.WriteString("code,title,severity,priority,kind,status,resolution,assignee,reporter,requirement,version,due,updated\n")
+	b.WriteString("code,title,severity,priority,kind,status,resolution,assignee,reporter,requirement,version,due,updated,module,fixedVersion,confirmedBy,convertedRequirement\n")
 	for _, item := range rows.Items {
 		b.WriteString(strings.Join([]string{
 			csvCell(item.Code), csvCell(item.Title), strconv.Itoa(item.Severity), strconv.Itoa(item.Priority),
 			csvCell(item.Kind), csvCell(item.Status), csvCell(item.Resolution), csvCell(item.AssigneeName),
 			csvCell(item.ReporterName), csvCell(item.Requirement), csvCell(item.Version), csvCell(item.DueOn),
-			csvCell(item.UpdatedAt),
+			csvCell(item.UpdatedAt), csvCell(item.ModuleName), csvCell(item.FixedVersion), csvCell(item.ConfirmerName), csvCell(item.ConvertedRequirement),
 		}, ","))
 		b.WriteByte('\n')
 	}
@@ -288,10 +357,18 @@ func (s *Service) AssignBugs(ctx context.Context, actor Actor, project string, i
 	})
 }
 
+// BugResolution is shared by individual and batch resolutions.
+type BugResolution struct {
+	Resolution   string     `json:"resolution"`
+	DuplicateOf  string     `json:"duplicateOf,omitempty"`
+	FixedVersion string     `json:"fixedVersion,omitempty"`
+	fixedID      *uuid.UUID // Look up the version once per transaction, even for a batch.
+}
+
 // ResolveBug marks an active bug resolved and sends it back to the reporter.
-func (s *Service) ResolveBug(ctx context.Context, actor Actor, project, code, resolution, duplicate string, rowVersion int) (Bug, error) {
+func (s *Service) ResolveBug(ctx context.Context, actor Actor, project, code string, in BugResolution, rowVersion int) (Bug, error) {
 	return s.withBug(ctx, actor, project, code, func(q *storedb.Queries, m membership, row storedb.Bug) (Bug, error) {
-		updated, err := s.resolveLoaded(ctx, q, actor, m, row, resolution, duplicate, rowVersion)
+		updated, err := s.resolveLoaded(ctx, q, actor, m, row, &in, rowVersion)
 		if err != nil {
 			return Bug{}, err
 		}
@@ -300,9 +377,9 @@ func (s *Service) ResolveBug(ctx context.Context, actor Actor, project, code, re
 }
 
 // ResolveBugs resolves every bug in one transaction.
-func (s *Service) ResolveBugs(ctx context.Context, actor Actor, project string, items []BugChange, resolution, duplicate string) (Page[Bug], error) {
+func (s *Service) ResolveBugs(ctx context.Context, actor Actor, project string, items []BugChange, in BugResolution) (Page[Bug], error) {
 	return s.batchBugs(ctx, actor, project, items, func(q *storedb.Queries, m membership, row storedb.Bug, item BugChange) (storedb.Bug, error) {
-		return s.resolveLoaded(ctx, q, actor, m, row, resolution, duplicate, item.RowVersion)
+		return s.resolveLoaded(ctx, q, actor, m, row, &in, item.RowVersion)
 	})
 }
 
@@ -312,7 +389,7 @@ func (s *Service) SetBugDeleted(ctx context.Context, actor Actor, project, code 
 		return err
 	}
 	return s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
@@ -326,7 +403,7 @@ func (s *Service) SetBugDeleted(ctx context.Context, actor Actor, project, code 
 		if err != nil {
 			return err
 		}
-		if v := domain.CanTrashBug(m.Role, m.Agent, humanReporter(m, row)); v != nil {
+		if v := m.canTrashBug(humanReporter(m, row)); v != nil {
 			return v
 		}
 		if row.Version != int32(rowVersion) || (row.DeletedAt != nil) == deleted {
@@ -348,72 +425,111 @@ func (s *Service) SetBugDeleted(ctx context.Context, actor Actor, project, code 
 	})
 }
 
-// CloseBug verifies a resolved bug. An AI cannot close one.
+// CloseBug verifies a resolved bug through the human workflow.
 func (s *Service) CloseBug(ctx context.Context, actor Actor, project, code string, rowVersion int) (Bug, error) {
 	return s.withBug(ctx, actor, project, code, func(q *storedb.Queries, m membership, row storedb.Bug) (Bug, error) {
-		if err := cleanRowVersion(rowVersion); err != nil {
-			return Bug{}, err
-		}
-		if v := domain.CanCloseBug(m.Role, m.Agent, domain.BugStatus(row.Status), humanReporter(m, row)); v != nil {
-			return Bug{}, v
-		}
-		if row.Version != int32(rowVersion) {
-			return Bug{}, ErrConflict
-		}
-		now := s.Now()
-		closedBy := actor.UserID
-		updated, err := q.CloseBug(ctx, storedb.CloseBugParams{
-			ID: row.ID, ProjectID: m.Project.ID, Version: row.Version, ClosedBy: &closedBy, ClosedAt: &now,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Bug{}, s.staleBug(ctx, q, m.Project.ID, row.ID)
-		}
+		updated, err := s.closeHuman(ctx, q, actor, m, row, rowVersion)
 		if err != nil {
-			return Bug{}, err
-		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "bug.closed", ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, row.Title),
-		}); err != nil {
 			return Bug{}, err
 		}
 		return bugDetail(ctx, q, m, updated)
 	})
 }
 
+func (s *Service) closeHuman(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Bug, rowVersion int) (storedb.Bug, error) {
+	if err := m.can(domain.ActionReportBug, false); err != nil {
+		return storedb.Bug{}, err
+	}
+	if err := cleanRowVersion(rowVersion); err != nil {
+		return storedb.Bug{}, err
+	}
+	if v := domain.CanCloseBug(m.Role, m.Agent, domain.BugStatus(row.Status), humanReporter(m, row)); v != nil {
+		return storedb.Bug{}, v
+	}
+	if row.Version != int32(rowVersion) {
+		return storedb.Bug{}, ErrConflict
+	}
+	return s.closeLoaded(ctx, q, actor, m.Project.ID, row.ID, row.Version, bugLabel(row.Code, row.Title), "")
+}
+
+func (s *Service) closeLoaded(ctx context.Context, q *storedb.Queries, actor Actor, projectID, id uuid.UUID, version int32, label, reason string) (storedb.Bug, error) {
+	person, agent, err := actorIDs(actor)
+	if err != nil {
+		return storedb.Bug{}, err
+	}
+	now := s.Now()
+	updated, err := q.CloseBug(ctx, storedb.CloseBugParams{
+		ID: id, ProjectID: projectID, Version: version, ClosedBy: person, CloserAgentID: agent, ClosedAt: &now,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return updated, s.staleBug(ctx, q, projectID, id)
+	}
+	if err != nil {
+		return updated, err
+	}
+	activity := ActivityInput{ProjectID: &projectID, Action: "bug.closed", ObjectType: "bug", ObjectID: &id, Label: label}
+	if reason != "" {
+		activity.Detail = map[string]any{"reason": reason}
+	}
+	return updated, s.record(ctx, q, actor, activity)
+}
+
 // ReactivateBug opens a resolved or closed bug again and counts the activation.
 func (s *Service) ReactivateBug(ctx context.Context, actor Actor, project, code, reason string, rowVersion int) (Bug, error) {
-	reason = trim(reason)
-	if utf8.RuneCountInString(reason) > 500 {
-		return Bug{}, invalid("body.reason", "keep the reason under 500 characters")
-	}
 	return s.withBug(ctx, actor, project, code, func(q *storedb.Queries, m membership, row storedb.Bug) (Bug, error) {
-		if err := m.can(domain.ActionWorkTask, false); err != nil {
-			return Bug{}, err
-		}
-		if v := domain.CanReactivateBug(domain.BugStatus(row.Status), reason); v != nil {
-			return Bug{}, v
-		}
-		if err := cleanRowVersion(rowVersion); err != nil {
-			return Bug{}, err
-		}
-		if row.Version != int32(rowVersion) {
-			return Bug{}, ErrConflict
-		}
-		updated, err := q.ReactivateBug(ctx, storedb.ReactivateBugParams{ID: row.ID, ProjectID: m.Project.ID, Version: row.Version})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Bug{}, s.staleBug(ctx, q, m.Project.ID, row.ID)
-		}
+		updated, err := s.reactivateLoaded(ctx, q, actor, m, row, reason, rowVersion)
 		if err != nil {
-			return Bug{}, err
-		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "bug.reactivated", ObjectType: "bug", ObjectID: &row.ID,
-			Label: bugLabel(row.Code, row.Title), Detail: map[string]any{"reason": reason},
-		}); err != nil {
 			return Bug{}, err
 		}
 		return bugDetail(ctx, q, m, updated)
 	})
+}
+
+func (s *Service) reactivateLoaded(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Bug, reason string, rowVersion int) (storedb.Bug, error) {
+	reason = trim(reason)
+	if utf8.RuneCountInString(reason) > 500 {
+		return storedb.Bug{}, invalid("body.reason", "keep the reason under 500 characters")
+	}
+	if err := m.can(domain.ActionWorkTask, false); err != nil {
+		return storedb.Bug{}, err
+	}
+	if v := domain.CanReactivateBug(domain.BugStatus(row.Status), reason); v != nil {
+		return storedb.Bug{}, v
+	}
+	if err := cleanRowVersion(rowVersion); err != nil {
+		return storedb.Bug{}, err
+	}
+	if row.Version != int32(rowVersion) {
+		return storedb.Bug{}, ErrConflict
+	}
+	params := storedb.ReactivateBugParams{ID: row.ID, ProjectID: m.Project.ID, Version: row.Version}
+	// Re-check the resolver, including the owner of an AI. Never route work to a disabled account.
+	var member storedb.Member
+	var err error
+	if row.ResolverAgentID != nil {
+		var active storedb.ListActiveAgentMembersRow
+		active, err = activeAgentMember(ctx, q, m.Project.ID, *row.ResolverAgentID)
+		member = active.Member
+	} else if row.ResolvedBy != nil {
+		member, err = q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: m.Project.ID, UserID: row.ResolvedBy})
+	}
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return storedb.Bug{}, err
+	}
+	if member.ID != uuid.Nil && domain.Allow(domain.Role(member.Role), member.AgentID != nil, false, domain.ActionWorkTask) == nil {
+		params.AssigneeKind, params.AssigneeUserID, params.AssigneeAgentID = &member.Kind, member.UserID, member.AgentID
+	}
+	updated, err := q.ReactivateBug(ctx, params)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return updated, s.staleBug(ctx, q, m.Project.ID, row.ID)
+	}
+	if err != nil {
+		return updated, err
+	}
+	if err := s.notifyBug(ctx, q, actor, updated, "bug.reactivated"); err != nil {
+		return updated, err
+	}
+	return updated, s.record(ctx, q, actor, ActivityInput{ProjectID: &m.Project.ID, Action: "bug.reactivated", ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, row.Title), Detail: map[string]any{"reason": reason}})
 }
 
 func (s *Service) severeBugs(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, phase domain.Phase, ids []uuid.UUID) error {
@@ -477,13 +593,25 @@ func (s *Service) batchBugs(ctx context.Context, actor Actor, project string, it
 		if err := m.can(domain.ActionView, false); err != nil {
 			return err
 		}
+		// Lock once in code order even when two reviewers select the same bugs in reverse.
+		codes := make([]string, len(items))
+		for i, item := range items {
+			codes[i] = item.Code
+		}
+		locked, err := q.LockBugBatch(ctx, storedb.LockBugBatchParams{ProjectID: m.Project.ID, Codes: codes})
+		if err != nil {
+			return err
+		}
+		if len(locked) != len(items) {
+			return ErrNotFound
+		}
+		byCode := make(map[string]int, len(locked))
+		for i := range locked {
+			byCode[locked[i].Code] = i
+		}
 		rows := make([]storedb.Bug, 0, len(items))
 		for _, item := range items {
-			row, err := s.findBug(ctx, q, m.Project.ID, item.Code)
-			if err != nil {
-				return err
-			}
-			updated, err := fn(q, m, row, item)
+			updated, err := fn(q, m, locked[byCode[item.Code]], item)
 			if err != nil {
 				return err
 			}
@@ -542,20 +670,35 @@ func (s *Service) assignLoaded(ctx context.Context, q *storedb.Queries, actor Ac
 	}); err != nil {
 		return storedb.Bug{}, err
 	}
-	return updated, nil
+	return updated, s.notifyBug(ctx, q, actor, updated, "bug.assigned")
 }
 
-func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Bug, resolution, duplicate string, rowVersion int) (storedb.Bug, error) {
+func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Bug, in *BugResolution, rowVersion int) (storedb.Bug, error) {
 	if err := cleanRowVersion(rowVersion); err != nil {
 		return storedb.Bug{}, err
 	}
-	resolution = trim(resolution)
-	duplicate = trim(duplicate)
+	if err := m.can(domain.ActionWorkTask, false); err != nil {
+		return storedb.Bug{}, err
+	}
+	resolution, duplicate := trim(in.Resolution), trim(in.DuplicateOf)
 	if v := domain.CanResolveBug(m.Role, m.Agent, domain.BugStatus(row.Status), resolution, duplicate != ""); v != nil {
 		return storedb.Bug{}, v
 	}
 	if row.Version != int32(rowVersion) {
 		return storedb.Bug{}, ErrConflict
+	}
+	if code := trim(in.FixedVersion); code != "" && in.fixedID == nil {
+		if resolution != "fixed" {
+			return storedb.Bug{}, invalid("body.fixedVersion", "only fixed bugs have a fix version")
+		}
+		v, err := q.GetVersionByCode(ctx, storedb.GetVersionByCodeParams{ProjectID: m.Project.ID, Code: code})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return storedb.Bug{}, invalid("body.fixedVersion", "unknown version")
+		}
+		if err != nil {
+			return storedb.Bug{}, err
+		}
+		in.fixedID = &v.ID
 	}
 	var dup *uuid.UUID
 	if duplicate != "" {
@@ -582,12 +725,15 @@ func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor A
 		id := actor.AgentID
 		resolverAgent = &id
 	}
-	reporterKind := row.ReporterKind
+	reporterKind := &row.ReporterKind
+	if row.ReporterKind == "external" {
+		reporterKind = nil
+	}
 	updated, err := q.ResolveBug(ctx, storedb.ResolveBugParams{
 		ID: row.ID, ProjectID: m.Project.ID, Version: row.Version,
-		Resolution: resolution, DuplicateOf: dup, ResolvedBy: resolvedBy, ResolvedAt: &now,
+		FixedVersionID: in.fixedID, Resolution: resolution, DuplicateOf: dup, ResolvedBy: resolvedBy, ResolvedAt: &now,
 		ResolverKind: &kind, ResolverAgentID: resolverAgent,
-		AssigneeKind: &reporterKind, AssigneeUserID: row.ReporterUserID, AssigneeAgentID: row.ReporterAgentID,
+		AssigneeKind: reporterKind, AssigneeUserID: row.ReporterUserID, AssigneeAgentID: row.ReporterAgentID,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return storedb.Bug{}, s.staleBug(ctx, q, m.Project.ID, row.ID)
@@ -597,11 +743,15 @@ func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor A
 	}
 	if err := s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &m.Project.ID, Action: "bug.resolved", ObjectType: "bug", ObjectID: &row.ID,
-		Label: bugLabel(row.Code, row.Title), Detail: map[string]any{"resolution": resolution},
+		Label: bugLabel(row.Code, row.Title), Detail: map[string]any{"resolution": resolution, "fixedVersion": trim(in.FixedVersion)},
 	}); err != nil {
 		return storedb.Bug{}, err
 	}
-	return updated, nil
+	return updated, s.notifyBug(ctx, q, actor, updated, "bug.resolved")
+}
+
+func (s *Service) notifyBug(ctx context.Context, q *storedb.Queries, actor Actor, row storedb.Bug, event string) error {
+	return s.deliver(ctx, q, actor, row.ProjectID, event, row.Code+" "+row.Title, "bugs/"+row.Code, assigned(row.AssigneeUserID, row.AssigneeAgentID))
 }
 
 func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string, filter BugFilter) (Page[Bug], error) {
@@ -620,11 +770,11 @@ func (s *Service) matchingBugs(ctx context.Context, actor Actor, project string,
 		}
 		query.ProjectID = m.Project.ID
 		if filter.Trash {
-			if v := domain.CanTrashBug(m.Role, m.Agent, true); v != nil {
+			if v := m.canTrashBug(true); v != nil {
 				return v
 			}
 			query.Trash = true
-			if domain.CanTrashBug(m.Role, m.Agent, false) != nil {
+			if m.canTrashBug(false) != nil {
 				query.TrashOwner = &actor.UserID
 			}
 		}
@@ -696,6 +846,13 @@ func (s *Service) cleanBug(ctx context.Context, q *storedb.Queries, projectID uu
 	refs, err := s.bugRefs(ctx, q, projectID, in.Version, in.Requirement, in.Task)
 	if err != nil {
 		return bugDraft{}, err
+	}
+	if in.ModuleID != nil && *in.ModuleID != "" {
+		id, err := uuid.Parse(*in.ModuleID)
+		if err != nil {
+			return bugDraft{}, invalid("body.moduleId", "unknown module")
+		}
+		refs.moduleID = &id
 	}
 	return bugDraft{title: title, steps: steps, severity: severity, priority: priority, kind: kind, due: due, refs: refs}, nil
 }
@@ -831,19 +988,24 @@ func bugViews(ctx context.Context, q *storedb.Queries, m membership, rows []stor
 			}
 		}
 	}
-	return views, nil
+	return views, attachBugReleases(ctx, q, ids, views)
 }
 
 func presentBug(m membership, row storedb.Bug, names bugNames, ref storedb.BugReferencesRow) Bug {
 	assigneeName, assigneeID := partyName(names, row.AssigneeUserID, row.AssigneeAgentID)
 	reporterName, reporterID := partyName(names, row.ReporterUserID, row.ReporterAgentID)
+	if row.ExternalReporter != "" {
+		reporterName = row.ExternalReporter
+	}
 	assigneeOwner := partyOwner(names, row.AssigneeAgentID)
 	reporterOwner := partyOwner(names, row.ReporterAgentID)
 	assigneeKind := ""
 	if row.AssigneeKind != nil {
 		assigneeKind = *row.AssigneeKind
+	} else if row.ExternalAssignee != "" {
+		assigneeKind, assigneeName = "external", row.ExternalAssignee
 	}
-	resolverKind, resolver, resolverOwner, closer := "", "", "", ""
+	resolverKind, resolver, resolverOwner := "", "", ""
 	if row.ResolverKind != nil && *row.ResolverKind == string(KindAgent) && row.ResolverAgentID != nil {
 		resolverKind = string(KindAgent)
 		resolver = names.agents[*row.ResolverAgentID]
@@ -851,28 +1013,46 @@ func presentBug(m membership, row storedb.Bug, names bugNames, ref storedb.BugRe
 	} else if row.ResolvedBy != nil {
 		resolverKind = string(KindHuman)
 		resolver = names.users[*row.ResolvedBy]
+	} else if row.ExternalResolver != "" {
+		resolverKind, resolver = "external", row.ExternalResolver
 	}
-	if row.ClosedBy != nil {
-		closer = names.users[*row.ClosedBy]
+	confirmer, _ := partyName(names, row.ConfirmedBy, row.ConfirmerAgentID)
+	closer, _ := partyName(names, row.ClosedBy, row.CloserAgentID)
+	closerKind := ""
+	if row.CloserAgentID != nil {
+		closerKind = string(KindAgent)
+	} else if row.ClosedBy != nil {
+		closerKind = string(KindHuman)
+	} else if row.ExternalCloser != "" {
+		closerKind, closer = "external", row.ExternalCloser
 	}
 	actions := bugActions(m, row)
 	return Bug{
-		ID: row.ID, Code: row.Code, Title: row.Title,
+		ImportSource: row.ImportSource, ExternalID: row.ExternalID,
+		ID: row.ID, Code: row.Code, Title: row.Title, ModuleID: row.ModuleID, ModuleName: ref.ModuleName,
 		Severity: int(row.Severity), Priority: int(row.Priority), Kind: row.Kind, Status: row.Status,
+		ConfirmedAt: stamp(row.ConfirmedAt), ConfirmerName: confirmer, FixedVersion: ref.FixedVersion, ConvertedRequirement: ref.ConvertedRequirement,
 		Resolution: row.Resolution, DuplicateOf: ref.DuplicateCode, Version: ref.VersionCode, Sprint: ref.SprintCode, Requirement: ref.RequirementCode, Task: ref.TaskCode, SourceCase: ref.CaseCode,
 		AssigneeKind: assigneeKind, AssigneeName: assigneeName, AssigneeOwner: assigneeOwner, AssigneeID: assigneeID,
 		ReporterKind: row.ReporterKind, ReporterName: reporterName, ReporterOwner: reporterOwner, ReporterID: reporterID,
 		DueOn: formatDate(row.DueOn), Activations: int(row.Activations), RowVersion: int(row.Version),
 		AllowedActions: actions, ResolverKind: resolverKind, ResolverName: resolver, ResolverOwner: resolverOwner,
 		ResolvedAt: stamp(row.ResolvedAt),
-		CloserName: closer, ClosedAt: stamp(row.ClosedAt),
+		CloserName: closer, CloserKind: closerKind, CloserOwner: partyOwner(names, row.CloserAgentID), ClosedAt: stamp(row.ClosedAt),
 		CreatedAt: row.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: row.UpdatedAt.UTC().Format(time.RFC3339),
 	}
 }
 
+func (m membership) canTrashBug(reporter bool) *domain.Violation {
+	if m.Agent {
+		return domain.AllowDelegation(m.Role, m.AgentGrants.DeleteBugs)
+	}
+	return domain.CanTrashBug(m.Role, m.Agent, reporter)
+}
+
 func bugActions(m membership, row storedb.Bug) []string {
 	out := []string{}
-	canTrash := domain.CanTrashBug(m.Role, m.Agent, humanReporter(m, row)) == nil
+	canTrash := m.canTrashBug(humanReporter(m, row)) == nil
 	if row.DeletedAt != nil {
 		if canTrash {
 			out = append(out, "restore")
@@ -883,6 +1063,18 @@ func bugActions(m membership, row storedb.Bug) []string {
 		out = append(out, "delete")
 	}
 	status := domain.BugStatus(row.Status)
+	if domain.CanReleaseBug(m.Role, m.Agent, status, row.Resolution) == nil {
+		out = append(out, "release")
+	}
+	if domain.CanConfirmBug(m.Role, status, row.ConfirmedAt != nil) == nil {
+		out = append(out, "confirm")
+	}
+	if m.can(domain.ActionReportBug, false) == nil {
+		out = append(out, "copy")
+	}
+	if row.ConvertedRequirementID == nil && m.can(domain.ActionPlan, false) == nil {
+		out = append(out, "convert")
+	}
 	if m.can(domain.ActionReportBug, false) == nil && domain.CanEditBug(status) == nil {
 		out = append(out, "edit")
 	}
@@ -892,7 +1084,7 @@ func bugActions(m membership, row storedb.Bug) []string {
 	if domain.CanResolveBug(m.Role, m.Agent, status, "fixed", false) == nil {
 		out = append(out, "resolve")
 	}
-	if domain.CanCloseBug(m.Role, m.Agent, status, humanReporter(m, row)) == nil {
+	if m.delegatedClosure(domain.CloseBug, row.Status) || domain.CanCloseBug(m.Role, m.Agent, status, humanReporter(m, row)) == nil {
 		out = append(out, "close")
 	}
 	if m.can(domain.ActionWorkTask, false) == nil && domain.CanReactivateBug(status, "reason") == nil {
@@ -929,10 +1121,10 @@ func cleanBugFilter(actor Actor, filter BugFilter) (storedb.FilterBugsParams, er
 	}
 	sortKey := trim(filter.Sort)
 	if sortKey == "" {
-		sortKey = "number"
+		sortKey = "created"
 	}
 	switch sortKey {
-	case "number", "severity", "priority", "updated":
+	case "created", "number", "severity", "priority", "status", "updated":
 	default:
 		return query, invalid("query.sort", "unknown sort")
 	}
@@ -950,6 +1142,38 @@ func cleanBugFilter(actor Actor, filter BugFilter) (storedb.FilterBugsParams, er
 	query.Reporter, query.ReporterKind, err = bugParty(actor, filter.Reporter, "query.reporter")
 	if err != nil {
 		return query, err
+	}
+	switch filter.ModuleID {
+	case "":
+	case "none":
+		query.Unclassified = true
+	default:
+		id, err := uuid.Parse(filter.ModuleID)
+		if err != nil {
+			return query, invalid("query.moduleId", "use a module id or none")
+		}
+		query.ModuleID = &id
+	}
+	query.FixedVersion, query.Confirmation = trim(filter.FixedVersion), trim(filter.Confirmation)
+	query.ReleaseFilter = trim(filter.Release)
+	switch query.ReleaseFilter {
+	case "", "published", "unpublished", "unnecessary", "waiting", "verifiable", "preproduction":
+	default:
+		return query, invalid("query.release", "unknown release filter")
+	}
+	if filter.ReleaseEnvironment != "" {
+		id, err := uuid.Parse(filter.ReleaseEnvironment)
+		if err != nil {
+			return query, invalid("query.releaseEnvironment", "choose an environment")
+		}
+		query.ReleaseEnvironment = &id
+	}
+	query.Resolver, _, err = bugParty(actor, filter.Resolver, "query.resolver")
+	if err != nil {
+		return query, err
+	}
+	if query.Confirmation != "" && query.Confirmation != "pending" && query.Confirmation != "confirmed" {
+		return query, invalid("query.confirmation", "choose pending or confirmed")
 	}
 	query.Ledger = filter.Ledger && !filter.Trash
 	query.HasImage = filter.HasImage
@@ -1047,11 +1271,16 @@ func cleanChanges(items []BugChange) ([]BugChange, error) {
 		return nil, invalid("body.items", "choose at most 100 bugs")
 	}
 	out := make([]BugChange, len(items))
+	seen := make(map[string]bool, len(items))
 	for i, item := range items {
 		if err := cleanRowVersion(item.RowVersion); err != nil {
 			return nil, err
 		}
-		item.Code = trim(item.Code)
+		item.Code = strings.ToUpper(trim(item.Code))
+		if seen[item.Code] {
+			return nil, invalid("body.items", "choose each bug only once")
+		}
+		seen[item.Code] = true
 		if item.Code == "" {
 			return nil, invalid("body.items", "each bug needs a code")
 		}
@@ -1064,7 +1293,7 @@ func bugSame(row storedb.Bug, draft bugDraft) bool {
 	return row.Title == draft.title && row.Steps == draft.steps && row.Severity == draft.severity &&
 		row.Priority == draft.priority && row.Kind == draft.kind && sameDay(row.DueOn, draft.due) &&
 		sameID(row.FoundVersionID, draft.refs.versionID) && sameID(row.RequirementID, draft.refs.requirementID) &&
-		sameID(row.TaskID, draft.refs.taskID)
+		sameID(row.TaskID, draft.refs.taskID) && sameID(row.ModuleID, draft.refs.moduleID)
 }
 
 func partyName(names bugNames, userID, agentID *uuid.UUID) (string, string) {

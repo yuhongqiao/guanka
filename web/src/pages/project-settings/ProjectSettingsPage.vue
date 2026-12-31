@@ -24,6 +24,10 @@ import { errorText, fieldMessage } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { PHASES, projectWritable } from '@/lib/phases'
 
+import AgentGrants from './AgentGrants.vue'
+import MemberImport from './MemberImport.vue'
+import MemberSetup from './MemberSetup.vue'
+
 const route = useRoute()
 const router = useRouter()
 const { t, te } = useI18n()
@@ -90,9 +94,10 @@ const { data: phaseRows } = useQuery({
       api.GET('/api/projects/{project}/phases', { params: { path: { project: project.value } } }),
     ),
 })
+const admin = computed(() => meQuery.data.value?.isAdmin === true)
 const { data: agents } = useQuery({
   queryKey: computed(() => ['projects', project.value, 'agents']),
-  enabled: computed(() => info.value?.myRole === 'manager'),
+  enabled: computed(() => info.value?.myRole === 'manager' || admin.value),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/agents', { params: { path: { project: project.value } } }),
@@ -253,6 +258,7 @@ const agentCan = [
   'project-settings.canRelease',
   'project-settings.canComment',
   'project-settings.canReview',
+  'project-settings.canClose',
 ] as const
 
 const agentCannot = [
@@ -288,7 +294,8 @@ const tabs = computed(() => {
     { id: 'members', label: t('project-settings.members') },
     { id: 'phases', label: t('project-settings.phases') },
   ]
-  if (manager.value) items.push({ id: 'agents', label: t('project-settings.agents') })
+  if (manager.value || admin.value)
+    items.push({ id: 'agents', label: t('project-settings.agents') })
   items.push({ id: 'repo', label: t('project-settings.repo') })
   items.push({ id: 'methodology', label: t('project-settings.methodology') })
   return items
@@ -464,8 +471,10 @@ const directory = useQuery({
     ),
 })
 const candidates = computed(() => {
-  const taken = new Set((members.value?.items ?? []).map((item) => item.email).filter(Boolean))
-  return (directory.data.value?.items ?? []).filter((item) => item.email && !taken.has(item.email))
+  const taken = new Set((members.value?.items ?? []).map((item) => item.userId).filter(Boolean))
+  return (directory.data.value?.items ?? []).filter(
+    (item) => (item.username || item.email) && !taken.has(item.id),
+  )
 })
 
 async function addMember() {
@@ -475,7 +484,10 @@ async function addMember() {
     await call(
       api.POST('/api/projects/{project}/members', {
         params: { path: { project: project.value } },
-        body: { email: email.value, role: role.value },
+        body: {
+          ...(email.value.includes('@') ? { email: email.value } : { username: email.value }),
+          role: role.value,
+        },
       }),
     )
     email.value = ''
@@ -715,34 +727,64 @@ async function revoke(agent: { id: string; name: string }) {
         </div>
       </div>
       <div v-else-if="tab === 'members'" class="space-y-4">
-        <form v-if="writable" class="flex flex-wrap items-center gap-2" @submit.prevent="addMember">
+        <MemberSetup
+          v-if="(manager || admin) && projectWritable(info?.status)"
+          :key="project"
+          :project="project"
+          :admin="admin"
+        />
+        <MemberImport
+          v-if="writable"
+          :key="project + '-import'"
+          :project="project"
+          :admin="admin"
+        />
+        <form
+          v-if="writable"
+          class="flex items-center gap-2 rounded-lg border border-line bg-white p-3"
+          @submit.prevent="addMember"
+        >
           <Label v-if="candidates.length" class="sr-only" for="member-pick">{{
             t('project-settings.pick')
           }}</Label>
           <Select
             v-if="candidates.length"
             id="member-pick"
+            class="min-w-0 flex-1"
             :model-value="email"
             @update:model-value="email = String($event)"
           >
             <option value="">{{ t('project-settings.pick') }}</option>
-            <option v-for="person in candidates" :key="person.id" :value="person.email">
-              {{ person.name }} · {{ person.email }}
+            <option
+              v-for="person in candidates"
+              :key="person.id"
+              :value="person.username || person.email"
+            >
+              {{ person.name }} · {{ person.username || person.email }}
             </option>
           </Select>
           <Label class="sr-only" for="member-email">{{ t('project-settings.email') }}</Label>
-          <Input id="member-email" v-model="email" type="email" required />
+          <Input
+            id="member-email"
+            v-model="email"
+            :placeholder="t('project-settings.email')"
+            class="min-w-0 flex-1"
+            type="text"
+            required
+          />
           <Label class="sr-only" for="member-role">{{ t('project-settings.role') }}</Label>
-          <Select id="member-role" v-model="role">
-            <option
-              v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
-              :key="item"
-              :value="item"
-            >
-              {{ t(`role.${item}`) }}
-            </option>
-          </Select>
-          <Button type="submit">{{ t('actions.add') }}</Button>
+          <div class="w-36 shrink-0">
+            <Select id="member-role" v-model="role">
+              <option
+                v-for="item in ['manager', 'developer', 'tester', 'product', 'business', 'guest']"
+                :key="item"
+                :value="item"
+              >
+                {{ t(`role.${item}`) }}
+              </option>
+            </Select>
+          </div>
+          <Button class="shrink-0" type="submit">{{ t('actions.add') }}</Button>
         </form>
         <ul class="divide-y rounded-lg border bg-white">
           <li
@@ -759,8 +801,11 @@ async function revoke(agent: { id: string; name: string }) {
               >
               <template v-else>{{ member.name }}</template>
               · {{ t(`role.${memberRole[member.id] ?? member.role}`) }}
+              <span v-if="member.username || member.email" class="ml-3 text-xs text-muted">{{
+                member.username || member.email
+              }}</span>
             </span>
-            <div v-if="writable && member.kind === 'human'" class="flex gap-2">
+            <div v-if="writable && member.kind === 'human'" class="flex w-52 items-center gap-2">
               <Label class="sr-only" :for="`member-role-${member.id}`">{{
                 t('project-settings.role')
               }}</Label>
@@ -770,7 +815,7 @@ async function revoke(agent: { id: string; name: string }) {
                 @update:model-value="updateMember(member.id, $event, member.status)"
               >
                 <option
-                  v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
+                  v-for="item in ['manager', 'developer', 'tester', 'product', 'business', 'guest']"
                   :key="item"
                   :value="item"
                 >
@@ -779,6 +824,7 @@ async function revoke(agent: { id: string; name: string }) {
               </Select>
               <Button
                 variant="ghost"
+                class="shrink-0 whitespace-nowrap"
                 @click="
                   updateMember(
                     member.id,
@@ -833,7 +879,7 @@ async function revoke(agent: { id: string; name: string }) {
           <Button v-if="writable" @click="savePhase(phase)">{{ t('actions.save') }}</Button>
         </article>
       </div>
-      <div v-else-if="tab === 'agents' && manager" class="space-y-4">
+      <div v-else-if="tab === 'agents' && (manager || admin)" class="space-y-4">
         <form
           v-if="writable"
           class="grid gap-3 rounded-lg border bg-white p-4 sm:grid-cols-2"
@@ -906,6 +952,15 @@ async function revoke(agent: { id: string; name: string }) {
                 <template v-else>{{ t('project-settings.waiting') }}</template>
               </span>
             </span>
+            <AgentGrants
+              v-if="agent.enabled"
+              :key="project + agent.id"
+              :readonly="!projectWritable(info?.status)"
+              :project="project"
+              :agent="agent"
+              :manager="manager"
+              :admin="admin"
+            />
             <Button v-if="writable && agent.enabled" variant="ghost" @click="revoke(agent)">{{
               t('actions.revoke')
             }}</Button>

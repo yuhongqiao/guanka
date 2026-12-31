@@ -7,6 +7,7 @@ import type { components } from '@/api/schema'
 import IntakeSheet from '@/components/IntakeSheet.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import BugModuleSelect from '@/pages/bugs/BugModuleSelect.vue'
 import Select from '@/components/ui/select.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { fieldMessage } from '@/lib/errors'
@@ -17,8 +18,10 @@ const props = defineProps<{
   project: string
   versions: components['schemas']['Version'][]
   people: components['schemas']['Member'][]
+  initialModule?: string
   initialVersion?: string
   initialRequirement?: string
+  initialDeveloper?: string
 }>()
 const open = defineModel<boolean>({ required: true })
 const emit = defineEmits<{ created: [id: string] }>()
@@ -35,11 +38,15 @@ const blank = {
   assignee: '',
   dueOn: '',
 }
-const form = reactive({ ...blank, version: '', requirement: '', environment: '' })
+const form = reactive({ ...blank, moduleId: '', version: '', requirement: '', environment: '' })
 function reset(keepContext: boolean) {
   Object.assign(form, blank)
+  if (props.initialDeveloper)
+    form.assignee =
+      props.people.find((person) => person.userId === props.initialDeveloper)?.id ?? ''
   if (!keepContext)
     Object.assign(form, {
+      moduleId: props.initialModule ?? '',
       version: props.initialVersion ?? '',
       requirement: props.initialRequirement ?? '',
       environment: '',
@@ -66,6 +73,7 @@ function save() {
         severity: Number(form.severity),
         priority: Number(form.priority),
         kind: form.kind,
+        moduleId: form.moduleId || undefined,
         version: form.version,
         requirement: form.requirement,
         task: form.task.trim(),
@@ -174,6 +182,7 @@ function save() {
           {{ t('bugs.blocksGate') }}
         </p>
       </fieldset>
+      <BugModuleSelect v-model="form.moduleId" :project="project" />
       <div class="space-y-1">
         <Label for="bug-assignee">{{ t('bugs.assignee') }}</Label>
         <Select id="bug-assignee" v-model="form.assignee">

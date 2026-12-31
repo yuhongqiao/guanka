@@ -16,6 +16,65 @@ import (
 	"guanka/internal/store/storedb"
 )
 
+func (s *Service) requirementPlanFields(in RequirementInput, module *uuid.UUID, due *time.Time) (*uuid.UUID, *time.Time, error) {
+	if in.ModuleID != nil {
+		module = nil
+		if *in.ModuleID != "" {
+			id, err := uuid.Parse(*in.ModuleID)
+			if err != nil {
+				return nil, nil, invalid("body.moduleId", "unknown module")
+			}
+			module = &id
+		}
+	}
+	if in.DueOn != nil {
+		day, err := s.optionalDate(*in.DueOn, "body.dueOn")
+		return module, day, err
+	}
+	return module, due, nil
+}
+
+// ConfirmRequirement records the current user's decision, not external evidence or a phase review.
+func (s *Service) ConfirmRequirement(ctx context.Context, actor Actor, project, code string, version int) (Requirement, error) {
+	if err := cleanRowVersion(version); err != nil {
+		return Requirement{}, err
+	}
+	var out Requirement
+	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.enter(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		if err := m.can(domain.ActionRequirement, false); err != nil {
+			return err
+		}
+		if v := domain.CanConfirmRequirement(m.Agent); v != nil {
+			return v
+		}
+		row, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		now := s.Now()
+		updated, err := q.ConfirmRequirementBusiness(ctx, storedb.ConfirmRequirementBusinessParams{ID: row.ID, RowVersion: int32(version), BusinessConfirmedBy: &actor.UserID, BusinessConfirmedAt: &now})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrConflict
+		}
+		if err != nil {
+			return err
+		}
+		if err := s.record(ctx, q, actor, ActivityInput{ProjectID: &m.Project.ID, Action: "requirement.confirmed", ObjectType: "requirement", ObjectID: &row.ID, Label: row.Code, Detail: map[string]any{"rowVersion": version}}); err != nil {
+			return err
+		}
+		out, err = s.requirementByRow(ctx, q, m, updated)
+		return err
+	})
+	return out, err
+}
+
 type requirementContent struct {
 	body, acceptance, source, raisedBy, confirmedBy, confirmVia, relation string
 	points                                                                *float64
@@ -70,11 +129,6 @@ func applyRequirementContent(ctx context.Context, q *storedb.Queries, projectID 
 	if in.SortOrder != nil {
 		content.sort = int32(*in.SortOrder)
 	}
-	if in.ClearConfirmed {
-		content.confirmedAt = nil
-	} else if in.ConfirmedAt != nil {
-		content.confirmedAt = in.ConfirmedAt
-	}
 	if in.Related != nil {
 		code := trim(*in.Related)
 		if code == "" {
@@ -113,7 +167,7 @@ func fillRequirementMeta(content *requirementContent, in RequirementInput) error
 	if in.Source != nil {
 		source := trim(*in.Source)
 		if !domain.RequirementSourceOK(source) {
-			return invalid("body.source", "source must be contract, meeting, chat, email, verbal, other or import")
+			return invalid("body.source", "unknown requirement source")
 		}
 		content.source = source
 	}
@@ -125,6 +179,11 @@ func fillRequirementMeta(content *requirementContent, in RequirementInput) error
 	}
 	if in.ConfirmVia != nil {
 		content.confirmVia = trim(*in.ConfirmVia)
+	}
+	if in.ClearConfirmed {
+		content.confirmedAt = nil
+	} else if in.ConfirmedAt != nil {
+		content.confirmedAt = in.ConfirmedAt
 	}
 	if in.Relation != nil {
 		relation, ok := domain.ParseRequirementRelation(trim(*in.Relation))
@@ -184,7 +243,7 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionPlan, false); err != nil {
+		if err := m.can(domain.ActionRequirement, false); err != nil {
 			return err
 		}
 		var target *storedb.Version
@@ -273,7 +332,10 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 			if err != nil {
 				return err
 			}
-			items[job.index] = item
+			items[job.index], err = s.requirementByRow(ctx, q, m, item)
+			if err != nil {
+				return err
+			}
 			if job.effect.Reason != "" {
 				scopeReason = job.effect.Reason
 			}
@@ -298,16 +360,31 @@ func (s *Service) MoveRequirements(ctx context.Context, actor Actor, project str
 }
 
 func (s *Service) planMove(ctx context.Context, q *storedb.Queries, m membership, code string, target *storedb.Version, toPassed bool, reason string, snapOf func(uuid.UUID) (gateSnap, error)) (storedb.Requirement, string, domain.MoveEffect, bool, error) {
-	got, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
+	ref, err := q.RequirementForLifecycle(ctx, storedb.RequirementForLifecycleParams{ProjectID: m.Project.ID, Code: code})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return storedb.Requirement{}, "", domain.MoveEffect{}, false, ErrNotFound
 	}
 	if err != nil {
 		return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
 	}
-	row, err := q.LockRequirement(ctx, storedb.LockRequirementParams{ID: got.ID, ProjectID: m.Project.ID})
+	// Lock the source version before the requirement, in the same order as archiving.
+	fromPassed := false
+	if ref.VersionID != nil {
+		snap, err := snapOf(*ref.VersionID)
+		if err != nil {
+			return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
+		}
+		fromPassed = snap.passed(domain.PhaseRequirement)
+	}
+	row, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: code})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, ErrNotFound
+	}
 	if err != nil {
 		return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
+	}
+	if !sameID(ref.VersionID, row.VersionID) {
+		return storedb.Requirement{}, "", domain.MoveEffect{}, false, ErrConflict
 	}
 	phases, err := q.ListRequirementPhases(ctx, row.ID)
 	if err != nil {
@@ -334,14 +411,8 @@ func (s *Service) planMove(ctx context.Context, q *storedb.Queries, m membership
 	if sameID(row.VersionID, versionID) {
 		return row, "", domain.MoveEffect{}, true, nil
 	}
-	fromPassed := false
 	fromCode := ""
 	if row.VersionID != nil {
-		snap, err := snapOf(*row.VersionID)
-		if err != nil {
-			return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
-		}
-		fromPassed = snap.passed(domain.PhaseRequirement)
 		fromCode, err = q.VersionCode(ctx, *row.VersionID)
 		if err != nil {
 			return storedb.Requirement{}, "", domain.MoveEffect{}, false, err
@@ -357,7 +428,7 @@ func (s *Service) planMove(ctx context.Context, q *storedb.Queries, m membership
 	return row, fromCode, effect, false, nil
 }
 
-func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Requirement, target *storedb.Version, fromCode string, effect domain.MoveEffect, targetSnap gateSnap) (Requirement, error) {
+func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor, m membership, row storedb.Requirement, target *storedb.Version, fromCode string, effect domain.MoveEffect, targetSnap gateSnap) (storedb.Requirement, error) {
 	var versionID *uuid.UUID
 	versionCode := ""
 	if target != nil {
@@ -366,25 +437,25 @@ func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor
 	}
 	leftPlan, err := s.detachRequirementPlan(ctx, q, row.ID)
 	if err != nil {
-		return Requirement{}, err
+		return storedb.Requirement{}, err
 	}
 	if target != nil {
 		if err := q.ClearRequirementTaskSprints(ctx, &row.ID); err != nil {
-			return Requirement{}, err
+			return storedb.Requirement{}, err
 		}
 	}
 	updated, err := q.UpdateRequirement(ctx, requirementUpdate(row, versionID))
 	if err != nil {
-		return Requirement{}, moveViolation(err)
+		return storedb.Requirement{}, moveViolation(err)
 	}
 	if effect.Append {
 		updated, err = s.markAppend(ctx, q, updated.ID, effect.Reason, targetSnap.exempt(), s.Now())
 		if err != nil {
-			return Requirement{}, err
+			return storedb.Requirement{}, err
 		}
 	} else if row.Appended {
 		if err := q.ClearRequirementAppend(ctx, row.ID); err != nil {
-			return Requirement{}, err
+			return storedb.Requirement{}, err
 		}
 		updated.Appended = false
 		updated.AppendReason = ""
@@ -395,7 +466,7 @@ func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor
 	if leftPlan > 0 {
 		fromName := fromCode
 		if fromName == "" {
-			fromName = "需求池"
+			fromName = "待排期"
 		}
 		detail["reason"] = fmt.Sprintf("%s 的 %d 个任务移出了 %s 的进度计划", row.Code, leftPlan, fromName)
 	}
@@ -403,9 +474,9 @@ func (s *Service) applyMove(ctx context.Context, q *storedb.Queries, actor Actor
 		ProjectID: &m.Project.ID, Action: "requirement.moved", ObjectType: "requirement", ObjectID: &row.ID, Label: row.Code,
 		Detail: detail,
 	}); err != nil {
-		return Requirement{}, err
+		return storedb.Requirement{}, err
 	}
-	return s.requirementByRow(ctx, q, m, updated)
+	return updated, nil
 }
 
 // detachRequirementPlan takes every task of a requirement off the version's plan
@@ -478,7 +549,7 @@ func (s *Service) detachRequirementPlan(ctx context.Context, q *storedb.Queries,
 
 func requirementUpdate(row storedb.Requirement, versionID *uuid.UUID) storedb.UpdateRequirementParams {
 	return storedb.UpdateRequirementParams{
-		ID: row.ID, Name: row.Name, Priority: row.Priority, OwnerID: row.OwnerID, DocPath: row.DocPath,
+		ID: row.ID, Name: row.Name, Priority: row.Priority, OwnerID: row.OwnerID, DocPath: row.DocPath, ModuleID: row.ModuleID, DueOn: row.DueOn,
 		Body: row.Body, Acceptance: row.Acceptance, SortOrder: row.SortOrder, StoryPoints: row.StoryPoints,
 		Source: row.Source, RaisedBy: row.RaisedBy, ConfirmedBy: row.ConfirmedBy, ConfirmVia: row.ConfirmVia,
 		ConfirmedAt: row.ConfirmedAt, RelatedRequirementID: row.RelatedRequirementID, Relation: row.Relation,
@@ -515,7 +586,7 @@ func (s *Service) RankRequirement(ctx context.Context, actor Actor, project, cod
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionPlan, false); err != nil {
+		if err := m.can(domain.ActionRequirement, false); err != nil {
 			return err
 		}
 		row, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: trim(code)})

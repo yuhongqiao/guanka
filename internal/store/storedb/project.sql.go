@@ -48,39 +48,6 @@ func (q *Queries) DeletePhaseCriteria(ctx context.Context, phaseConfigID uuid.UU
 	return err
 }
 
-const getActiveAgentMember = `-- name: GetActiveAgentMember :one
-SELECT m.id, m.project_id, m.kind, m.user_id, m.agent_id, m.role, m.status, m.created_at, m.updated_at
-FROM member m
-JOIN agent a ON a.id = m.agent_id AND a.project_id = m.project_id
-JOIN "user" u ON u.id = a.owner_id
-JOIN member owner_m ON owner_m.project_id = m.project_id
-  AND owner_m.user_id = a.owner_id AND owner_m.kind = 'human' AND owner_m.status = 'active'
-WHERE m.project_id = $1 AND m.agent_id = $2 AND m.kind = 'agent'
-  AND m.status = 'active' AND a.enabled AND u.status = 'active'
-`
-
-type GetActiveAgentMemberParams struct {
-	ProjectID uuid.UUID
-	AgentID   *uuid.UUID
-}
-
-func (q *Queries) GetActiveAgentMember(ctx context.Context, arg GetActiveAgentMemberParams) (Member, error) {
-	row := q.db.QueryRow(ctx, getActiveAgentMember, arg.ProjectID, arg.AgentID)
-	var i Member
-	err := row.Scan(
-		&i.ID,
-		&i.ProjectID,
-		&i.Kind,
-		&i.UserID,
-		&i.AgentID,
-		&i.Role,
-		&i.Status,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getActiveHumanMember = `-- name: GetActiveHumanMember :one
 SELECT m.id, m.project_id, m.kind, m.user_id, m.agent_id, m.role, m.status, m.created_at, m.updated_at
 FROM member m
@@ -310,6 +277,143 @@ func (q *Queries) InsertProjectFull(ctx context.Context, arg InsertProjectFullPa
 	return id, err
 }
 
+const listActiveAgentMembers = `-- name: ListActiveAgentMembers :many
+WITH managers AS (
+    SELECT pm.user_id FROM member pm JOIN "user" pu ON pu.id = pm.user_id
+    WHERE pm.project_id = $1 AND pm.status = 'active' AND pm.role = 'manager' AND pu.status = 'active'
+), admins AS NOT MATERIALIZED (
+    SELECT id FROM "user" WHERE status = 'active' AND global_role = 'admin'
+)
+SELECT m.id, m.project_id, m.kind, m.user_id, m.agent_id, m.role, m.status, m.created_at, m.updated_at, a.owner_id,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.account_grantor_id) AS create_users,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.add_grantor_id) AS can_add_members,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.role_grantor_id) AS can_edit_roles,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.remove_grantor_id) AS can_remove_members,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.cancel_grantor_id) AS can_cancel_tasks,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.close_grantor_id) AS can_close_bugs,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.import_bug_grantor_id) AS can_import_bugs,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.edit_project_grantor_id) AS can_edit_project,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.manage_versions_grantor_id) AS can_manage_versions,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.manage_sprints_grantor_id) AS can_manage_sprints,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.edit_environments_grantor_id) AS can_edit_environments,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.add_decisions_grantor_id) AS can_add_decisions,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.create_baselines_grantor_id) AS can_create_baselines,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.manage_milestones_grantor_id) AS can_manage_milestones,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.withdraw_reviews_grantor_id) AS can_withdraw_reviews,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_bugs_grantor_id) AS can_delete_bugs,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.close_requirements_grantor_id) AS can_close_requirements,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_requirements_grantor_id) AS can_delete_requirements,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_bug_modules_grantor_id) AS can_delete_bug_modules,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_attachments_grantor_id) AS can_delete_attachments,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_plan_lines_grantor_id) AS can_delete_plan_lines,
+    EXISTS (SELECT 1 FROM managers WHERE user_id = a.delete_milestones_grantor_id) AS can_delete_milestones,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.edit_departments_grantor_id) AS can_edit_departments,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.delete_departments_grantor_id) AS can_delete_departments,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.disable_users_grantor_id) AS can_disable_users,
+    EXISTS (SELECT 1 FROM admins WHERE id = a.edit_users_grantor_id) AS can_edit_users
+FROM member m
+JOIN agent a ON a.id = m.agent_id AND a.project_id = m.project_id
+JOIN "user" u ON u.id = a.owner_id
+JOIN member owner_m ON owner_m.project_id = m.project_id
+  AND owner_m.user_id = a.owner_id AND owner_m.kind = 'human' AND owner_m.status = 'active'
+WHERE m.project_id = $1 AND m.kind = 'agent'
+  AND ($2::uuid IS NULL OR m.agent_id = $2)
+  AND m.status = 'active' AND a.enabled AND u.status = 'active'
+`
+
+type ListActiveAgentMembersParams struct {
+	ProjectID uuid.UUID
+	AgentID   *uuid.UUID
+}
+
+type ListActiveAgentMembersRow struct {
+	Member                Member
+	OwnerID               uuid.UUID
+	CreateUsers           bool
+	CanAddMembers         bool
+	CanEditRoles          bool
+	CanRemoveMembers      bool
+	CanCancelTasks        bool
+	CanCloseBugs          bool
+	CanImportBugs         bool
+	CanEditProject        bool
+	CanManageVersions     bool
+	CanManageSprints      bool
+	CanEditEnvironments   bool
+	CanAddDecisions       bool
+	CanCreateBaselines    bool
+	CanManageMilestones   bool
+	CanWithdrawReviews    bool
+	CanDeleteBugs         bool
+	CanCloseRequirements  bool
+	CanDeleteRequirements bool
+	CanDeleteBugModules   bool
+	CanDeleteAttachments  bool
+	CanDeletePlanLines    bool
+	CanDeleteMilestones   bool
+	CanEditDepartments    bool
+	CanDeleteDepartments  bool
+	CanDisableUsers       bool
+	CanEditUsers          bool
+}
+
+func (q *Queries) ListActiveAgentMembers(ctx context.Context, arg ListActiveAgentMembersParams) ([]ListActiveAgentMembersRow, error) {
+	rows, err := q.db.Query(ctx, listActiveAgentMembers, arg.ProjectID, arg.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListActiveAgentMembersRow
+	for rows.Next() {
+		var i ListActiveAgentMembersRow
+		if err := rows.Scan(
+			&i.Member.ID,
+			&i.Member.ProjectID,
+			&i.Member.Kind,
+			&i.Member.UserID,
+			&i.Member.AgentID,
+			&i.Member.Role,
+			&i.Member.Status,
+			&i.Member.CreatedAt,
+			&i.Member.UpdatedAt,
+			&i.OwnerID,
+			&i.CreateUsers,
+			&i.CanAddMembers,
+			&i.CanEditRoles,
+			&i.CanRemoveMembers,
+			&i.CanCancelTasks,
+			&i.CanCloseBugs,
+			&i.CanImportBugs,
+			&i.CanEditProject,
+			&i.CanManageVersions,
+			&i.CanManageSprints,
+			&i.CanEditEnvironments,
+			&i.CanAddDecisions,
+			&i.CanCreateBaselines,
+			&i.CanManageMilestones,
+			&i.CanWithdrawReviews,
+			&i.CanDeleteBugs,
+			&i.CanCloseRequirements,
+			&i.CanDeleteRequirements,
+			&i.CanDeleteBugModules,
+			&i.CanDeleteAttachments,
+			&i.CanDeletePlanLines,
+			&i.CanDeleteMilestones,
+			&i.CanEditDepartments,
+			&i.CanDeleteDepartments,
+			&i.CanDisableUsers,
+			&i.CanEditUsers,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAllProjects = `-- name: ListAllProjects :many
 SELECT p.id, p.code, p.name, p.owner_id, p.requirement_seq, p.created_at, p.updated_at,
        coalesce(m.role, '')::text AS role
@@ -360,7 +464,7 @@ func (q *Queries) ListAllProjects(ctx context.Context, userID *uuid.UUID) ([]Lis
 }
 
 const listPhaseApproverRows = `-- name: ListPhaseApproverRows :many
-SELECT a.phase_config_id, a.user_id, u.name, u.email, p.phase,
+SELECT a.phase_config_id, a.user_id, u.name, u.email, u.username, p.phase,
     m.id AS member_id, m.role
 FROM phase_approver a
 JOIN phase_config p ON p.id = a.phase_config_id
@@ -375,6 +479,7 @@ type ListPhaseApproverRowsRow struct {
 	UserID        uuid.UUID
 	Name          string
 	Email         string
+	Username      string
 	Phase         string
 	MemberID      uuid.UUID
 	Role          string
@@ -394,6 +499,7 @@ func (q *Queries) ListPhaseApproverRows(ctx context.Context, projectID uuid.UUID
 			&i.UserID,
 			&i.Name,
 			&i.Email,
+			&i.Username,
 			&i.Phase,
 			&i.MemberID,
 			&i.Role,
@@ -493,7 +599,7 @@ SELECT
     m.created_at,
     m.updated_at,
     coalesce(u.name, ag.name, '')::text AS display_name,
-    coalesce(u.email, '')::text AS email,
+    coalesce(u.email, '')::text AS email, coalesce(u.username, '')::text AS username,
     coalesce(owner.name, '')::text AS owner_name,
     coalesce(u.status, '')::text AS user_status,
     coalesce(ag.enabled, false) AS agent_enabled,
@@ -519,6 +625,7 @@ type ListProjectMembersRow struct {
 	UpdatedAt    time.Time
 	DisplayName  string
 	Email        string
+	Username     string
 	OwnerName    string
 	UserStatus   string
 	AgentEnabled bool
@@ -547,6 +654,7 @@ func (q *Queries) ListProjectMembers(ctx context.Context, projectID uuid.UUID) (
 			&i.UpdatedAt,
 			&i.DisplayName,
 			&i.Email,
+			&i.Username,
 			&i.OwnerName,
 			&i.UserStatus,
 			&i.AgentEnabled,

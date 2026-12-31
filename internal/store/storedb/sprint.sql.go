@@ -459,7 +459,7 @@ SET sprint_id = $1
 WHERE deleted_at IS NULL AND id = $2
   AND project_id = $3
   AND found_version_id = $4
-RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at
+RETURNING id, project_id, number, code, title, steps, severity, priority, kind, status, found_version_id, requirement_id, task_id, source_case_id, assignee_kind, assignee_user_id, assignee_agent_id, reporter_kind, reporter_user_id, reporter_agent_id, resolution, duplicate_of, resolved_by, resolved_at, closed_by, closed_at, activations, due_on, version, created_at, updated_at, sprint_id, resolver_kind, resolver_agent_id, deleted_at, module_id, closer_agent_id, confirmed_at, confirmed_by, confirmer_agent_id, fixed_version_id, converted_requirement_id, import_source, external_id, import_agent_id, external_reporter, external_assignee, external_resolver, external_closer
 `
 
 type SetBugSprintParams struct {
@@ -513,6 +513,20 @@ func (q *Queries) SetBugSprint(ctx context.Context, arg SetBugSprintParams) (Bug
 		&i.ResolverKind,
 		&i.ResolverAgentID,
 		&i.DeletedAt,
+		&i.ModuleID,
+		&i.CloserAgentID,
+		&i.ConfirmedAt,
+		&i.ConfirmedBy,
+		&i.ConfirmerAgentID,
+		&i.FixedVersionID,
+		&i.ConvertedRequirementID,
+		&i.ImportSource,
+		&i.ExternalID,
+		&i.ImportAgentID,
+		&i.ExternalReporter,
+		&i.ExternalAssignee,
+		&i.ExternalResolver,
+		&i.ExternalCloser,
 	)
 	return i, err
 }

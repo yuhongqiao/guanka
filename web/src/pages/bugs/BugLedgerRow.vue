@@ -14,17 +14,28 @@ import { showDate, showDateTime, showWhen } from '@/lib/date'
 import BugImagePreview from './BugImagePreview.vue'
 import BugComments from './BugComments.vue'
 import BugQuickEdit from './BugQuickEdit.vue'
+import BugReleaseStatus from './BugReleaseStatus.vue'
 
-const { item, project, writable, fullText, fresh } = defineProps<{
+const {
+  item,
+  project,
+  writable,
+  fullText,
+  fresh,
+  selectable,
+  releaseEnvironment = '',
+} = defineProps<{
   item: components['schemas']['Bug']
   project: string
   writable: boolean
+  selectable: boolean
   fresh: boolean
   fullText: boolean
+  releaseEnvironment?: string
 }>()
 const draft = defineModel<string>('draft', { default: '' })
 const selected = defineModel<string[]>('selected', { required: true })
-const emit = defineEmits<{ action: [string] }>()
+const emit = defineEmits<{ action: [string]; module: [id: string] }>()
 const { t } = useI18n()
 const expanded = ref(false)
 const preview = ref<string>()
@@ -60,8 +71,9 @@ const { data: detail } = useQuery({
     ),
 })
 const description = computed(() => {
+  // The editor uses #img- keys; imported screenshots can use attachment URLs.
   const raw = (item.steps ?? '')
-    .replace(/!\[(?:\\.|[^\]\\\n])*\]\(#img-[a-f0-9]{24}\)/g, ' ')
+    .replace(/!\[(?:\\.|[^\]\\\n])*\]\((?:\\.|[^()\\\n]|\([^()\n]*\))*\)/g, ' ')
     .trim()
   if (!full.value || inline.value) {
     if (!raw.includes('**')) return raw
@@ -81,7 +93,7 @@ const description = computed(() => {
   <tr class="border-b ledger-row" :class="{ 'row-fresh': fresh, highlight: expanded || editing }">
     <td class="fit">
       <input
-        v-if="can('assign') || can('resolve')"
+        v-if="writable && selectable"
         v-model="selected"
         type="checkbox"
         :value="item.code"
@@ -94,8 +106,21 @@ const description = computed(() => {
         :to="`/projects/${project}/bugs/${item.code}`"
         >{{ item.code }}</RouterLink
       >
-      <div v-if="item.version" class="subline max-w-22 text-xs" :title="item.version">
-        {{ item.version }}
+      <div v-if="item.version || item.attachmentCount" class="flex items-center gap-1.5 text-xs">
+        <span v-if="item.version" class="subline max-w-22" :title="item.version">
+          {{ item.version }}
+        </span>
+        <button
+          v-if="item.attachmentCount"
+          class="flex items-center gap-1 text-primary"
+          :title="t('attachments.title')"
+          :aria-label="t('attachments.title') + ' ' + item.attachmentCount"
+          :aria-expanded="expanded"
+          data-testid="bug-files"
+          @click="expanded = !expanded"
+        >
+          <Paperclip :size="13" />{{ item.attachmentCount }}
+        </button>
       </div>
       <RouterLink
         v-if="item.requirement"
@@ -117,13 +142,22 @@ const description = computed(() => {
           <ChevronRight :class="{ 'rotate-90': expanded }" :size="16" />
         </button>
         <div class="min-w-0 flex-1">
-          <RouterLink
-            class="cell-clip quiet-link font-medium hover:text-primary"
-            :class="{ unfold: full }"
-            :to="`/projects/${project}/bugs/${item.code}`"
-            :title="item.title"
-            >{{ item.title }}</RouterLink
-          >
+          <div class="[overflow-wrap:anywhere]">
+            <button
+              v-if="item.moduleId"
+              type="button"
+              class="mr-1.5 max-w-full truncate rounded-md bg-neutral-100 px-1.5 py-0.5 align-middle text-xs text-muted hover:text-primary"
+              :title="item.moduleName"
+              @click="emit('module', item.moduleId)"
+            >
+              {{ item.moduleName }}
+            </button>
+            <RouterLink
+              class="quiet-link font-medium hover:text-primary"
+              :to="`/projects/${project}/bugs/${item.code}`"
+              >{{ item.title }}</RouterLink
+            >
+          </div>
           <button
             v-if="description"
             class="block w-full text-left text-[13px] leading-5 text-muted [overflow-wrap:anywhere] hover:text-primary"
@@ -132,46 +166,45 @@ const description = computed(() => {
           >
             <span :class="full ? 'whitespace-pre-wrap' : 'line-clamp-2'">{{ description }}</span>
           </button>
-          <div v-if="item.attachmentCount" class="mt-1 flex flex-wrap items-center gap-1.5">
-            <button
-              v-for="(id, index) in item.imageIds"
-              :key="id"
-              type="button"
-              data-testid="bug-thumbnail"
-              class="grid h-10 w-16 cursor-zoom-in place-items-center overflow-hidden rounded border border-line bg-white text-muted hover:border-primary"
-              :aria-label="imageName(index)"
-              :title="broken.has(id) ? t('attachments.unavailable') : imageName(index)"
-              @click="preview = id"
-            >
-              <ImageOff v-if="broken.has(id)" :size="16" />
-              <img
-                v-else
-                :src="href(id) + '?thumbnail=true'"
-                alt=""
-                class="h-full w-full object-contain"
-                loading="lazy"
-                decoding="async"
-                @error="broken.add(id)"
-              />
-            </button>
-            <BugImagePreview
-              v-if="preview"
-              :project="project"
-              :item="item"
-              :image-id="preview"
-              @close="preview = undefined"
-            />
-            <button
-              class="flex items-center gap-1 text-xs text-primary"
-              :title="t('attachments.title')"
-              data-testid="bug-files"
-              @click="expanded = !expanded"
-            >
-              <Paperclip :size="13" />{{ item.attachmentCount }}
-            </button>
-          </div>
         </div>
       </div>
+    </td>
+    <td class="fit text-center">
+      <div
+        v-if="item.imageIds?.length"
+        class="bug-thumbnails mx-auto grid auto-cols-fr grid-flow-col gap-1"
+        :class="item.imageIds.length === 1 ? 'w-16' : 'w-24'"
+      >
+        <button
+          v-for="(id, index) in item.imageIds"
+          :key="id"
+          type="button"
+          data-testid="bug-thumbnail"
+          class="grid h-10 cursor-zoom-in place-items-center overflow-hidden rounded border border-line bg-white text-muted hover:border-primary"
+          :aria-label="imageName(index)"
+          :title="broken.has(id) ? t('attachments.unavailable') : imageName(index)"
+          @click="preview = id"
+        >
+          <ImageOff v-if="broken.has(id)" :size="16" />
+          <img
+            v-else
+            :src="href(id) + '?thumbnail=true'"
+            alt=""
+            class="h-full w-full object-contain"
+            loading="lazy"
+            decoding="async"
+            @error="broken.add(id)"
+          />
+        </button>
+        <BugImagePreview
+          v-if="preview"
+          :project="project"
+          :item="item"
+          :image-id="preview"
+          @close="preview = undefined"
+        />
+      </div>
+      <span v-else class="text-muted">—</span>
     </td>
     <td class="fit">
       <span class="sev" :class="`sev-${item.severity}`">{{ item.severity }}</span>
@@ -184,29 +217,80 @@ const description = computed(() => {
       <span class="status" :data-status="item.status"
         ><StatusIcon :status="item.status" />{{ t(`bugs.statusValue.${item.status}`) }}</span
       >
+      <button
+        v-if="can('confirm')"
+        class="mt-1 block text-xs text-primary hover:underline"
+        @click="emit('action', 'confirm')"
+      >
+        {{ t('bugs.confirm') }}
+      </button>
+      <div
+        v-else-if="item.status === 'active'"
+        class="mt-1 max-w-24 truncate text-xs"
+        :class="item.confirmedAt ? 'text-success' : 'text-muted'"
+        :title="item.confirmerName"
+      >
+        {{ item.confirmedAt ? t('bugs.confirmed') : t('bugs.pending') }}
+      </div>
       <div v-if="item.resolution" class="mt-1 text-xs text-muted">
         {{ t(`bugs.resolutionValue.${item.resolution}`) }}
+        <span
+          v-if="item.fixedVersion"
+          class="block max-w-24 truncate text-success"
+          :title="t('bugs.fixedVersion') + ' · ' + item.fixedVersion"
+          >{{ item.fixedVersion }}</span
+        >
       </div>
     </td>
     <td class="fit">
-      <div class="max-w-22 truncate" :title="item.assigneeName">
-        <ActorName
-          v-if="item.assigneeName"
-          :name="item.assigneeName"
-          :kind="item.assigneeKind"
-          :owner="item.assigneeOwner"
-        />
-        <span v-else class="text-muted">—</span>
+      <BugReleaseStatus
+        :item="item"
+        :environment="releaseEnvironment"
+        @action="emit('action', $event)"
+      />
+    </td>
+    <td class="fit">
+      <div class="person-date">
+        <div class="bug-creator max-w-22 truncate" :title="item.reporterName">
+          <ActorName
+            v-if="item.reporterName"
+            :class="{ 'flex flex-col-reverse items-start': item.reporterKind === 'external' }"
+            :name="item.reporterName"
+            :kind="item.reporterKind"
+            :owner="item.reporterOwner"
+          />
+          <span v-else class="text-muted">—</span>
+        </div>
+        <time
+          class="ledger-date text-[13px] tabular-nums text-muted"
+          :datetime="item.createdAt"
+          :title="showDateTime(item.createdAt)"
+          >{{ showDate(item.createdAt) }}</time
+        >
       </div>
     </td>
-    <td class="fit text-[13px] tabular-nums">
-      <span v-if="item.dueOn" :title="t('bugs.due')">{{ item.dueOn }}</span>
-      <span v-if="item.resolvedAt" class="block text-success" :title="t('bug.resolved')">{{
-        showDate(item.resolvedAt)
-      }}</span>
-      <span v-if="!item.dueOn && !item.resolvedAt" class="text-muted">—</span>
+    <td class="fit">
+      <div class="person-date">
+        <div class="bug-owner max-w-22 truncate" :title="item.assigneeName">
+          <ActorName
+            v-if="item.assigneeName"
+            :class="{ 'flex flex-col-reverse items-start': item.assigneeKind === 'external' }"
+            :name="item.assigneeName"
+            :kind="item.assigneeKind"
+            :owner="item.assigneeOwner"
+          />
+          <span v-else class="text-muted">—</span>
+        </div>
+        <div class="ledger-date text-[13px] tabular-nums">
+          <span v-if="item.dueOn" :title="t('bugs.due')">{{ item.dueOn }}</span>
+          <span v-if="item.resolvedAt" class="block text-success" :title="t('bug.resolved')">{{
+            showDate(item.resolvedAt)
+          }}</span>
+          <span v-if="!item.dueOn && !item.resolvedAt" class="text-muted">—</span>
+        </div>
+      </div>
     </td>
-    <td class="fit text-[13px] text-muted" :title="showDateTime(item.updatedAt)">
+    <td class="fit ledger-date text-[13px] text-muted" :title="showDateTime(item.updatedAt)">
       {{ showWhen(item.updatedAt, new Date(), t('time.yesterday')) }}
     </td>
     <td>
@@ -231,7 +315,7 @@ const description = computed(() => {
       <span v-else>—</span>
     </td>
     <td v-if="writable" class="fit">
-      <div class="flex items-center gap-2 text-[13px] text-primary">
+      <div class="bug-actions flex items-center gap-2 text-[13px] text-primary">
         <button
           v-if="can('edit')"
           class="toggle"
@@ -259,7 +343,7 @@ const description = computed(() => {
         </button>
         <button
           v-if="can('reactivate')"
-          class="hover:underline"
+          class="reactivate hover:underline"
           @click="emit('action', 'reactivate')"
         >
           {{ t('bug.reactivate') }}
@@ -279,7 +363,7 @@ const description = computed(() => {
     </td>
   </tr>
   <tr v-if="expanded || (editing && can('edit'))" class="border-b bg-canvas">
-    <td :colspan="writable ? 11 : 10">
+    <td :colspan="writable ? 13 : 12">
       <div class="space-y-3 px-4">
         <BugQuickEdit
           v-if="editing && can('edit')"
@@ -296,10 +380,60 @@ const description = computed(() => {
                 :kind="item.reporterKind"
                 :owner="item.reporterOwner"
             /></span>
-            <span>{{ showDateTime(item.createdAt) }}</span>
+            <span v-if="item.importSource"
+              >{{ t('bug.importSource') }} · {{ item.importSource }} #{{ item.externalId }}</span
+            >
+            <span
+              ><template v-if="item.importSource">{{ t('bug.created') }} </template
+              >{{ showDateTime(item.createdAt) }}</span
+            >
             <span>{{ t(`bugs.kindValue.${item.kind}`) }}</span>
+            <span v-if="item.confirmedAt"
+              >{{ t('bugs.confirmed') }} · {{ item.confirmerName }} ·
+              {{ showDateTime(item.confirmedAt) }}</span
+            >
             <span v-if="item.task">{{ t('bugs.task') }} · {{ item.task }}</span>
-            <span v-if="item.resolverName">{{ t('bug.resolver') }} · {{ item.resolverName }}</span>
+            <span v-if="item.resolverName || (item.importSource && item.resolvedAt)"
+              >{{ t('bug.resolver') }} ·
+              <ActorName
+                v-if="item.resolverName"
+                :name="item.resolverName"
+                :kind="item.resolverKind"
+                :owner="item.resolverOwner"
+              />
+              <span v-else>—</span>
+              <template v-if="item.importSource"> · {{ showDateTime(item.resolvedAt) }}</template>
+            </span>
+            <span v-if="item.importSource && item.closedAt"
+              >{{ t('bug.closer') }} ·
+              <ActorName
+                v-if="item.closerName"
+                :name="item.closerName"
+                :kind="item.closerKind"
+                :owner="item.closerOwner"
+              />
+              <span v-else>—</span> · {{ showDateTime(item.closedAt) }}
+            </span>
+            <button
+              v-if="can('copy')"
+              class="ml-auto text-primary hover:underline"
+              @click="emit('action', 'copy')"
+            >
+              {{ t('bugs.copy') }}
+            </button>
+            <button
+              v-if="can('convert')"
+              class="text-primary hover:underline"
+              @click="emit('action', 'convert')"
+            >
+              {{ t('bugs.convert') }}
+            </button>
+            <RouterLink
+              v-if="item.convertedRequirement"
+              class="text-primary hover:underline"
+              :to="'/projects/' + project + '/requirements/' + item.convertedRequirement"
+              >{{ t('bugs.converted') }} · {{ item.convertedRequirement }}</RouterLink
+            >
           </div>
           <RequirementBody
             v-if="inline && detail?.stepsHtml && attachments?.imageUrls"
@@ -345,10 +479,6 @@ const description = computed(() => {
   color: var(--color-primary);
   background: var(--color-primary-soft);
 }
-.cell-clip.unfold {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
 .priority {
   display: inline-block;
   min-width: 2rem;
@@ -368,7 +498,7 @@ const description = computed(() => {
   background: #fff2db;
 }
 .note {
-  width: clamp(5rem, 8vw, 10rem);
+  width: 6.5rem;
   overflow-wrap: anywhere;
 }
 </style>

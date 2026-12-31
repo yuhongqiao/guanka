@@ -45,6 +45,9 @@ export function activityPhrase(
     if (phaseName && te(`${base}_phase`)) return t(`${base}_phase`, values)
     if (te(`${base}_only`)) return t(`${base}_only`, values)
   }
+  if ((action === 'task.cancelled' || action === 'bug.closed') && note?.reason && te(base)) {
+    return `${t(base, values)} · ${note.reason}`
+  }
   if (action === 'requirement.moved' && note?.reason && te(base)) {
     return `${t(base, values)}。${note.reason}`
   }

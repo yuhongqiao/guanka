@@ -671,7 +671,10 @@ func (s *Service) assignRow(ctx context.Context, q *storedb.Queries, actor Actor
 	}); err != nil {
 		return row, err
 	}
-	return updated, nil
+	if sameID(row.AssigneeUserID, user) && sameID(row.AssigneeAgentID, agent) {
+		return updated, nil
+	}
+	return updated, s.deliver(ctx, q, actor, m.Project.ID, "task.assigned", label+" "+row.Name, "tasks/"+row.ID.String(), assigned(user, agent))
 }
 
 func (s *Service) resolveAssignee(ctx context.Context, q *storedb.Queries, projectID uuid.UUID, userID, agentID *uuid.UUID) (string, *string, *uuid.UUID, *uuid.UUID, domain.Role, bool, error) {

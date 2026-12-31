@@ -15,6 +15,16 @@ afterEach(() => {
 })
 
 describe('activityPhrase', () => {
+  it('shows cancellation and verification reasons when recorded', () => {
+    expect(activityPhrase('task.cancelled', 'v1/T1', t, te, { reason: '重复任务' })).toBe(
+      '取消了 v1/T1 · 重复任务',
+    )
+    expect(activityPhrase('bug.closed', 'BUG-1', t, te, { reason: '复测通过' })).toBe(
+      '关闭了缺陷 BUG-1 · 复测通过',
+    )
+    expect(activityPhrase('bug.closed', 'BUG-1', t, te)).toBe('关闭了缺陷 BUG-1')
+  })
+
   it('appends why a requirement left a plan', () => {
     const reason = 'REQ-001 的 2 个任务移出了 v1.0 的进度计划'
     expect(activityPhrase('requirement.moved', 'REQ-001', t, te, { reason })).toBe(

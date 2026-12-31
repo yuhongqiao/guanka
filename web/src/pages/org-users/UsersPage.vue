@@ -2,10 +2,11 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
-import { api, call } from '@/api/client'
+import { useRoute } from 'vue-router'
+import { api, call, ApiError } from '@/api/client'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
@@ -18,7 +19,6 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { listOffset, pagerState } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { suggestPassword } from '@/lib/password'
@@ -26,22 +26,24 @@ import { suggestPassword } from '@/lib/password'
 const { t } = useI18n()
 const client = useQueryClient()
 const route = useRoute()
-const router = useRouter()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const formError = ref('')
 const adding = ref(false)
-const handed = ref<{ id: string; name: string; email: string; password: string } | null>(null)
+const handed = ref<{ id: string; name: string; login: string; password: string } | null>(null)
 const batching = ref(false)
 const batchDone = ref(false)
 const batchText = ref('')
 const copied = ref(false)
 const batchPassword = ref('')
-const batchLines = ref<{ line: number; email?: string; ok: boolean; code?: string }[]>([])
+const batchLines = ref<
+  { line: number; username?: string; email?: string; ok: boolean; code?: string }[]
+>([])
 const batchOk = computed(() => batchLines.value.filter((line) => line.ok).length)
 const batchBad = computed(() => batchLines.value.length - batchOk.value)
 const draft = ref({
   id: '',
   name: '',
+  username: '',
   email: '',
   password: '',
   jobTitle: '',
@@ -51,9 +53,7 @@ const draft = ref({
   status: 'active',
 })
 
-const pageSize = 20
-const offset = computed(() => listOffset(route.query.offset))
-const page = computed(() => Math.floor(offset.value / pageSize) + 1)
+const { offset, pageSize, setOffset, setQuery: write } = useListPaging()
 const q = computed(() => String(route.query.q ?? ''))
 const role = computed(() => String(route.query.role ?? ''))
 const status = computed(() => String(route.query.status ?? ''))
@@ -67,7 +67,8 @@ const departments = useQuery({
 const users = useQuery({
   queryKey: computed(() => [
     'users',
-    page.value,
+    offset.value,
+    pageSize.value,
     q.value,
     role.value,
     status.value,
@@ -78,7 +79,7 @@ const users = useQuery({
       api.GET('/api/users', {
         params: {
           query: {
-            limit: String(pageSize),
+            limit: String(pageSize.value),
             offset: String(offset.value),
             q: q.value,
             role: role.value,
@@ -90,31 +91,12 @@ const users = useQuery({
     ),
 })
 
-const pager = computed(() => pagerState(offset.value, users.data.value?.total, pageSize))
 const filtered = computed(
   () => q.value !== '' || role.value !== '' || status.value !== '' || departmentId.value !== '',
 )
 const canManage = computed(
   () => me.data.value?.isAdmin === true || me.data.value?.globalRole === 'admin',
 )
-
-function write(next: Record<string, string | undefined>, resetOffset = true) {
-  const query: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') query[key] = value
-  }
-  for (const [key, value] of Object.entries(next)) {
-    if (!value) delete query[key]
-    else query[key] = value
-  }
-  delete query.page
-  if (resetOffset) delete query.offset
-  void router.replace({ query })
-}
-
-function setOffset(next: number) {
-  write({ offset: next > 0 ? String(next) : undefined }, false)
-}
 
 async function refresh() {
   await client.invalidateQueries({ queryKey: ['users'] })
@@ -124,6 +106,7 @@ function blankDraft() {
   draft.value = {
     id: '',
     name: '',
+    username: '',
     email: '',
     password: '',
     jobTitle: '',
@@ -159,6 +142,7 @@ async function createUser() {
     const created = await call(
       api.POST('/api/users', {
         body: {
+          username: draft.value.username,
           email: draft.value.email,
           name: draft.value.name,
           password,
@@ -172,13 +156,16 @@ async function createUser() {
     handed.value = {
       id: created.id,
       name: created.name,
-      email: created.email,
+      login: created.username || created.email,
       password,
     }
     succeeded(translate('org-users.added'))
     await refresh()
   } catch (err) {
-    formError.value = plainError(translate, err)
+    formError.value =
+      err instanceof ApiError && err.code === 'ALREADY_EXISTS'
+        ? t('account.taken')
+        : plainError(translate, err)
   }
 }
 
@@ -194,15 +181,22 @@ function batchReason(code: string | undefined) {
   return String(t('org-users.lineFailed'))
 }
 
-function batchLineText(line: { line: number; email?: string; ok: boolean; code?: string }) {
+function batchLineText(line: {
+  line: number
+  username?: string
+  email?: string
+  ok: boolean
+  code?: string
+}) {
   const reason = batchReason(line.code)
+  const login = line.username || line.email
   if (line.ok) {
-    return line.email
-      ? t('org-users.lineOk', { line: line.line, email: line.email })
+    return login
+      ? t('org-users.lineOk', { line: line.line, email: login })
       : t('org-users.lineOkBare', { line: line.line })
   }
-  return line.email
-    ? t('org-users.lineBad', { line: line.line, email: line.email, reason })
+  return login
+    ? t('org-users.lineBad', { line: line.line, email: login, reason })
     : t('org-users.lineBadBare', { line: line.line, reason })
 }
 
@@ -335,7 +329,9 @@ async function readFile(event: Event) {
           <span class="person-mark">{{ item.name.slice(0, 1) }}</span>
           <span class="person-id">
             <span class="person-name">{{ item.name }}</span>
-            <span class="person-mail">{{ item.email }}</span>
+            <span class="person-mail">{{
+              [item.username, item.email].filter(Boolean).join(' · ')
+            }}</span>
           </span>
           <span class="person-meta">{{
             [item.departmentName, item.jobTitle].filter(Boolean).join(' · ')
@@ -351,18 +347,16 @@ async function readFile(event: Event) {
         </RouterLink>
       </div>
     </AsyncState>
-    <template v-if="pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="users.data.value?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      :offset="offset"
+      :total="users.data.value?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
     <Sheet :open="adding" :title="t('org-users.add')" @close="adding = false">
       <div v-if="handed" class="grid gap-3" role="status">
         <p>{{ t('org-users.handed', { name: handed.name }) }}</p>
-        <p class="text-sm text-muted">{{ handed.email }}</p>
+        <p class="text-sm text-muted">{{ handed.login }}</p>
         <div class="secret-box">
           <span>{{ handed.password }}</span>
           <Button type="button" variant="ghost" @click="copyPassword(handed.password)">{{
@@ -380,8 +374,20 @@ async function readFile(event: Event) {
           <Input v-model="draft.name" name="name" required />
         </label>
         <label class="field">
-          <span>{{ t('org-users.email') }}</span>
-          <Input v-model="draft.email" name="email" type="email" required />
+          <span>{{ t('account.username') }}</span>
+          <Input
+            v-model="draft.username"
+            name="username"
+            maxlength="32"
+            autocomplete="off"
+            :required="!draft.email.trim()"
+          />
+          <span class="hint">{{ t('account.usernameHint') }}</span>
+        </label>
+        <label class="field">
+          <span>{{ t('account.emailOptional') }}</span>
+          <Input v-model="draft.email" name="email" type="email" />
+          <span class="hint">{{ t('account.either') }}</span>
         </label>
         <div class="field">
           <Label for="add-password">{{ t('org-users.password') }}</Label>
@@ -449,7 +455,14 @@ async function readFile(event: Event) {
         </div>
         <div class="field">
           <Label for="batch-text">{{ t('org-users.paste') }}</Label>
-          <Textarea id="batch-text" v-model="batchText" name="batch-text" rows="6" required />
+          <Textarea
+            id="batch-text"
+            v-model="batchText"
+            name="batch-text"
+            :placeholder="t('org-users.batchExample')"
+            rows="6"
+            required
+          />
         </div>
         <div class="field">
           <Label for="batch-file">{{ t('org-users.file') }}</Label>

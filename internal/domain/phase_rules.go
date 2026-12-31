@@ -353,3 +353,36 @@ func VersionHasUnfinished(items []UnfinishedRequirement) *Violation {
 	}
 	return &Violation{Code: CodeVersionHasUnfinished, Message: strings.Join(parts, "; "), Details: details}
 }
+
+// QuickIteration offers one forward step, never a review result. Like CanSkip,
+// it leaves a gate with any non-cancelled task to the normal review workflow.
+func QuickIteration(statuses []Status, tasks []int64) (Phase, string) {
+	if len(statuses) != len(phases) || len(tasks) != len(phases) {
+		return "", ""
+	}
+	current, ok := CurrentIndex(statuses)
+	if !ok || current > PhaseTesting.Index() {
+		return "", ""
+	}
+	target := PhaseDevelopment
+	if current == PhaseTesting.Index() {
+		if statuses[current] != StatusNotStarted {
+			return "", ""
+		}
+		target = PhaseTesting
+	} else if current == PhaseDevelopment.Index() && statuses[current] == StatusInProgress {
+		target = PhaseTesting
+	}
+	for i, status := range statuses {
+		if status == StatusBlocked || status == StatusPendingReview {
+			return target, string(status)
+		}
+		if i == target.Index() && status != StatusNotStarted && status != StatusInProgress {
+			return "", ""
+		}
+		if i < target.Index() && status != StatusPassed && status != StatusSkipped && tasks[i] > 0 {
+			return target, "tasks"
+		}
+	}
+	return target, ""
+}

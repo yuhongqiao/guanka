@@ -26,26 +26,60 @@ describe('list pager', () => {
   it('shows the first, middle, and last page, and hides a single page', async () => {
     const first = pager({ offset: 0, total: 60 })
     expect(first.get('[data-testid="list-pager"]').text()).toContain('第 1 / 3 页')
-    const buttons = first.findAll('button')
-    expect((buttons[0]?.element as HTMLButtonElement).disabled).toBe(true)
-    expect((buttons[1]?.element as HTMLButtonElement).disabled).toBe(false)
-    await buttons[1]?.trigger('click')
+    expect(first.get('[aria-label="上一页"]').attributes('disabled')).toBeDefined()
+    expect(first.get('[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
+    await first.get('[aria-label="下一页"]').trigger('click')
     expect(first.emitted('update:offset')?.[0]).toEqual([20])
 
     const middle = pager({ offset: 20, total: 60 })
     expect(middle.text()).toContain('第 2 / 3 页')
-    const middleButtons = middle.findAll('button')
-    expect((middleButtons[0]?.element as HTMLButtonElement).disabled).toBe(false)
-    expect((middleButtons[1]?.element as HTMLButtonElement).disabled).toBe(false)
-    await middleButtons[0]?.trigger('click')
+    expect(middle.get('[aria-current="page"]').text()).toBe('2')
+    expect(middle.get('[aria-label="下一页"]').attributes('disabled')).toBeUndefined()
+    await middle.get('[aria-label="上一页"]').trigger('click')
     expect(middle.emitted('update:offset')?.[0]).toEqual([0])
 
-    const last = pager({ offset: 40, total: 60 })
+    const last = pager({ offset: 40, total: 59 })
     expect(last.text()).toContain('第 3 / 3 页')
-    expect((last.findAll('button')[1]?.element as HTMLButtonElement).disabled).toBe(true)
+    expect(last.text()).toContain('41–59')
+    expect(last.get('[aria-label="下一页"]').attributes('disabled')).toBeDefined()
 
     const only = pager({ offset: 0, total: 20 })
     expect(only.find('[data-testid="list-pager"]').exists()).toBe(false)
+  })
+
+  it('jumps directly, skips five pages and ignores invalid and duplicate jumps', async () => {
+    const bar = pager({ offset: 100, total: 221 })
+    expect(bar.text()).toContain('共 221 条')
+    await bar.get('[aria-current="page"]').trigger('click')
+    for (const bad of ['', '-1', '0', '6', '2.5', '13', '1e1', 'xyz']) {
+      await bar.get('input').setValue(bad)
+      await bar.get('form').trigger('submit')
+    }
+    expect(bar.emitted('update:offset')).toBeFalsy()
+    await bar.get('input').setValue('8')
+    await bar.get('form').trigger('submit')
+    await bar.get('[aria-label="第 12 页"]').trigger('click')
+    await bar.get('[aria-label="向前 5 页"]').trigger('click')
+    await bar.get('[aria-label="向后 5 页"]').trigger('click')
+    expect(bar.emitted('update:offset')).toEqual([[140], [220], [0], [200]])
+  })
+
+  it('keeps the first visible item in the new page and lets a single page shrink again', async () => {
+    const bar = pager({ offset: 60, total: 96 })
+    await bar.get('select').setValue('50')
+    expect(bar.emitted('update:offset')).toEqual([[50, 50]])
+    await bar.setProps({ offset: 0, pageSize: 100 })
+    expect(bar.text()).toContain('1–96')
+    await bar.get('select').setValue('20')
+    expect(bar.emitted('update:offset')?.at(-1)).toEqual([0, 20])
+  })
+
+  it('returns to the last valid offset if the last row disappears', async () => {
+    const bar = pager({ offset: 100, pageSize: 50, total: 101 })
+    await bar.setProps({ total: 100 })
+    expect(bar.emitted('update:offset')).toEqual([[50]])
+    await bar.setProps({ total: 0 })
+    expect(bar.emitted('update:offset')?.at(-1)).toEqual([0])
   })
 
   it('uses the English page line and a page number when the total is unknown', () => {

@@ -14,7 +14,7 @@ import (
 func registerEnvTools(server *sdkmcp.Server) {
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "record_deployment",
-		Description: "Record a release. environment is the environment uuid (from get_board environments). result is success, failed, or rolled_back. Omit requirements on a production environment to include requirements whose testing phase passed, and on any other environment to include requirements whose development phase passed. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
+		Description: "Record a release, without deploying code. environment is the environment uuid (from get_board environments). result is success, failed, or rolled_back. With bugs and no explicit requirements, record only the fixes. Otherwise absent requirements default to testing-passed on production or development-passed elsewhere. An empty list includes none. version may be empty. A closed version is still accepted. deployedAt is when it happened; omit it to use now. A time without a zone is read in the server timezone and cannot be later than now.",
 	}, recordDeployment)
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:        "get_test_credential",
@@ -23,13 +23,14 @@ func registerEnvTools(server *sdkmcp.Server) {
 }
 
 type recordDeploymentIn struct {
-	Environment  string   `json:"environment" jsonschema:"environment uuid"`
-	Version      string   `json:"version,omitempty" jsonschema:"version code; empty records no version"`
-	Commit       string   `json:"commit" jsonschema:"commit id or package name"`
-	Result       string   `json:"result" jsonschema:"success, failed, or rolled_back"`
-	Note         string   `json:"note,omitempty"`
-	DeployedAt   string   `json:"deployedAt,omitempty" jsonschema:"when it happened; omit for now; a date or RFC3339 time; a time without a zone is read in the server timezone; cannot be later than now"`
-	Requirements []string `json:"requirements,omitempty" jsonschema:"requirement codes; omit for the default: testing-passed on production, development-passed otherwise"`
+	Environment  string          `json:"environment" jsonschema:"environment uuid"`
+	Version      string          `json:"version,omitempty" jsonschema:"version code; empty records no version"`
+	Commit       string          `json:"commit,omitempty" jsonschema:"commit or package; optional only for bug-only records"`
+	Bugs         []app.BugChange `json:"bugs,omitempty" jsonschema:"1-100 fixed bugs with code and rowVersion from list_bugs. With no explicit requirements only records these fixes; does not change the live build. For rollback include affected bugs again."`
+	Result       string          `json:"result" jsonschema:"success, failed, or rolled_back"`
+	Note         string          `json:"note,omitempty"`
+	DeployedAt   string          `json:"deployedAt,omitempty" jsonschema:"when it happened; omit for now; a date or RFC3339 time; a time without a zone is read in the server timezone; cannot be later than now"`
+	Requirements []string        `json:"requirements,omitempty" jsonschema:"requirement codes; defaults apply only when no bugs are specified"`
 }
 
 func recordDeployment(ctx context.Context, req *sdkmcp.CallToolRequest, in recordDeploymentIn) (*sdkmcp.CallToolResult, any, error) {
@@ -43,7 +44,7 @@ func recordDeployment(ctx context.Context, req *sdkmcp.CallToolRequest, in recor
 	}
 	row, err := who.svc.RecordDeployment(ctx, who.actor, who.project, app.DeploymentInput{
 		EnvironmentID: id, Version: in.Version, Commit: in.Commit, Result: in.Result, Note: in.Note,
-		DeployedAt: in.DeployedAt, Requirements: in.Requirements,
+		DeployedAt: in.DeployedAt, Requirements: in.Requirements, Bugs: in.Bugs,
 	})
 	return nil, row, done(ctx, req, who, environmentParam(err))
 }

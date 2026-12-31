@@ -1,7 +1,14 @@
 <script setup lang="ts">
+import TeamFields from '@/pages/requirements/TeamFields.vue'
+import type { Team } from '@/pages/requirements/team'
+import RequirementSchedule from './RequirementSchedule.vue'
+import RequirementWriting from './RequirementWriting.vue'
+import RequirementFormat from '@/components/RequirementFormat.vue'
+import { prototypeURL, writePrototype } from '@/lib/prototype'
 import { ChevronRight } from '@lucide/vue'
-import { useQuery } from '@tanstack/vue-query'
-import { computed, defineAsyncComponent, reactive, watch, ref } from 'vue'
+import RequirementFields from './RequirementFields.vue'
+import { useQuery, useQueryClient } from '@tanstack/vue-query'
+import { computed, reactive, watch, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
@@ -14,11 +21,12 @@ import Textarea from '@/components/ui/textarea.vue'
 import { acceptanceLines } from '@/lib/acceptance'
 import { fieldMessage } from '@/lib/errors'
 
-const RequirementEditor = defineAsyncComponent(() => import('./RequirementEditor.vue'))
 const props = defineProps<{
   project: string
-  versions: components['schemas']['Version'][]
+  versions?: components['schemas']['Version'][]
   initialVersion?: string
+  unscheduled?: boolean
+  initialModule?: string
   manager: boolean
   mode?: string
 }>()
@@ -41,9 +49,27 @@ const {
 const humans = computed(() =>
   (members.value?.items ?? []).filter((m) => m.kind === 'human' && m.status === 'active'),
 )
-const versions = computed(() => props.versions.filter((v) => v.status !== 'closed'))
-const fresh = computed(() => versions.value.filter((v) => !v.requirementPassed))
-const sources = ['contract', 'meeting', 'chat', 'email', 'verbal', 'other', 'import']
+const versions = computed(() => (props.versions ?? []).filter((v) => v.status !== 'closed'))
+function defaultVersion() {
+  if (props.unscheduled) return null
+  if (props.initialVersion)
+    return versions.value.find((v) => v.code === props.initialVersion)?.code ?? null
+  const [only] = versions.value
+  return versions.value.length === 1 && only && !only.requirementPassed ? only.code : null
+}
+const client = useQueryClient()
+const team = ref<Team>({})
+watch(
+  [humans, team],
+  ([people, current]) => {
+    if (current.productId !== undefined) return
+    const me = client.getQueryData<{ id: string }>(['me'])?.id
+    if (me && people.some((m) => m.userId === me && (m.role === 'manager' || m.role === 'product')))
+      team.value = { ...current, productId: me }
+  },
+  { immediate: true },
+)
+const myName = () => client.getQueryData<{ name: string }>(['me'])?.name ?? ''
 const change = computed(() => props.mode === 'change')
 const improvement = computed(() => props.mode === 'improvement')
 const title = computed(() =>
@@ -57,55 +83,64 @@ const blank = {
   related: '',
   name: '',
   body: '',
+  prototype: false,
+  link: '',
   acceptance: '',
   docPath: '',
   points: '',
+  dueOn: '',
   priority: 'medium',
-  join: '',
+  append: false,
   reason: '',
-  place: '',
 }
-const form = reactive({ ...blank, version: '', source: '', raisedBy: '', ownerId: '' })
+const form = reactive({
+  ...blank,
+  version: null as string | null,
+  source: 'internal',
+  raisedBy: undefined as string | undefined,
+  ownerId: '',
+  moduleId: '',
+})
+const requester = computed({
+  get: () => form.raisedBy ?? (form.source === 'internal' ? myName() : ''),
+  set: (value: string) => {
+    form.raisedBy = value
+  },
+})
 const affected = ref<string[]>([])
 function reset(keepContext: boolean) {
+  if (!keepContext) team.value = {}
   affected.value = []
   Object.assign(form, blank)
   if (!keepContext)
     Object.assign(form, {
-      version: versions.value.find((v) => v.code === props.initialVersion)?.code ?? '',
-      source: '',
-      raisedBy: '',
+      version: defaultVersion(),
+      source: 'internal',
+      raisedBy: undefined,
+      moduleId: props.initialModule ?? '',
       ownerId: '',
     })
 }
 watch(
   () => form.version,
   () => {
-    form.join = ''
+    form.append = false
     form.reason = ''
-    form.place = ''
   },
 )
-watch(versions, (items, previous) => {
-  if (
-    open.value &&
-    props.initialVersion &&
-    !form.version &&
-    !previous.length &&
-    items.some((v) => v.code === props.initialVersion)
-  )
-    form.version = props.initialVersion
-})
+watch(
+  () => props.versions,
+  (items, previous) => {
+    if (open.value && !previous && items && form.version === null) form.version = defaultVersion()
+  },
+)
 const version = computed(() => versions.value.find((v) => v.code === form.version))
 const passed = computed(() => version.value?.requirementPassed)
 const ready = computed(() => {
+  if (form.prototype && !prototypeURL(form.link)) return false
   if (change.value && (!form.related || !affected.value.length)) return false
-  if (!form.name.trim() || (form.version && !version.value)) return false
-  if (!passed.value) return true
-  if (form.join === 'change') return props.manager && !!form.reason.trim()
-  return (
-    form.join === 'new' && (form.place === 'pool' || fresh.value.some((v) => v.code === form.place))
-  )
+  if (!form.name.trim() || (form.version !== null && !version.value)) return false
+  return !passed.value || (props.manager && form.append && !!form.reason.trim())
 })
 const criteria = computed(() => acceptanceLines(form.acceptance).length)
 function insertStory(markEdited: () => void) {
@@ -115,8 +150,6 @@ function insertStory(markEdited: () => void) {
 }
 
 function register() {
-  const join = passed.value ? form.join : undefined
-  const target = join === 'new' ? (form.place === 'pool' ? '' : form.place) : form.version
   return call(
     api.POST('/api/projects/{project}/requirements', {
       params: { path: { project: props.project } },
@@ -128,15 +161,20 @@ function register() {
           ? { related: form.related, relation: 'change', affectedDocs: affected.value }
           : {}),
         priority: form.priority,
-        ...(target ? { version: target } : { pool: true }),
-        join,
-        reason: join === 'change' ? form.reason.trim() : undefined,
-        body: form.body || undefined,
+        ...(form.version === null ? { pool: true } : { version: form.version }),
+        ...(passed.value ? { join: 'change', reason: form.reason.trim() } : {}),
+        body:
+          (form.prototype
+            ? writePrototype(form.link, form.body, t('requirements.prototypeLabel'))
+            : form.body) || undefined,
         acceptance: form.acceptance || undefined,
         docPath: form.docPath.trim() || undefined,
         ownerId: form.ownerId || undefined,
-        source: form.source || undefined,
-        raisedBy: form.raisedBy.trim() || undefined,
+        team: Object.keys(team.value).length ? team.value : undefined,
+        source: form.source,
+        raisedBy: form.raisedBy?.trim(),
+        moduleId: form.moduleId || undefined,
+        dueOn: form.dueOn || undefined,
         storyPoints: form.points === '' ? undefined : Number(form.points),
       },
     }),
@@ -204,9 +242,15 @@ function register() {
       </div>
       <div class="space-y-1">
         <div class="flex items-center justify-between">
-          <Label for="req-body">{{ t('requirement.body') }}</Label>
+          <RequirementFormat
+            v-model:prototype="form.prototype"
+            v-model:link="form.link"
+            class="flex-1"
+            @edit="markEdited"
+          />
+          <Label for="req-body" class="sr-only">{{ t('requirement.body') }}</Label>
           <button
-            v-if="!form.body"
+            v-if="!form.body && !form.prototype"
             type="button"
             class="text-xs text-primary"
             @click="insertStory(markEdited)"
@@ -214,16 +258,18 @@ function register() {
             {{ t('requirements.useStory') }}
           </button>
         </div>
-        <RequirementEditor
+        <RequirementWriting
           v-model="form.body"
           :images="images"
           :disabled="busy"
           :placeholder="
-            change
-              ? t('requirements.changeHint')
-              : improvement
-                ? t('requirements.improvementHint')
-                : t('requirements.bodyHint')
+            form.prototype
+              ? t('requirements.prototypeNotes')
+              : change
+                ? t('requirements.changeHint')
+                : improvement
+                  ? t('requirements.improvementHint')
+                  : t('requirements.bodyHint')
           "
           @update:model-value="markEdited"
         />
@@ -240,21 +286,39 @@ function register() {
         <Textarea
           id="req-acceptance"
           v-model="form.acceptance"
-          rows="4"
+          rows="5"
           :placeholder="t('requirements.criteriaHint')"
         />
       </div>
     </template>
     <template #properties="{ error }">
       <div class="grid grid-cols-2 gap-3">
-        <div class="col-span-2 space-y-1">
-          <Label for="reg-version">{{ t('requirements.version') }}</Label>
-          <Select id="reg-version" v-model="form.version">
-            <option value="">{{ t('requirements.pool') }}</option>
-            <option v-for="item in versions" :key="item.id" :value="item.code">
-              {{ item.code }}
-            </option>
-          </Select>
+        <RequirementSchedule
+          id="reg-version"
+          v-model="form.version"
+          class="col-span-2"
+          :versions="versions"
+        />
+        <div
+          v-if="passed"
+          data-testid="join-choice"
+          class="col-span-2 space-y-2 rounded-md border border-line bg-white p-3 text-sm"
+        >
+          <p>
+            {{
+              manager
+                ? t('requirements.passed', { version: form.version })
+                : t('requirements.quickManager')
+            }}
+          </p>
+          <label v-if="manager" class="flex items-center gap-2">
+            <input v-model="form.append" type="checkbox" value="change" />
+            {{ t('scope.change') }}
+          </label>
+          <template v-if="form.append && manager">
+            <Label for="join-reason">{{ t('scope.reason') }}</Label>
+            <Textarea id="join-reason" v-model="form.reason" rows="2" required />
+          </template>
         </div>
         <div class="space-y-1">
           <Label for="req-priority">{{ t('priority.label') }}</Label>
@@ -267,7 +331,7 @@ function register() {
         <div class="space-y-1">
           <Label for="req-owner">{{ t('requirement.owner') }}</Label>
           <Select id="req-owner" v-model="form.ownerId">
-            <option value="">{{ t('states.notSet') }}</option>
+            <option value="">{{ t('requirement.unassigned') }}</option>
             <option v-for="member in humans" :key="member.id" :value="member.userId">
               {{ member.name }}
             </option>
@@ -277,55 +341,20 @@ function register() {
           </button>
         </div>
       </div>
-      <fieldset
-        v-if="passed"
-        data-testid="join-choice"
-        class="space-y-2 rounded-md bg-canvas p-3 text-sm"
-      >
-        <legend class="sr-only">{{ t('scope.join') }}</legend>
-        <p class="font-medium">{{ t('requirements.passed', { version: form.version }) }}</p>
-        <label v-if="manager" class="flex items-center gap-2"
-          ><input v-model="form.join" type="radio" name="join-mode" value="change" />{{
-            t('scope.change')
-          }}</label
-        >
-        <label class="flex items-center gap-2"
-          ><input v-model="form.join" type="radio" name="join-mode" value="new" />{{
-            t('scope.fresh')
-          }}</label
-        >
-        <template v-if="form.join === 'change' && manager">
-          <Label for="join-reason">{{ t('scope.reason') }}</Label>
-          <Textarea id="join-reason" v-model="form.reason" rows="2" required />
-        </template>
-        <template v-if="form.join === 'new'">
-          <Label for="fresh-place">{{ t('scope.place') }}</Label>
-          <Select id="fresh-place" v-model="form.place" required>
-            <option value="">{{ t('scope.choose') }}</option>
-            <option value="pool">{{ t('scope.pool') }}</option>
-            <option v-for="v in fresh" :key="v.id" :value="v.code">{{ v.code }}</option>
-          </Select>
-        </template>
-      </fieldset>
-      <div class="grid gap-3">
-        <div class="space-y-1">
-          <Label for="req-source">{{ t('requirement.source') }}</Label>
-          <Select id="req-source" v-model="form.source">
-            <option value="">{{ t('states.notSet') }}</option>
-            <option v-for="source in sources" :key="source" :value="source">
-              {{ t(`requirement.source${source[0]?.toUpperCase()}${source.slice(1)}`) }}
-            </option>
-          </Select>
-        </div>
-        <div class="space-y-1">
-          <Label for="req-raised">{{ t('requirement.raisedBy') }}</Label>
-          <Input
-            id="req-raised"
-            v-model="form.raisedBy"
-            :placeholder="t('requirements.raisedHint')"
-          />
-        </div>
-      </div>
+      <details class="space-y-2">
+        <summary class="cursor-pointer text-sm font-medium text-primary">
+          {{ t('requirements.team') }}
+        </summary>
+        <TeamFields v-model="team" :people="humans" />
+      </details>
+      <RequirementFields
+        v-model:module-id="form.moduleId"
+        v-model:due-on="form.dueOn"
+        v-model:source="form.source"
+        v-model:raised-by="requester"
+        :project="project"
+        :humans="humans"
+      />
       <details
         :open="!!form.docPath || form.points !== '' || !!fieldMessage(t, error, 'body.docPath')"
         class="group text-sm"

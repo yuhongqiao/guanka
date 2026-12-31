@@ -5,6 +5,32 @@ import (
 	"testing"
 )
 
+func TestRequirementCreationOrder(t *testing.T) {
+	items := []Requirement{
+		{Code: "REQ-2", CreatedAt: "2026-01-02T10:01:00Z"},
+		{Code: "REQ-11", CreatedAt: "2026-01-02T10:00:00Z"},
+		{Code: "REQ-10", CreatedAt: "2026-01-02T10:01:00Z"},
+	}
+	for _, tc := range []struct{ key, order, want string }{
+		{"created", "", "REQ-10 REQ-2 REQ-11"},
+		{"created", "desc", "REQ-10 REQ-2 REQ-11"},
+		{"created", "asc", "REQ-11 REQ-2 REQ-10"},
+		{"", "", "REQ-2 REQ-11 REQ-10"},
+	} {
+		got, err := orderRequirements(items, tc.key, tc.order)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var codes []string
+		for _, item := range got {
+			codes = append(codes, item.Code)
+		}
+		if strings.Join(codes, " ") != tc.want {
+			t.Errorf("%s %s: %v, want %s", tc.key, tc.order, codes, tc.want)
+		}
+	}
+}
+
 func TestOrderTasksAndRequirementsByNumber(t *testing.T) {
 	tasks := []Task{
 		{Ref: "REQ-001/T10", Code: "T10", Requirement: "REQ-001", Status: "cancelled"},

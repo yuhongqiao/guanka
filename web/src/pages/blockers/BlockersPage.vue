@@ -2,11 +2,12 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api, call, postKeepalive } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import ListPage from '@/components/templates/ListPage.vue'
@@ -17,39 +18,20 @@ import Label from '@/components/ui/label.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { plainError } from '@/lib/errors'
-import { listOffset, pagerState } from '@/lib/list-query'
 import { projectWritable } from '@/lib/phases'
 import { defer, succeeded } from '@/lib/toast'
 
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const project = computed(() => String(route.params.project))
-const pageSize = 20
 const formError = ref('')
 const view = computed(() => (route.query.view === 'decisions' ? 'decisions' : 'blockers'))
 const q = computed(() => (typeof route.query.q === 'string' ? route.query.q : ''))
-const offset = computed(() => listOffset(route.query.offset))
+const { offset, pageSize, setOffset, setQuery } = useListPaging()
 const searchLabel = computed(() =>
   view.value === 'decisions' ? t('blockers.searchDecisions') : t('blockers.searchBlockers'),
 )
 
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(next: number) {
-  setQuery({ offset: next > 0 ? String(next) : undefined }, false)
-}
 const reporting = ref(false)
 const deciding = ref(false)
 const blockerViews = computed(() => [
@@ -83,14 +65,21 @@ const blockers = useQuery({
     ),
 })
 const decisions = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'decisions', q.value, offset.value]),
+  queryKey: computed(() => [
+    'projects',
+    project.value,
+    'decisions',
+    q.value,
+    offset.value,
+    pageSize.value,
+  ]),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/decisions', {
         params: {
           path: { project: project.value },
           query: {
-            limit: String(pageSize),
+            limit: String(pageSize.value),
             offset: offset.value ? String(offset.value) : undefined,
             q: q.value || undefined,
           },
@@ -111,7 +100,6 @@ const blockerItems = computed(() => {
   })
 })
 const pending = computed(() => blockers.isPending.value || decisions.isPending.value)
-const pager = computed(() => pagerState(offset.value, decisions.data.value?.total, pageSize))
 const loadError = computed(() => blockers.error.value ?? decisions.error.value)
 
 async function report() {
@@ -283,14 +271,13 @@ async function addDecision() {
         </ul>
       </div>
     </AsyncState>
-    <template v-if="view === 'decisions' && pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="decisions.data.value?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      v-if="view === 'decisions'"
+      :offset="offset"
+      :total="decisions.data.value?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
     <Sheet :open="reporting" :title="t('blockers.report')" @close="reporting = false">
       <form id="report-blocker" class="space-y-2" @submit.prevent="report">
         <p v-if="formError" role="alert">{{ formError }}</p>

@@ -38,72 +38,90 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 		{RoleManager, ActionView, ""},
 		{RoleDeveloper, ActionView, ""},
 		{RoleTester, ActionView, ""},
+		{RoleProduct, ActionView, ""},
 		{RoleBusiness, ActionView, ""},
 		{RoleGuest, ActionView, ""},
 
+		{RoleManager, ActionRequirement, ""},
+		{RoleDeveloper, ActionRequirement, ""},
+		{RoleTester, ActionRequirement, ""},
+		{RoleProduct, ActionRequirement, ""},
+		{RoleBusiness, ActionRequirement, CodeForbidden},
+		{RoleGuest, ActionRequirement, CodeForbidden},
 		{RoleManager, ActionPlan, ""},
 		{RoleDeveloper, ActionPlan, ""},
 		{RoleTester, ActionPlan, ""},
+		{RoleProduct, ActionPlan, CodeForbidden},
 		{RoleBusiness, ActionPlan, CodeForbidden},
 		{RoleGuest, ActionPlan, CodeForbidden},
 
 		{RoleManager, ActionWorkTask, ""},
 		{RoleDeveloper, ActionWorkTask, ""},
 		{RoleTester, ActionWorkTask, ""},
+		{RoleProduct, ActionWorkTask, CodeForbidden},
 		{RoleBusiness, ActionWorkTask, CodeForbidden},
 		{RoleGuest, ActionWorkTask, CodeForbidden},
 
 		{RoleManager, ActionSetPhase, ""},
 		{RoleDeveloper, ActionSetPhase, ""},
 		{RoleTester, ActionSetPhase, ""},
+		{RoleProduct, ActionSetPhase, CodeForbidden},
 		{RoleBusiness, ActionSetPhase, CodeForbidden},
 		{RoleGuest, ActionSetPhase, CodeForbidden},
 
 		{RoleManager, ActionSkipOrForce, ""},
 		{RoleDeveloper, ActionSkipOrForce, CodeForbidden},
 		{RoleTester, ActionSkipOrForce, CodeForbidden},
+		{RoleProduct, ActionSkipOrForce, CodeForbidden},
 		{RoleBusiness, ActionSkipOrForce, CodeForbidden},
 		{RoleGuest, ActionSkipOrForce, CodeForbidden},
 
 		{RoleManager, ActionRequestReview, ""},
 		{RoleDeveloper, ActionRequestReview, ""},
 		{RoleTester, ActionRequestReview, ""},
+		{RoleProduct, ActionRequestReview, CodeForbidden},
 		{RoleBusiness, ActionRequestReview, CodeForbidden},
 		{RoleGuest, ActionRequestReview, CodeForbidden},
 
 		{RoleManager, ActionApprove, CodeNotAnApprover},
 		{RoleDeveloper, ActionApprove, CodeNotAnApprover},
 		{RoleTester, ActionApprove, CodeNotAnApprover},
+		{RoleProduct, ActionApprove, CodeNotAnApprover},
 		{RoleBusiness, ActionApprove, CodeNotAnApprover},
 		{RoleGuest, ActionApprove, CodeForbidden},
 
 		{RoleManager, ActionComment, ""},
 		{RoleDeveloper, ActionComment, ""},
 		{RoleTester, ActionComment, ""},
+		{RoleProduct, ActionComment, ""},
 		{RoleBusiness, ActionComment, ""},
 		{RoleGuest, ActionComment, CodeForbidden},
 
 		{RoleManager, ActionEditDoc, ""},
 		{RoleDeveloper, ActionEditDoc, ""},
 		{RoleTester, ActionEditDoc, ""},
+		{RoleProduct, ActionEditDoc, ""},
 		{RoleBusiness, ActionEditDoc, ""},
 		{RoleGuest, ActionEditDoc, CodeForbidden},
 
 		{RoleManager, ActionReportBug, ""},
 		{RoleDeveloper, ActionReportBug, ""},
 		{RoleTester, ActionReportBug, ""},
+		{RoleProduct, ActionReportBug, ""},
 		{RoleBusiness, ActionReportBug, ""},
 		{RoleGuest, ActionReportBug, CodeForbidden},
 
 		{RoleManager, ActionCloseBug, ""},
 		{RoleDeveloper, ActionCloseBug, CodeForbidden},
 		{RoleTester, ActionCloseBug, ""},
+		{RoleProduct, ActionCloseBug, CodeForbidden},
 		{RoleBusiness, ActionCloseBug, CodeForbidden},
 		{RoleGuest, ActionCloseBug, CodeForbidden},
 
 		{RoleManager, ActionManage, ""},
 		{RoleDeveloper, ActionManage, CodeForbidden},
 		{RoleTester, ActionManage, CodeForbidden},
+		{RoleProduct, ActionManage, CodeForbidden},
 		{RoleBusiness, ActionManage, CodeForbidden},
 		{RoleGuest, ActionManage, CodeForbidden},
 	}
@@ -132,11 +150,12 @@ func TestPermissionMatrixEveryHumanCell(t *testing.T) {
 
 func TestAgentNeedsBothItsRoleAndTheAgentColumn(t *testing.T) {
 	// The agent column of §8: an agent never skips, forces, approves or manages.
-	agentColumn := []Action{ActionView, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc, ActionReportBug}
+	agentColumn := []Action{ActionView, ActionRequirement, ActionPlan, ActionWorkTask, ActionSetPhase, ActionRequestReview, ActionComment, ActionEditDoc, ActionReportBug}
 	allowed := map[Role][]Action{
 		RoleManager:   agentColumn,
 		RoleDeveloper: agentColumn,
 		RoleTester:    agentColumn,
+		RoleProduct:   {ActionView, ActionRequirement, ActionComment, ActionEditDoc, ActionReportBug},
 		RoleBusiness:  {ActionView, ActionComment, ActionEditDoc, ActionReportBug},
 		RoleGuest:     {ActionView},
 	}
@@ -208,20 +227,20 @@ func TestSchedulePermissions(t *testing.T) {
 			name: "edit",
 			fn:   CanEditSchedule,
 			humans: map[Role]RuleCode{
-				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			agents: map[Role]RuleCode{
-				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 		},
 		{
 			name: "reach",
 			fn:   CanReachMilestone,
 			humans: map[Role]RuleCode{
-				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: "", RoleDeveloper: "", RoleTester: "", RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			agents: map[Role]RuleCode{
-				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			message: "only a person can mark a milestone reached",
 		},
@@ -229,10 +248,10 @@ func TestSchedulePermissions(t *testing.T) {
 			name: "unreach",
 			fn:   CanUnreachMilestone,
 			humans: map[Role]RuleCode{
-				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			agents: map[Role]RuleCode{
-				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			message: "only a person can undo a reached milestone",
 		},
@@ -240,10 +259,10 @@ func TestSchedulePermissions(t *testing.T) {
 			name: "delete milestone",
 			fn:   CanDeleteMilestone,
 			humans: map[Role]RuleCode{
-				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			agents: map[Role]RuleCode{
-				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			message: "only a person can delete a milestone",
 		},
@@ -251,10 +270,10 @@ func TestSchedulePermissions(t *testing.T) {
 			name: "delete line",
 			fn:   CanDeleteLine,
 			humans: map[Role]RuleCode{
-				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: "", RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			agents: map[Role]RuleCode{
-				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
+				RoleManager: CodeForbidden, RoleDeveloper: CodeForbidden, RoleTester: CodeForbidden, RoleProduct: CodeForbidden, RoleBusiness: CodeForbidden, RoleGuest: CodeForbidden,
 			},
 			message: "only a person can delete a line",
 		},

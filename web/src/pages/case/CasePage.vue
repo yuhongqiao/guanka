@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import RetestBadges from '@/components/RetestBadges.vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -147,6 +148,13 @@ async function save() {
     >
       <template #title>
         <h1 class="text-xl font-semibold">{{ item.code }} {{ item.title }}</h1>
+        <RetestBadges class="mt-2" :project="project" :retest="item.retest" />
+        <p
+          v-if="item.retest?.change || item.retest?.regression?.length"
+          class="mt-1 text-xs text-muted"
+        >
+          {{ t('cases.advice') }}
+        </p>
       </template>
       <template #actions>
         <Button v-if="canEdit" @click="openEdit">{{ t('case.edit') }}</Button>

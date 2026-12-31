@@ -257,7 +257,7 @@ async function remove() {
             <RouterLink class="underline" :to="`/org/users/${person.id}`">{{
               person.name
             }}</RouterLink>
-            {{ person.email }}
+            {{ person.username || person.email }}
           </li>
         </ul>
       </form>

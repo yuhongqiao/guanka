@@ -232,6 +232,7 @@ function saveSignup() {
     )
     const current = loaded.data.value
     if (current) client.setQueryData(['admin-settings'], { ...current, signup: saved })
+    await client.invalidateQueries({ queryKey: ['auth-options'] })
   })
 }
 </script>

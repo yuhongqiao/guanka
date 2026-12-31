@@ -103,7 +103,7 @@ func registerEnvironments(api huma.API, deps Deps) {
 			value, err := svc.RecordDeployment(ctx, who, in.Project, app.DeploymentInput{
 				EnvironmentID: environmentID, Version: in.Body.Version, Commit: in.Body.Commit,
 				Result: in.Body.Result, Note: in.Body.Note, DeployedAt: in.Body.DeployedAt,
-				Requirements: in.Body.Requirements,
+				Requirements: in.Body.Requirements, Bugs: in.Body.Bugs,
 			})
 			return result(ctx, value, err)
 		})
@@ -240,13 +240,14 @@ type deploymentListQuery struct {
 }
 
 type deploymentBody struct {
-	EnvironmentID string   `json:"environmentId"`
-	Version       string   `json:"version,omitempty" doc:"Version code. Empty records a release with no version. A closed version is still accepted."`
-	Commit        string   `json:"commit" doc:"Commit id or package name."`
-	Result        string   `json:"result" doc:"success, failed, or rolled_back."`
-	Note          string   `json:"note,omitempty"`
-	DeployedAt    string   `json:"deployedAt,omitempty" doc:"When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now."`
-	Requirements  []string `json:"requirements,omitempty" doc:"Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none."`
+	EnvironmentID string          `json:"environmentId"`
+	Version       string          `json:"version,omitempty" doc:"Version code. Empty records a release with no version. A closed version is still accepted."`
+	Commit        string          `json:"commit,omitempty" doc:"Commit or package. Optional for bug-only records."`
+	Bugs          []app.BugChange `json:"bugs,omitempty" minItems:"1" maxItems:"100" doc:"Fixed bugs with current row versions. Without explicit requirements, records fixes only and leaves the live build unchanged."`
+	Result        string          `json:"result" doc:"success, failed, or rolled_back."`
+	Note          string          `json:"note,omitempty"`
+	DeployedAt    string          `json:"deployedAt,omitempty" doc:"When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now."`
+	Requirements  []string        `json:"requirements,omitempty" doc:"Requirement codes. Omit with bugs to record only those fixes. Omit without bugs to include testing-passed requirements on production or development-passed requirements otherwise. An empty list includes none."`
 }
 
 type credentialListQuery struct {

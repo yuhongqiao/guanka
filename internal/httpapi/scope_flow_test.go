@@ -56,11 +56,11 @@ func TestScopeChangeFlow(t *testing.T) {
 		t.Fatalf("board row %+v", row)
 	}
 	history := string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/plan-changes", ""))
-	if !strings.Contains(history, `"kind":"scope"`) || !strings.Contains(history, `"action":"add"`) || !strings.Contains(history, "REQ-002") || !strings.Contains(history, "客户临时要退货") || !strings.Contains(history, `"fromKind":"new"`) || strings.Contains(history, "需求池") || strings.Contains(history, `"fromVersion"`) {
+	if !strings.Contains(history, `"kind":"scope"`) || !strings.Contains(history, `"action":"add"`) || !strings.Contains(history, "REQ-002") || !strings.Contains(history, "客户临时要退货") || !strings.Contains(history, `"fromKind":"new"`) || strings.Contains(history, "待排期") || strings.Contains(history, `"fromVersion"`) {
 		t.Fatalf("plan change %s", history)
 	}
 	decisions := string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/decisions", ""))
-	if !strings.Contains(decisions, "范围变更：加入 REQ-002") || !strings.Contains(decisions, "需求池 → v1.0") {
+	if !strings.Contains(decisions, "范围变更：加入 REQ-002") || !strings.Contains(decisions, "待排期 → v1.0") {
 		t.Fatalf("decision %s", decisions)
 	}
 	beforeAgent := strings.Count(decisions, "范围变更：")
@@ -103,7 +103,7 @@ func TestScopeChangeFlow(t *testing.T) {
 		t.Fatalf("moved out %+v", moved)
 	}
 	decisions = string(callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/decisions", ""))
-	if !strings.Contains(decisions, "范围变更：移出 REQ-002") || !strings.Contains(decisions, "v1.0 → 需求池") {
+	if !strings.Contains(decisions, "范围变更：移出 REQ-002") || !strings.Contains(decisions, "v1.0 → 待排期") {
 		t.Fatalf("remove decision %s", decisions)
 	}
 
@@ -117,7 +117,7 @@ func TestScopeChangeFlow(t *testing.T) {
 	if list.BaselineLine != "需求说明 — · 原型 — · 开发方案 — · 测试方案 —" {
 		t.Fatalf("baseline line %q", list.BaselineLine)
 	}
-	if len(list.Removed) != 1 || list.Removed[0].Code != "REQ-002" || list.Removed[0].To != "需求池" || list.Removed[0].Reason != "这版不做了" {
+	if len(list.Removed) != 1 || list.Removed[0].Code != "REQ-002" || list.Removed[0].To != "待排期" || list.Removed[0].Reason != "这版不做了" {
 		t.Fatalf("removed %+v", list.Removed)
 	}
 	if len(list.Leftovers.Removed) != 1 || list.Leftovers.Removed[0].Code != "REQ-002" || len(list.Leftovers.Bugs) != 1 || list.Leftovers.Bugs[0].Name != "小票重叠" || len(list.Leftovers.Dependencies) != 1 || list.Leftovers.Dependencies[0].Name != "收款接口" {
@@ -130,7 +130,7 @@ func TestScopeChangeFlow(t *testing.T) {
 	}
 	html := serve(handler, apiJSON(http.MethodGet, "/api/projects/shop/versions/v1.0/delivery?format=html", "", admin))
 	page := html.Body.String()
-	for _, want := range []string{"本版本移出的需求", "REQ-002", "这版不做了", "需求池", "遗留", "小票重叠", "收款接口", "乙方签字", "甲方签字", "需求说明 — · 原型 — · 开发方案 — · 测试方案 —"} {
+	for _, want := range []string{"本版本移出的需求", "REQ-002", "这版不做了", "待排期", "遗留", "小票重叠", "收款接口", "乙方签字", "甲方签字", "需求说明 — · 原型 — · 开发方案 — · 测试方案 —"} {
 		if !strings.Contains(page, want) {
 			t.Fatalf("html missing %s", want)
 		}
@@ -304,7 +304,7 @@ func TestPlanChangeFromPool(t *testing.T) {
 	}
 
 	raw := callOK(t, handler, admin, http.MethodGet, "/api/projects/shop/versions/v1.0/plan-changes", "")
-	if strings.Contains(string(raw), "需求池") || strings.Contains(string(raw), `"fromVersion"`) {
+	if strings.Contains(string(raw), "待排期") || strings.Contains(string(raw), `"fromVersion"`) {
 		t.Fatalf("plan change used a Chinese source: %s", raw)
 	}
 	var history struct {

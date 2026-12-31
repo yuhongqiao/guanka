@@ -60,7 +60,7 @@ describe('shell', () => {
     expect(wrapper.text()).not.toContain('接入')
     expect(wrapper.text()).not.toContain('组织')
     expect(wrapper.find('a[href="/notifications"]').exists()).toBe(false)
-    expect(wrapper.find('[aria-label="通知"]').exists()).toBe(false)
+    await vi.waitFor(() => expect(wrapper.find('[aria-label="通知"]').exists()).toBe(true))
 
     await wrapper.get('[data-testid="lookup"]').setValue('nope')
     await wrapper.get('form').trigger('submit')
@@ -186,7 +186,7 @@ describe('shell', () => {
     const wrapper = await mountApp('/my')
     await vi.waitFor(() => expect(wrapper.text()).toContain('Ada'))
     const menus = wrapper.findAll('header summary')
-    expect(menus).toHaveLength(3)
+    expect(menus).toHaveLength(4)
     for (const menu of menus) expect(menu.attributes('role')).toBe('button')
     expect(wrapper.get('[data-testid="project-switch"]').attributes('role')).toBe('button')
     expect(wrapper.get('header summary[aria-label="帮助"]').attributes('role')).toBe('button')

@@ -157,7 +157,17 @@ describe('departments page', () => {
         return json({ ...parent, name: '市场' })
       }
       if (method === 'PATCH') return json({ ...parent, name: '平台' })
-      if (method === 'DELETE') return new Response(null, { status: 204 })
+      if (method === 'DELETE') {
+        if (seen.filter((call) => call.method === 'DELETE').length === 1) {
+          return json(
+            {
+              error: { code: 'DEPARTMENT_IN_USE', message: 'a project still uses this department' },
+            },
+            409,
+          )
+        }
+        return new Response(null, { status: 204 })
+      }
       if (url.pathname === '/api/departments') return json({ items: [parent] })
       return json({ items: [], total: 0 })
     })
@@ -209,7 +219,13 @@ describe('departments page', () => {
     await remove!.trigger('click')
     await confirmButton('confirm-action').trigger('click')
     await flushPromises()
-    expect(seen.some((call) => call.method === 'DELETE' && call.url.includes(parent.id))).toBe(true)
+    expect(wrapper.get('[role="alert"]').text()).toContain('仍有项目关联此部门')
+    await remove!.trigger('click')
+    await confirmButton('confirm-action').trigger('click')
+    await flushPromises()
+    expect(
+      seen.filter((call) => call.method === 'DELETE' && call.url.includes(parent.id)),
+    ).toHaveLength(2)
     wrapper.unmount()
   })
 })

@@ -58,9 +58,9 @@ describe('login page', () => {
     await failed.get('#password').setValue('wrong-password')
     await failed.get('form').trigger('submit')
     await flushPromises()
-    await vi.waitFor(() => expect(failed.text()).toContain('邮箱或密码不正确'))
+    await vi.waitFor(() => expect(failed.text()).toContain('登录名、邮箱或密码不正确'))
     const html = failed.html()
-    expect(html.indexOf('邮箱或密码不正确')).toBeLessThan(html.indexOf('id="email"'))
+    expect(html.indexOf('登录名、邮箱或密码不正确')).toBeLessThan(html.indexOf('id="email"'))
     failed.unmount()
 
     vi.stubGlobal(

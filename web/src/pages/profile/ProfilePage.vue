@@ -150,6 +150,10 @@ async function changePassword() {
         <p v-if="nameReason" id="profile-name-error" class="mt-1 text-sm text-danger">
           {{ nameReason }}
         </p>
+        <template v-if="profile.data.value?.username">
+          <Label for="profile-username">{{ t('account.username') }}</Label>
+          <Input id="profile-username" :model-value="profile.data.value.username" disabled />
+        </template>
         <Label for="profile-email">{{ t('profile.email') }}</Label>
         <Input
           id="profile-email"
@@ -168,7 +172,7 @@ async function changePassword() {
         <Input id="profile-job" v-model="jobTitle" name="job" />
         <Label for="profile-phone">{{ t('profile.phone') }}</Label>
         <Input id="profile-phone" v-model="phone" name="phone" />
-        <label class="flex items-center gap-2 text-sm">
+        <label v-if="profile.data.value?.email" class="flex items-center gap-2 text-sm">
           <input v-model="emailNotify" type="checkbox" />
           {{ t('profile.mail') }}
         </label>

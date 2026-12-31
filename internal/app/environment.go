@@ -97,6 +97,18 @@ func (s *Service) ListEnvironments(ctx context.Context, actor Actor, project str
 	return out, err
 }
 
+func (m membership) manageEnvironment() error {
+	if err := m.manageOrDelegated(m.AgentGrants.EditEnvironments); err != nil {
+		return err
+	}
+	if !m.Agent {
+		if v := domain.CanManageEnvironment(m.Role, m.Agent); v != nil {
+			return v
+		}
+	}
+	return nil
+}
+
 // CreateEnvironment adds an environment. The name is unique in the project.
 func (s *Service) CreateEnvironment(ctx context.Context, actor Actor, project string, in EnvironmentInput) (Environment, error) {
 	draft, err := cleanEnvironment(in.Name, in.Purpose, in.URL, in.Note)
@@ -105,15 +117,12 @@ func (s *Service) CreateEnvironment(ctx context.Context, actor Actor, project st
 	}
 	var out Environment
 	err = s.tx(ctx, map[string]string{"environment_name_unique": "body.name"}, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionManage, false); err != nil {
+		if err := m.manageEnvironment(); err != nil {
 			return err
-		}
-		if v := domain.CanManageEnvironment(m.Role, m.Agent); v != nil {
-			return v
 		}
 		owner := nilID(in.OwnerID)
 		if err := s.ownerInProject(ctx, q, m.Project.ID, owner); err != nil {
@@ -144,15 +153,12 @@ func (s *Service) UpdateEnvironment(ctx context.Context, actor Actor, project st
 	}
 	var out Environment
 	err := s.tx(ctx, map[string]string{"environment_name_unique": "body.name"}, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionManage, false); err != nil {
+		if err := m.manageEnvironment(); err != nil {
 			return err
-		}
-		if v := domain.CanManageEnvironment(m.Role, m.Agent); v != nil {
-			return v
 		}
 		row, err := q.LockEnvironment(ctx, storedb.LockEnvironmentParams{ID: id, ProjectID: m.Project.ID})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -280,8 +286,11 @@ func environmentFrom(id uuid.UUID, name, purpose, url, note, versionCode, commit
 
 func environmentActions(m membership) []string {
 	actions := []string{}
-	if m.can(domain.ActionManage, false) == nil && domain.CanManageEnvironment(m.Role, m.Agent) == nil {
-		actions = append(actions, "edit", "credential")
+	if m.manageEnvironment() == nil {
+		actions = append(actions, "edit")
+		if !m.Agent {
+			actions = append(actions, "credential")
+		}
 	}
 	if m.can(domain.ActionWorkTask, false) == nil && domain.CanRecordDeployment(m.Role, m.Agent) == nil {
 		actions = append(actions, "deploy")

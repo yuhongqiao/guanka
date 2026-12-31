@@ -12,17 +12,6 @@ import (
 	"github.com/google/uuid"
 )
 
-const countChildDepartments = `-- name: CountChildDepartments :one
-SELECT count(*)::bigint FROM department WHERE parent_id = $1
-`
-
-func (q *Queries) CountChildDepartments(ctx context.Context, parentID *uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countChildDepartments, parentID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countCompanyActivity = `-- name: CountCompanyActivity :one
 SELECT count(*)::bigint
 FROM activity a
@@ -55,23 +44,13 @@ func (q *Queries) CountCompanyActivity(ctx context.Context, arg CountCompanyActi
 	return column_1, err
 }
 
-const countDepartmentUsers = `-- name: CountDepartmentUsers :one
-SELECT count(*)::bigint FROM "user" WHERE department_id = $1
-`
-
-func (q *Queries) CountDepartmentUsers(ctx context.Context, departmentID *uuid.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countDepartmentUsers, departmentID)
-	var column_1 int64
-	err := row.Scan(&column_1)
-	return column_1, err
-}
-
 const countSearchUsers = `-- name: CountSearchUsers :one
 SELECT count(*)::bigint
 FROM "user" u
 WHERE (
         $1::text = ''
         OR strpos(lower(u.name), lower($1)) > 0
+        OR strpos(u.username, lower($1)) > 0
         OR strpos(lower(u.email), lower($1)) > 0
     )
     AND ($2::uuid IS NULL OR u.department_id = $2)
@@ -120,6 +99,25 @@ DELETE FROM department WHERE id = $1
 func (q *Queries) DeleteDepartment(ctx context.Context, id uuid.UUID) error {
 	_, err := q.db.Exec(ctx, deleteDepartment, id)
 	return err
+}
+
+const departmentReferences = `-- name: DepartmentReferences :one
+SELECT EXISTS (SELECT 1 FROM "user" u WHERE u.department_id = $1) AS has_users,
+       EXISTS (SELECT 1 FROM department d WHERE d.parent_id = $1) AS has_children,
+       EXISTS (SELECT 1 FROM project p WHERE p.department_id = $1) AS has_projects
+`
+
+type DepartmentReferencesRow struct {
+	HasUsers    bool
+	HasChildren bool
+	HasProjects bool
+}
+
+func (q *Queries) DepartmentReferences(ctx context.Context, departmentID *uuid.UUID) (DepartmentReferencesRow, error) {
+	row := q.db.QueryRow(ctx, departmentReferences, departmentID)
+	var i DepartmentReferencesRow
+	err := row.Scan(&i.HasUsers, &i.HasChildren, &i.HasProjects)
+	return i, err
 }
 
 const getDepartment = `-- name: GetDepartment :one
@@ -176,8 +174,8 @@ func (q *Queries) InsertDepartment(ctx context.Context, arg InsertDepartmentPara
 
 const insertOrgUser = `-- name: InsertOrgUser :one
 INSERT INTO "user" (
-    email, name, password_hash, is_admin, department_id, job_title, phone, global_role, must_change_password
-) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+    email, name, password_hash, is_admin, department_id, job_title, phone, global_role, must_change_password, username, email_notify
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $1 <> '')
 RETURNING id
 `
 
@@ -191,6 +189,7 @@ type InsertOrgUserParams struct {
 	Phone              string
 	GlobalRole         string
 	MustChangePassword bool
+	Username           string
 }
 
 func (q *Queries) InsertOrgUser(ctx context.Context, arg InsertOrgUserParams) (uuid.UUID, error) {
@@ -204,6 +203,7 @@ func (q *Queries) InsertOrgUser(ctx context.Context, arg InsertOrgUserParams) (u
 		arg.Phone,
 		arg.GlobalRole,
 		arg.MustChangePassword,
+		arg.Username,
 	)
 	var id uuid.UUID
 	err := row.Scan(&id)
@@ -315,7 +315,7 @@ func (q *Queries) ListCompanyActivity(ctx context.Context, arg ListCompanyActivi
 }
 
 const listDepartmentMembers = `-- name: ListDepartmentMembers :many
-SELECT id, name, email, job_title, global_role, status
+SELECT id, name, username, email, job_title, global_role, status
 FROM "user"
 WHERE department_id = $1
 ORDER BY name, id
@@ -324,6 +324,7 @@ ORDER BY name, id
 type ListDepartmentMembersRow struct {
 	ID         uuid.UUID
 	Name       string
+	Username   string
 	Email      string
 	JobTitle   string
 	GlobalRole string
@@ -342,6 +343,7 @@ func (q *Queries) ListDepartmentMembers(ctx context.Context, departmentID *uuid.
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
+			&i.Username,
 			&i.Email,
 			&i.JobTitle,
 			&i.GlobalRole,
@@ -479,9 +481,28 @@ func (q *Queries) ListUserMemberships(ctx context.Context, userID *uuid.UUID) ([
 	return items, nil
 }
 
+const lockDepartment = `-- name: LockDepartment :one
+SELECT id, name, parent_id, leader_id, sort_order, created_at, updated_at FROM department WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockDepartment(ctx context.Context, id uuid.UUID) (Department, error) {
+	row := q.db.QueryRow(ctx, lockDepartment, id)
+	var i Department
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.ParentID,
+		&i.LeaderID,
+		&i.SortOrder,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const searchUsers = `-- name: SearchUsers :many
 SELECT
-    u.id, u.email, u.name, u.is_admin, u.status, u.created_at, u.updated_at,
+    u.id, u.email, u.username, u.name, u.is_admin, u.status, u.created_at, u.updated_at,
     u.department_id, u.job_title, u.phone, u.global_role, u.failed_logins,
     u.locked_until, u.last_login_at, u.must_change_password, u.email_notify,
     coalesce(d.name, '')::text AS department_name
@@ -490,6 +511,7 @@ LEFT JOIN department d ON d.id = u.department_id
 WHERE (
         $1::text = ''
         OR strpos(lower(u.name), lower($1)) > 0
+        OR strpos(u.username, lower($1)) > 0
         OR strpos(lower(u.email), lower($1)) > 0
     )
     AND ($2::uuid IS NULL OR u.department_id = $2)
@@ -525,6 +547,7 @@ type SearchUsersParams struct {
 type SearchUsersRow struct {
 	ID                 uuid.UUID
 	Email              string
+	Username           string
 	Name               string
 	IsAdmin            bool
 	Status             string
@@ -562,6 +585,7 @@ func (q *Queries) SearchUsers(ctx context.Context, arg SearchUsersParams) ([]Sea
 		if err := rows.Scan(
 			&i.ID,
 			&i.Email,
+			&i.Username,
 			&i.Name,
 			&i.IsAdmin,
 			&i.Status,

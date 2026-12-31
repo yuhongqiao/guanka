@@ -365,17 +365,17 @@ func TestRegisterSignsInAnOrdinaryUser(t *testing.T) {
 	svc := newTestService(t)
 	svc.SetSignupFromEnv(true)
 	ctx := context.Background()
-	if _, err := svc.Register(ctx, "", "not-an-email", "short", "10.2.0.1"); !errors.As(err, new(*ValidationError)) {
+	if _, err := svc.Register(ctx, RegistrationInput{Name: "", Email: "not-an-email", Password: "short"}, "10.2.0.1"); !errors.As(err, new(*ValidationError)) {
 		t.Fatalf("invalid register: %v", err)
 	}
-	created, err := svc.Register(ctx, "林夏", "lin@example.com", "correct-horse-9", "10.2.0.2")
+	created, err := svc.Register(ctx, RegistrationInput{Name: "林夏", Email: "lin@example.com", Password: "correct-horse-9"}, "10.2.0.2")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if created.Token == "" || created.User.IsAdmin || created.User.MustChangePassword || created.User.GlobalRole != "user" || created.User.Name != "林夏" {
 		t.Fatalf("user = %+v token empty = %v", created.User, created.Token == "")
 	}
-	if _, err := svc.Register(ctx, "另一个", "Lin@example.com", "correct-horse-9", "10.2.0.3"); !errors.As(err, new(*AlreadyExistsError)) {
+	if _, err := svc.Register(ctx, RegistrationInput{Name: "另一个", Email: "Lin@example.com", Password: "correct-horse-9"}, "10.2.0.3"); !errors.As(err, new(*AlreadyExistsError)) {
 		t.Fatalf("duplicate = %v", err)
 	}
 	if _, err := svc.Login(ctx, "lin@example.com", "correct-horse-9", "10.2.0.4"); err != nil {

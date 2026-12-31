@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"net/url"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -109,6 +111,9 @@ func (s *Service) ReportBlocker(ctx context.Context, actor Actor, project string
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: "blocker.reported", ObjectType: "blocker", ObjectID: &row.ID, Label: in.Summary,
 		}); err != nil {
+			return err
+		}
+		if err := s.deliver(ctx, q, actor, m.Project.ID, "blocker.reported", row.Summary, "blockers?q="+url.QueryEscape(row.Summary), audience{managers: true}); err != nil {
 			return err
 		}
 		out = Blocker{
@@ -329,6 +334,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			ProjectID: m.Project.ID, AuthorKind: string(actor.Kind), AuthorUserID: userID, AuthorAgentID: agentID, Body: in.Body,
 		}
 		label := in.Target
+		var title, link string
 		switch {
 		case len(in.Target) > 12 && in.Target[:12] == "requirement:":
 			req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: in.Target[12:]})
@@ -340,6 +346,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.RequirementID = &req.ID
 			label = req.Code
+			title, link = req.Code+" "+req.Name, "requirements/"+req.Code
 		case len(in.Target) > 5 && in.Target[:5] == "task:":
 			task, _, err := s.findTask(ctx, q, m.Project.ID, in.Target[5:])
 			if err != nil {
@@ -347,6 +354,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.TaskID = &task.ID
 			label = task.Code
+			title, link = task.Code+" "+task.Name, "tasks/"+task.ID.String()
 		case len(in.Target) > 4 && in.Target[:4] == "bug:":
 			bug, err := s.findBug(ctx, q, m.Project.ID, in.Target[4:])
 			if err != nil {
@@ -354,18 +362,21 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.BugID = &bug.ID
 			label = bug.Code
+			title, link = bug.Code+" "+bug.Title, "bugs/"+bug.Code
 		case len(in.Target) > 7 && in.Target[:7] == "review:":
 			id, err := uuid.Parse(in.Target[7:])
 			if err != nil {
 				return ErrNotFound
 			}
-			if _, err := q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: id, ProjectID: m.Project.ID}); err != nil {
+			review, err := q.GetReviewInProject(ctx, storedb.GetReviewInProjectParams{ID: id, ProjectID: m.Project.ID})
+			if err != nil {
 				if errors.Is(err, pgx.ErrNoRows) {
 					return ErrNotFound
 				}
 				return err
 			}
 			params.ReviewID = &id
+			title, link = reviewLabel("", review.Phase), "reviews/"+id.String()
 		case len(in.Target) > 11 && in.Target[:11] == "dependency:":
 			id, err := uuid.Parse(in.Target[11:])
 			if err != nil {
@@ -380,6 +391,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			}
 			params.DependencyID = &id
 			label = dep.Name
+			title, link = dep.Name, "dependencies/"+id.String()
 		default:
 			return invalid("query.target", "target must be requirement:CODE, task:REF, review:UUID, bug:CODE or dependency:UUID")
 		}
@@ -391,6 +403,34 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, project string, i
 			ProjectID: &m.Project.ID, Action: "comment.added", ObjectType: "comment", ObjectID: &row.ID, Label: label,
 		}); err != nil {
 			return err
+		}
+		if strings.Contains(row.Body, "@") {
+			members, err := q.ListProjectMembers(ctx, m.Project.ID)
+			if err != nil {
+				return err
+			}
+			names := map[string]uuid.UUID{}
+			for _, member := range members {
+				if member.UserID == nil || member.Status != "active" || member.UserStatus != "active" {
+					continue
+				}
+				for _, name := range []string{member.DisplayName, member.Username} {
+					if id, ok := names[name]; ok && id != *member.UserID {
+						names[name] = uuid.Nil
+					} else {
+						names[name] = *member.UserID
+					}
+				}
+			}
+			var to audience
+			for _, name := range domain.Mentions(row.Body) {
+				if id := names[name]; id != uuid.Nil {
+					to.users = append(to.users, id)
+				}
+			}
+			if err := s.deliver(ctx, q, actor, m.Project.ID, "comment.mentioned", title, link, to); err != nil {
+				return err
+			}
 		}
 		out = Comment{ID: row.ID, Body: row.Body, AuthorKind: row.AuthorKind, CreatedAt: row.CreatedAt}
 		return nil
@@ -417,7 +457,7 @@ func (s *Service) ListComments(ctx context.Context, actor Actor, project, target
 		count := storedb.CountCommentsParams{ProjectID: m.Project.ID}
 		switch {
 		case len(target) > 12 && target[:12] == "requirement:":
-			req, err := q.GetRequirementByCode(ctx, storedb.GetRequirementByCodeParams{ProjectID: m.Project.ID, Code: target[12:]})
+			req, err := q.GetVisibleRequirement(ctx, storedb.GetVisibleRequirementParams{ProjectID: m.Project.ID, Code: target[12:]})
 			if errors.Is(err, pgx.ErrNoRows) {
 				return ErrNotFound
 			}
@@ -525,7 +565,7 @@ func (s *Service) ListActivity(ctx context.Context, actor Actor, project string,
 			objectType = &filter.ObjectType
 		}
 		rows, err := q.ListActivityFiltered(ctx, storedb.ListActivityFilteredParams{
-			ProjectID: &m.Project.ID, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
+			ProjectID: &m.Project.ID, HideCredentials: m.Agent, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
 			ObjectType: objectType, ObjectID: filter.ObjectID, CreatedFrom: start, CreatedTo: end,
 			RowLimit: lim, RowOffset: off,
 		})
@@ -533,7 +573,7 @@ func (s *Service) ListActivity(ctx context.Context, actor Actor, project string,
 			return err
 		}
 		total, err := q.CountActivityFiltered(ctx, storedb.CountActivityFilteredParams{
-			ProjectID: &m.Project.ID, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
+			ProjectID: &m.Project.ID, HideCredentials: m.Agent, ActorUserID: filter.UserID, ActorAgentID: filter.AgentID,
 			ObjectType: objectType, ObjectID: filter.ObjectID, CreatedFrom: start, CreatedTo: end,
 		})
 		if err != nil {

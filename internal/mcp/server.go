@@ -24,19 +24,52 @@ type caller struct {
 type callerKey struct{}
 
 // ToolNames is the only set of tools an AI can call. There is no approve,
-// cancel, skip, or member tool.
+// skip or grant tool. Closure and membership actions require separate grants.
 func ToolNames() []string {
 	return []string{
-		"get_board", "get_requirement", "list_tasks", "get_rules",
-		"create_requirement", "update_requirement", "move_requirement", "start_phase", "create_task",
-		"get_plan", "update_task_plan", "save_plan_line", "create_milestone", "update_milestone", "claim_task",
-		"complete_task", "release_task", "log_effort", "get_doc", "sync_repo", "save_doc", "upload_attachment",
-		"request_review", "add_comment", "report_blocker",
+		"get_board", "get_requirement", "get_rules", "move_requirement",
+		"start_phase", "create_task", "claim_task", "log_effort",
+		"get_doc", "sync_repo", "save_doc", "upload_attachment",
+		"complete_task", "cancel_task", "batch_cancel_tasks", "release_task", "request_review", "add_comment",
+		"report_blocker",
+		"list_bug_modules", "create_bug_module", "import_bugs", "list_bugs", "export_bugs", "get_bug", "report_bug",
+		"confirm_bug", "copy_bug", "convert_bug_to_requirement", "update_bugs", "reactivate_bugs",
+		"update_bug", "assign_bug", "assign_bugs", "resolve_bug",
+		"resolve_bugs", "close_bug", "batch_close_bugs", "reactivate_bug",
+		"list_test_cases", "get_test_case", "create_test_case", "update_test_case",
+		"case_coverage", "list_test_gaps", "list_test_runs", "get_test_run",
+		"create_test_run", "update_test_run", "record_test_results", "file_run_bug",
+		"complete_test_run",
 		"create_dependency", "update_dependency",
-		"list_bugs", "report_bug", "resolve_bug",
-		"list_test_cases", "create_test_case", "create_test_run", "record_test_results",
+		"list_docs", "preview_doc", "list_doc_versions", "compare_docs",
+		"get_master_docs", "compare_master_docs", "download_master_doc", "list_attachments",
+		"download_attachment", "delete_attachment", "get_repo", "list_repo_docs",
+		"get_repo_doc", "download_repo_doc", "download_repo_template", "export_plan",
+		"export_delivery", "get_review_report",
 		"record_deployment", "get_test_credential",
 		"get_master_doc", "submit_master_doc", "list_baselines",
+		"get_plan", "update_task_plan", "save_plan_line", "create_milestone",
+		"update_milestone",
+		"get_project", "list_members", "list_versions", "list_templates", "get_onboarding",
+		"lookup_code", "list_activity", "list_comments", "list_decisions",
+		"list_blockers", "clear_blocker", "list_dependencies", "get_dependency",
+		"list_reviews", "get_review", "list_plan_changes", "get_delivery",
+		"list_environments", "list_deployments", "list_credentials",
+		"get_methodology", "list_sprints", "get_sprint", "update_sprint",
+		"get_sprint_plan", "change_sprint_items", "get_sprint_burndown", "get_sprint_review",
+		"sprint_actions_to_tasks",
+		"close_requirement", "reopen_requirement", "delete_requirement", "restore_requirement",
+		"handoff_requirements", "list_requirements", "export_requirements", "create_requirement", "update_requirement",
+		"batch_move_requirements", "rank_requirement", "start_next_phases", "list_tasks",
+		"export_tasks", "get_task", "update_task", "assign_task",
+		"list_efforts", "preview_task_import", "commit_task_import",
+		"lookup_users", "list_departments", "preview_member_import", "batch_create_users",
+		"batch_add_members", "onboard_members", "update_member_role", "remove_member",
+		"get_agent_permissions", "rename_bug_module", "delete_bug_module", "delete_bug", "restore_bug",
+		"delete_plan_line", "delete_milestone", "create_department", "rename_department", "delete_department", "update_user_profile", "disable_user",
+		"update_project", "create_version", "update_version", "add_decision", "create_baseline", "withdraw_review",
+		"reach_milestone", "unreach_milestone", "create_environment", "update_environment",
+		"create_sprint", "start_sprint", "close_sprint", "update_methodology",
 	}
 }
 
@@ -48,6 +81,7 @@ func NewHandler(get func() *app.Service) http.Handler {
 	inner := sdkmcp.NewStreamableHTTPHandler(func(*http.Request) *sdkmcp.Server { return server }, &sdkmcp.StreamableHTTPOptions{
 		Stateless:                  true,
 		DisableLocalhostProtection: true,
+		MaxRequestBodyBytes:        -1, // The authenticated handler bounds the body using the live upload limit.
 	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		svc := get()
@@ -61,6 +95,14 @@ func NewHandler(get func() *app.Service) http.Handler {
 			writeAuth(w, err)
 			return
 		}
+		// Allow one base64 file plus 64 KiB of JSON and tool metadata. Keep the
+		// SDK default for non-file calls on servers with a smaller upload limit.
+		maxBody := max(int64(sdkmcp.DefaultMaxRequestBodyBytes), (svc.UploadLimit()+2)/3*4+(64<<10))
+		if r.ContentLength > maxBody {
+			writeCode(w, http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "request exceeds the MCP upload limit")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
 		ctx := context.WithValue(r.Context(), callerKey{}, caller{svc: svc, actor: actor, project: project})
 		inner.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -159,6 +201,10 @@ func serverError(err error) bool {
 }
 
 func explain(err error) error {
+	var conflict *app.BugImportConflict
+	if errors.As(err, &conflict) {
+		return errors.New("CONFLICT: " + conflict.Reason + ". Next: verify the affected records, preview again and obtain confirmation before retrying")
+	}
 	var closed *app.PhaseClosedError
 	if errors.As(err, &closed) && closed.Violation != nil {
 		return errors.New(explainPhaseClosed(closed))
@@ -284,10 +330,14 @@ func phaseWord(phase string) string {
 
 func nextStep(code domain.RuleCode) string {
 	switch code {
+	case domain.CodeRequirementBusy:
+		return "Next: call get_requirement; resolve open tasks, pending reviews and blockers before retrying"
 	case domain.CodePreviousPhaseNotPassed:
 		return "Next: call get_requirement and start_phase only after every earlier phase is passed or skipped"
 	case domain.CodeStatusNotAllowed:
 		return "Next: call get_requirement and use the phase status it shows"
+	case domain.CodeDepartmentInUse:
+		return "Next: ask a project manager to change the linked project's department before retrying"
 	case domain.CodeTaskAlreadyClaimed:
 		return "Next: claim a different task"
 	case domain.CodeEvidenceRequired:
@@ -299,13 +349,13 @@ func nextStep(code domain.RuleCode) string {
 	case domain.CodePlanCycle:
 		return "Next: remove one predecessor on this cycle"
 	case domain.CodeReasonRequired:
-		return "Next: this action needs a person on the web"
+		return "Next: provide the required reason if authorized, otherwise ask a person"
 	case domain.CodeForbidden, domain.CodeNotAnApprover:
-		return "Next: an AI cannot do this. Ask a person"
+		return "Next: ask a person with permission; do not bypass the refusal"
 	case domain.CodeVersionClosed:
 		return "Next: ask a person to reopen the version"
 	case domain.CodeOpenSevereBugs:
-		return "Next: ask a person to close the severity 1 and 2 bugs named in the message, then request_review again"
+		return "Next: have the named severity 1 and 2 bugs verified and closed (close_bug requires delegation), then request_review again"
 	case domain.CodeResultsIncomplete:
 		return "Next: record a result for every case in the run, then complete it"
 	case domain.CodeAIReadNotAllowed:

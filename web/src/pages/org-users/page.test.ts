@@ -145,6 +145,15 @@ describe('users page', () => {
     await vi.waitFor(() =>
       expect(seen.some((call) => call.url.includes('role=manager'))).toBe(true),
     )
+    const size = '[data-testid="list-pager"] select'
+    await data.get(size).setValue('100')
+    await vi.waitFor(() =>
+      expect(
+        seen.some((call) => call.url.includes('limit=100') && call.url.includes('role=manager')),
+      ).toBe(true),
+    )
+    await data.get(size).setValue('20')
+    await vi.waitFor(() => expect(data.find('[aria-label="下一页"]').exists()).toBe(true))
     const next = data.findAll('button').find((item) => item.text() === '下一页')
     await next!.trigger('click')
     await vi.waitFor(() => expect(seen.some((call) => call.url.includes('offset=20'))).toBe(true))
@@ -218,9 +227,9 @@ describe('users page', () => {
     expect(dialog.textContent).toContain('成功 1 条，失败 5 条')
     expect(dialog.textContent).toContain('第 1 行 jia@example.com 已添加')
     expect(dialog.textContent).toContain(
-      '第 2 行 bad@example.com：格式不对，每行写：姓名,邮箱,部门',
+      '第 2 行 bad@example.com：格式不对，请核对姓名、登录名或邮箱',
     )
-    expect(dialog.textContent).toContain('第 3 行：格式不对，每行写：姓名,邮箱,部门')
+    expect(dialog.textContent).toContain('第 3 行：格式不对，请核对姓名、登录名或邮箱')
     expect(dialog.textContent).toContain('第 4 行 nope@example.com：没有这个部门')
     expect(dialog.textContent).toContain(
       '第 5 行 same@example.com：有几个部门叫这个名字，请在用户页单独添加',
@@ -412,7 +421,11 @@ describe('users page', () => {
     setField(wrapper, 'password', 'correct-horse-1')
     submitNamed(wrapper, 'email')
     await flushPromises()
-    await vi.waitFor(() => expect(wrapper.get('#add-user [role="alert"]').text()).toBe('已经存在'))
+    await vi.waitFor(() =>
+      expect(wrapper.get('#add-user [role="alert"]').text()).toBe(
+        '登录名或邮箱已经存在，请核对后重试。',
+      ),
+    )
     expect(wrapper.find('.person-list [role="alert"]').exists()).toBe(false)
     wrapper.unmount()
   })

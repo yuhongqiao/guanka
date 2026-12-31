@@ -6,6 +6,7 @@ import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
@@ -21,11 +22,10 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import { showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
-import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { activeSort, ariaSort, nextSort } from '@/lib/list-query'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 
-const pageSize = 20
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n()
@@ -35,14 +35,14 @@ const error = ref<unknown>(null)
 const showCreate = ref(false)
 const form = reactive({ name: '', version: '', ownerId: '', startsOn: '', endsOn: '' })
 
-const offset = computed(() => listOffset(route.query.offset))
+const { offset, pageSize, setOffset, setQuery } = useListPaging()
 const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
   version: queryText(route.query.version) || undefined,
   status: queryText(route.query.status) || undefined,
   sort: queryText(route.query.sort) || 'number',
   order: queryText(route.query.order) || 'desc',
-  limit: String(pageSize),
+  limit: String(pageSize.value),
   offset: String(offset.value),
 }))
 
@@ -89,31 +89,12 @@ const people = computed(() =>
   ),
 )
 const rows = computed(() => list.value?.items ?? [])
-const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const filtered = computed(() =>
   ['q', 'version', 'status'].some((key) => queryText(route.query[key]) !== ''),
 )
 
 function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
-}
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  delete next.page
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(nextOffset: number) {
-  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
 function currentSort() {
@@ -288,14 +269,12 @@ async function createRun() {
         </table>
       </div>
     </AsyncState>
-    <template v-if="pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="list?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      :offset="offset"
+      :total="list?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('test-runs.create')" @close="showCreate = false">

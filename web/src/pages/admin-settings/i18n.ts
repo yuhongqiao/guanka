@@ -42,7 +42,8 @@ const messages: LocaleMessages = {
     callback: '回调地址',
     allowSignup: '允许自助注册',
     forced: '由环境变量打开',
-    signupDomainsHint: '一行一个。留空则不限制域名。',
+    signupDomainsHint:
+      '注册后直接登录。域名每行一个，留空时注册无需邮箱；填写后仅允许对应域名的邮箱。',
   },
   en: {
     title: 'System settings',
@@ -85,7 +86,8 @@ const messages: LocaleMessages = {
     callback: 'Callback URL',
     allowSignup: 'Allow self-service registration',
     forced: 'Opened by the environment variable',
-    signupDomainsHint: 'One domain per line. Leave this empty to allow any domain.',
+    signupDomainsHint:
+      'Users sign in immediately after registration. Leave the domain list empty for optional email, or enter one allowed domain per line to require email.',
   },
 }
 

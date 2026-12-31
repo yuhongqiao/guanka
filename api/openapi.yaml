@@ -3,8 +3,12 @@ components:
     AIAgent:
       additionalProperties: false
       properties:
+        effectiveGrants:
+          $ref: "#/components/schemas/MemberGrants"
         enabled:
           type: boolean
+        grants:
+          $ref: "#/components/schemas/MemberGrants"
         id:
           type: string
         kind:
@@ -132,6 +136,8 @@ components:
         count:
           format: int64
           type: integer
+        fixedVersion:
+          type: string
         ok:
           type: boolean
         phase:
@@ -172,8 +178,9 @@ components:
           type: string
         role:
           type: string
+        username:
+          type: string
       required:
-        - email
         - role
       type: object
     Add-run-casesRequest:
@@ -248,6 +255,8 @@ components:
         oidcButtonText:
           type: string
         oidcEnabled:
+          type: boolean
+        signupEmailRequired:
           type: boolean
         systemName:
           type: string
@@ -357,6 +366,8 @@ components:
           type: integer
         ok:
           type: boolean
+        username:
+          type: string
       required:
         - line
         - ok
@@ -638,6 +649,9 @@ components:
       required:
         - sent
       type: object
+    BodyStruct {}Body:
+      additionalProperties: false
+      type: object
     Bug:
       additionalProperties: false
       properties:
@@ -661,9 +675,19 @@ components:
           type: integer
         closedAt:
           type: string
+        closerKind:
+          type: string
         closerName:
           type: string
+        closerOwner:
+          type: string
         code:
+          type: string
+        confirmedAt:
+          type: string
+        confirmerName:
+          type: string
+        convertedRequirement:
           type: string
         createdAt:
           type: string
@@ -671,19 +695,39 @@ components:
           type: string
         duplicateOf:
           type: string
+        externalId:
+          type: string
+        fixedVersion:
+          type: string
         id:
           type: string
         imageIds:
           items:
             type: string
           type: array
+        importSource:
+          type: string
         kind:
           type: string
         latestComment:
           type: string
+        moduleId:
+          type: string
+        moduleName:
+          type: string
         priority:
           format: int64
           type: integer
+        releaseEnvironments:
+          items:
+            $ref: "#/components/schemas/BugEnvironment"
+          type: array
+        releaseHistory:
+          items:
+            $ref: "#/components/schemas/Deployment"
+          type: array
+        releaseStatus:
+          type: string
         reporterId:
           type: string
         reporterKind:
@@ -765,6 +809,9 @@ components:
           type: string
         kind:
           type: string
+        moduleId:
+          description: Module UUID. Omit to keep, empty string to clear.
+          type: string
         priority:
           format: int64
           type: integer
@@ -789,6 +836,18 @@ components:
       required:
         - title
       type: object
+    BugChange:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - code
+        - rowVersion
+      type: object
     BugChangeBody:
       additionalProperties: false
       properties:
@@ -801,10 +860,66 @@ components:
         - code
         - rowVersion
       type: object
+    BugEnvironment:
+      additionalProperties: false
+      properties:
+        deployedAt:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        purpose:
+          type: string
+      required:
+        - id
+        - name
+        - purpose
+        - deployedAt
+      type: object
+    BugModule:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - rowVersion
+      type: object
+    BugModules:
+      additionalProperties: false
+      properties:
+        canCreate:
+          type: boolean
+        canDelete:
+          type: boolean
+        canManage:
+          type: boolean
+        canRename:
+          type: boolean
+        items:
+          items:
+            $ref: "#/components/schemas/BugModule"
+          type: array
+      required:
+        - items
+        - canManage
+        - canCreate
+        - canRename
+        - canDelete
+      type: object
     BugResolveBody:
       additionalProperties: false
       properties:
         duplicateOf:
+          type: string
+        fixedVersion:
           type: string
         resolution:
           type: string
@@ -812,8 +927,8 @@ components:
           format: int64
           type: integer
       required:
-        - resolution
         - rowVersion
+        - resolution
       type: object
     BurndownPoint:
       additionalProperties: false
@@ -932,6 +1047,37 @@ components:
         - oldPassword
         - password
       type: object
+    ChangeRequest:
+      additionalProperties: false
+      properties:
+        agent:
+          type: string
+        currentRole:
+          type: string
+        disable:
+          type: boolean
+        email:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        stale:
+          type: boolean
+        username:
+          type: string
+      required:
+        - id
+        - agent
+        - name
+        - email
+        - currentRole
+        - role
+        - disable
+        - stale
+      type: object
     Check:
       additionalProperties: false
       properties:
@@ -951,6 +1097,16 @@ components:
           type: integer
       required:
         - rowVersion
+      type: object
+    Close-bugsRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/BugChangeBody"
+          type: array
+      required:
+        - items
       type: object
     Close-sprintRequest:
       additionalProperties: false
@@ -986,6 +1142,14 @@ components:
         - authorName
         - createdAt
       type: object
+    Commit-member-importRequest:
+      additionalProperties: false
+      properties:
+        previewId:
+          type: string
+      required:
+        - previewId
+      type: object
     Complete-taskRequest:
       additionalProperties: false
       properties:
@@ -994,6 +1158,26 @@ components:
           type: string
       required:
         - evidence
+      type: object
+    Confirm-bugRequest:
+      additionalProperties: false
+      properties:
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - rowVersion
+      type: object
+    Confirm-requirement-businessRequest:
+      additionalProperties: false
+      properties:
+        rowVersion:
+          format: int64
+          maximum: 1000000000
+          minimum: 1
+          type: integer
+      required:
+        - rowVersion
       type: object
     CoverageRow:
       additionalProperties: false
@@ -1043,6 +1227,16 @@ components:
           type: string
         role:
           description: Project role. Defaults to developer.
+          type: string
+      required:
+        - name
+      type: object
+    Create-bug-moduleRequest:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 40
+          minLength: 1
           type: string
       required:
         - name
@@ -1127,8 +1321,9 @@ components:
           type: string
         phone:
           type: string
+        username:
+          type: string
       required:
-        - email
         - name
         - password
       type: object
@@ -1157,8 +1352,14 @@ components:
         docPath:
           description: http(s) URL or a relative path. Omit to use a suggested path.
           type: string
+        dueOn:
+          description: Expected completion YYYY-MM-DD, empty clears it.
+          type: string
         join:
           description: change or new. Required when the target version has passed the requirement gate. change joins this version and needs a reason. new puts the requirement in the backlog, or name a version that has not passed the gate. An agent is placed in the backlog instead, and the response says a project manager decides.
+          type: string
+        moduleId:
+          description: Project module UUID, empty clears it.
           type: string
         name:
           description: Short name
@@ -1188,6 +1389,8 @@ components:
         storyPoints:
           format: double
           type: number
+        team:
+          $ref: "#/components/schemas/TeamInput"
         version:
           description: Version code. Omit to use the default open version. Ignored when pool is true.
           type: string
@@ -1352,6 +1555,14 @@ components:
       required:
         - filename
         - body
+      type: object
+    Decide-member-changeRequest:
+      additionalProperties: false
+      properties:
+        approve:
+          type: boolean
+      required:
+        - approve
       type: object
     Decision:
       additionalProperties: false
@@ -1705,6 +1916,8 @@ components:
           type: string
         status:
           type: string
+        username:
+          type: string
       required:
         - id
         - name
@@ -1939,6 +2152,10 @@ components:
           type: string
         actorOwner:
           type: string
+        bugs:
+          items:
+            type: string
+          type: array
         commit:
           type: string
         deployedAt:
@@ -1975,8 +2192,15 @@ components:
     DeploymentBody:
       additionalProperties: false
       properties:
+        bugs:
+          description: Fixed bugs with current row versions. Without explicit requirements, records fixes only and leaves the live build unchanged.
+          items:
+            $ref: "#/components/schemas/BugChange"
+          maxItems: 100
+          minItems: 1
+          type: array
         commit:
-          description: Commit id or package name.
+          description: Commit or package. Optional for bug-only records.
           type: string
         deployedAt:
           description: When the release happened. Omit to use now. A date or an RFC3339 time. A time without a zone is read in the server timezone. It cannot be later than now.
@@ -1986,7 +2210,7 @@ components:
         note:
           type: string
         requirements:
-          description: Requirement codes. Omit them on a production environment to use requirements whose testing phase passed. Omit them on any other environment to use requirements whose development phase passed. An empty list includes none.
+          description: Requirement codes. Omit with bugs to record only those fixes. Omit without bugs to include testing-passed requirements on production or development-passed requirements otherwise. An empty list includes none.
           items:
             type: string
           type: array
@@ -1998,7 +2222,6 @@ components:
           type: string
       required:
         - environmentId
-        - commit
         - result
       type: object
     DeploymentRequirement:
@@ -2011,6 +2234,18 @@ components:
       required:
         - code
         - name
+      type: object
+    DeriveBugBody:
+      additionalProperties: false
+      properties:
+        rowVersion:
+          format: int64
+          type: integer
+        title:
+          type: string
+      required:
+        - title
+        - rowVersion
       type: object
     Desk:
       additionalProperties: false
@@ -2053,6 +2288,9 @@ components:
         claimable:
           format: int64
           type: integer
+        handoffs:
+          format: int64
+          type: integer
         reviews:
           format: int64
           type: integer
@@ -2060,6 +2298,7 @@ components:
           format: int64
           type: integer
       required:
+        - handoffs
         - tasks
         - bugs
         - reviews
@@ -2460,6 +2699,107 @@ components:
       required:
         - userIds
       type: object
+    GrantPatch:
+      additionalProperties: false
+      properties:
+        addDecisions:
+          type: boolean
+        addMembers:
+          type: boolean
+        cancelTasks:
+          type: boolean
+        closeBugs:
+          type: boolean
+        closeRequirements:
+          type: boolean
+        createBaselines:
+          type: boolean
+        createUsers:
+          type: boolean
+        deleteAttachments:
+          type: boolean
+        deleteBugModules:
+          type: boolean
+        deleteBugs:
+          type: boolean
+        deleteDepartments:
+          type: boolean
+        deleteMilestones:
+          type: boolean
+        deletePlanLines:
+          type: boolean
+        deleteRequirements:
+          type: boolean
+        disableUsers:
+          type: boolean
+        editDepartments:
+          type: boolean
+        editEnvironments:
+          type: boolean
+        editProject:
+          type: boolean
+        editRoles:
+          type: boolean
+        editUsers:
+          type: boolean
+        importBugs:
+          type: boolean
+        manageMilestones:
+          type: boolean
+        manageSprints:
+          type: boolean
+        manageVersions:
+          type: boolean
+        removeMembers:
+          type: boolean
+        withdrawReviews:
+          type: boolean
+      type: object
+    HandoffInput:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - assign
+            - submit
+            - start
+            - return
+            - pass
+            - accept
+          type: string
+        environment:
+          maxLength: 100
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/HandoffTarget"
+          maxItems: 50
+          minItems: 1
+          type: array
+        note:
+          maxLength: 500
+          type: string
+        team:
+          $ref: "#/components/schemas/TeamInput"
+      required:
+        - items
+        - action
+      type: object
+    HandoffTarget:
+      additionalProperties: false
+      properties:
+        code:
+          minLength: 1
+          type: string
+        rowVersion:
+          format: int64
+          maximum: 1000000000
+          minimum: 1
+          type: integer
+      required:
+        - code
+        - rowVersion
+      type: object
     HealthBody:
       additionalProperties: false
       properties:
@@ -2470,6 +2810,88 @@ components:
           type: string
       required:
         - status
+      type: object
+    ImportLine:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        currentRole:
+          type: string
+        department:
+          type: string
+        email:
+          type: string
+        line:
+          format: int64
+          type: integer
+        name:
+          type: string
+        role:
+          type: string
+        username:
+          type: string
+      required:
+        - line
+        - action
+      type: object
+    Inbox:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/Notification"
+          type: array
+        more:
+          type: boolean
+        unread:
+          format: int64
+          type: integer
+      required:
+        - unread
+        - items
+        - more
+      type: object
+    InitialAccount:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - email
+        - name
+      type: object
+    InitialPassword:
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+        password:
+          type: string
+        username:
+          type: string
+      required:
+        - email
+        - password
+      type: object
+    Issue-initial-passwordsRequest:
+      additionalProperties: false
+      properties:
+        ids:
+          items:
+            type: string
+          maxItems: 50
+          minItems: 1
+          type: array
+      required:
+        - ids
       type: object
     Item:
       additionalProperties: false
@@ -2550,8 +2972,9 @@ components:
           type: string
         password:
           type: string
+        username:
+          type: string
       required:
-        - email
         - password
       type: object
     LookupHit:
@@ -2852,12 +3275,145 @@ components:
           type: string
         userId:
           type: string
+        username:
+          type: string
       required:
         - id
         - kind
         - role
         - status
         - name
+      type: object
+    MemberChange:
+      additionalProperties: false
+      properties:
+        requestId:
+          type: string
+        settings:
+          type: string
+        status:
+          type: string
+      required:
+        - status
+      type: object
+    MemberGrants:
+      additionalProperties: false
+      properties:
+        addDecisions:
+          type: boolean
+        addMembers:
+          type: boolean
+        cancelTasks:
+          type: boolean
+        closeBugs:
+          type: boolean
+        closeRequirements:
+          type: boolean
+        createBaselines:
+          type: boolean
+        createUsers:
+          type: boolean
+        deleteAttachments:
+          type: boolean
+        deleteBugModules:
+          type: boolean
+        deleteBugs:
+          type: boolean
+        deleteDepartments:
+          type: boolean
+        deleteMilestones:
+          type: boolean
+        deletePlanLines:
+          type: boolean
+        deleteRequirements:
+          type: boolean
+        disableUsers:
+          type: boolean
+        editDepartments:
+          type: boolean
+        editEnvironments:
+          type: boolean
+        editProject:
+          type: boolean
+        editRoles:
+          type: boolean
+        editUsers:
+          type: boolean
+        importBugs:
+          type: boolean
+        manageMilestones:
+          type: boolean
+        manageSprints:
+          type: boolean
+        manageVersions:
+          type: boolean
+        removeMembers:
+          type: boolean
+        withdrawReviews:
+          type: boolean
+      required:
+        - createUsers
+        - addMembers
+        - editRoles
+        - removeMembers
+        - cancelTasks
+        - closeBugs
+        - importBugs
+        - editProject
+        - manageVersions
+        - manageSprints
+        - editEnvironments
+        - addDecisions
+        - createBaselines
+        - manageMilestones
+        - withdrawReviews
+        - closeRequirements
+        - deleteRequirements
+        - deleteBugs
+        - deleteBugModules
+        - deleteAttachments
+        - deletePlanLines
+        - deleteMilestones
+        - editDepartments
+        - deleteDepartments
+        - editUsers
+        - disableUsers
+      type: object
+    MemberImport:
+      additionalProperties: false
+      properties:
+        committed:
+          type: boolean
+        count:
+          format: int64
+          type: integer
+        handoff:
+          type: string
+        items:
+          items:
+            $ref: "#/components/schemas/ImportLine"
+          type: array
+        previewId:
+          type: string
+      required:
+        - items
+        - count
+        - committed
+      type: object
+    MemberSetup:
+      additionalProperties: false
+      properties:
+        initial:
+          items:
+            $ref: "#/components/schemas/InitialAccount"
+          type: array
+        requests:
+          items:
+            $ref: "#/components/schemas/ChangeRequest"
+          type: array
+      required:
+        - requests
+        - initial
       type: object
     Methodology:
       additionalProperties: false
@@ -3010,6 +3566,33 @@ components:
         version:
           description: Target version. Omit or leave empty to move back to the backlog.
           type: string
+      type: object
+    Notification:
+      additionalProperties: false
+      properties:
+        createdAt:
+          format: date-time
+          type: string
+        event:
+          type: string
+        id:
+          type: string
+        link:
+          type: string
+        project:
+          type: string
+        read:
+          type: boolean
+        title:
+          type: string
+      required:
+        - id
+        - event
+        - project
+        - title
+        - link
+        - createdAt
+        - read
       type: object
     OIDCInput:
       additionalProperties: false
@@ -3525,6 +4108,12 @@ components:
         docPath:
           description: New document path. An empty string restores the suggested path. Omit to leave it unchanged.
           type: string
+        dueOn:
+          description: Expected completion YYYY-MM-DD, empty clears it.
+          type: string
+        moduleId:
+          description: Project module UUID, empty clears it.
+          type: string
         name:
           description: New name. Omit to leave it unchanged.
           type: string
@@ -3543,6 +4132,12 @@ components:
           type: string
         relation:
           type: string
+        rowVersion:
+          description: Reject stale edits if supplied.
+          format: int64
+          maximum: 1000000000
+          minimum: 1
+          type: integer
         source:
           type: string
         storyPoints:
@@ -3748,6 +4343,8 @@ components:
       properties:
         action:
           type: string
+        archiveChange:
+          type: boolean
         changedBy:
           type: string
         createdAt:
@@ -4071,6 +4668,25 @@ components:
       required:
         - text
       type: object
+    Preview-member-importRequest:
+      additionalProperties: false
+      properties:
+        defaultRole:
+          enum:
+            - developer
+            - tester
+            - product
+            - business
+            - guest
+          type: string
+        text:
+          maxLength: 131072
+          minLength: 1
+          type: string
+      required:
+        - text
+        - defaultRole
+      type: object
     Project:
       additionalProperties: false
       properties:
@@ -4164,6 +4780,49 @@ components:
       required:
         - phases
       type: object
+    QuickPhaseInput:
+      additionalProperties: false
+      properties:
+        environment:
+          maxLength: 100
+          type: string
+        note:
+          maxLength: 500
+          type: string
+        phaseVersions:
+          description: Phase row versions in the order returned on the requirement.
+          items:
+            format: int64
+            type: integer
+          maxItems: 6
+          minItems: 6
+          type: array
+        reason:
+          maxLength: 500
+          minLength: 1
+          type: string
+        rowVersion:
+          format: int64
+          maximum: 1000000000
+          minimum: 1
+          type: integer
+        target:
+          enum:
+            - development
+            - testing
+          type: string
+        team:
+          $ref: "#/components/schemas/TeamInput"
+        version:
+          minLength: 1
+          type: string
+      required:
+        - target
+        - version
+        - rowVersion
+        - phaseVersions
+        - reason
+      type: object
     Rank-requirementRequest:
       additionalProperties: false
       properties:
@@ -4200,6 +4859,28 @@ components:
         - reason
         - rowVersion
       type: object
+    Reactivate-bugsRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/BugChangeBody"
+          type: array
+        reason:
+          type: string
+      required:
+        - items
+        - reason
+      type: object
+    Read-notificationsRequest:
+      additionalProperties: false
+      properties:
+        id:
+          description: Notification UUID or all.
+          type: string
+      required:
+        - id
+      type: object
     Record-run-resultsRequest:
       additionalProperties: false
       properties:
@@ -4210,18 +4891,20 @@ components:
       required:
         - items
       type: object
-    RegisterRequest:
+    RegistrationInput:
       additionalProperties: false
       properties:
         email:
           type: string
         name:
+          maxLength: 128
           type: string
         password:
           type: string
+        username:
+          type: string
       required:
         - name
-        - email
         - password
       type: object
     Rejection:
@@ -4242,6 +4925,20 @@ components:
         - phase
         - date
         - comments
+      type: object
+    Rename-bug-moduleRequest:
+      additionalProperties: false
+      properties:
+        name:
+          maxLength: 40
+          minLength: 1
+          type: string
+        rowVersion:
+          format: int64
+          type: integer
+      required:
+        - name
+        - rowVersion
       type: object
     RepoBody:
       additionalProperties: false
@@ -4581,12 +5278,18 @@ components:
           items:
             type: string
           type: array
+        allowedActions:
+          items:
+            type: string
+          type: array
         appendReason:
           type: string
         appended:
           type: boolean
         appendedAt:
           type: string
+        archivedAfterGate:
+          type: boolean
         body:
           type: string
         bodyHtml:
@@ -4595,10 +5298,18 @@ components:
           type: boolean
         bugs:
           $ref: "#/components/schemas/RequirementBugs"
+        businessConfirmedAt:
+          type: string
+        businessConfirmedBy:
+          type: string
+        changeSource:
+          type: string
         children:
           items:
             $ref: "#/components/schemas/RequirementLink"
           type: array
+        closedAt:
+          type: string
         code:
           type: string
         confirmVia:
@@ -4611,6 +5322,8 @@ components:
           type: string
         currentPhase:
           type: string
+        deletedAt:
+          type: string
         dependencies:
           items:
             $ref: "#/components/schemas/DependencyRef"
@@ -4619,12 +5332,30 @@ components:
           items:
             $ref: "#/components/schemas/RequirementDeployment"
           type: array
+        developerId:
+          type: string
         docPath:
+          type: string
+        dueOn:
+          type: string
+        handoff:
+          type: string
+        handoffActions:
+          items:
+            type: string
+          type: array
+        handoffNote:
           type: string
         id:
           type: string
+        moduleId:
+          type: string
+        moduleName:
+          type: string
         name:
           type: string
+        noAcceptance:
+          type: boolean
         ownerId:
           type: string
         phases:
@@ -4635,7 +5366,17 @@ components:
           type: string
         priority:
           type: string
+        productId:
+          type: string
+        quickBlocked:
+          type: string
+        quickTarget:
+          type: string
         raisedBy:
+          type: string
+        registeredBy:
+          type: string
+        registeredKind:
           type: string
         related:
           type: string
@@ -4645,6 +5386,9 @@ components:
           items:
             $ref: "#/components/schemas/RequirementRevision"
           type: array
+        rowVersion:
+          format: int64
+          type: integer
         sortOrder:
           format: int64
           type: integer
@@ -4656,11 +5400,17 @@ components:
         taskCount:
           format: int64
           type: integer
+        testEnvironment:
+          type: string
+        testerId:
+          type: string
         updatedAt:
           type: string
         version:
           type: string
       required:
+        - rowVersion
+        - allowedActions
         - id
         - code
         - name
@@ -4712,6 +5462,32 @@ components:
         - environment
         - deployedAt
       type: object
+    RequirementLifecycleChange:
+      additionalProperties: false
+      properties:
+        action:
+          enum:
+            - close
+            - reopen
+            - delete
+            - restore
+          type: string
+        confirm:
+          description: Explicit confirmation required to move to trash.
+          type: boolean
+        reason:
+          description: Required for changes to approved version scope.
+          maxLength: 500
+          type: string
+        rowVersion:
+          format: int64
+          maximum: 1000000000
+          minimum: 1
+          type: integer
+      required:
+        - action
+        - rowVersion
+      type: object
     RequirementLink:
       additionalProperties: false
       properties:
@@ -4745,6 +5521,8 @@ components:
       additionalProperties: false
       properties:
         duplicateOf:
+          type: string
+        fixedVersion:
           type: string
         items:
           items:
@@ -4783,6 +5561,20 @@ components:
       required:
         - case
         - result
+      type: object
+    Retest:
+      additionalProperties: false
+      properties:
+        change:
+          type: string
+        regression:
+          items:
+            type: string
+          type: array
+        waiting:
+          items:
+            type: string
+          type: array
       type: object
     RevealedCredential:
       additionalProperties: false
@@ -5037,6 +5829,8 @@ components:
           type: string
         result:
           type: string
+        retest:
+          $ref: "#/components/schemas/Retest"
         steps:
           items:
             $ref: "#/components/schemas/CaseStep"
@@ -5612,6 +6406,16 @@ components:
           description: YYYY-MM-DD. A start requires a due date. Empty clears it.
           type: string
       type: object
+    TeamInput:
+      additionalProperties: false
+      properties:
+        developerId:
+          type: string
+        productId:
+          type: string
+        testerId:
+          type: string
+      type: object
     TemplateItem:
       additionalProperties: false
       properties:
@@ -5664,6 +6468,8 @@ components:
           type: integer
         requirement:
           type: string
+        retest:
+          $ref: "#/components/schemas/Retest"
         rowVersion:
           format: int64
           type: integer
@@ -5892,6 +6698,21 @@ components:
         - reason
         - rowVersion
       type: object
+    Update-bugsRequest:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/BugChangeBody"
+          type: array
+        moduleId:
+          type: string
+        priority:
+          format: int64
+          type: integer
+      required:
+        - items
+      type: object
     Update-departmentRequest:
       additionalProperties: false
       properties:
@@ -6052,6 +6873,8 @@ components:
         phone:
           type: string
         status:
+          type: string
+        username:
           type: string
       required:
         - id
@@ -6690,7 +7513,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RegisterRequest"
+              $ref: "#/components/schemas/RegistrationInput"
         required: true
       responses:
         "200":
@@ -6928,12 +7751,12 @@ paths:
     get:
       operationId: my-desk
       parameters:
-        - description: tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks.
+        - description: handoffs, tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks.
           explode: false
           in: query
           name: kind
           schema:
-            description: tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks.
+            description: handoffs, tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks.
             type: string
         - description: current limits tasks to the active sprint. Claimable tasks are always the active sprint.
           explode: false
@@ -6955,9 +7778,89 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
           description: Error
-      summary: "Workbench: my tasks, bugs, reviews, cases, blockers, agent tasks, and tasks I can claim"
+      summary: "Workbench: my handoffs, tasks, bugs, reviews, cases, blockers, agent tasks, and tasks I can claim"
       tags:
         - desk
+  /api/notifications:
+    get:
+      operationId: notifications
+      parameters:
+        - explode: false
+          in: query
+          name: unread
+          schema:
+            type: boolean
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            format: int64
+            maximum: 2147483647
+            minimum: 0
+            type: integer
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Inbox"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - me
+  /api/notifications/events:
+    get:
+      operationId: notification-events
+      responses:
+        "200":
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      summary: Server-sent refresh signals for the signed-in user
+      tags:
+        - me
+  /api/notifications/read:
+    post:
+      operationId: read-notifications
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Read-notificationsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BodyStruct {}Body"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - me
   /api/portfolio:
     get:
       operationId: project-portfolio
@@ -7256,6 +8159,41 @@ paths:
           description: Error
       tags:
         - agents
+  /api/projects/{project}/agents/{agentId}/grants:
+    patch:
+      operationId: set-agent-grants
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: agentId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrantPatch"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberGrants"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - members
   /api/projects/{project}/agents/{agentId}/revoke:
     post:
       operationId: revoke-agent
@@ -7637,6 +8575,66 @@ paths:
           description: Error
       tags:
         - bugs
+  /api/projects/{project}/bug-batches/close:
+    post:
+      operationId: close-bugs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Close-bugsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bug-batches/reactivate:
+    post:
+      operationId: reactivate-bugs
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Reactivate-bugsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
   /api/projects/{project}/bug-batches/resolve:
     post:
       operationId: resolve-bugs
@@ -7667,14 +8665,205 @@ paths:
           description: Error
       tags:
         - bugs
-  /api/projects/{project}/bugs:
-    get:
-      operationId: list-bugs
+  /api/projects/{project}/bug-batches/update:
+    post:
+      operationId: update-bugs
       parameters:
         - in: path
           name: project
           required: true
           schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Update-bugsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageBug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bug-modules:
+    get:
+      operationId: list-bug-modules
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BugModules"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+    post:
+      operationId: create-bug-module
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Create-bug-moduleRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BugModule"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bug-modules/{module}:
+    delete:
+      operationId: delete-bug-module
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: module
+          required: true
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: rowVersion
+          required: true
+          schema:
+            format: int64
+            maximum: 1000000000
+            minimum: 1
+            type: integer
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+    patch:
+      operationId: rename-bug-module
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: module
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Rename-bug-moduleRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BugModule"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs:
+    get:
+      operationId: list-bugs
+      parameters:
+        - description: published, unpublished, unnecessary, waiting, verifiable or preproduction
+          explode: false
+          in: query
+          name: release
+          schema:
+            description: published, unpublished, unnecessary, waiting, verifiable or preproduction
+            type: string
+        - description: Environment UUID. Limits availability checks to this environment.
+          explode: false
+          in: query
+          name: releaseEnvironment
+          schema:
+            description: Environment UUID. Limits availability checks to this environment.
+            type: string
+        - description: Member UUID or me
+          explode: false
+          in: query
+          name: resolver
+          schema:
+            description: Member UUID or me
+            type: string
+        - explode: false
+          in: query
+          name: fixedVersion
+          schema:
+            type: string
+        - description: pending or confirmed, active bugs only
+          explode: false
+          in: query
+          name: confirmation
+          schema:
+            description: pending or confirmed, active bugs only
+            type: string
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - description: Module UUID or none for unclassified
+          explode: false
+          in: query
+          name: moduleId
+          schema:
+            description: Module UUID or none for unclassified
             type: string
         - explode: false
           in: query
@@ -7721,15 +8910,19 @@ paths:
           name: requirement
           schema:
             type: string
-        - explode: false
+        - description: created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group.
+          explode: false
           in: query
           name: sort
           schema:
+            description: created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group.
             type: string
-        - explode: false
+        - description: asc or desc (default)
+          explode: false
           in: query
           name: order
           schema:
+            description: asc or desc (default)
             type: string
         - explode: false
           in: query
@@ -7809,10 +9002,50 @@ paths:
     get:
       operationId: export-bugs
       parameters:
+        - description: published, unpublished, unnecessary, waiting, verifiable or preproduction
+          explode: false
+          in: query
+          name: release
+          schema:
+            description: published, unpublished, unnecessary, waiting, verifiable or preproduction
+            type: string
+        - description: Environment UUID. Limits availability checks to this environment.
+          explode: false
+          in: query
+          name: releaseEnvironment
+          schema:
+            description: Environment UUID. Limits availability checks to this environment.
+            type: string
+        - description: Member UUID or me
+          explode: false
+          in: query
+          name: resolver
+          schema:
+            description: Member UUID or me
+            type: string
+        - explode: false
+          in: query
+          name: fixedVersion
+          schema:
+            type: string
+        - description: pending or confirmed, active bugs only
+          explode: false
+          in: query
+          name: confirmation
+          schema:
+            description: pending or confirmed, active bugs only
+            type: string
         - in: path
           name: project
           required: true
           schema:
+            type: string
+        - description: Module UUID or none for unclassified
+          explode: false
+          in: query
+          name: moduleId
+          schema:
+            description: Module UUID or none for unclassified
             type: string
         - explode: false
           in: query
@@ -7859,15 +9092,19 @@ paths:
           name: requirement
           schema:
             type: string
-        - explode: false
+        - description: created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group.
+          explode: false
           in: query
           name: sort
           schema:
+            description: created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group.
             type: string
-        - explode: false
+        - description: asc or desc (default)
+          explode: false
           in: query
           name: order
           schema:
+            description: asc or desc (default)
             type: string
         - explode: false
           in: query
@@ -8075,6 +9312,111 @@ paths:
           description: Error
       tags:
         - bugs
+  /api/projects/{project}/bugs/{bug}/confirm:
+    post:
+      operationId: confirm-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Confirm-bugRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/convert:
+    post:
+      operationId: convert-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeriveBugBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
+  /api/projects/{project}/bugs/{bug}/copy:
+    post:
+      operationId: copy-bug
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: bug
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeriveBugBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bug"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - bugs
   /api/projects/{project}/bugs/{bug}/reactivate:
     post:
       operationId: reactivate-bug
@@ -8252,6 +9594,11 @@ paths:
         - explode: false
           in: query
           name: run
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: retest
           schema:
             type: string
         - explode: false
@@ -9559,6 +10906,161 @@ paths:
           description: Error
       tags:
         - projects
+  /api/projects/{project}/members/import:
+    post:
+      operationId: commit-member-import
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Commit-member-importRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberImport"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - members
+  /api/projects/{project}/members/initial-passwords:
+    post:
+      operationId: issue-initial-passwords
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Issue-initial-passwordsRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/InitialPassword"
+                type: array
+          description: OK
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - members
+  /api/projects/{project}/members/preview:
+    post:
+      operationId: preview-member-import
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Preview-member-importRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberImport"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - members
+  /api/projects/{project}/members/requests/{requestId}:
+    post:
+      operationId: decide-member-change
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: requestId
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Decide-member-changeRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberChange"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - members
+  /api/projects/{project}/members/setup:
+    get:
+      operationId: get-member-setup
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemberSetup"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - members
   /api/projects/{project}/members/{memberId}:
     patch:
       operationId: update-member
@@ -10269,6 +11771,20 @@ paths:
           name: pool
           schema:
             type: boolean
+        - description: "Current phase: not_started, in_progress, pending_review, blocked or done."
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: "Current phase: not_started, in_progress, pending_review, blocked or done."
+            type: string
+        - description: open (default), closed or trash. Trash requires deletion access.
+          explode: false
+          in: query
+          name: state
+          schema:
+            description: open (default), closed or trash. Trash requires deletion access.
+            type: string
         - description: List fields, phases and bug counts only; excludes body and acceptance text.
           explode: false
           in: query
@@ -10298,13 +11814,41 @@ paths:
             type: string
         - explode: false
           in: query
-          name: sort
+          name: handoff
           schema:
+            enum:
+              - pending
+              - testing
+              - returned
+              - retest
+              - verified
+              - accepted
             type: string
         - explode: false
           in: query
+          name: participantId
+          schema:
+            type: string
+        - description: Module UUID or none for unclassified.
+          explode: false
+          in: query
+          name: moduleId
+          schema:
+            description: Module UUID or none for unclassified.
+            type: string
+        - description: code, name, priority, created or updated. Omit for planning order.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: code, name, priority, created or updated. Omit for planning order.
+            type: string
+        - description: asc or desc. Defaults to desc for created, asc otherwise.
+          explode: false
+          in: query
           name: order
           schema:
+            description: asc or desc. Defaults to desc for created, asc otherwise.
             type: string
         - explode: false
           in: query
@@ -10379,6 +11923,20 @@ paths:
           name: pool
           schema:
             type: boolean
+        - description: "Current phase: not_started, in_progress, pending_review, blocked or done."
+          explode: false
+          in: query
+          name: status
+          schema:
+            description: "Current phase: not_started, in_progress, pending_review, blocked or done."
+            type: string
+        - description: open (default), closed or trash. Trash requires deletion access.
+          explode: false
+          in: query
+          name: state
+          schema:
+            description: open (default), closed or trash. Trash requires deletion access.
+            type: string
         - explode: false
           in: query
           name: phase
@@ -10398,6 +11956,44 @@ paths:
           in: query
           name: ownerId
           schema:
+            type: string
+        - explode: false
+          in: query
+          name: handoff
+          schema:
+            enum:
+              - pending
+              - testing
+              - returned
+              - retest
+              - verified
+              - accepted
+            type: string
+        - explode: false
+          in: query
+          name: participantId
+          schema:
+            type: string
+        - description: Module UUID or none for unclassified.
+          explode: false
+          in: query
+          name: moduleId
+          schema:
+            description: Module UUID or none for unclassified.
+            type: string
+        - description: code, name, priority, created or updated. Omit for planning order.
+          explode: false
+          in: query
+          name: sort
+          schema:
+            description: code, name, priority, created or updated. Omit for planning order.
+            type: string
+        - description: asc or desc. Defaults to desc for created, asc otherwise.
+          explode: false
+          in: query
+          name: order
+          schema:
+            description: asc or desc. Defaults to desc for created, asc otherwise.
             type: string
       responses:
         "200":
@@ -10436,6 +12032,32 @@ paths:
               schema:
                 $ref: "#/components/schemas/PageRequirement"
           description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/handoff:
+    post:
+      operationId: handoff-requirements
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HandoffInput"
+        required: true
+      responses:
+        "204":
+          description: No Content
         default:
           content:
             application/json:
@@ -10530,6 +12152,72 @@ paths:
               schema:
                 $ref: "#/components/schemas/Requirement"
           description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}/business-confirmation:
+    post:
+      operationId: confirm-requirement-business
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Confirm-requirement-businessRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}/lifecycle:
+    post:
+      operationId: change-requirement-lifecycle
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequirementLifecycleChange"
+        required: true
+      responses:
+        "204":
+          description: No Content
         default:
           content:
             application/json:
@@ -10637,6 +12325,41 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/PhaseChangeBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Requirement"
+          description: OK
+        default:
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          description: Error
+      tags:
+        - requirements
+  /api/projects/{project}/requirements/{req}/quick-phase:
+    post:
+      operationId: quick-requirement-phase
+      parameters:
+        - in: path
+          name: project
+          required: true
+          schema:
+            type: string
+        - in: path
+          name: req
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QuickPhaseInput"
         required: true
       responses:
         "200":

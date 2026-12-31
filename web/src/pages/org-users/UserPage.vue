@@ -161,7 +161,10 @@ async function addProject() {
     await call(
       api.POST('/api/projects/{project}/members', {
         params: { path: { project: projectCode.value } },
-        body: { email: account.email, role: role.value },
+        body: {
+          ...(account.username ? { username: account.username } : { email: account.email }),
+          role: role.value,
+        },
       }),
     )
     projectCode.value = ''
@@ -259,7 +262,9 @@ async function reset() {
     >
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ person.data.value.name }}</h1>
-        <p class="text-sm text-muted">{{ person.data.value.email }}</p>
+        <p class="text-sm text-muted">
+          {{ [person.data.value.username, person.data.value.email].filter(Boolean).join(' · ') }}
+        </p>
         <div class="facts">
           <span class="pill">{{
             person.data.value.departmentName || t('org-users.noneDepartment')
@@ -372,7 +377,7 @@ async function reset() {
             @change="memberRole[item.id] = ($event.target as HTMLSelectElement).value"
           >
             <option
-              v-for="choice in ['manager', 'developer', 'tester', 'business', 'guest']"
+              v-for="choice in ['manager', 'developer', 'tester', 'product', 'business', 'guest']"
               :key="choice"
               :value="choice"
             >
@@ -431,7 +436,7 @@ async function reset() {
             <span>{{ t('org-users.projectRole') }}</span>
             <Select id="join-role" v-model="role" name="role">
               <option
-                v-for="item in ['manager', 'developer', 'tester', 'business', 'guest']"
+                v-for="item in ['manager', 'developer', 'tester', 'product', 'business', 'guest']"
                 :key="item"
                 :value="item"
               >
@@ -457,8 +462,14 @@ async function reset() {
           <Input v-model="jobTitle" name="edit-job" />
         </label>
         <label class="field span-2">
-          <span>{{ t('org-users.email') }}</span>
-          <Input :model-value="person.data.value?.email ?? ''" name="edit-email" disabled />
+          <span>{{ t('login.email') }}</span>
+          <Input
+            :model-value="
+              [person.data.value?.username, person.data.value?.email].filter(Boolean).join(' · ')
+            "
+            name="edit-email"
+            disabled
+          />
           <p class="hint">{{ t('org-users.emailFixed') }}</p>
         </label>
         <label class="field">

@@ -318,7 +318,7 @@ test('list tables fit 1280 and 1440 in both languages', async ({ page }, info) =
   test.setTimeout(180_000)
   const code = projectCode('l', runId(info.config.metadata))
   const requirementName = longText('会员结账', 120)
-  const poolName = longText('需求池', 120)
+  const poolName = longText('待排期', 120)
   const taskName = longText('结账任务', 120)
   const bugTitle = longText('金额少一分', 180)
   const caseTitle = longText('用例标题', 180)

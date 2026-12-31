@@ -152,7 +152,7 @@ test('record a requirement and link it to a mobile bug report', async ({ page },
     await page.locator('#req-name').fill('门店对账单')
     await page.getByTestId('req-save').click()
     await expect(page.getByText('门店对账单', { exact: true })).toBeVisible()
-    await page.getByRole('tab', { name: '需求池' }).click()
+    await page.getByRole('tab', { name: '待排期' }).click()
     await expect(page.getByText('门店对账单', { exact: true })).toBeVisible()
     await quick('improvement')
     await page.locator('#req-name').fill('调整列宽')

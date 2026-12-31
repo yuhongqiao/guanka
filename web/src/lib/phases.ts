@@ -18,9 +18,13 @@ export function canWork(role: string | undefined): boolean {
   return role === 'manager' || role === 'developer' || role === 'tester'
 }
 
-/** Project manager, developer, tester, and business can edit an online document. Guests cannot. */
+export function canPlanRequirements(role: string | undefined): boolean {
+  return canWork(role) || role === 'product'
+}
+
+/** Project manager, developer, tester, product and business can edit an online document. Guests cannot. */
 export function canEditDoc(role: string | undefined): boolean {
-  return canWork(role) || role === 'business'
+  return canPlanRequirements(role) || role === 'business'
 }
 
 /** The same people can upload an attachment. Guests cannot. */
@@ -30,5 +34,5 @@ export function canAttach(role: string | undefined): boolean {
 
 /** Reporting is open to project workers and business reviewers, not guests. */
 export function canReportBug(role: string | undefined): boolean {
-  return canWork(role) || role === 'business'
+  return canPlanRequirements(role) || role === 'business'
 }

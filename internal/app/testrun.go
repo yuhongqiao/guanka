@@ -43,6 +43,7 @@ type TestRun struct {
 
 // RunCase is one case inside a run, with the steps stored at execution.
 type RunCase struct {
+	Retest         *Retest    `json:"retest,omitempty"`
 	Case           string     `json:"case"`
 	Title          string     `json:"title"`
 	Requirement    string     `json:"requirement"`
@@ -818,7 +819,7 @@ func (s *Service) findRun(ctx context.Context, q *storedb.Queries, projectID uui
 }
 
 func (s *Service) presentRun(ctx context.Context, q *storedb.Queries, m membership, row storedb.TestRun, full bool) (TestRun, error) {
-	g, err := s.loadTestGraph(ctx, q, m.Project.ID)
+	g, err := s.loadRetestGraph(ctx, q, m.Project.ID)
 	if err != nil {
 		return TestRun{}, err
 	}
@@ -879,7 +880,7 @@ func presentRunView(m membership, row storedb.TestRun, g testGraph, full bool) (
 			at = stamp(link.ExecutedAt)
 		}
 		cases = append(cases, RunCase{
-			Case: item.Code, Title: item.Title, Requirement: g.requirementCode(item.RequirementID),
+			Retest: g.caseRetest(item, &row.ID), Case: item.Code, Title: item.Title, Requirement: g.requirementCode(item.RequirementID),
 			Result: link.Result, Actual: link.Actual, Precondition: item.Precondition, Steps: steps, Bug: bug,
 			ExecutorKind: kind, ExecutorName: name, ExecutorOwner: owner, ExecutedAt: at,
 			AllowedActions: runCaseActions(m, domain.RunStatus(row.Status), link.Result, link.BugID != nil),

@@ -27,7 +27,7 @@ describe('import reasons', () => {
         t,
         'phase prototype of v1.0 is skipped and takes no new tasks; phases that still take new tasks: requirement, design, development, testing, release',
       ),
-    ).toBe('v1.0 的原型阶段不做，不能再加任务。还能加任务的阶段：需求、方案、开发、测试、上线')
+    ).toBe('v1.0 的原型阶段已跳过，不能再加任务。还能加任务的阶段：需求、方案、开发、测试、上线')
     expect(
       importReason(
         t,

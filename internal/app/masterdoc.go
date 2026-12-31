@@ -187,10 +187,11 @@ type CompareQuery struct {
 
 // MasterFile is a download. Format tells the HTTP layer which headers to send.
 type MasterFile struct {
-	Name   string
-	Format string
-	Media  string
-	Data   []byte
+	SizeBytes int64
+	Name      string
+	Format    string
+	Media     string
+	Data      []byte
 }
 
 // MasterHint is the reminder on a review item. State is updated or missing.
@@ -454,7 +455,7 @@ func (s *Service) MasterPage(ctx context.Context, actor Actor, project, baseline
 		if domain.ProjectAcceptsWrite(m.Project.Status) == nil && domain.CanSubmitMasterDoc(m.Role, m.Agent) == nil {
 			actions = append(actions, "submit")
 		}
-		if domain.ProjectAcceptsWrite(m.Project.Status) == nil && domain.CanCreateBaseline(m.Role, m.Agent) == nil {
+		if domain.ProjectAcceptsWrite(m.Project.Status) == nil && m.canCreateBaseline() == nil {
 			actions = append(actions, "baseline")
 		}
 		out = MasterPage{
@@ -491,18 +492,25 @@ func (s *Service) ListBaselines(ctx context.Context, actor Actor, project string
 	return out, err
 }
 
+func (m membership) canCreateBaseline() *domain.Violation {
+	if m.Agent {
+		return domain.AllowDelegation(m.Role, m.AgentGrants.CreateBaselines)
+	}
+	return domain.CanCreateBaseline(m.Role, m.Agent)
+}
+
 // CreateBaseline takes a manual baseline of the latest open version, or of version when set.
 func (s *Service) CreateBaseline(ctx context.Context, actor Actor, project, name, version string) (BaselineView, error) {
 	var out BaselineView
 	err := s.tx(ctx, map[string]string{"baseline_project_name_key": "body.name"}, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
 		if err := domain.ProjectAcceptsWrite(m.Project.Status); err != nil {
 			return err
 		}
-		if err := domain.CanCreateBaseline(m.Role, m.Agent); err != nil {
+		if err := m.canCreateBaseline(); err != nil {
 			return err
 		}
 		ver, err := s.resolveVersion(ctx, q, m.Project.ID, strings.TrimSpace(version))
@@ -677,6 +685,11 @@ func (s *Service) CompareMasterDocs(ctx context.Context, actor Actor, project st
 
 // OpenMasterFile returns the bytes of one version for a member who can view the project.
 func (s *Service) OpenMasterFile(ctx context.Context, actor Actor, project, kind string, number int) (MasterFile, error) {
+	return s.OpenMasterFileRange(ctx, actor, project, kind, number, FileRange{})
+}
+
+// OpenMasterFileRange reads a byte range of a single version.
+func (s *Service) OpenMasterFileRange(ctx context.Context, actor Actor, project, kind string, number int, part FileRange) (MasterFile, error) {
 	if !domain.ValidDocKind(kind) || number < 1 {
 		return MasterFile{}, invalid("path.kind", "unknown master document")
 	}
@@ -710,8 +723,9 @@ func (s *Service) OpenMasterFile(ctx context.Context, actor Actor, project, kind
 			if out.Name == "" {
 				out.Name = kind + ".md"
 			}
-			out.Data = []byte(row.Body)
-			return nil
+			out.SizeBytes = int64(len(row.Body))
+			out.Data, err = part.Read(strings.NewReader(row.Body), out.SizeBytes)
+			return err
 		}
 		if row.FileHash == "" {
 			return ErrNotFound
@@ -724,7 +738,8 @@ func (s *Service) OpenMasterFile(ctx context.Context, actor Actor, project, kind
 			return err
 		}
 		defer file.Close()
-		out.Data, err = io.ReadAll(file)
+		out.SizeBytes = row.FileSize
+		out.Data, err = part.Read(file, out.SizeBytes)
 		return err
 	})
 	return out, err
@@ -1018,7 +1033,7 @@ func (s *Service) masterHint(ctx context.Context, q *storedb.Queries, projectID 
 }
 
 func (s *Service) requirementCodes(ctx context.Context, q *storedb.Queries, projectID uuid.UUID) ([]string, map[string]struct{}, error) {
-	rows, err := q.ListRequirementsByProject(ctx, projectID)
+	rows, err := q.ListRequirementRefs(ctx, projectID)
 	if err != nil {
 		return nil, nil, err
 	}

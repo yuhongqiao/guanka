@@ -51,11 +51,11 @@ INSERT INTO doc_requirement (doc_id, requirement_id) VALUES ($1, $2);
 SELECT r.id, r.code, r.name
 FROM doc_requirement dr
 JOIN requirement r ON r.id = dr.requirement_id
-WHERE dr.doc_id = $1
+WHERE r.deleted_at IS NULL AND dr.doc_id = $1
 ORDER BY r.number, r.code;
 
 -- name: RequirementsByCodes :many
 SELECT id, code, name
 FROM requirement
-WHERE project_id = $1 AND code = ANY(sqlc.slice('codes'))
+WHERE project_id = $1 AND deleted_at IS NULL AND closed_at IS NULL AND code = ANY(sqlc.slice('codes'))
 ORDER BY number, code;

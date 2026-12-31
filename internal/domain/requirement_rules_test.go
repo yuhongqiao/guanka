@@ -1,6 +1,9 @@
 package domain
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestAcceptanceLinesDropsBlankLines(t *testing.T) {
 	got := AcceptanceLines(" 退货成功 \n\n 库存加回\n")
@@ -160,10 +163,67 @@ func TestRequirementRelationAndSource(t *testing.T) {
 	if _, ok := ParseRequirementRelation("fork"); ok {
 		t.Fatal("an unknown relation was accepted")
 	}
-	if !RequirementSourceOK("chat") || !RequirementSourceOK("import") || !RequirementSourceOK("") {
-		t.Fatal("known sources were rejected")
+	for _, source := range []string{"", "chat", "import", "internal", "customer", "testing", "wechat", "meeting", "contract", "email", "verbal", "other"} {
+		if !RequirementSourceOK(source) {
+			t.Fatalf("known source %s rejected", source)
+		}
 	}
 	if RequirementSourceOK("screenshot") {
 		t.Fatal("an unknown source was accepted")
+	}
+}
+
+func TestCanConfirmRequirement(t *testing.T) {
+	for _, agent := range []bool{false, true} {
+		v := CanConfirmRequirement(agent)
+		if (agent && (v == nil || v.Code != CodeForbidden)) || (!agent && v != nil) {
+			t.Fatalf("agent %v, got %v", agent, v)
+		}
+	}
+}
+
+func TestArchiveRequirement(t *testing.T) {
+	for _, tc := range []struct {
+		phase          Status
+		tasks, allowed bool
+	}{
+		{StatusPendingReview, false, false}, {StatusBlocked, false, false}, {StatusInProgress, true, false},
+		{StatusInProgress, false, true}, {StatusPassed, false, true}, {StatusSkipped, false, true},
+	} {
+		if got := CanArchiveRequirement([]Status{tc.phase}, tc.tasks); (got == nil) != tc.allowed {
+			t.Errorf("%+v: %v", tc, got)
+		}
+	}
+	for _, tc := range []struct {
+		closed, deleted, closeGrant, deleteGrant bool
+		want                                     string
+	}{
+		{false, false, true, false, "close"}, {true, false, true, false, "reopen"},
+		{true, false, false, true, "delete"}, {false, true, true, false, ""},
+		{true, true, false, true, "restore"}, {false, false, false, false, ""},
+	} {
+		if got := strings.Join(RequirementActions(tc.closed, tc.deleted, tc.closeGrant, tc.deleteGrant), ","); got != tc.want {
+			t.Errorf("%+v: %s", tc, got)
+		}
+	}
+}
+
+func TestRestoreExemptions(t *testing.T) {
+	gates := map[Phase]Status{PhaseRequirement: StatusPassed, PhasePrototype: StatusPassed}
+	for _, tc := range []struct {
+		previous      []string
+		first, second Status
+		want          string
+	}{
+		{nil, StatusPassed, StatusSkipped, ""},
+		{nil, StatusPassed, StatusInProgress, "prototype"},
+		{[]string{"requirement"}, StatusPassed, StatusNotStarted, "requirement,prototype"},
+		{[]string{"requirement"}, StatusInProgress, StatusNotStarted, "requirement,prototype"},
+	} {
+		statuses := make([]Status, len(phases))
+		statuses[0], statuses[1] = tc.first, tc.second
+		if got := strings.Join(RestoreExemptions(tc.previous, gates, statuses), ","); got != tc.want {
+			t.Errorf("%+v: %s", tc, got)
+		}
 	}
 }

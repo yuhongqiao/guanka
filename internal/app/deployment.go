@@ -16,6 +16,7 @@ import (
 
 // Deployment is one recorded release.
 type Deployment struct {
+	Bugs          []string                `json:"bugs,omitempty"`
 	ID            uuid.UUID               `json:"id"`
 	EnvironmentID uuid.UUID               `json:"environmentId"`
 	Environment   string                  `json:"environment"`
@@ -44,11 +45,12 @@ type RequirementDeployment struct {
 	Commit      string `json:"commit,omitempty"`
 }
 
-// DeploymentInput records a release. A nil Requirements list uses the default for the environment:
+// DeploymentInput records a release. A nil Requirements list without bugs uses the environment default:
 // testing-passed requirements on production, development-passed requirements otherwise.
 // An empty list records none. Version may be empty; a closed version is still accepted.
 // DeployedAt is when the release happened. Empty means now. It cannot be later than now.
 type DeploymentInput struct {
+	Bugs          []BugChange
 	EnvironmentID uuid.UUID
 	Version       string
 	Commit        string
@@ -104,7 +106,7 @@ func (s *Service) ListDeployments(ctx context.Context, actor Actor, project stri
 			return err
 		}
 		rows, err := q.ListDeployments(ctx, storedb.ListDeploymentsParams{
-			ProjectID: m.Project.ID, EnvironmentID: filter.EnvironmentID, VersionID: versionID, Purpose: purpose,
+			ProjectID: m.Project.ID, EnvironmentID: filter.EnvironmentID, VersionID: versionID, Purpose: purpose, IncludeBugOnly: true,
 		})
 		if err != nil {
 			return err
@@ -133,12 +135,17 @@ func (s *Service) ListDeployments(ctx context.Context, actor Actor, project stri
 	return out, err
 }
 
-// RecordDeployment writes a release and, when it succeeds, points the environment at it.
+// RecordDeployment writes a release. Bug-only records do not change the live build.
 func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project string, in DeploymentInput) (Deployment, error) {
 	commit := trim(in.Commit)
 	note := trim(in.Note)
 	result := trim(in.Result)
-	if err := boundText(commit, "body.commit", 200, true); err != nil {
+	bugOnly := len(in.Bugs) > 0 && len(in.Requirements) == 0
+	if bugOnly {
+		// Recording a fix must not pull in every eligible requirement or replace the live build.
+		in.Requirements = []string{}
+	}
+	if err := boundText(commit, "body.commit", 200, !bugOnly); err != nil {
 		return Deployment{}, err
 	}
 	if err := boundText(note, "body.note", 2000, false); err != nil {
@@ -187,6 +194,7 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 			return err
 		}
 		row, err := q.InsertDeployment(ctx, storedb.InsertDeploymentParams{
+			BugOnly:   bugOnly,
 			ProjectID: m.Project.ID, EnvironmentID: env.ID, VersionID: versionID, CommitRef: commit, DeployedAt: when,
 			ActorKind: string(actor.Kind), ActorUserID: userID, ActorAgentID: agentID, Result: result, Note: note,
 		})
@@ -200,18 +208,27 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 				return err
 			}
 		}
-		switch domain.LiveAfterDeployment(env.DeployedCommit, commit, domain.DeploymentResult(result)) {
-		case domain.LiveReplace:
-			err = q.SetEnvironmentDeployment(ctx, storedb.SetEnvironmentDeploymentParams{
-				DeployedVersionID: versionID, DeployedCommit: commit, ID: env.ID, ProjectID: m.Project.ID,
-			})
-		case domain.LiveClear:
-			err = q.SetEnvironmentDeployment(ctx, storedb.SetEnvironmentDeploymentParams{
-				DeployedCommit: "", ID: env.ID, ProjectID: m.Project.ID,
-			})
+		var bugs []string
+		if len(in.Bugs) > 0 {
+			bugs, err = s.linkDeploymentBugs(ctx, q, actor, m, row, in.Bugs)
+			if err != nil {
+				return err
+			}
 		}
-		if err != nil {
-			return err
+		if !bugOnly {
+			switch domain.LiveAfterDeployment(env.DeployedCommit, commit, domain.DeploymentResult(result)) {
+			case domain.LiveReplace:
+				err = q.SetEnvironmentDeployment(ctx, storedb.SetEnvironmentDeploymentParams{
+					DeployedVersionID: versionID, DeployedCommit: commit, ID: env.ID, ProjectID: m.Project.ID,
+				})
+			case domain.LiveClear:
+				err = q.SetEnvironmentDeployment(ctx, storedb.SetEnvironmentDeploymentParams{
+					DeployedCommit: "", ID: env.ID, ProjectID: m.Project.ID,
+				})
+			}
+			if err != nil {
+				return err
+			}
 		}
 		versionCode := ""
 		if versionID != nil {
@@ -233,7 +250,8 @@ func (s *Service) RecordDeployment(ctx context.Context, actor Actor, project str
 			return err
 		}
 		out = Deployment{
-			ID: row.ID, EnvironmentID: env.ID, Environment: env.Name, Purpose: env.Purpose,
+			Bugs: bugs,
+			ID:   row.ID, EnvironmentID: env.ID, Environment: env.Name, Purpose: env.Purpose,
 			Version: versionCode, Commit: commit, Result: result, Note: note,
 			DeployedAt: s.zonedTime(when), ActorKind: string(actor.Kind), ActorName: name,
 			Requirements: requirementBriefs(reqs),
@@ -383,6 +401,14 @@ func (s *Service) attachDeploymentRequirements(ctx context.Context, q *storedb.Q
 	if err != nil {
 		return err
 	}
+	bugs, err := q.ListDeploymentBugs(ctx, ids)
+	if err != nil {
+		return err
+	}
+	linked := map[uuid.UUID][]string{}
+	for _, b := range bugs {
+		linked[b.DeploymentID] = append(linked[b.DeploymentID], b.Code)
+	}
 	by := map[uuid.UUID][]DeploymentRequirement{}
 	for _, row := range rows {
 		by[row.DeploymentID] = append(by[row.DeploymentID], DeploymentRequirement{Code: row.Code, Name: row.Name})
@@ -393,6 +419,7 @@ func (s *Service) attachDeploymentRequirements(ctx context.Context, q *storedb.Q
 			reqs = []DeploymentRequirement{}
 		}
 		items[i].Requirements = reqs
+		items[i].Bugs = linked[items[i].ID]
 	}
 	return nil
 }

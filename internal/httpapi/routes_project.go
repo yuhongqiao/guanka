@@ -101,15 +101,20 @@ func registerProject(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
 			Body    struct {
-				Email string `json:"email"`
-				Role  string `json:"role"`
+				Username string `json:"username,omitempty"`
+				Email    string `json:"email,omitempty"`
+				Role     string `json:"role"`
 			}
 		}) (*body[app.Member], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.AddMember(ctx, who, in.Project, in.Body.Email, in.Body.Role)
+			login, err := loginInput(in.Body.Username, in.Body.Email)
+			if err != nil {
+				return nil, fail(ctx, err)
+			}
+			value, err := svc.AddMember(ctx, who, in.Project, login, in.Body.Role)
 			return result(ctx, value, err)
 		})
 

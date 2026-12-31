@@ -8,6 +8,7 @@ import type { components } from '@/api/schema'
 import AsyncState from '@/components/AsyncState.vue'
 import CountText from '@/components/CountText.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
@@ -23,14 +24,13 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { activeSort, ariaSort, nextSort, pagerState } from '@/lib/list-query'
+import { activeSort, ariaSort, nextSort } from '@/lib/list-query'
 import { errorText, fieldMessage } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
 type Project = components['schemas']['Project']
 type PortfolioRow = components['schemas']['PortfolioRow']
 
-const pageSize = 20
 const { t, te, locale } = useI18n()
 const route = useRoute()
 const router = useRouter()
@@ -45,7 +45,7 @@ function stringQuery(key: string) {
 const view = computed(() => (route.query.view === 'overview' ? 'overview' : 'mine'))
 const layout = computed(() => (route.query.layout === 'table' ? 'table' : 'cards'))
 const statusFilter = computed(() => stringQuery('status'))
-const offset = computed(() => Number(stringQuery('offset')) || 0)
+const { offset, pageSize, setOffset } = useListPaging()
 const retiredSorts = new Set(['owner', 'department'])
 
 const portfolioKey = computed(() => {
@@ -60,6 +60,7 @@ const portfolioKey = computed(() => {
     sort: retired ? '' : sort,
     order: retired ? '' : stringQuery('order'),
     offset: offset.value,
+    limit: pageSize.value,
   }
 })
 
@@ -124,7 +125,6 @@ const loadError = computed(() =>
 const total = computed(() =>
   view.value === 'overview' ? portfolio.data.value?.total : projects.data.value?.total,
 )
-const pager = computed(() => pagerState(offset.value, portfolio.data.value?.total, pageSize))
 const departmentItems = computed(() => departments.data.value?.items ?? [])
 const templateOptions = computed(() => {
   const items = templates.data.value?.items ?? []
@@ -250,7 +250,7 @@ function portfolioParams() {
     ...(key.sort ? { sort: key.sort } : {}),
     ...(key.order ? { order: key.order } : {}),
     ...(key.offset ? { offset: String(key.offset) } : {}),
-    limit: String(pageSize),
+    limit: String(key.limit),
   }
 }
 
@@ -328,13 +328,6 @@ function applyMetric(which: 'active' | 'red' | 'pending' | 'severe') {
     query.sort = 'severe'
     query.order = 'desc'
   }
-  void router.replace({ query })
-}
-
-function setOffset(next: number) {
-  const query = { ...route.query }
-  if (next > 0) query.offset = String(next)
-  else delete query.offset
   void router.replace({ query })
 }
 
@@ -869,14 +862,13 @@ function whenText(value: string | undefined) {
         </li>
       </ul>
     </AsyncState>
-    <template v-if="view === 'overview' && pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="portfolio.data.value?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      v-if="view === 'overview'"
+      :offset="offset"
+      :total="portfolio.data.value?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
     <Sheet
       :open="creating || editingCode !== ''"
       :title="editingCode ? t('projects.edit') : t('projects.create')"

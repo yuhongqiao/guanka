@@ -3,6 +3,7 @@ package domain
 import (
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Case statuses, run statuses, and results match the test_case, test_run, and
@@ -177,4 +178,9 @@ func FailureText(precondition string, steps []Step, actual string) string {
 	b.WriteString("**实际结果**：")
 	b.WriteString(strings.TrimSpace(actual))
 	return b.String()
+}
+
+// NeedsRetest ignores changes before the case existed. Only a later pass clears a reminder.
+func NeedsRetest(created, changed, passed time.Time) bool {
+	return !changed.Before(created) && !passed.After(changed)
 }

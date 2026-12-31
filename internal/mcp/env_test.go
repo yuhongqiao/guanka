@@ -116,6 +116,33 @@ func TestAgentRecordsAReleaseAndReadsATestSecret(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// A separate feed query must not reveal names or IDs via its rows, filters or total.
+	activity := toolValue[app.Page[app.Activity]](t, ctx, session, "list_activity", args{"objectType": "credential", "limit": 1})
+	if activity.Total != 0 || len(activity.Items) != 0 {
+		t.Errorf("credential activity visible to agent: total=%d", activity.Total)
+	}
+	individual := toolValue[app.Page[app.Activity]](t, ctx, session, "list_activity", args{"objectId": prod.ID})
+	if individual.Total != 0 || len(individual.Items) != 0 {
+		t.Error("restricted activity visible by object ID")
+	}
+	humanActivity, err := svc.ListActivity(ctx, who, "shop", app.ActivityFilter{ObjectType: "credential"})
+	if err != nil || humanActivity.Total < 3 {
+		t.Fatalf("human audit missing: %d, %v", humanActivity.Total, err)
+	}
+	all, err := svc.ListActivity(ctx, who, "shop", app.ActivityFilter{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	feed := toolValue[app.Page[app.Activity]](t, ctx, session, "list_activity", args{"limit": 1})
+	if feed.Total != all.Total-humanActivity.Total || len(feed.Items) != 1 || feed.Items[0].ObjectType == "credential" {
+		t.Errorf("unfiltered agent feed: got %d, want %d visible events", feed.Total, all.Total-humanActivity.Total)
+	}
+	for _, tool := range []string{"list_environments", "list_credentials"} {
+		listed := toolValue[args](t, ctx, session, tool, args{})
+		if !structuredContains(t, listed, cred.ID.String()) || structuredContains(t, listed, hidden.ID.String()) || structuredContains(t, listed, prod.ID.String()) || structuredContains(t, listed, secretText) {
+			t.Errorf("%s: unexpected credential visibility", tool)
+		}
+	}
 	board, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "get_board", Arguments: map[string]any{}})
 	if err != nil || board.IsError {
 		t.Fatalf("board %v %s", err, toolText(board))

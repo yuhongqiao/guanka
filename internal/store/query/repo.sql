@@ -41,7 +41,7 @@ JOIN project p ON p.id = r.project_id
 ORDER BY r.id;
 
 -- name: ListRequirementCodes :many
-SELECT code FROM requirement WHERE project_id = $1 ORDER BY code;
+SELECT code FROM requirement WHERE deleted_at IS NULL AND project_id = $1 ORDER BY code;
 
 -- name: LatestRepoSync :one
 SELECT created_at, detail

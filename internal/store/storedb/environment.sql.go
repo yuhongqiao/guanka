@@ -12,6 +12,47 @@ import (
 	"github.com/google/uuid"
 )
 
+const bugReleaseEnvironments = `-- name: BugReleaseEnvironments :many
+SELECT r.bug_id, e.id, e.name, e.purpose, r.deployed_at
+FROM live_bug_release r JOIN environment e ON e.id = r.environment_id
+WHERE r.bug_id = ANY($1::uuid[])
+ORDER BY r.deployed_at DESC, e.name
+`
+
+type BugReleaseEnvironmentsRow struct {
+	BugID      uuid.UUID
+	ID         uuid.UUID
+	Name       string
+	Purpose    string
+	DeployedAt time.Time
+}
+
+func (q *Queries) BugReleaseEnvironments(ctx context.Context, ids []uuid.UUID) ([]BugReleaseEnvironmentsRow, error) {
+	rows, err := q.db.Query(ctx, bugReleaseEnvironments, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BugReleaseEnvironmentsRow
+	for rows.Next() {
+		var i BugReleaseEnvironmentsRow
+		if err := rows.Scan(
+			&i.BugID,
+			&i.ID,
+			&i.Name,
+			&i.Purpose,
+			&i.DeployedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const credentialGranted = `-- name: CredentialGranted :one
 SELECT EXISTS (
     SELECT 1 FROM credential_grant
@@ -215,13 +256,13 @@ func (q *Queries) InsertCredentialGrant(ctx context.Context, arg InsertCredentia
 
 const insertDeployment = `-- name: InsertDeployment :one
 INSERT INTO deployment (
-    project_id, environment_id, version_id, commit_ref, deployed_at,
+    project_id, environment_id, version_id, commit_ref, deployed_at, bug_only,
     actor_kind, actor_user_id, actor_agent_id, result, note
 ) VALUES (
-    $1, $2, $3, $4, $5,
-    $6, $7, $8, $9, $10
+    $1, $2, $3, $4, $5, $6,
+    $7, $8, $9, $10, $11
 )
-RETURNING id, project_id, environment_id, version_id, commit_ref, deployed_at, actor_kind, actor_user_id, actor_agent_id, result, note, version, created_at, updated_at
+RETURNING id, project_id, environment_id, version_id, commit_ref, deployed_at, actor_kind, actor_user_id, actor_agent_id, result, note, version, created_at, updated_at, bug_only
 `
 
 type InsertDeploymentParams struct {
@@ -230,6 +271,7 @@ type InsertDeploymentParams struct {
 	VersionID     *uuid.UUID
 	CommitRef     string
 	DeployedAt    time.Time
+	BugOnly       bool
 	ActorKind     string
 	ActorUserID   *uuid.UUID
 	ActorAgentID  *uuid.UUID
@@ -244,6 +286,7 @@ func (q *Queries) InsertDeployment(ctx context.Context, arg InsertDeploymentPara
 		arg.VersionID,
 		arg.CommitRef,
 		arg.DeployedAt,
+		arg.BugOnly,
 		arg.ActorKind,
 		arg.ActorUserID,
 		arg.ActorAgentID,
@@ -266,6 +309,7 @@ func (q *Queries) InsertDeployment(ctx context.Context, arg InsertDeploymentPara
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.BugOnly,
 	)
 	return i, err
 }
@@ -328,6 +372,27 @@ func (q *Queries) InsertEnvironment(ctx context.Context, arg InsertEnvironmentPa
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const linkDeploymentBugs = `-- name: LinkDeploymentBugs :exec
+WITH changed AS (
+    UPDATE bug SET version = version + 1
+    WHERE bug.project_id = $2 AND bug.id = ANY($3::uuid[])
+    RETURNING bug.id, bug.project_id, bug.activations
+)
+INSERT INTO deployment_bug (deployment_id, bug_id, project_id, activations)
+SELECT $1::uuid, changed.id, changed.project_id, changed.activations FROM changed
+`
+
+type LinkDeploymentBugsParams struct {
+	DeploymentID uuid.UUID
+	ProjectID    uuid.UUID
+	Ids          []uuid.UUID
+}
+
+func (q *Queries) LinkDeploymentBugs(ctx context.Context, arg LinkDeploymentBugsParams) error {
+	_, err := q.db.Exec(ctx, linkDeploymentBugs, arg.DeploymentID, arg.ProjectID, arg.Ids)
+	return err
 }
 
 const listCredentialGrants = `-- name: ListCredentialGrants :many
@@ -429,6 +494,38 @@ func (q *Queries) ListCredentials(ctx context.Context, arg ListCredentialsParams
 	return items, nil
 }
 
+const listDeploymentBugs = `-- name: ListDeploymentBugs :many
+SELECT db.deployment_id, b.code
+FROM deployment_bug db JOIN bug b ON b.id = db.bug_id
+WHERE db.deployment_id = ANY($1::uuid[]) AND b.deleted_at IS NULL
+ORDER BY b.number
+`
+
+type ListDeploymentBugsRow struct {
+	DeploymentID uuid.UUID
+	Code         string
+}
+
+func (q *Queries) ListDeploymentBugs(ctx context.Context, ids []uuid.UUID) ([]ListDeploymentBugsRow, error) {
+	rows, err := q.db.Query(ctx, listDeploymentBugs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListDeploymentBugsRow
+	for rows.Next() {
+		var i ListDeploymentBugsRow
+		if err := rows.Scan(&i.DeploymentID, &i.Code); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listDeploymentRequirements = `-- name: ListDeploymentRequirements :many
 SELECT dr.deployment_id, r.code, r.name
 FROM deployment_requirement dr
@@ -478,17 +575,22 @@ LEFT JOIN "user" u ON u.id = d.actor_user_id
 LEFT JOIN agent ag ON ag.id = d.actor_agent_id
 LEFT JOIN "user" owner ON owner.id = ag.owner_id
 WHERE d.project_id = $1
-  AND ($2::uuid IS NULL OR d.environment_id = $2)
-  AND ($3::uuid IS NULL OR d.version_id = $3)
-  AND ($4::text IS NULL OR e.purpose = $4)
-ORDER BY d.deployed_at DESC, d.id DESC
+  AND (NOT d.bug_only OR $2::boolean)
+  AND ($3::uuid IS NULL OR EXISTS (
+      SELECT 1 FROM deployment_bug db WHERE db.deployment_id = d.id AND db.bug_id = $3))
+  AND ($4::uuid IS NULL OR d.environment_id = $4)
+  AND ($5::uuid IS NULL OR d.version_id = $5)
+  AND ($6::text IS NULL OR e.purpose = $6)
+ORDER BY d.deployed_at DESC, d.created_at DESC, d.id DESC
 `
 
 type ListDeploymentsParams struct {
-	ProjectID     uuid.UUID
-	EnvironmentID *uuid.UUID
-	VersionID     *uuid.UUID
-	Purpose       *string
+	ProjectID      uuid.UUID
+	IncludeBugOnly bool
+	BugID          *uuid.UUID
+	EnvironmentID  *uuid.UUID
+	VersionID      *uuid.UUID
+	Purpose        *string
 }
 
 type ListDeploymentsRow struct {
@@ -511,6 +613,8 @@ type ListDeploymentsRow struct {
 func (q *Queries) ListDeployments(ctx context.Context, arg ListDeploymentsParams) ([]ListDeploymentsRow, error) {
 	rows, err := q.db.Query(ctx, listDeployments,
 		arg.ProjectID,
+		arg.IncludeBugOnly,
+		arg.BugID,
 		arg.EnvironmentID,
 		arg.VersionID,
 		arg.Purpose,
@@ -616,7 +720,7 @@ const listLatestDeployments = `-- name: ListLatestDeployments :many
 SELECT DISTINCT ON (environment_id)
     environment_id, deployed_at, result
 FROM deployment
-WHERE project_id = $1
+WHERE project_id = $1 AND NOT bug_only
 ORDER BY environment_id, deployed_at DESC, id DESC
 `
 
@@ -692,7 +796,7 @@ SELECT r.id, r.code, r.name, rp.status
 FROM requirement r
 JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = $1
 WHERE r.project_id = $2
-  AND r.version_id = $3
+  AND r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $3
 `
 
 type ListVersionPhaseStatusesParams struct {

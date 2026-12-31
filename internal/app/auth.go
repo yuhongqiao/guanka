@@ -94,16 +94,16 @@ func (s *Service) issueDefaultAdmin(ctx context.Context) (IssuedAdmin, error) {
 	return issued, nil
 }
 
-// Login checks the email and password and opens a session.
+// Login checks the username or email and password and opens a session.
 // ip is the client address used for the 10-attempts-per-minute limit.
-func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginResult, error) {
+func (s *Service) Login(ctx context.Context, login, password, ip string) (LoginResult, error) {
 	if !s.loginLimit.allow(loginLimitKey(ip)) {
 		return LoginResult{}, ErrRateLimited
 	}
-	email = strings.ToLower(trim(email))
+	login = strings.ToLower(trim(login))
 	var user storedb.User
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		row, err := q.GetUserByEmail(ctx, email)
+		row, err := q.GetUserByLogin(ctx, login)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -165,19 +165,29 @@ func (s *Service) Login(ctx context.Context, email, password, ip string) (LoginR
 	return result, err
 }
 
+// RegistrationInput also accepts the existing email-only registration form.
+type RegistrationInput struct {
+	Name     string `json:"name" maxLength:"128"`
+	Username string `json:"username,omitempty"`
+	Email    string `json:"email,omitempty"`
+	Password string `json:"password"`
+}
+
 // Register creates an ordinary account and signs it in. The person chose the
 // password, so they are not asked to change it. The same address cannot register twice.
-func (s *Service) Register(ctx context.Context, name, email, password, ip string) (LoginResult, error) {
+func (s *Service) Register(ctx context.Context, in RegistrationInput, ip string) (LoginResult, error) {
 	if !s.loginLimit.allow(loginLimitKey(ip)) {
 		return LoginResult{}, ErrRateLimited
 	}
-	name = trim(name)
-	email = strings.ToLower(trim(email))
-	if name == "" {
+	name := trim(in.Name)
+	username := strings.ToLower(trim(in.Username))
+	password := in.Password
+	email := strings.ToLower(trim(in.Email))
+	if name == "" || strings.ContainsRune(name, 0) {
 		return LoginResult{}, invalid("body.name", "enter a name")
 	}
-	if !validEmail(email) {
-		return LoginResult{}, invalid("body.email", "enter an email address")
+	if err := validateIdentity(username, email); err != nil {
+		return LoginResult{}, err
 	}
 	if !validPassword(password) {
 		return LoginResult{}, invalid("body.password", "use at least 8 characters")
@@ -189,7 +199,7 @@ func (s *Service) Register(ctx context.Context, name, email, password, ip string
 		if err != nil {
 			return err
 		}
-		open = domain.SignupOpen(s.signupFromEnv, stored.AllowSignup)
+		open = domain.SignupOpen(s.signupFromEnv.Load(), stored.AllowSignup)
 		domains = stored.EmailDomains
 		return nil
 	}); err != nil {
@@ -201,21 +211,25 @@ func (s *Service) Register(ctx context.Context, name, email, password, ip string
 	if !domain.EmailDomainAllowed(email, domains, true) {
 		return LoginResult{}, &domain.Violation{Code: domain.CodeSignupDomainDenied, Message: "this email domain cannot register"}
 	}
-	hash, err := HashPassword(password)
-	if err != nil {
+	var hash string
+	var hashErr error
+	if err := s.withPassword(ctx, func() { hash, hashErr = HashPassword(password) }); err != nil {
 		return LoginResult{}, err
 	}
+	if hashErr != nil {
+		return LoginResult{}, hashErr
+	}
 	var result LoginResult
-	err = s.tx(ctx, map[string]string{"user_email_key": "body.email"}, func(q *storedb.Queries) error {
+	err := s.tx(ctx, accountKeys, func(q *storedb.Queries) error {
 		id, err := q.InsertOrgUser(ctx, storedb.InsertOrgUserParams{
-			Email: email, Name: name, PasswordHash: hash,
+			Username: username, Email: email, Name: name, PasswordHash: hash,
 			GlobalRole: string(domain.GlobalUser), MustChangePassword: false,
 		})
 		if err != nil {
 			return err
 		}
 		if err := s.record(ctx, q, System(SourceWeb), ActivityInput{
-			Action: "user.created", ObjectType: "user", ObjectID: &id, Label: email,
+			Action: "user.created", ObjectType: "user", ObjectID: &id, Label: accountLabel(username, email),
 		}); err != nil {
 			return err
 		}
@@ -405,7 +419,7 @@ func (s *Service) ListUsers(ctx context.Context, actor Actor, query UserQuery) (
 		items := make([]User, 0, len(rows))
 		for _, row := range rows {
 			item := toUser(storedb.User{
-				ID: row.ID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status,
+				ID: row.ID, Username: row.Username, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status,
 				DepartmentID: row.DepartmentID, JobTitle: row.JobTitle, Phone: row.Phone, GlobalRole: row.GlobalRole,
 				LockedUntil: row.LockedUntil, LastLoginAt: row.LastLoginAt, MustChangePassword: row.MustChangePassword,
 				EmailNotify: row.EmailNotify,
@@ -434,6 +448,131 @@ type UserPatch struct {
 	Unlock        bool
 }
 
+func (s *Service) disableAccount(ctx context.Context, q *storedb.Queries, actor Actor, id uuid.UUID) error {
+	if err := q.SetUserStatus(ctx, storedb.SetUserStatusParams{ID: id, Status: "disabled"}); err != nil {
+		return err
+	}
+	if err := q.DeleteUserSessions(ctx, id); err != nil {
+		return err
+	}
+	ids, err := q.ListUserProjectIDs(ctx, &id)
+	if err != nil {
+		return err
+	}
+	for _, projectID := range ids {
+		if err := s.recomputeProjectReviews(ctx, q, actor, projectID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func saveUserProfile(ctx context.Context, q *storedb.Queries, row *storedb.User, patch UserPatch) error {
+	if patch.Name != nil {
+		row.Name = trim(*patch.Name)
+		if row.Name == "" {
+			return invalid("body.name", "enter a name")
+		}
+	}
+	if patch.JobTitle != nil {
+		row.JobTitle = trim(*patch.JobTitle)
+	}
+	if patch.Phone != nil {
+		row.Phone = trim(*patch.Phone)
+	}
+	if patch.DepartmentSet {
+		row.DepartmentID = patch.DepartmentID
+		if patch.DepartmentID != nil {
+			if _, err := q.GetDepartment(ctx, *patch.DepartmentID); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return invalid("body.departmentId", "unknown department")
+				}
+				return err
+			}
+		}
+	}
+	return q.UpdateUserProfile(ctx, storedb.UpdateUserProfileParams{ID: row.ID, Name: row.Name, JobTitle: row.JobTitle, Phone: row.Phone, DepartmentID: row.DepartmentID, EmailNotify: row.EmailNotify})
+}
+
+// MemberProfilePatch deliberately excludes login, status, passwords and roles.
+type MemberProfilePatch struct {
+	Name         *string
+	JobTitle     *string
+	DepartmentID *uuid.UUID
+}
+
+func (s *Service) EditUserByAgent(ctx context.Context, actor Actor, project string, id uuid.UUID, login string, in MemberProfilePatch) error {
+	if trim(login) == "" || (in.Name == nil && in.JobTitle == nil && in.DepartmentID == nil) {
+		return invalid("body", "provide an exact login and at least one profile field")
+	}
+	return s.changeMemberAccount(ctx, actor, project, id, trim(login), in, "")
+}
+
+// DisableUserByAgent never changes passwords, roles or historical ownership.
+func (s *Service) DisableUserByAgent(ctx context.Context, actor Actor, project string, id uuid.UUID, login, reason string) error {
+	login, reason = trim(login), trim(reason)
+	if login == "" || reason == "" {
+		return invalid("body", "provide the exact login and a reason")
+	}
+	return s.changeMemberAccount(ctx, actor, project, id, login, MemberProfilePatch{}, reason)
+}
+
+func (s *Service) changeMemberAccount(ctx context.Context, actor Actor, project string, id uuid.UUID, login string, patch MemberProfilePatch, disableReason string) error {
+	disabling := disableReason != ""
+	return s.tx(ctx, nil, func(q *storedb.Queries) error {
+		m, err := s.lockIntake(ctx, q, actor, project)
+		if err != nil {
+			return err
+		}
+		granted := m.AgentGrants.EditUsers
+		if disabling {
+			granted = m.AgentGrants.DisableUsers
+		}
+		if v := domain.AllowDelegation(m.Role, granted); v != nil {
+			return v
+		}
+		member, err := q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: m.Project.ID, UserID: &id})
+		if err != nil {
+			return err
+		}
+		u, err := q.LockUser(ctx, id)
+		if err != nil {
+			return err
+		}
+		ids, err := q.ListUserProjectIDs(ctx, &id)
+		if err != nil {
+			return err
+		}
+		protected, err := q.ProtectedAccount(ctx, id)
+		if err != nil {
+			return err
+		}
+		protected = protected || id == actor.OwnerID || u.Status != "active" || u.IsAdmin
+		if v := domain.CanManageMemberAccount(domain.GlobalRole(u.GlobalRole), domain.Role(member.Role), protected, len(ids) == 1 && ids[0] == m.Project.ID); v != nil {
+			return v
+		}
+		if !strings.EqualFold(login, u.Username) && !strings.EqualFold(login, u.Email) {
+			return ErrConflict
+		}
+		detail := map[string]any{}
+		if disabling {
+			if err := s.disableAccount(ctx, q, actor, id); err != nil {
+				return err
+			}
+			detail["before"] = map[string]string{"status": "active"}
+			detail["after"] = map[string]string{"status": "disabled"}
+			detail["reason"] = disableReason
+		} else {
+			in := UserPatch{Name: patch.Name, JobTitle: patch.JobTitle, DepartmentID: patch.DepartmentID, DepartmentSet: patch.DepartmentID != nil}
+			if err := saveUserProfile(ctx, q, &u, in); err != nil {
+				return err
+			}
+			detail["profile"] = true
+		}
+		return s.record(ctx, q, actor, ActivityInput{ProjectID: &m.Project.ID, Action: "user.updated", ObjectType: "user", ObjectID: &id, Label: u.Name, Detail: detail})
+	})
+}
+
 // UpdateUser applies a patch. Disabling a user or resetting a password deletes their sessions.
 func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID, patch UserPatch) (User, error) {
 	var updated User
@@ -442,7 +581,7 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 		if err != nil {
 			return err
 		}
-		row, err := q.GetUser(ctx, userID)
+		row, err := q.LockUser(ctx, userID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -470,27 +609,9 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 				role = domain.GlobalUser
 			}
 		}
-		if patch.Name != nil {
-			row.Name = trim(*patch.Name)
-			if row.Name == "" {
-				return invalid("body.name", "enter a name")
-			}
-		}
-		if patch.JobTitle != nil {
-			row.JobTitle = trim(*patch.JobTitle)
-		}
-		if patch.Phone != nil {
-			row.Phone = trim(*patch.Phone)
-		}
-		if patch.DepartmentSet {
-			row.DepartmentID = patch.DepartmentID
-			if patch.DepartmentID != nil {
-				if _, err := q.GetDepartment(ctx, *patch.DepartmentID); err != nil {
-					if errors.Is(err, pgx.ErrNoRows) {
-						return invalid("body.departmentId", "unknown department")
-					}
-					return err
-				}
+		if patch.Name != nil || patch.JobTitle != nil || patch.Phone != nil || patch.DepartmentSet {
+			if err := saveUserProfile(ctx, q, &row, patch); err != nil {
+				return err
 			}
 		}
 		if patch.Password != nil && !validPassword(*patch.Password) {
@@ -508,7 +629,8 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 				return v
 			}
 		}
-		if status == "disabled" && status != row.Status {
+		disabling := status == "disabled" && status != row.Status
+		if disabling {
 			if v := domain.CanDisableSelf(self); v != nil {
 				return v
 			}
@@ -518,7 +640,11 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 				return v
 			}
 		}
-		if status != row.Status {
+		if disabling {
+			if err := s.disableAccount(ctx, q, actor, userID); err != nil {
+				return err
+			}
+		} else if status != row.Status {
 			if err := q.SetUserStatus(ctx, storedb.SetUserStatusParams{ID: userID, Status: status}); err != nil {
 				return err
 			}
@@ -540,14 +666,6 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 			row.GlobalRole = string(role)
 			row.IsAdmin = role == domain.GlobalAdmin
 		}
-		if patch.Name != nil || patch.JobTitle != nil || patch.Phone != nil || patch.DepartmentSet {
-			if err := q.UpdateUserProfile(ctx, storedb.UpdateUserProfileParams{
-				ID: userID, Name: row.Name, JobTitle: row.JobTitle, Phone: row.Phone,
-				DepartmentID: row.DepartmentID, EmailNotify: row.EmailNotify,
-			}); err != nil {
-				return err
-			}
-		}
 		if patch.Unlock {
 			if err := q.SetLoginFailure(ctx, storedb.SetLoginFailureParams{ID: userID}); err != nil {
 				return err
@@ -556,20 +674,9 @@ func (s *Service) UpdateUser(ctx context.Context, actor Actor, userID uuid.UUID,
 			row.FailedLogins = 0
 			row.FailedWindowAt = nil
 		}
-		if status == "disabled" || patch.Password != nil {
+		if (status == "disabled" || patch.Password != nil) && !disabling {
 			if err := q.DeleteUserSessions(ctx, userID); err != nil {
 				return err
-			}
-		}
-		if status == "disabled" && status != row.Status {
-			ids, err := q.ListUserProjectIDs(ctx, &userID)
-			if err != nil {
-				return err
-			}
-			for _, id := range ids {
-				if err := s.recomputeProjectReviews(ctx, q, actor, id); err != nil {
-					return err
-				}
 			}
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
@@ -623,18 +730,18 @@ func (s *Service) requireAdmin(ctx context.Context, q *storedb.Queries, actor Ac
 
 func toUser(row storedb.User, now time.Time) User {
 	return User{
-		ID: row.ID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status,
+		ID: row.ID, Username: row.Username, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.Status,
 		GlobalRole: row.GlobalRole, JobTitle: row.JobTitle, Phone: row.Phone, DepartmentID: row.DepartmentID,
-		EmailNotify: row.EmailNotify, MustChangePassword: row.MustChangePassword, LastLoginAt: row.LastLoginAt,
+		EmailNotify: row.Email != "" && row.EmailNotify, MustChangePassword: row.MustChangePassword, LastLoginAt: row.LastLoginAt,
 		Locked: row.LockedUntil != nil && row.LockedUntil.After(now),
 	}
 }
 
 func userFromSession(row storedb.GetSessionByTokenRow, now time.Time) User {
 	return User{
-		ID: row.UserID, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.UserStatus,
+		ID: row.UserID, Username: row.Username, Email: row.Email, Name: row.Name, IsAdmin: row.IsAdmin, Status: row.UserStatus,
 		GlobalRole: row.GlobalRole, JobTitle: row.JobTitle, Phone: row.Phone, DepartmentID: row.DepartmentID,
-		EmailNotify: row.EmailNotify, MustChangePassword: row.MustChangePassword, LastLoginAt: row.LastLoginAt,
+		EmailNotify: row.Email != "" && row.EmailNotify, MustChangePassword: row.MustChangePassword, LastLoginAt: row.LastLoginAt,
 		Locked: row.LockedUntil != nil && row.LockedUntil.After(now),
 	}
 }

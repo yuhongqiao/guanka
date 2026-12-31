@@ -43,6 +43,7 @@ const messages: LocaleMessages = {
     result: '结果',
     actor: '执行人',
     requirements: '包含的需求',
+    releaseItems: '包含的需求与缺陷',
     requirementsHint:
       '发到生产环境时，测试关已通过的会先勾上；发到其他环境时，开发阶段已通过的会先勾上。取消勾选就不会记进去。',
     kind: '类型',
@@ -102,6 +103,7 @@ const messages: LocaleMessages = {
     result: 'Result',
     actor: 'By',
     requirements: 'Requirements',
+    releaseItems: 'Requirements and bugs',
     requirementsHint:
       'A production environment starts with requirements whose testing phase passed. Any other environment starts with requirements whose development phase passed. Uncheck one to leave it out.',
     kind: 'Type',

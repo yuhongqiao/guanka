@@ -202,7 +202,7 @@ const listDocRequirements = `-- name: ListDocRequirements :many
 SELECT r.id, r.code, r.name
 FROM doc_requirement dr
 JOIN requirement r ON r.id = dr.requirement_id
-WHERE dr.doc_id = $1
+WHERE r.deleted_at IS NULL AND dr.doc_id = $1
 ORDER BY r.number, r.code
 `
 
@@ -309,7 +309,7 @@ func (q *Queries) ListDocs(ctx context.Context, projectID uuid.UUID) ([]Doc, err
 const requirementsByCodes = `-- name: RequirementsByCodes :many
 SELECT id, code, name
 FROM requirement
-WHERE project_id = $1 AND code = ANY($2)
+WHERE project_id = $1 AND deleted_at IS NULL AND closed_at IS NULL AND code = ANY($2)
 ORDER BY number, code
 `
 

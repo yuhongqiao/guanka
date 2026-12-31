@@ -24,14 +24,14 @@ export function uploadImage(key: string, file: File) {
 export function savedImages(project: string, files: Attachment[] = []) {
   const result = new Map<string, string>()
   for (const file of files) {
+    if (!imageTypes.includes(file.contentType)) continue
+    const src = `/api/projects/${encodeURIComponent(project)}/attachments/${encodeURIComponent(file.id)}`
+    // Imports link directly to the attachment. Only resolve images on this record.
+    result.set(src, src)
     const match = prefix.exec(file.filename)
-    if (!match || !imageTypes.includes(file.contentType)) continue
+    if (!match) continue
     const key = '#' + match[1]
-    if (!result.has(key))
-      result.set(
-        key,
-        `/api/projects/${encodeURIComponent(project)}/attachments/${encodeURIComponent(file.id)}`,
-      )
+    if (!result.has(key)) result.set(key, src)
   }
   return result
 }

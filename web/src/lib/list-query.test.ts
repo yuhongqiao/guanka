@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { activeSort, ariaSort, listOffset, nextSort, pagerState } from './list-query'
+import {
+  activeSort,
+  ariaSort,
+  listOffset,
+  listPageSize,
+  nextSort,
+  pageNumbers,
+  pagerState,
+} from './list-query'
 import { shortCommit } from './commit'
 
 describe('list address', () => {
@@ -7,8 +15,25 @@ describe('list address', () => {
     expect(listOffset('40')).toBe(40)
     expect(listOffset('0')).toBe(0)
     expect(listOffset('-4')).toBe(0)
+    expect(listOffset('1.5')).toBe(0)
+    expect(listOffset('2147483648')).toBe(0)
     expect(listOffset('nope')).toBe(0)
     expect(listOffset(undefined)).toBe(0)
+  })
+
+  it('accepts only supported page sizes from the address', () => {
+    expect(listPageSize('50')).toBe(50)
+    expect(listPageSize('100')).toBe(100)
+    for (const value of [undefined, '20', '0', '200', '100.0', ['50']])
+      expect(listPageSize(value)).toBe(20)
+  })
+
+  it('keeps both ends and the current page in a fixed window', () => {
+    expect(pageNumbers(3, 7)).toEqual([1, 2, 3, 4, 5, 6, 7])
+    expect(pageNumbers(1, 12)).toEqual([1, 2, 3, 4, 5, 'after', 12])
+    expect(pageNumbers(6, 12)).toEqual([1, 'before', 5, 6, 7, 'after', 12])
+    expect(pageNumbers(12, 12)).toEqual([1, 'before', 8, 9, 10, 11, 12])
+    expect(pageNumbers(501, 1000000)).toHaveLength(7)
   })
 
   it('sorts ascending on the first click and flips after that', () => {

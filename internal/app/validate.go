@@ -31,6 +31,28 @@ func validEmail(email string) bool {
 	return err == nil && addr.Address == email && strings.Contains(email, ".")
 }
 
+var accountKeys = map[string]string{"user_email_key": "body.email", "user_username_key": "body.username"}
+
+func accountLabel(username, email string) string {
+	if username != "" {
+		return username
+	}
+	return email
+}
+
+func validateIdentity(username, email string) error {
+	if username == "" && email == "" {
+		return invalid("body.username", "enter a username or email address")
+	}
+	if username != "" && !domain.ValidUsername(username) {
+		return invalid("body.username", "invalid username")
+	}
+	if email != "" && (len(email) > 320 || !validEmail(email)) {
+		return invalid("body.email", "enter an email address")
+	}
+	return nil
+}
+
 func validPassword(password string) bool { return utf8.RuneCountInString(password) >= 8 }
 
 // readablePassword is a password a person can type from a log line.

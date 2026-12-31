@@ -573,7 +573,7 @@ SELECT r.id, r.code, r.name, r.number, r.version_id, r.related_requirement_id, r
        rp.phase, rp.status
 FROM requirement r
 JOIN requirement_phase rp ON rp.requirement_id = r.id
-WHERE r.project_id = $1
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.project_id = $1
 ORDER BY r.number, rp.phase
 `
 

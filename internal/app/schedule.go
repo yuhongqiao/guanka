@@ -335,19 +335,18 @@ func (s *Service) UpdatePlanLine(ctx context.Context, actor Actor, project, line
 	return out, err
 }
 
-// DeletePlanLine removes a line. Tasks stay, without a line. A person with
-// ActionManage can do this, including a system administrator. An agent cannot.
+// DeletePlanLine removes a line. Tasks stay, without a line.
 func (s *Service) DeletePlanLine(ctx context.Context, actor Actor, project, lineID string) error {
 	id, err := uuid.Parse(strings.TrimSpace(lineID))
 	if err != nil {
 		return invalid("path.lineId", "invalid id")
 	}
 	return s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if err := m.managePlan("delete a line"); err != nil {
+		if err := m.manageOrDelegated(m.AgentGrants.DeletePlanLines); err != nil {
 			return err
 		}
 		row, err := q.GetPlanLine(ctx, storedb.GetPlanLineParams{ID: id, ProjectID: m.Project.ID})
@@ -429,8 +428,7 @@ func (s *Service) assemblePlan(ctx context.Context, q *storedb.Queries, m member
 // planActions is what this caller may do on the plan page. edit creates and
 // changes lines, task plan fields, and milestones. reach marks a milestone
 // reached. manage deletes a line, undoes a reach, or deletes a milestone.
-// An agent never gets reach or manage. A paused or closed project, or a closed
-// version, is read-only. The slice is empty, never nil.
+// A paused or closed project, or a closed version, is read-only.
 func planActions(m membership, versionClosed bool) []string {
 	if versionClosed || domain.ProjectAcceptsWrite(m.Project.Status) != nil {
 		return []string{}
@@ -438,8 +436,19 @@ func planActions(m membership, versionClosed bool) []string {
 	out := make([]string, 0, 3)
 	if m.can(domain.ActionPlan, false) == nil {
 		out = append(out, "edit")
-		if !m.Agent {
+		if !m.Agent || m.AgentGrants.ManageMilestones {
 			out = append(out, "reach")
+		}
+	}
+	if m.Agent && m.can(domain.ActionPlan, false) == nil {
+		if m.AgentGrants.DeletePlanLines {
+			out = append(out, "deleteLine")
+		}
+		if m.AgentGrants.DeleteMilestones {
+			out = append(out, "deleteMilestone")
+		}
+		if m.AgentGrants.ManageMilestones {
+			out = append(out, "unreach")
 		}
 	}
 	if !m.Agent && m.can(domain.ActionManage, false) == nil {
@@ -468,7 +477,7 @@ func (s *Service) planWrite(ctx context.Context, q *storedb.Queries, actor Actor
 		return membership{}, storedb.Version{}, err
 	}
 	if manage {
-		if err := m.managePlan("delete a line"); err != nil {
+		if err := m.can(domain.ActionManage, false); err != nil {
 			return membership{}, storedb.Version{}, err
 		}
 	} else if err := m.can(domain.ActionPlan, false); err != nil {

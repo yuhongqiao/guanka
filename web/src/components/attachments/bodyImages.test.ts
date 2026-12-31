@@ -13,7 +13,17 @@ describe('requirement images', () => {
     expect(savedImages('demo', [item, other]).get(key)).toBe('/api/projects/demo/attachments/photo')
     expect(savedImages('demo', [{ ...item, contentType: 'text/html' }]).has(key)).toBe(false)
     expect(savedImages('demo', []).has(key)).toBe(false)
-    expect(savedImages('demo', [{ ...item, filename: file.name }]).size).toBe(0)
+    expect(savedImages('demo', [{ ...item, filename: file.name }]).has(key)).toBe(false)
+  })
+
+  it('resolves direct links only for image attachments of the current record', () => {
+    const file = { id: 'photo', filename: 'legacy.png', contentType: 'image/png' } as Attachment
+    const url = '/api/projects/demo/attachments/photo'
+    const images = savedImages('demo', [file])
+    expect(images.get(url)).toBe(url)
+    expect(images.has('/api/projects/other/attachments/photo')).toBe(false)
+    expect(images.has('/api/projects/demo/attachments/other')).toBe(false)
+    expect(savedImages('demo', [{ ...file, contentType: 'text/html' }]).has(url)).toBe(false)
   })
 
   it('stages only referenced pictures, keeps the link on replacement and clears drafts', () => {

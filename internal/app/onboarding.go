@@ -345,11 +345,7 @@ func (s *Service) lockBackfill(ctx context.Context, q *storedb.Queries, projectI
 		if err != nil {
 			return nil, err
 		}
-		locked, err := q.LockRequirement(ctx, storedb.LockRequirementParams{ID: row.ID, ProjectID: projectID})
-		if err != nil {
-			return nil, err
-		}
-		phaseRows, err := q.LockRequirementPhases(ctx, locked.ID)
+		phaseRows, err := q.LockRequirementPhases(ctx, row.ID)
 		if err != nil {
 			return nil, err
 		}
@@ -358,7 +354,7 @@ func (s *Service) lockBackfill(ctx context.Context, q *storedb.Queries, projectI
 			phase := domain.Phase(phaseRows[i].Phase)
 			phases[phase] = &backfillPhase{row: phaseRows[i], status: domain.Status(phaseRows[i].Status)}
 		}
-		out[code] = &backfillReq{row: locked, phases: phases}
+		out[code] = &backfillReq{row: row, phases: phases}
 	}
 	return out, nil
 }
@@ -437,7 +433,7 @@ func onboardingInstructions(publicURL, code string) string {
 MCP：%s/mcp
 
 请用本项目的令牌读仓库，然后：
-1. 用 create_requirement 把已有需求登记进需求池：pool 为 true，source 为 import，先不要指定版本。
+1. 用 create_requirement 登记已有需求，暂不安排版本：pool 为 true，source 为 import，先不要指定版本。
 2. 用 create_dependency 登记外部依赖（对方、类型、约定日期、关联的需求编号）。
 3. 任务用导入或 create_task。前面的阶段在系统里通过之后，才能给后面的阶段建任务。
 4. 停下来，让项目经理确认需求、排进版本，并把已经过了的阶段补录上。不要自己把阶段标成通过。

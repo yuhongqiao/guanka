@@ -9,6 +9,8 @@ const messages: LocaleMessages = {
     priority: '优先级',
     kind: '类型',
     assignee: '指派给',
+    importSource: '历史来源',
+    created: '创建于',
     reporter: '报告人',
     version: '发现版本',
     sprint: '迭代',
@@ -65,6 +67,9 @@ const messages: LocaleMessages = {
       external: '外部原因',
     },
     action: {
+      imported: '导入了历史缺陷',
+      confirmed: '确认了缺陷',
+      converted: '转为待排期需求',
       reported: '提了缺陷',
       updated: '改了缺陷',
       assigned: '指派了缺陷',
@@ -73,6 +78,7 @@ const messages: LocaleMessages = {
       deleted: '移入回收站',
       restored: '恢复了缺陷',
       reactivated: '重新激活了缺陷',
+      deployment: '登记了缺陷发布',
     },
   },
   en: {
@@ -83,6 +89,8 @@ const messages: LocaleMessages = {
     priority: 'Priority',
     kind: 'Kind',
     assignee: 'Assignee',
+    importSource: 'Imported from',
+    created: 'Created',
     reporter: 'Reporter',
     version: 'Found in',
     sprint: 'Sprint',
@@ -141,6 +149,9 @@ const messages: LocaleMessages = {
       external: 'External',
     },
     action: {
+      imported: 'imported historical bug',
+      confirmed: 'confirmed the bug',
+      converted: 'created an unscheduled requirement',
       reported: 'reported the bug',
       updated: 'updated the bug',
       assigned: 'assigned the bug',
@@ -149,6 +160,7 @@ const messages: LocaleMessages = {
       deleted: 'moved the bug to trash',
       restored: 'restored the bug',
       reactivated: 'reopened the bug',
+      deployment: 'recorded a bug release',
     },
   },
 }

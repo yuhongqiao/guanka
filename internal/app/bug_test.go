@@ -127,7 +127,7 @@ func TestBugWorkflow(t *testing.T) {
 	if !containsAction(opened.AllowedActions, "edit") || containsAction(opened.AllowedActions, "resolve") {
 		t.Fatalf("business actions %v", opened.AllowedActions)
 	}
-	if _, err := svc.ResolveBug(ctx, business, "shop", opened.Code, "fixed", "", opened.RowVersion); !isCode(err, domain.CodeForbidden) {
+	if _, err := svc.ResolveBug(ctx, business, "shop", opened.Code, BugResolution{Resolution: "fixed"}, opened.RowVersion); !isCode(err, domain.CodeForbidden) {
 		t.Fatalf("business resolve: %v", err)
 	}
 	if _, err := svc.AssignBug(ctx, business, "shop", opened.Code, &devUser.ID, nil, opened.RowVersion); !isCode(err, domain.CodeForbidden) {
@@ -154,20 +154,20 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || edited.Title != "打不开收银台" {
 		t.Fatalf("edit: %+v %v", edited, err)
 	}
-	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", "", edited.RowVersion); !isCode(err, domain.CodeReasonRequired) {
+	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, BugResolution{Resolution: "duplicate"}, edited.RowVersion); !isCode(err, domain.CodeReasonRequired) {
 		t.Fatalf("duplicate without target: %v", err)
 	}
 	other, err := svc.ReportBug(ctx, dev, "shop", BugInput{Title: "另一条", Severity: 3})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "fixed", other.Code, edited.RowVersion); !isCode(err, domain.CodeStatusNotAllowed) {
+	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, BugResolution{Resolution: "fixed", DuplicateOf: other.Code}, edited.RowVersion); !isCode(err, domain.CodeStatusNotAllowed) {
 		t.Fatalf("fixed with a duplicate: %v", err)
 	}
-	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", opened.Code, edited.RowVersion); err == nil {
+	if _, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, BugResolution{Resolution: "duplicate", DuplicateOf: opened.Code}, edited.RowVersion); err == nil {
 		t.Fatal("self duplicate was accepted")
 	}
-	resolved, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, "duplicate", other.Code, edited.RowVersion)
+	resolved, err := svc.ResolveBug(ctx, dev, "shop", opened.Code, BugResolution{Resolution: "duplicate", DuplicateOf: other.Code}, edited.RowVersion)
 	if err != nil || resolved.Status != "resolved" || resolved.DuplicateOf != other.Code || resolved.AssigneeID != businessUser.ID.String() || resolved.ResolverKind != "human" || resolved.ResolverName != "开发" {
 		t.Fatalf("resolve: %+v %v", resolved, err)
 	}
@@ -210,7 +210,7 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ownResolved, err := svc.ResolveBug(ctx, tester, "shop", own.Code, "fixed", "", own.RowVersion)
+	ownResolved, err := svc.ResolveBug(ctx, tester, "shop", own.Code, BugResolution{Resolution: "fixed"}, own.RowVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -230,7 +230,7 @@ func TestBugWorkflow(t *testing.T) {
 	if err != nil || !containsAction(agentBug.AllowedActions, "resolve") || containsAction(agentBug.AllowedActions, "close") {
 		t.Fatalf("agent report: %+v %v", agentBug, err)
 	}
-	agentResolved, err := svc.ResolveBug(ctx, agent, "shop", agentBug.Code, "wontfix", "", agentBug.RowVersion)
+	agentResolved, err := svc.ResolveBug(ctx, agent, "shop", agentBug.Code, BugResolution{Resolution: "wontfix"}, agentBug.RowVersion)
 	if err != nil || agentResolved.Status != "resolved" || agentResolved.AssigneeID != created.Agent.ID.String() || agentResolved.ResolverKind != "agent" || agentResolved.ResolverName != "助手" || agentResolved.ResolverOwner == "" {
 		t.Fatalf("agent resolve: %+v %v", agentResolved, err)
 	}
@@ -325,7 +325,7 @@ func TestBugWorkflow(t *testing.T) {
 	if _, err := svc.AssignBugs(ctx, dev, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion}, {Code: right.Code, RowVersion: right.RowVersion}}, &testerUser.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ResolveBugs(ctx, tester, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion + 1}, {Code: right.Code, RowVersion: right.RowVersion + 1}}, "external", ""); err != nil {
+	if _, err := svc.ResolveBugs(ctx, tester, "shop", []BugChange{{Code: left.Code, RowVersion: left.RowVersion + 1}, {Code: right.Code, RowVersion: right.RowVersion + 1}}, BugResolution{Resolution: "external"}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -382,7 +382,7 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if !isCode(err, domain.CodeOpenSevereBugs) || !strings.Contains(err.Error(), severe.Code) || strings.Contains(err.Error(), removed.Code) {
 		t.Fatalf("testing gate: %v", err)
 	}
-	resolved, err := svc.ResolveBug(ctx, admin, "shop", severe.Code, "fixed", "", severe.RowVersion)
+	resolved, err := svc.ResolveBug(ctx, admin, "shop", severe.Code, BugResolution{Resolution: "fixed"}, severe.RowVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +406,7 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if len(review.Items) != 1 || len(review.Items[0].ResolvedBugs) != 0 {
 		t.Fatalf("an active bug is not a reminder: %+v", review.Items)
 	}
-	if _, err := svc.ResolveBug(ctx, admin, "shop", mild.Code, "fixed", "", mild.RowVersion); err != nil {
+	if _, err := svc.ResolveBug(ctx, admin, "shop", mild.Code, BugResolution{Resolution: "fixed"}, mild.RowVersion); err != nil {
 		t.Fatal(err)
 	}
 	reminded, err := svc.GetReview(ctx, admin, "shop", review.ID)
@@ -448,7 +448,7 @@ func TestSevereBugsBlockTestingAndRelease(t *testing.T) {
 	if !isCode(err, domain.CodeOpenSevereBugs) || !strings.Contains(err.Error(), releaseBug.Code) {
 		t.Fatalf("release gate: %v", err)
 	}
-	releaseResolved, err := svc.ResolveBug(ctx, admin, "shop", releaseBug.Code, "fixed", "", releaseBug.RowVersion)
+	releaseResolved, err := svc.ResolveBug(ctx, admin, "shop", releaseBug.Code, BugResolution{Resolution: "fixed"}, releaseBug.RowVersion)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -584,6 +584,54 @@ func hasAction(items []Activity, action string) bool {
 		}
 	}
 	return false
+}
+
+func TestBugCreatedAndStatusOrder(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	for _, title := range []string{"最新", "已解决", "激活甲", "已关闭", "激活乙"} {
+		if _, err := svc.ReportBug(ctx, admin, "shop", BugInput{Title: title}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, code := range []string{"BUG-2", "BUG-4"} {
+		if _, err := svc.ResolveBug(ctx, admin, "shop", code, BugResolution{Resolution: "fixed"}, 1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := svc.CloseBug(ctx, admin, "shop", "BUG-4", 2); err != nil {
+		t.Fatal(err)
+	}
+	// Historical imports may have higher numbers but identical, earlier timestamps.
+	if _, err := svc.pool.Exec(ctx, `UPDATE bug SET created_at = '2024-01-01T10:00:00Z' WHERE number > 1`); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		filter BugFilter
+		want   string
+	}{
+		{BugFilter{}, "BUG-1 BUG-5 BUG-4 BUG-3 BUG-2"},
+		{BugFilter{Sort: "created", Order: "asc"}, "BUG-2 BUG-3 BUG-4 BUG-5 BUG-1"},
+		{BugFilter{Sort: "status", Order: "asc"}, "BUG-1 BUG-5 BUG-3 BUG-2 BUG-4"},
+		{BugFilter{Sort: "status", Order: "desc"}, "BUG-4 BUG-2 BUG-1 BUG-5 BUG-3"},
+		{BugFilter{Sort: "status", Order: "asc", Open: true, Offset: 2, Limit: 2}, "BUG-3 BUG-2"},
+	} {
+		page, err := svc.ListBugs(ctx, admin, "shop", tc.filter)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var codes []string
+		for _, bug := range page.Items {
+			codes = append(codes, bug.Code)
+		}
+		if got := strings.Join(codes, " "); got != tc.want {
+			t.Errorf("%+v: got %q, want %q", tc.filter, got, tc.want)
+		}
+	}
 }
 
 func TestBugPageOrderingAndScope(t *testing.T) {

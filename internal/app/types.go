@@ -4,10 +4,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"guanka/internal/domain"
 )
 
 // User is a person who can sign in. Password hashes never leave the service.
 type User struct {
+	Username           string     `json:"username,omitempty"`
 	ID                 uuid.UUID  `json:"id"`
 	Email              string     `json:"email"`
 	Name               string     `json:"name"`
@@ -128,6 +131,7 @@ type WorkGroup struct {
 // Claimable is always the active sprint and is not part of a project's to-do total.
 // The other counts stay complete.
 type DeskCounts struct {
+	Handoffs   int `json:"handoffs"`
 	Tasks      int `json:"tasks"`
 	Bugs       int `json:"bugs"`
 	Reviews    int `json:"reviews"`
@@ -193,6 +197,7 @@ type Portfolio struct {
 
 // Member is a person or an AI on a project.
 type Member struct {
+	Username   string     `json:"username,omitempty"`
 	ID         uuid.UUID  `json:"id"`
 	Kind       string     `json:"kind"`
 	Role       string     `json:"role"`
@@ -383,6 +388,7 @@ type PlanChange struct {
 	FromVersion   string    `json:"fromVersion,omitempty"`
 	ToVersion     string    `json:"toVersion,omitempty"`
 	FromKind      string    `json:"fromKind,omitempty"`
+	ArchiveChange bool      `json:"archiveChange,omitempty"`
 	MilestoneID   string    `json:"milestoneId,omitempty"`
 	MilestoneCode string    `json:"milestoneCode,omitempty"`
 	MilestoneName string    `json:"milestoneName,omitempty"`
@@ -396,41 +402,65 @@ type RequirementBugs struct {
 
 // Requirement is the detail the requirement page reads.
 type Requirement struct {
-	ID            uuid.UUID               `json:"id"`
-	Code          string                  `json:"code"`
-	Name          string                  `json:"name"`
-	Priority      string                  `json:"priority"`
-	DocPath       string                  `json:"docPath"`
-	OwnerID       *uuid.UUID              `json:"ownerId,omitempty"`
-	Version       string                  `json:"version"`
-	Phases        []PhaseState            `json:"phases"`
-	Body          string                  `json:"body"`
-	BodyHTML      string                  `json:"bodyHtml"`
-	Acceptance    string                  `json:"acceptance"`
-	SortOrder     int                     `json:"sortOrder"`
-	StoryPoints   *float64                `json:"storyPoints,omitempty"`
-	Source        string                  `json:"source"`
-	RaisedBy      string                  `json:"raisedBy"`
-	ConfirmedBy   string                  `json:"confirmedBy"`
-	ConfirmVia    string                  `json:"confirmVia"`
-	ConfirmedAt   string                  `json:"confirmedAt,omitempty"`
-	Related       string                  `json:"related,omitempty"`
-	Relation      string                  `json:"relation,omitempty"`
-	AffectedDocs  []string                `json:"affectedDocs"`
-	CurrentPhase  string                  `json:"currentPhase"`
-	BodyLocked    bool                    `json:"bodyLocked"`
-	TaskCount     int                     `json:"taskCount"`
-	Bugs          *RequirementBugs        `json:"bugs,omitempty"`
-	CreatedAt     string                  `json:"createdAt"`
-	UpdatedAt     string                  `json:"updatedAt"`
-	Children      []RequirementLink       `json:"children"`
-	Revisions     []RequirementRevision   `json:"revisions"`
-	Dependencies  []DependencyRef         `json:"dependencies,omitempty"`
-	Deployments   []RequirementDeployment `json:"deployments,omitempty"`
-	Appended      bool                    `json:"appended"`
-	AppendReason  string                  `json:"appendReason,omitempty"`
-	AppendedAt    string                  `json:"appendedAt,omitempty"`
-	PlacementNote string                  `json:"placementNote,omitempty"`
+	ProductID           *uuid.UUID `json:"productId,omitempty"`
+	DeveloperID         *uuid.UUID `json:"developerId,omitempty"`
+	TesterID            *uuid.UUID `json:"testerId,omitempty"`
+	Handoff             string     `json:"handoff,omitempty"`
+	HandoffNote         string     `json:"handoffNote,omitempty"`
+	TestEnvironment     string     `json:"testEnvironment,omitempty"`
+	HandoffActions      []string   `json:"handoffActions,omitempty"`
+	QuickTarget         string     `json:"quickTarget,omitempty"`
+	QuickBlocked        string     `json:"quickBlocked,omitempty"`
+	ModuleID            *uuid.UUID `json:"moduleId,omitempty"`
+	ModuleName          string     `json:"moduleName,omitempty"`
+	DueOn               string     `json:"dueOn,omitempty"`
+	RegisteredKind      string     `json:"registeredKind,omitempty"`
+	RegisteredBy        string     `json:"registeredBy,omitempty"`
+	BusinessConfirmedBy string     `json:"businessConfirmedBy,omitempty"`
+	BusinessConfirmedAt string     `json:"businessConfirmedAt,omitempty"`
+
+	RowVersion        int                     `json:"rowVersion"`
+	ClosedAt          string                  `json:"closedAt,omitempty"`
+	ArchivedAfterGate bool                    `json:"archivedAfterGate,omitempty"`
+	NoAcceptance      bool                    `json:"noAcceptance,omitempty"`
+	DeletedAt         string                  `json:"deletedAt,omitempty"`
+	AllowedActions    []string                `json:"allowedActions"`
+	ID                uuid.UUID               `json:"id"`
+	Code              string                  `json:"code"`
+	Name              string                  `json:"name"`
+	Priority          string                  `json:"priority"`
+	DocPath           string                  `json:"docPath"`
+	OwnerID           *uuid.UUID              `json:"ownerId,omitempty"`
+	Version           string                  `json:"version"`
+	Phases            []PhaseState            `json:"phases"`
+	Body              string                  `json:"body"`
+	BodyHTML          string                  `json:"bodyHtml"`
+	Acceptance        string                  `json:"acceptance"`
+	SortOrder         int                     `json:"sortOrder"`
+	StoryPoints       *float64                `json:"storyPoints,omitempty"`
+	Source            string                  `json:"source"`
+	RaisedBy          string                  `json:"raisedBy"`
+	ConfirmedBy       string                  `json:"confirmedBy"`
+	ConfirmVia        string                  `json:"confirmVia"`
+	ConfirmedAt       string                  `json:"confirmedAt,omitempty"`
+	Related           string                  `json:"related,omitempty"`
+	Relation          string                  `json:"relation,omitempty"`
+	AffectedDocs      []string                `json:"affectedDocs"`
+	CurrentPhase      string                  `json:"currentPhase"`
+	BodyLocked        bool                    `json:"bodyLocked"`
+	TaskCount         int                     `json:"taskCount"`
+	Bugs              *RequirementBugs        `json:"bugs,omitempty"`
+	CreatedAt         string                  `json:"createdAt"`
+	UpdatedAt         string                  `json:"updatedAt"`
+	Children          []RequirementLink       `json:"children"`
+	ChangeSource      string                  `json:"changeSource,omitempty"`
+	Revisions         []RequirementRevision   `json:"revisions"`
+	Dependencies      []DependencyRef         `json:"dependencies,omitempty"`
+	Deployments       []RequirementDeployment `json:"deployments,omitempty"`
+	Appended          bool                    `json:"appended"`
+	AppendReason      string                  `json:"appendReason,omitempty"`
+	AppendedAt        string                  `json:"appendedAt,omitempty"`
+	PlacementNote     string                  `json:"placementNote,omitempty"`
 }
 
 // StartNextResult is a batch start. Failed requirements are listed and the others still start.
@@ -707,14 +737,16 @@ type Activity struct {
 
 // AIAgent is an AI member. The token is not included.
 type AIAgent struct {
-	ID         uuid.UUID  `json:"id"`
-	Name       string     `json:"name"`
-	Kind       string     `json:"kind"`
-	Role       string     `json:"role"`
-	Enabled    bool       `json:"enabled"`
-	OwnerName  string     `json:"ownerName"`
-	LastUsedAt *time.Time `json:"lastUsedAt,omitempty"`
-	MemberID   uuid.UUID  `json:"memberId"`
+	Grants          *domain.MemberGrants `json:"grants,omitempty"`
+	EffectiveGrants *domain.MemberGrants `json:"effectiveGrants,omitempty"`
+	ID              uuid.UUID            `json:"id"`
+	Name            string               `json:"name"`
+	Kind            string               `json:"kind"`
+	Role            string               `json:"role"`
+	Enabled         bool                 `json:"enabled"`
+	OwnerName       string               `json:"ownerName"`
+	LastUsedAt      *time.Time           `json:"lastUsedAt,omitempty"`
+	MemberID        uuid.UUID            `json:"memberId"`
 }
 
 // CreatedAgent is returned once, with the token and the mcp snippet.

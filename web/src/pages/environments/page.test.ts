@@ -78,6 +78,7 @@ const deployment = {
   deployedAt: '2026-11-26T08:00:00Z',
   actorKind: 'human',
   actorName: '林夏',
+  bugs: ['BUG-1'],
   requirements: [{ code: 'REQ-001', name: '银行卡收款' }],
 }
 
@@ -194,7 +195,8 @@ describe('environments page', () => {
     )
     const primaryHead = wrapper.get('[data-testid="env-releases"]').get('th[data-primary]')
     expect(primaryHead.classes()).toContain('primary')
-    expect(primaryHead.text()).toContain('包含的需求')
+    expect(primaryHead.text()).toContain('包含的需求与缺陷')
+    expect(requirementsCell?.get('a[href="/projects/shop/bugs/BUG-1"]').text()).toBe('BUG-1')
     expect(search.attributes('placeholder')).toBe('搜索环境、版本、提交号或说明')
     expect(search.attributes('aria-label')).toBe('搜索环境、版本、提交号或说明')
     await search.setValue('abc')
@@ -390,17 +392,20 @@ describe('environments page', () => {
     empty.unmount()
   })
 
-  it('writes a dash when a release includes no requirements', async () => {
+  it.each([
+    { bugs: [], expected: '—' },
+    { bugs: ['BUG-1'], expected: 'BUG-1' },
+  ])('shows $expected when a release includes no requirements', async ({ bugs, expected }) => {
     stubFetch((url, init) => {
       if (url.pathname.endsWith('/deployments') && init?.method !== 'POST') {
-        return json({ items: [{ ...deployment, requirements: [] }], total: 1 })
+        return json({ items: [{ ...deployment, requirements: [], bugs }], total: 1 })
       }
       return page(url, init, 'data')
     })
     const wrapper = await mountApp('/projects/shop/environments')
     await vi.waitFor(() => expect(wrapper.text()).toContain('测试环境'))
     const cell = wrapper.get('[data-testid="env-releases"]').findAll('tbody td.primary')[0]
-    expect(cell?.text()).toBe('—')
+    expect(cell?.text()).toBe(expected)
     expect(cell?.find('.code-token').exists()).toBe(false)
     wrapper.unmount()
   })

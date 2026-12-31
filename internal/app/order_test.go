@@ -233,3 +233,30 @@ func TestVersionCloseAndReopenAreActions(t *testing.T) {
 		t.Fatalf("closed actions %v", closed.AllowedActions)
 	}
 }
+
+func TestCaseSearchByModule(t *testing.T) {
+	svc := newTestService(t)
+	ctx := context.Background()
+	admin := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, admin, "shop", "商店"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CreateVersion(ctx, admin, "shop", VersionInput{Code: "v1.0"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"退货 POS", "开单"} {
+		r, err := svc.RegisterRequirement(ctx, admin, "shop", RequirementInput{Name: name, Version: "v1.0"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := svc.CreateCase(ctx, admin, "shop", CaseInput{Requirement: r.Code, Title: "确认金额", Steps: []CaseStep{{Action: "查看", Expected: "金额一致"}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, search := range []string{"退货", "pos", "req-001"} {
+		got, err := svc.ListCases(ctx, admin, "shop", CaseFilter{Search: search, Limit: 1})
+		if err != nil || got.Total != 1 || len(got.Items) != 1 || got.Items[0].Code != "C-1" {
+			t.Fatalf("search %q: %+v %v", search, got, err)
+		}
+	}
+}

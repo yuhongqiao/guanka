@@ -199,6 +199,9 @@ describe('bug page', () => {
           resolverKind: 'agent',
           resolverName: '助手',
           resolverOwner: 'Ada',
+          closerName: '复核助手',
+          closerKind: 'agent',
+          closerOwner: 'Lin',
           resolvedAt: '2026-12-03T08:00:00Z',
         })
       }
@@ -208,6 +211,7 @@ describe('bug page', () => {
     await vi.waitFor(() =>
       expect(agent.get('[data-testid="bug-resolver"]').text()).toContain('AI（助手·Ada）'),
     )
+    expect(agent.text()).toContain('AI（复核助手·Lin）')
     agent.unmount()
 
     stubFetch((url, init) => {

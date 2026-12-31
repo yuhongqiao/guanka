@@ -28,14 +28,17 @@ func (s *Service) AddDecision(ctx context.Context, actor Actor, project string, 
 	}
 	var out Decision
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionManage, false); err != nil {
+		if err := m.manageOrDelegated(m.AgentGrants.AddDecisions); err != nil {
 			return err
 		}
-		row, err := s.insertDecision(ctx, q, actor, m.Project.ID, in.Summary, in.Reason, in.Impact)
+		if m.Agent {
+			in.Summary = "[AI] " + in.Summary
+		}
+		row, err := s.insertOwnedDecision(ctx, q, actor, m.Project.ID, in.Summary, in.Reason, in.Impact)
 		if err != nil {
 			return err
 		}
@@ -91,7 +94,7 @@ func (s *Service) insertDecision(ctx context.Context, q *storedb.Queries, actor 
 
 // insertOwnedDecision records a decision for a person, or for the human who
 // owns an agent. Milestone date changes use it so an AI can adjust a date.
-// Other decisions stay on insertDecision, which still refuses an agent.
+// Gate decisions stay on insertDecision, which still refuses an agent.
 func (s *Service) insertOwnedDecision(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, summary, reason, impact string) (Decision, error) {
 	decidedBy := actor.UserID
 	if actor.Kind != KindHuman {

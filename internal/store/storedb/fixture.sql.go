@@ -23,7 +23,7 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 }
 
 const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at FROM "user" WHERE lower(email) = lower($1)
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at, initial_project_id, username FROM "user" WHERE email <> '' AND lower(email) = lower($1)
 `
 
 func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error) {
@@ -48,6 +48,8 @@ func (q *Queries) GetUserByEmail(ctx context.Context, lower string) (User, error
 		&i.MustChangePassword,
 		&i.EmailNotify,
 		&i.FailedWindowAt,
+		&i.InitialProjectID,
+		&i.Username,
 	)
 	return i, err
 }

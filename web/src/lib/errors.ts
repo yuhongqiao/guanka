@@ -7,6 +7,8 @@ const detailKeys: Record<string, string> = {
   'enter the current password': 'errors.passwordMissing',
   'use at least 8 characters': 'errors.passwordShort',
   'enter a name': 'errors.nameMissing',
+  'enter a username or email address': 'account.either',
+  'invalid username': 'account.usernameHint',
 }
 
 function detailText(t: Translate, message: string | undefined) {

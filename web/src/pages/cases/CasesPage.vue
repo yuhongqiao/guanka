@@ -1,11 +1,13 @@
 <script setup lang="ts">
+import RetestBadges from '@/components/RetestBadges.vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
@@ -23,14 +25,12 @@ import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 import { showWhen } from '@/lib/date'
-import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { activeSort, ariaSort, nextSort } from '@/lib/list-query'
 
 type Step = { action: string; expected: string }
 
-const pageSize = 20
 const kinds = ['functional', 'api', 'performance', 'security', 'other'] as const
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
@@ -46,16 +46,17 @@ const form = reactive({
 const steps = ref<Step[]>([{ action: '', expected: '' }])
 
 const view = computed(() => (route.query.view === 'coverage' ? 'coverage' : 'list'))
-const offset = computed(() => listOffset(route.query.offset))
+const { offset, pageSize, setOffset, setQuery } = useListPaging()
 const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
   requirement: queryText(route.query.requirement) || undefined,
   kind: queryText(route.query.kind) || undefined,
   priority: queryText(route.query.priority) || undefined,
+  retest: queryText(route.query.retest) || undefined,
   status: queryText(route.query.status) || undefined,
   sort: queryText(route.query.sort) || undefined,
   order: queryText(route.query.order) || undefined,
-  limit: String(pageSize),
+  limit: String(pageSize.value),
   offset: String(offset.value),
 }))
 
@@ -104,11 +105,11 @@ const {
   enabled: computed(() => view.value === 'coverage'),
 })
 const { data: requirements } = useQuery({
-  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker']),
+  queryKey: computed(() => ['projects', project.value, 'requirements', 'picker', 'overview']),
   queryFn: () =>
     call(
       api.GET('/api/projects/{project}/requirements', {
-        params: { path: { project: project.value } },
+        params: { path: { project: project.value }, query: { overview: true } },
       }),
     ),
 })
@@ -123,9 +124,15 @@ const { data: versions } = useQuery({
 const worker = computed(
   () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
 )
+const moduleNames = computed(() => new Map(requirements.value?.items.map((r) => [r.code, r.name])))
+const selectedModule = computed(() => queryText(route.query.requirement))
+
+function toggleModule(code: string) {
+  setQuery({ requirement: selectedModule.value === code ? undefined : code })
+}
+
 const rows = computed(() => list.value?.items ?? [])
 const coverageRows = computed(() => coverage.value?.items ?? [])
-const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const views = computed(() => [
   { id: 'list', label: t('cases.list') },
   { id: 'coverage', label: t('cases.coverage') },
@@ -137,24 +144,6 @@ const failed = computed(() => (view.value === 'coverage' ? coverageError.value :
 
 function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
-}
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  delete next.page
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(nextOffset: number) {
-  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
 function currentSort() {
@@ -172,7 +161,7 @@ function headerSort(key: string) {
 }
 
 const filtered = computed(() =>
-  ['q', 'requirement', 'kind', 'priority', 'status'].some(
+  ['q', 'requirement', 'kind', 'priority', 'status', 'retest'].some(
     (key) => queryText(route.query[key]) !== '',
   ),
 )
@@ -192,13 +181,14 @@ function clearList() {
     kind: undefined,
     priority: undefined,
     status: undefined,
+    retest: undefined,
   })
 }
 
 function openCreate() {
   error.value = null
   form.title = ''
-  form.requirement = ''
+  form.requirement = selectedModule.value
   form.kind = 'functional'
   form.priority = '3'
   form.precondition = ''
@@ -248,7 +238,12 @@ function retry() {
       <Button v-if="worker && view === 'list'" @click="openCreate">{{ t('cases.create') }}</Button>
     </template>
     <template #filters>
-      <FilterBar v-if="view === 'list'" @clear="clearList">
+      <FilterBar
+        v-if="view === 'list'"
+        class="case-filters"
+        :clearable="filtered"
+        @clear="clearList"
+      >
         <SearchField
           :model-value="queryText(route.query.q)"
           :label="t('cases.search')"
@@ -256,13 +251,15 @@ function retry() {
           @search="setQuery({ q: $event || undefined })"
         />
         <Select
-          :model-value="queryText(route.query.requirement)"
+          :model-value="selectedModule"
+          :aria-label="t('cases.module')"
+          :title="moduleNames.get(selectedModule)"
           data-testid="filter-requirement"
           @update:model-value="setQuery({ requirement: $event || undefined })"
         >
-          <option value="">{{ t('cases.allRequirement') }}</option>
+          <option value="">{{ t('cases.allModules') }}</option>
           <option v-for="item in requirements?.items ?? []" :key="item.id" :value="item.code">
-            {{ item.code }}
+            {{ item.name }} · {{ item.code }}
           </option>
         </Select>
         <Select
@@ -284,6 +281,18 @@ function retry() {
           <option v-for="level in [1, 2, 3, 4]" :key="level" :value="String(level)">
             {{ level }}
           </option>
+        </Select>
+        <Select
+          :model-value="queryText(route.query.retest)"
+          :aria-label="t('cases.reason')"
+          data-testid="filter-retest"
+          @update:model-value="setQuery({ retest: $event || undefined })"
+        >
+          <option value="">{{ t('cases.allReminders') }}</option>
+          <option value="all">{{ t('cases.actionable') }}</option>
+          <option value="change">{{ t('cases.change') }}</option>
+          <option value="regression">{{ t('cases.regression') }}</option>
+          <option value="waiting">{{ t('cases.waiting') }}</option>
         </Select>
         <Select
           :model-value="queryText(route.query.status)"
@@ -330,6 +339,7 @@ function retry() {
                 <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
                   {{ t('cases.code') }}
                 </SortHeader>
+                <th class="fit p-2">{{ t('cases.module') }}</th>
                 <th data-primary class="primary p-2">{{ t('cases.name') }}</th>
                 <th class="fit p-2">{{ t('cases.requirement') }}</th>
                 <th class="fit p-2">{{ t('cases.kind') }}</th>
@@ -353,10 +363,32 @@ function retry() {
                     >{{ item.code }}</RouterLink
                   >
                 </td>
+                <td class="fit p-2">
+                  <button
+                    v-if="item.requirement"
+                    type="button"
+                    class="block max-w-[clamp(11rem,18vw,19rem)] truncate rounded-md bg-canvas px-2 py-1 text-left text-sm text-ink hover:bg-blue-50 hover:text-primary aria-pressed:bg-blue-50 aria-pressed:text-primary"
+                    :title="moduleNames.get(item.requirement) || item.requirement"
+                    :aria-pressed="selectedModule === item.requirement"
+                    @click="toggleModule(item.requirement)"
+                  >
+                    {{ moduleNames.get(item.requirement) || item.requirement }}
+                  </button>
+                  <span v-else class="text-muted">{{ t('states.notSet') }}</span>
+                </td>
                 <td class="primary p-2">
                   <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+                  <RetestBadges class="mt-1" :project="project" :retest="item.retest" />
                 </td>
-                <td class="fit p-2">{{ item.requirement }}</td>
+                <td class="fit p-2">
+                  <RouterLink
+                    v-if="item.requirement"
+                    class="quiet-link"
+                    :title="moduleNames.get(item.requirement)"
+                    :to="{ name: 'requirement', params: { project, req: item.requirement } }"
+                    >{{ item.requirement }}</RouterLink
+                  >
+                </td>
                 <td class="fit p-2">{{ t(`cases.kindValue.${item.kind}`) }}</td>
                 <td class="fit p-2">{{ item.priority }}</td>
                 <td class="fit p-2">
@@ -411,14 +443,13 @@ function retry() {
         </div>
       </template>
     </AsyncState>
-    <template v-if="view === 'list' && pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="list?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      v-if="view === 'list'"
+      :offset="offset"
+      :total="list?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('cases.create')" @close="showCreate = false">
@@ -488,3 +519,11 @@ function retry() {
     </template>
   </Sheet>
 </template>
+
+<style scoped>
+.case-filters :deep(input[type='search']) {
+  flex: 1 1 14rem;
+  min-width: 12rem;
+  max-width: 26rem;
+}
+</style>

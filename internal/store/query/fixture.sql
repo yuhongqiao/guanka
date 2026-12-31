@@ -10,7 +10,7 @@ RETURNING id;
 SELECT count(*)::bigint FROM "user";
 
 -- name: GetUserByEmail :one
-SELECT * FROM "user" WHERE lower(email) = lower($1);
+SELECT * FROM "user" WHERE email <> '' AND lower(email) = lower($1);
 
 -- name: InsertProject :one
 INSERT INTO project (code, name, owner_id)

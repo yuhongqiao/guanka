@@ -95,7 +95,15 @@ func (s *Service) UploadAttachment(ctx context.Context, actor Actor, project, ob
 		if err := m.can(domain.ActionComment, false); err != nil {
 			return err
 		}
-		if err := ensureObject(ctx, q, m.Project.ID, objectType, objectID); err != nil {
+		if objectType == "requirement" {
+			_, err := q.LockActiveRequirementAttachmentTarget(ctx, storedb.LockActiveRequirementAttachmentTargetParams{ID: objectID, ProjectID: m.Project.ID})
+			if errors.Is(err, pgx.ErrNoRows) {
+				return ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+		} else if err := ensureObject(ctx, q, m.Project.ID, objectType, objectID); err != nil {
 			return err
 		}
 		sum, n, err := s.files.Save(bytes.NewReader(data))
@@ -133,16 +141,39 @@ func (s *Service) UploadAttachment(ctx context.Context, actor Actor, project, ob
 	return out, err
 }
 
+// FileRange selects bytes from a download. The zero value reads the whole file.
+type FileRange struct {
+	Offset int64
+	Limit  int64
+}
+
+func (r FileRange) Read(src io.ReaderAt, size int64) ([]byte, error) {
+	if r.Offset < 0 || r.Offset > size {
+		return nil, invalid("offset", "offset must be within the file")
+	}
+	n := size - r.Offset
+	if r.Limit > 0 {
+		n = min(n, r.Limit)
+	}
+	data := make([]byte, n)
+	if n == 0 {
+		return data, nil
+	}
+	_, err := src.ReadAt(data, r.Offset)
+	return data, err
+}
+
 // OpenAttachment reads a file the caller is allowed to see.
 func (s *Service) OpenAttachment(ctx context.Context, actor Actor, project string, id uuid.UUID) (Attachment, []byte, error) {
-	return s.openAttachment(ctx, actor, project, id, false)
+	return s.OpenAttachmentRange(ctx, actor, project, id, false, FileRange{})
 }
 
 func (s *Service) OpenThumbnail(ctx context.Context, actor Actor, project string, id uuid.UUID) (Attachment, []byte, error) {
-	return s.openAttachment(ctx, actor, project, id, true)
+	return s.OpenAttachmentRange(ctx, actor, project, id, true, FileRange{})
 }
 
-func (s *Service) openAttachment(ctx context.Context, actor Actor, project string, id uuid.UUID, thumbnail bool) (Attachment, []byte, error) {
+// OpenAttachmentRange applies the range to the thumbnail if requested.
+func (s *Service) OpenAttachmentRange(ctx context.Context, actor Actor, project string, id uuid.UUID, thumbnail bool, part FileRange) (Attachment, []byte, error) {
 	var meta Attachment
 	var sum string
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
@@ -188,14 +219,17 @@ func (s *Service) openAttachment(ctx context.Context, actor Actor, project strin
 			}
 			meta.ContentType = "image/jpeg"
 			meta.SizeBytes = int64(len(data))
-			return meta, data, nil
+			if part != (FileRange{}) {
+				data, err = part.Read(bytes.NewReader(data), meta.SizeBytes)
+			}
+			return meta, data, err
 		case "image/webp", "image/avif":
 			// These are decoded by the browser, not the Go standard library.
 		default:
 			return Attachment{}, nil, ErrNotFound
 		}
 	}
-	data, err := io.ReadAll(file)
+	data, err := part.Read(file, meta.SizeBytes)
 	if err != nil {
 		return Attachment{}, nil, err
 	}
@@ -205,12 +239,17 @@ func (s *Service) openAttachment(ctx context.Context, actor Actor, project strin
 // DeleteAttachment marks a file deleted. The bytes stay on disk.
 func (s *Service) DeleteAttachment(ctx context.Context, actor Actor, project string, id uuid.UUID) error {
 	return s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
 		if err := m.can(domain.ActionComment, false); err != nil {
 			return err
+		}
+		if m.Agent {
+			if v := domain.AllowDelegation(m.Role, m.AgentGrants.DeleteAttachments); v != nil {
+				return v
+			}
 		}
 		row, err := q.MarkAttachmentDeleted(ctx, storedb.MarkAttachmentDeletedParams{ID: id, ProjectID: m.Project.ID})
 		if errors.Is(err, pgx.ErrNoRows) {

@@ -41,6 +41,8 @@ func TestDeskRejectsBadInputAndClosedProjects(t *testing.T) {
 		t.Fatalf("created project %+v", project)
 	}
 
+	expectCode(t, handler, admin, http.MethodDelete, "/api/departments/"+dept, "{}", http.StatusConflict, "DEPARTMENT_IN_USE")
+
 	listed := callOK(t, handler, admin, http.MethodGet, "/api/projects", "")
 	var page struct {
 		AllowedActions []string `json:"allowedActions"`

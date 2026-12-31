@@ -162,7 +162,7 @@ func (s *Service) CreateSprint(ctx context.Context, actor Actor, project string,
 	}
 	var out Sprint
 	err := s.tx(ctx, map[string]string{"sprint_one_active_key": "body.status"}, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
@@ -685,38 +685,71 @@ func (s *Service) Methodology(ctx context.Context, actor Actor, project string) 
 
 // UpdateMethodology saves the way of working. Changing the skipped phases writes one decision.
 func (s *Service) UpdateMethodology(ctx context.Context, actor Actor, project string, in Methodology) (Methodology, error) {
-	phases, v := domain.NormalizeDefaultSkips(in.SkippedPhases)
-	if v != nil {
-		return Methodology{}, v
-	}
-	if in.SprintDays < 1 {
-		return Methodology{}, invalid("body.sprintDays", "a sprint is at least one day")
-	}
-	if in.ReviewRemindDays < 0 {
-		return Methodology{}, invalid("body.reviewRemindDays", "the reminder is zero days or more")
-	}
-	in.DigestAt = trim(in.DigestAt)
-	if in.DigestAt == "" {
-		in.DigestAt = "09:00"
-	}
-	if !digestAtPattern.MatchString(in.DigestAt) {
-		return Methodology{}, invalid("body.digestAt", "use a time like 09:00")
-	}
-	stored := make([]string, 0, len(phases))
-	for _, phase := range phases {
-		stored = append(stored, string(phase))
-	}
+	return s.PatchMethodology(ctx, actor, project, MethodologyPatch{
+		skippedPhases: &in.SkippedPhases, SprintDays: &in.SprintDays, DigestEnabled: &in.DigestEnabled,
+		DigestAt: &in.DigestAt, ReviewRemindDays: &in.ReviewRemindDays,
+	})
+}
+
+// MethodologyPatch omits phase controls from the MCP input.
+type MethodologyPatch struct {
+	skippedPhases    *[]string
+	SprintDays       *int    `json:"sprintDays,omitempty"`
+	DigestEnabled    *bool   `json:"digestEnabled,omitempty"`
+	DigestAt         *string `json:"digestAt,omitempty"`
+	ReviewRemindDays *int    `json:"reviewRemindDays,omitempty"`
+}
+
+// PatchMethodology merges supplied fields only after acquiring the project lock.
+func (s *Service) PatchMethodology(ctx context.Context, actor Actor, project string, patch MethodologyPatch) (Methodology, error) {
 	var out Methodology
 	err := s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.lockIntake(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
 		if err := m.governSprint(); err != nil {
 			return err
 		}
-		if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
-			return err
+		in := methodologyView(m.Project)
+		if patch.skippedPhases != nil {
+			in.SkippedPhases = *patch.skippedPhases
+		}
+		if patch.SprintDays != nil {
+			in.SprintDays = *patch.SprintDays
+		}
+		if patch.DigestEnabled != nil {
+			in.DigestEnabled = *patch.DigestEnabled
+		}
+		if patch.DigestAt != nil {
+			in.DigestAt = *patch.DigestAt
+		}
+		if patch.ReviewRemindDays != nil {
+			in.ReviewRemindDays = *patch.ReviewRemindDays
+		}
+		phases, v := domain.NormalizeDefaultSkips(in.SkippedPhases)
+		if v != nil {
+			return v
+		}
+		if in.SprintDays < 1 {
+			return invalid("body.sprintDays", "a sprint is at least one day")
+		}
+		if in.ReviewRemindDays < 0 {
+			return invalid("body.reviewRemindDays", "the reminder is zero days or more")
+		}
+		in.DigestAt = trim(in.DigestAt)
+		if in.DigestAt == "" {
+			in.DigestAt = "09:00"
+		}
+		if !digestAtPattern.MatchString(in.DigestAt) {
+			return invalid("body.digestAt", "use a time like 09:00")
+		}
+		stored := make([]string, 0, len(phases))
+		for _, phase := range phases {
+			stored = append(stored, string(phase))
+		}
+		if m.Agent && !samePhases(m.Project.SkippedPhases, stored) {
+			return forbid("only a person can change skipped phases")
 		}
 		before := append([]string{}, m.Project.SkippedPhases...)
 		row, err := q.UpdateMethodology(ctx, storedb.UpdateMethodologyParams{
@@ -793,6 +826,9 @@ func writeSprintBurndown(ctx context.Context, q *storedb.Queries, sprintID uuid.
 }
 
 func (m membership) governSprint() error {
+	if m.Agent {
+		return m.manageOrDelegated(m.AgentGrants.ManageSprints)
+	}
 	if err := m.can(domain.ActionManage, false); err != nil {
 		return err
 	}
@@ -819,7 +855,11 @@ func (m membership) planSprint() error {
 }
 
 func (s *Service) lockedSprint(ctx context.Context, q *storedb.Queries, actor Actor, project string, id uuid.UUID, lock bool) (membership, storedb.Sprint, error) {
-	m, err := s.enter(ctx, q, actor, project)
+	enter := s.enter
+	if lock {
+		enter = s.enterWrite
+	}
+	m, err := enter(ctx, q, actor, project)
 	if err != nil {
 		return membership{}, storedb.Sprint{}, err
 	}

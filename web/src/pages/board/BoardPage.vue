@@ -22,7 +22,7 @@ import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showDate, showWhen } from '@/lib/date'
 import { canManageProject } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
-import { PHASES, canWork, projectWritable } from '@/lib/phases'
+import { PHASES, canPlanRequirements, canWork, projectWritable } from '@/lib/phases'
 
 const route = useRoute()
 const router = useRouter()
@@ -358,9 +358,11 @@ async function asked(id: string) {
         >
           {{ t('board.request') }}
         </Button>
-        <Button v-if="writable && canWork(projectInfo?.myRole)" @click="showCreate = true">{{
-          t('board.register')
-        }}</Button>
+        <Button
+          v-if="writable && canPlanRequirements(projectInfo?.myRole)"
+          @click="showCreate = true"
+          >{{ t('board.register') }}</Button
+        >
       </template>
       <template v-if="board?.version" #metrics>
         <RouterLink class="metric" :to="`/projects/${code}/requirements`">
@@ -486,9 +488,11 @@ async function asked(id: string) {
         </div>
         <EmptyState v-if="board.requirements.length === 0">
           <p>{{ writable ? t('board.firstRequirement') : t('board.emptyRequirements') }}</p>
-          <Button v-if="writable && canWork(projectInfo?.myRole)" @click="showCreate = true">{{
-            t('board.register')
-          }}</Button>
+          <Button
+            v-if="writable && canPlanRequirements(projectInfo?.myRole)"
+            @click="showCreate = true"
+            >{{ t('board.register') }}</Button
+          >
         </EmptyState>
         <div v-else class="overflow-x-auto rounded-lg border border-line bg-white">
           <table class="board-matrix w-full text-sm">
@@ -711,7 +715,7 @@ async function asked(id: string) {
     </WorkbenchPage>
   </AsyncState>
   <RequirementIntake
-    v-if="writable && canWork(projectInfo?.myRole)"
+    v-if="writable && canPlanRequirements(projectInfo?.myRole)"
     :key="code"
     v-model="showCreate"
     :project="code"

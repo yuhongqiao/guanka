@@ -200,30 +200,31 @@ describe('agent connection guide', () => {
     expect(html.indexOf(note)).toBeGreaterThan(html.indexOf('id="agent-name"'))
     const section = wrapper.findAll('section').find((item) => item.text().includes(note))
     expect(section?.findAll('li').map((item) => item.text())).toEqual([
-      '查看项目、需求和文档',
-      '登记需求、拆任务',
-      '认领和更新任务，交完成依据和主文档',
-      '写用例、建测试单、记执行结果',
-      '提缺陷、报阻塞、登记和更新外部依赖',
+      '查看项目成员、需求、迭代和交付记录，管理文档与附件',
+      '整理待排期需求、批量安排版本、拆分和导入任务',
+      '指派和认领任务、记工时、排计划、交完成依据和主文档',
+      '维护用例、执行并完成测试单、筛选待回归项、查覆盖率',
+      '提报和编辑缺陷、批量转派或解决、重新激活，处理阻塞和外部依赖',
       '记发布',
       '评论',
-      '申请验收',
+      '申请验收、查看评审和导出验收单',
+      '新增和改名缺陷模块；经授权后可管理版本、迭代、基线等',
       '验收',
-      '标不做、取消任务、强制放行',
-      '关闭缺陷',
+      '标不做、强制放行',
+      '未经单独授权删除数据或停用账号',
       '把外部依赖改成“已完成”或“不做”',
-      '补录',
+      '补录已通过的阶段',
       '读生产用途的机密信息，以及没允许 AI 读取的测试机密',
-      '把新需求直接加进已过需求关的版本（会放进需求池）',
-      '建迭代、开始或结束迭代、改研发模式、打基线',
+      '把新需求直接加进已过需求关的版本（会保留在“待排期”中）',
+      '更改默认跳过的阶段或自行提权',
       '把已有需求移进或移出已过需求关的版本',
-      '管理成员、令牌、仓库和验收人',
+      '未经授权管理成员，或管理令牌、仓库和验收人',
     ])
     expect(settingsText.en.savedClose).toBe("I've saved it, close")
     expect(settingsText.en.agentScopeNote).toContain('guest can only view')
     expect(settingsText.en.cannotReadSecret).toContain('not allowed for an AI')
-    expect(settingsText.en.cannotGovern).toContain('Create a sprint')
-    expect(settingsText.en.cannotGovern).toContain('take a baseline')
+    expect(settingsText.en.cannotGovern).toContain('Change skipped phases')
+    expect(settingsText.en.canClose).toContain('baselines with grants')
     expect(settingsText.en.cannotMovePassed).toContain('into or out of')
     wrapper.unmount()
   })
@@ -935,7 +936,12 @@ describe('repository settings', () => {
         })
       }
       if (url.pathname === '/api/projects/shop/agents') {
-        return json({ items: [waiting], total: 1 })
+        return json({
+          items: [
+            { ...waiting, grants: { editProject: true }, effectiveGrants: { editProject: false } },
+          ],
+          total: 1,
+        })
       }
       if (url.pathname === '/api/projects/shop/phases') return json([])
       return json({ items: [], total: 0 })
@@ -952,6 +958,233 @@ describe('repository settings', () => {
     await vi.waitFor(() => expect(agents.text()).toContain('Claude'))
     expect(agents.findAll('button').some((button) => button.text() === '添加代理')).toBe(false)
     expect(agents.findAll('button').some((button) => button.text() === '吊销')).toBe(false)
+    expect(agents.text()).toContain('已配置 1 项，当前生效 0 项')
+    await agents
+      .findAll('button')
+      .find((b) => b.text().includes('代理权限'))!
+      .trigger('click')
+    await vi.waitFor(() => expect(agents.text()).toContain('权限配置只读'))
+    expect(agents.get('input[name="editProject"]').attributes('disabled')).toBeDefined()
+    expect(agents.text()).not.toContain('确认保存权限')
     agents.unmount()
+  })
+})
+
+describe('delegated member onboarding', () => {
+  it('only submits the displayed preview and keeps the sheet when it goes stale', async () => {
+    const postedImports: string[] = []
+    const row = {
+      line: 1,
+      action: 'onboard',
+      name: '林夏',
+      email: 'lin@example.com',
+      role: 'tester',
+    }
+    const plan = {
+      items: [row, { line: 2, email: 'bad', action: 'invalid_email' }],
+      previewId: 'check-1',
+      count: 1,
+      committed: false,
+    }
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/members/setup')) return json({ requests: [], initial: [] })
+      if (url.pathname.endsWith('/members/preview')) {
+        expect(posted(init)).toContain('"defaultRole":"tester"')
+        return json(plan)
+      }
+      if (url.pathname.endsWith('/members/import')) {
+        postedImports.push(posted(init))
+        if (postedImports.length === 1)
+          return json({ error: { code: 'CONFLICT', message: 'stale' } }, 409)
+        return json({ ...plan, committed: true, handoff: '/settings' })
+      }
+      return settings(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=members')
+    const button = (name: string) => wrapper.findAll('button').find((b) => b.text() === name)
+    await vi.waitFor(() => expect(button('批量添加成员')).toBeDefined())
+    await button('批量添加成员')?.trigger('click')
+    expect(button('核对名单')?.attributes('disabled')).toBeDefined()
+    await wrapper.get('#import-role').setValue('tester')
+    await wrapper.get('#import-text').setValue('林夏\tlin@example.com\n小红,bad')
+    await button('核对名单')?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('将添加 1 人 · 跳过 1 行'))
+    expect(wrapper.text()).toContain('检查邮箱或列格式')
+    expect(postedImports).toHaveLength(0)
+    await button('确认添加 1 人')?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('名单已变化'))
+    expect(wrapper.get('#import-text').element).toHaveProperty(
+      'value',
+      '林夏\tlin@example.com\n小红,bad',
+    )
+    await button('核对名单')?.trigger('click')
+    await vi.waitFor(() => expect(button('确认添加 1 人')).toBeDefined())
+    await button('确认添加 1 人')?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已添加 1 人'))
+    expect(postedImports).toEqual(['{"previewId":"check-1"}', '{"previewId":"check-1"}'])
+    expect(button('确认添加 1 人')).toBeUndefined()
+    wrapper.unmount()
+  })
+
+  it('shows inactive grants separately and never clears them on unrelated edits', async () => {
+    const patches: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/agents')) {
+        return json({
+          items: [
+            {
+              ...waiting,
+              grants: { deleteBugs: true, editProject: true },
+              effectiveGrants: { deleteBugs: false, editProject: true },
+            },
+          ],
+          total: 1,
+        })
+      }
+      if (url.pathname.endsWith('/grants')) {
+        patches.push(posted(init))
+        return json({})
+      }
+      return settings(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=agents')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已配置 2 项，当前生效 1 项'))
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('代理权限'))!
+      .trigger('click')
+    const checkbox = (key: string) => wrapper.get(`[data-overlay] input[name="${key}"]`)
+    await vi.waitFor(() => expect(checkbox('editProject').element).toBeDefined())
+    expect(checkbox('editProject').element.closest('label')?.textContent).not.toContain('未生效')
+    const setup = wrapper.get('[data-overlay] input[aria-label="全选项目与计划"]')
+    expect(setup.element).toHaveProperty('indeterminate', true)
+    await setup.setValue(true)
+    expect(setup.element).toHaveProperty('indeterminate', false)
+    expect(checkbox('addMembers').element).toHaveProperty('checked', true)
+    expect(checkbox('cancelTasks').element).toHaveProperty('checked', false)
+    await setup.setValue(false)
+    expect(checkbox('editProject').element).toHaveProperty('checked', false)
+    await checkbox('manageVersions').setValue(true)
+    expect(setup.element).toHaveProperty('indeterminate', true)
+    expect(patches).toHaveLength(0)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('删除与停用'))!
+      .trigger('click')
+    expect((checkbox('deleteBugs').element as HTMLInputElement).checked).toBe(true)
+    expect(checkbox('deleteBugs').element.closest('label')?.textContent).toContain('未生效')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('确认保存权限'))!
+      .trigger('click')
+    await vi.waitFor(() => expect(patches).toHaveLength(1))
+    expect(JSON.parse(patches[0]!)).toEqual({ editProject: false, manageVersions: true })
+    wrapper.unmount()
+  })
+
+  it('lets a project manager delegate only project permissions', async () => {
+    const patches: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname === '/api/auth/me') return json({ ...me, isAdmin: false })
+      if (url.pathname.endsWith('/grants')) {
+        patches.push(posted(init))
+        return json({})
+      }
+      return settings(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=agents')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('代理权限 · 0/26'))
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('代理权限'))
+      ?.trigger('click')
+    const check = (key: string) => wrapper.get(`[data-overlay] input[name="${key}"]`)
+    await vi.waitFor(() => expect(check('createUsers').attributes('disabled')).toBeDefined())
+    expect(check('editDepartments').attributes('disabled')).toBeDefined()
+    expect(check('editUsers').attributes('disabled')).toBeDefined()
+    const people = wrapper.get('[data-overlay] input[aria-label="全选成员与组织"]')
+    await people.setValue(true)
+    expect(people.element).toHaveProperty('checked', true)
+    expect(people.element).toHaveProperty('indeterminate', false)
+    expect(check('editRoles').element).toHaveProperty('checked', true)
+    for (const key of ['createUsers', 'editUsers', 'editDepartments'])
+      expect(check(key).element).toHaveProperty('checked', false)
+    for (const key of ['cancelTasks', 'closeBugs', 'closeRequirements', 'addMembers', 'importBugs'])
+      await check(key).setValue(true)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('删除与停用'))
+      ?.trigger('click')
+    await vi.waitFor(() => expect(check('disableUsers').attributes('disabled')).toBeDefined())
+    expect(check('deleteDepartments').attributes('disabled')).toBeDefined()
+    expect(wrapper.findAll('[data-overlay] input[type="checkbox"]')).toHaveLength(9)
+    await check('deleteRequirements').setValue(true)
+    await check('deleteBugModules').setValue(true)
+    await check('deleteAttachments').setValue(true)
+    await check('deleteAttachments').setValue(false)
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text() === '确认保存权限')
+      ?.trigger('click')
+    await vi.waitFor(() => expect(patches).toHaveLength(1))
+    expect(JSON.parse(patches[0]!)).toEqual({
+      cancelTasks: true,
+      closeBugs: true,
+      closeRequirements: true,
+      importBugs: true,
+      addMembers: true,
+      editRoles: true,
+      deleteRequirements: true,
+      deleteBugModules: true,
+    })
+    wrapper.unmount()
+  })
+
+  it('requires explicit web confirmation before issuing passwords or applying removal', async () => {
+    const changes: string[] = []
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/members/setup'))
+        return json({
+          requests: [
+            {
+              id: 'review',
+              agent: '助手',
+              email: ada.email,
+              name: ada.name,
+              currentRole: 'developer',
+              role: 'developer',
+              disable: true,
+              stale: false,
+            },
+          ],
+          initial: [{ email: ada.email, id: ada.userId, name: ada.name }],
+        })
+      if (url.pathname.endsWith('/members/requests/review')) {
+        changes.push(posted(init))
+        return json({ status: 'approved' })
+      }
+      if (url.pathname.endsWith('/members/initial-passwords')) {
+        changes.push(posted(init))
+        return json([{ email: ada.email, password: 'sample-once' }])
+      }
+      return settings(url, init, 'data')
+    })
+    const wrapper = await mountApp('/projects/shop/settings?tab=members')
+    const button = (name: string) => wrapper.findAll('button').find((b) => b.text() === name)
+    await vi.waitFor(() => expect(wrapper.text()).toContain('停用项目成员'))
+    await button('确认变更')?.trigger('click')
+    expect(changes).toHaveLength(0)
+    await confirmButton('confirm-action').trigger('click')
+    await vi.waitFor(() => expect(changes).toEqual(['{"approve":true}']))
+    await flushPromises()
+    await button('领取初始密码')?.trigger('click')
+    expect(changes).toHaveLength(1)
+    await confirmButton('confirm-action').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('sample-once'))
+    expect(changes[1]).toBe(JSON.stringify({ ids: [ada.userId] }))
+    const close = wrapper.findAll('[data-overlay] button').at(-1)
+    await close?.trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('sample-once'))
+    wrapper.unmount()
   })
 })

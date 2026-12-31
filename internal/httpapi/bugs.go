@@ -10,6 +10,7 @@ import (
 )
 
 func registerBugs(api huma.API, deps Deps) {
+	registerBugModules(api, deps)
 	huma.Register(api, huma.Operation{OperationID: "list-bugs", Method: http.MethodGet, Path: "/api/projects/{project}/bugs", Tags: []string{"bugs"}},
 		func(ctx context.Context, in *struct {
 			BugListQuery
@@ -151,7 +152,7 @@ func registerBugs(api huma.API, deps Deps) {
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.ResolveBug(ctx, who, in.Project, in.Bug, in.Body.Resolution, deref(in.Body.DuplicateOf), in.Body.RowVersion)
+			value, err := svc.ResolveBug(ctx, who, in.Project, in.Bug, in.Body.BugResolution, in.Body.RowVersion)
 			return result(ctx, value, err)
 		})
 	huma.Register(api, huma.Operation{OperationID: "close-bug", Method: http.MethodPost, Path: "/api/projects/{project}/bugs/{bug}/close", Tags: []string{"bugs"}},
@@ -213,42 +214,134 @@ func registerBugs(api huma.API, deps Deps) {
 		func(ctx context.Context, in *struct {
 			Project string `path:"project"`
 			Body    struct {
-				Items       []bugChangeBody `json:"items"`
-				Resolution  string          `json:"resolution"`
-				DuplicateOf *string         `json:"duplicateOf,omitempty"`
+				Items []bugChangeBody `json:"items"`
+				app.BugResolution
 			}
 		}) (*body[app.Page[app.Bug]], error) {
 			who, svc, err := actorService(ctx, deps)
 			if err != nil {
 				return nil, err
 			}
-			value, err := svc.ResolveBugs(ctx, who, in.Project, bugChanges(in.Body.Items), in.Body.Resolution, deref(in.Body.DuplicateOf))
+			value, err := svc.ResolveBugs(ctx, who, in.Project, bugChanges(in.Body.Items), in.Body.BugResolution)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "confirm-bug", Method: http.MethodPost, Path: "/api/projects/{project}/bugs/{bug}/confirm", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Bug     string `path:"bug"`
+			Body    struct {
+				RowVersion int `json:"rowVersion"`
+			}
+		}) (*body[app.Bug], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ConfirmBug(ctx, who, in.Project, in.Bug, in.Body.RowVersion)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "copy-bug", Method: http.MethodPost, Path: "/api/projects/{project}/bugs/{bug}/copy", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Bug     string `path:"bug"`
+			Body    deriveBugBody
+		}) (*body[app.Bug], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CopyBug(ctx, who, in.Project, app.BugChange{Code: in.Bug, RowVersion: in.Body.RowVersion}, in.Body.Title)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "convert-bug", Method: http.MethodPost, Path: "/api/projects/{project}/bugs/{bug}/convert", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Bug     string `path:"bug"`
+			Body    deriveBugBody
+		}) (*body[app.Requirement], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ConvertBug(ctx, who, in.Project, app.BugChange{Code: in.Bug, RowVersion: in.Body.RowVersion}, in.Body.Title)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "update-bugs", Method: http.MethodPost, Path: "/api/projects/{project}/bug-batches/update", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Items    []bugChangeBody `json:"items"`
+				ModuleID *string         `json:"moduleId,omitempty"`
+				Priority *int            `json:"priority,omitempty"`
+			}
+		}) (*body[app.Page[app.Bug]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.UpdateBugs(ctx, who, in.Project, bugChanges(in.Body.Items), in.Body.ModuleID, in.Body.Priority)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "reactivate-bugs", Method: http.MethodPost, Path: "/api/projects/{project}/bug-batches/reactivate", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Items  []bugChangeBody `json:"items"`
+				Reason string          `json:"reason"`
+			}
+		}) (*body[app.Page[app.Bug]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.ReactivateBugs(ctx, who, in.Project, bugChanges(in.Body.Items), in.Body.Reason)
+			return result(ctx, value, err)
+		})
+	huma.Register(api, huma.Operation{OperationID: "close-bugs", Method: http.MethodPost, Path: "/api/projects/{project}/bug-batches/close", Tags: []string{"bugs"}},
+		func(ctx context.Context, in *struct {
+			Project string `path:"project"`
+			Body    struct {
+				Items []bugChangeBody `json:"items"`
+			}
+		}) (*body[app.Page[app.Bug]], error) {
+			who, svc, err := actorService(ctx, deps)
+			if err != nil {
+				return nil, err
+			}
+			value, err := svc.CloseBugs(ctx, who, in.Project, bugChanges(in.Body.Items))
 			return result(ctx, value, err)
 		})
 }
 
 // BugListQuery contains the filters shared by the ledger and normal export.
 type BugListQuery struct {
-	Project     string `path:"project"`
-	Search      string `query:"search"`
-	Status      string `query:"status"`
-	Severity    string `query:"severity"`
-	Priority    string `query:"priority"`
-	Kind        string `query:"kind"`
-	Assignee    string `query:"assignee"`
-	Reporter    string `query:"reporter"`
-	Version     string `query:"version"`
-	Requirement string `query:"requirement"`
-	Sort        string `query:"sort"`
-	Order       string `query:"order"`
-	Open        string `query:"open"`
-	Ledger      bool   `query:"ledger"`
-	HasImage    bool   `query:"hasImage"`
-	Limit       string `query:"limit"`
-	Offset      string `query:"offset"`
+	Release            string `query:"release" doc:"published, unpublished, unnecessary, waiting, verifiable or preproduction"`
+	ReleaseEnvironment string `query:"releaseEnvironment" doc:"Environment UUID. Limits availability checks to this environment."`
+	Resolver           string `query:"resolver" doc:"Member UUID or me"`
+	FixedVersion       string `query:"fixedVersion"`
+	Confirmation       string `query:"confirmation" doc:"pending or confirmed, active bugs only"`
+	Project            string `path:"project"`
+	ModuleID           string `query:"moduleId" doc:"Module UUID or none for unclassified"`
+	Search             string `query:"search"`
+	Status             string `query:"status"`
+	Severity           string `query:"severity"`
+	Priority           string `query:"priority"`
+	Kind               string `query:"kind"`
+	Assignee           string `query:"assignee"`
+	Reporter           string `query:"reporter"`
+	Version            string `query:"version"`
+	Requirement        string `query:"requirement"`
+	Sort               string `query:"sort" doc:"created (default), number, severity, priority, status or updated. Status groups are active, resolved, closed in ascending order, newest first within each group."`
+	Order              string `query:"order" doc:"asc or desc (default)"`
+	Open               string `query:"open"`
+	Ledger             bool   `query:"ledger"`
+	HasImage           bool   `query:"hasImage"`
+	Limit              string `query:"limit"`
+	Offset             string `query:"offset"`
 }
 
 type bugBody struct {
+	ModuleID    *string `json:"moduleId,omitempty" doc:"Module UUID. Omit to keep, empty string to clear."`
 	Title       string  `json:"title"`
 	Steps       *string `json:"steps,omitempty"`
 	Severity    *int    `json:"severity,omitempty"`
@@ -270,9 +363,13 @@ type bugAssignBody struct {
 }
 
 type bugResolveBody struct {
-	Resolution  string  `json:"resolution"`
-	DuplicateOf *string `json:"duplicateOf,omitempty"`
-	RowVersion  int     `json:"rowVersion"`
+	app.BugResolution
+	RowVersion int `json:"rowVersion"`
+}
+
+type deriveBugBody struct {
+	Title      string `json:"title"`
+	RowVersion int    `json:"rowVersion"`
 }
 
 type bugChangeBody struct {
@@ -290,7 +387,8 @@ func bugFilter(in *BugListQuery) (app.BugFilter, error) {
 		return app.BugFilter{}, err
 	}
 	return app.BugFilter{
-		Search: in.Search, Status: in.Status, Severity: in.Severity, Priority: in.Priority, Kind: in.Kind,
+		Release: in.Release, ReleaseEnvironment: in.ReleaseEnvironment, Resolver: in.Resolver,
+		Confirmation: in.Confirmation, FixedVersion: in.FixedVersion, ModuleID: in.ModuleID, Search: in.Search, Status: in.Status, Severity: in.Severity, Priority: in.Priority, Kind: in.Kind,
 		Assignee: in.Assignee, Reporter: in.Reporter, Version: in.Version, Requirement: in.Requirement,
 		Sort: in.Sort, Order: in.Order, Open: truthy(in.Open), Ledger: in.Ledger, HasImage: in.HasImage, Limit: limit, Offset: offset,
 	}, nil
@@ -306,7 +404,7 @@ func bugInput(body bugBody, rowVersion int) (app.BugInput, error) {
 		return app.BugInput{}, err
 	}
 	return app.BugInput{
-		Title: body.Title, Steps: deref(body.Steps), Severity: valueOr(body.Severity), Priority: valueOr(body.Priority), Kind: deref(body.Kind),
+		ModuleID: body.ModuleID, Title: body.Title, Steps: deref(body.Steps), Severity: valueOr(body.Severity), Priority: valueOr(body.Priority), Kind: deref(body.Kind),
 		Version: deref(body.Version), Requirement: deref(body.Requirement), Task: deref(body.Task),
 		UserID: userID, AgentID: agentID, DueOn: deref(body.DueOn), RowVersion: rowVersion,
 	}, nil

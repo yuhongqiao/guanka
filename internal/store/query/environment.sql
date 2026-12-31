@@ -13,7 +13,7 @@ ORDER BY e.name, e.id;
 SELECT DISTINCT ON (environment_id)
     environment_id, deployed_at, result
 FROM deployment
-WHERE project_id = sqlc.arg('project_id')
+WHERE project_id = sqlc.arg('project_id') AND NOT bug_only
 ORDER BY environment_id, deployed_at DESC, id DESC;
 
 -- name: GetEnvironment :one
@@ -59,10 +59,10 @@ WHERE id = sqlc.arg('id') AND project_id = sqlc.arg('project_id');
 
 -- name: InsertDeployment :one
 INSERT INTO deployment (
-    project_id, environment_id, version_id, commit_ref, deployed_at,
+    project_id, environment_id, version_id, commit_ref, deployed_at, bug_only,
     actor_kind, actor_user_id, actor_agent_id, result, note
 ) VALUES (
-    sqlc.arg('project_id'), sqlc.arg('environment_id'), sqlc.narg('version_id'), sqlc.arg('commit_ref'), sqlc.arg('deployed_at'),
+    sqlc.arg('project_id'), sqlc.arg('environment_id'), sqlc.narg('version_id'), sqlc.arg('commit_ref'), sqlc.arg('deployed_at'), sqlc.arg(bug_only),
     sqlc.arg('actor_kind'), sqlc.narg('actor_user_id'), sqlc.narg('actor_agent_id'), sqlc.arg('result'), sqlc.arg('note')
 )
 RETURNING *;
@@ -86,10 +86,34 @@ LEFT JOIN "user" u ON u.id = d.actor_user_id
 LEFT JOIN agent ag ON ag.id = d.actor_agent_id
 LEFT JOIN "user" owner ON owner.id = ag.owner_id
 WHERE d.project_id = sqlc.arg('project_id')
+  AND (NOT d.bug_only OR sqlc.arg(include_bug_only)::boolean)
+  AND (sqlc.narg(bug_id)::uuid IS NULL OR EXISTS (
+      SELECT 1 FROM deployment_bug db WHERE db.deployment_id = d.id AND db.bug_id = sqlc.narg(bug_id)))
   AND (sqlc.narg('environment_id')::uuid IS NULL OR d.environment_id = sqlc.narg('environment_id'))
   AND (sqlc.narg('version_id')::uuid IS NULL OR d.version_id = sqlc.narg('version_id'))
   AND (sqlc.narg('purpose')::text IS NULL OR e.purpose = sqlc.narg('purpose'))
-ORDER BY d.deployed_at DESC, d.id DESC;
+ORDER BY d.deployed_at DESC, d.created_at DESC, d.id DESC;
+
+-- name: LinkDeploymentBugs :exec
+WITH changed AS (
+    UPDATE bug SET version = version + 1
+    WHERE bug.project_id = sqlc.arg(project_id) AND bug.id = ANY(sqlc.arg(ids)::uuid[])
+    RETURNING bug.id, bug.project_id, bug.activations
+)
+INSERT INTO deployment_bug (deployment_id, bug_id, project_id, activations)
+SELECT sqlc.arg(deployment_id)::uuid, changed.id, changed.project_id, changed.activations FROM changed;
+
+-- name: ListDeploymentBugs :many
+SELECT db.deployment_id, b.code
+FROM deployment_bug db JOIN bug b ON b.id = db.bug_id
+WHERE db.deployment_id = ANY(sqlc.arg(ids)::uuid[]) AND b.deleted_at IS NULL
+ORDER BY b.number;
+
+-- name: BugReleaseEnvironments :many
+SELECT r.bug_id, e.id, e.name, e.purpose, r.deployed_at
+FROM live_bug_release r JOIN environment e ON e.id = r.environment_id
+WHERE r.bug_id = ANY(sqlc.arg(ids)::uuid[])
+ORDER BY r.deployed_at DESC, e.name;
 
 -- name: ListDeploymentRequirements :many
 SELECT dr.deployment_id, r.code, r.name
@@ -103,7 +127,7 @@ SELECT r.id, r.code, r.name, rp.status
 FROM requirement r
 JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = sqlc.arg('phase')
 WHERE r.project_id = sqlc.arg('project_id')
-  AND r.version_id = sqlc.arg('version_id');
+  AND r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = sqlc.arg('version_id');
 
 -- name: ListLiveRequirementDeployments :many
 SELECT DISTINCT ON (e.id)

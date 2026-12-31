@@ -126,8 +126,9 @@ function canEdit(item: Version) {
   return item.allowedActions?.includes('edit') === true || manager.value
 }
 
-function scopeFrom(change: { fromVersion?: string; fromKind?: string }) {
+function scopeFrom(change: { fromVersion?: string; fromKind?: string; archiveChange?: boolean }) {
   if (change.fromVersion) return change.fromVersion
+  if (change.archiveChange) return t('requirements.archive')
   if (change.fromKind === 'new') return t('versions.registered')
   return t('requirements.pool')
 }
@@ -415,7 +416,10 @@ async function save(item: Version) {
               </p>
               <p>
                 {{ scopeFrom(change) }} →
-                {{ change.toVersion || t('requirements.pool') }}
+                {{
+                  change.toVersion ||
+                  t(change.archiveChange ? 'requirements.archive' : 'requirements.pool')
+                }}
               </p>
               <p class="whitespace-pre-wrap">{{ change.reason }}</p>
               <p class="text-muted">{{ change.changedBy }}</p>

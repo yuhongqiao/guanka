@@ -11,7 +11,9 @@ import {
   side,
 } from './support'
 
-test('a failed test run files a bug that names the source case', async ({ page }, info) => {
+test('a changed requirement and a fixed bug flag the source case until it passes', async ({
+  page,
+}, info) => {
   const code = projectCode('r', runId(info.config.metadata))
   await login(page, adminEmail, adminPassword)
   await createProject(page, code, '西岸茶铺')
@@ -21,9 +23,19 @@ test('a failed test run files a bug that names the source case', async ({ page }
   await page.getByRole('button', { name: '登记需求', exact: true }).first().click()
   const requirement = dialog(page, '登记需求')
   await requirement.getByLabel('名称').fill('结账实收和标价一致')
+  const prototype = 'https://example.com/checkout?screen=total&v=1#demo'
+  await requirement.getByRole('button', { name: '原型链接' }).click()
+  await requirement.getByLabel('原型链接').fill(prototype)
+  await requirement.screenshot({ path: info.outputPath('prototype.png'), animations: 'disabled' })
   await requirement.getByLabel('验收标准').fill('标价 10.00 时实收也是 10.00')
   await requirement.locator('.overlay-foot').getByRole('button', { name: '登记需求' }).click()
   await expect(page).toHaveURL(/\/requirements\/REQ-001$/)
+
+  const requirementURL = page.url()
+  await expect(page.getByRole('link', { name: '原型', exact: true })).toHaveAttribute(
+    'href',
+    prototype,
+  )
 
   await side(page).getByRole('link', { name: '用例', exact: true }).click()
   await page.getByRole('button', { name: '建用例', exact: true }).first().click()
@@ -35,9 +47,31 @@ test('a failed test run files a bug that names the source case', async ({ page }
   await caseSheet.getByTestId('case-save').click()
   await expect(caseSheet).toBeHidden()
   const caseRow = page.getByRole('row', { name: /结账金额和实收一致/ })
-  const caseCode = (await caseRow.getByRole('link').innerText()).trim()
+  const caseCode = (await caseRow.getByRole('link', { name: /^C-\d+$/ }).innerText()).trim()
   expect(caseCode).toMatch(/^C-\d+$/)
 
+  const moduleButton = caseRow.getByRole('button', { name: '结账实收和标价一致' })
+  await moduleButton.click()
+  await expect(page.getByTestId('filter-requirement')).toHaveValue('REQ-001')
+  await page.getByTestId('case-search').fill('标价')
+  await page.getByTestId('case-search').press('Enter')
+  await expect(page).toHaveURL(/q=/)
+  await expect(moduleButton).toHaveAttribute('aria-pressed', 'true')
+  await page.screenshot({ path: info.outputPath('module.png'), animations: 'disabled' })
+  await page.goto(requirementURL)
+  await page.getByRole('button', { name: '编辑需求', exact: true }).first().click()
+  const edit = dialog(page, '编辑需求')
+  await expect(edit.getByLabel('原型链接')).toHaveValue(prototype)
+  await edit.getByLabel('验收标准').fill('实收保留两位小数，必须与标价相同')
+  await edit.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(edit).toBeHidden()
+  await page.getByRole('button', { name: /需求变更.*V2/ }).click()
+  await expect(page.getByTestId('revision')).toContainText('实收保留两位小数')
+  await page.getByRole('link', { name: '查看待重测用例' }).click()
+  await expect(page.getByTestId('filter-retest')).toHaveValue('change')
+  await expect(caseRow.getByRole('link', { name: /变更待重测.*REQ-001/ })).toBeVisible()
+
+  await page.screenshot({ path: info.outputPath('retest.png'), animations: 'disabled' })
   await side(page).getByRole('link', { name: '测试单', exact: true }).click()
   await page.getByRole('button', { name: '建测试单', exact: true }).first().click()
   const runSheet = dialog(page, '建测试单')
@@ -70,7 +104,31 @@ test('a failed test run files a bug that names the source case', async ({ page }
   const last = page.getByTestId('last-result')
   await expect(last).toContainText('失败')
   await expect(last).toContainText('实收显示 9.99')
+  const runURL = page.url()
+  await expect(page.getByTestId('run-current')).toContainText('待修复')
   await last.getByRole('link').click()
   await expect(detail(page, '来源用例')).toContainText(caseCode)
   await expect(page.getByRole('link', { name: '结账.png', exact: true })).toBeVisible()
+  await page
+    .locator('.work-detail header')
+    .getByRole('button', { name: '解决', exact: true })
+    .click()
+  const resolve = dialog(page, '解决')
+  await resolve.locator('.overlay-foot').getByRole('button', { name: '解决' }).click()
+  await expect(resolve).toBeHidden()
+
+  await page.goto(runURL)
+  await page.getByTestId('filter-result').selectOption('retest')
+  const current = page.getByTestId('run-current')
+  await expect(current.getByRole('link', { name: /待回归/ })).toBeVisible()
+  await expect(current).toContainText('变更待重测')
+  await expect(last).toContainText('失败')
+  await page.screenshot({ path: info.outputPath('regression.png'), animations: 'disabled' })
+  await current.getByRole('radio', { name: '通过' }).check()
+  await page.getByTestId('save-result').click()
+  await expect(current).toBeHidden()
+  await page.getByTestId('filter-result').selectOption('')
+  await expect(last).toContainText('通过')
+  await expect(current).not.toContainText('待回归')
+  await expect(current).not.toContainText('变更待重测')
 })

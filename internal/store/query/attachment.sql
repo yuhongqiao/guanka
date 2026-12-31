@@ -17,6 +17,8 @@ ORDER BY a.created_at, a.id;
 -- name: GetAttachment :one
 SELECT * FROM attachment
 WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_at IS NULL
+  AND (object_type <> 'requirement' OR EXISTS (
+      SELECT 1 FROM requirement r WHERE r.id = attachment.object_id AND r.project_id = attachment.project_id AND r.deleted_at IS NULL))
   AND (object_type <> 'bug' OR EXISTS (
       SELECT 1 FROM bug b WHERE b.id = attachment.object_id AND b.project_id = attachment.project_id AND b.deleted_at IS NULL));
 
@@ -24,12 +26,17 @@ WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_a
 UPDATE attachment
 SET deleted_at = now()
 WHERE attachment.id = $1 AND attachment.project_id = $2 AND attachment.deleted_at IS NULL
+  AND (object_type <> 'requirement' OR EXISTS (
+      SELECT 1 FROM requirement r WHERE r.id = attachment.object_id AND r.project_id = attachment.project_id AND r.deleted_at IS NULL AND r.closed_at IS NULL))
   AND (object_type <> 'bug' OR EXISTS (
       SELECT 1 FROM bug b WHERE b.id = attachment.object_id AND b.project_id = attachment.project_id AND b.deleted_at IS NULL))
 RETURNING *;
 
 -- name: RequirementIDInProject :one
-SELECT id FROM requirement WHERE id = $1 AND project_id = $2;
+SELECT id FROM requirement WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL;
+
+-- name: LockActiveRequirementAttachmentTarget :one
+SELECT id FROM requirement WHERE id = $1 AND project_id = $2 AND deleted_at IS NULL AND closed_at IS NULL FOR SHARE;
 
 -- name: BugIDInProject :one
 SELECT id FROM bug WHERE deleted_at IS NULL AND id = $1 AND project_id = $2;

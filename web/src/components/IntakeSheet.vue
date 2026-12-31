@@ -111,8 +111,8 @@ async function submit() {
     const complete = await queue.upload(props.project, props.kind, saved.value.id)
     const affected =
       props.kind === 'bug'
-        ? ['bugs', 'board', 'activity']
-        : ['requirements', 'requirement', 'backlog', 'board', 'activity']
+        ? ['bugs', 'board', 'activity', 'cases', 'test-runs']
+        : ['requirements', 'requirement', 'backlog', 'board', 'activity', 'cases', 'test-runs']
     void client.invalidateQueries({
       queryKey: ['projects', props.project],
       predicate: (query) =>
@@ -147,7 +147,7 @@ async function submit() {
       id="intake-form"
       ref="form"
       class="intake-form"
-      :class="{ 'intake-done': saved }"
+      :class="{ 'intake-done': saved, 'requirement-form': kind === 'requirement' && !saved }"
       @submit.prevent="submit"
       @paste="takeFiles"
       @dragover="allowFileDrop"
@@ -172,7 +172,7 @@ async function submit() {
           {{ t('attachments.pending', { code: saved.code, count: queue.files.length }) }}
         </p>
         <AttachmentField
-          v-if="!saved || queue.files.length"
+          v-if="saved ? queue.files.length : kind === 'bug'"
           ref="picker"
           :queue="queue"
           :locked="!!saved"
@@ -184,6 +184,13 @@ async function submit() {
       </div>
       <fieldset v-if="!saved" class="intake-properties" :disabled="busy">
         <slot name="properties" :error="error" />
+        <AttachmentField
+          v-if="kind === 'requirement'"
+          ref="picker"
+          :queue="queue"
+          :disabled="busy"
+          @added="markEdited"
+        />
       </fieldset>
     </form>
     <div v-if="saved && !queue.files.length && kind === 'bug'" class="intake-success">

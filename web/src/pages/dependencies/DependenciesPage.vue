@@ -2,10 +2,11 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import AsyncState from '@/components/AsyncState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
@@ -21,16 +22,14 @@ import Select from '@/components/ui/select.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
-import { ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { ariaSort, nextSort } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 import { canWork, projectWritable } from '@/lib/phases'
 
-const pageSize = 20
 const kinds = ['payment', 'invoice', 'hardware', 'system', 'data', 'other'] as const
 const statuses = ['waiting', 'received', 'developing', 'integrating', 'done', 'wont'] as const
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
@@ -51,7 +50,7 @@ const form = reactive({
   agreedOn: '',
 })
 
-const offset = computed(() => listOffset(route.query.offset))
+const { offset, pageSize, setOffset, setQuery } = useListPaging()
 const listQuery = computed(() => ({
   search: queryText(route.query.q) || undefined,
   kind: queryText(route.query.kind) || undefined,
@@ -60,7 +59,7 @@ const listQuery = computed(() => ({
   open: route.query.open === '1' ? '1' : undefined,
   sort: queryText(route.query.sort) || undefined,
   order: queryText(route.query.order) || undefined,
-  limit: String(pageSize),
+  limit: String(pageSize.value),
   offset: String(offset.value),
 }))
 
@@ -104,7 +103,6 @@ const worker = computed(
   () => projectWritable(projectInfo.value?.status) && canWork(projectInfo.value?.myRole),
 )
 const rows = computed(() => list.value?.items ?? [])
-const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
 const filtered = computed(() =>
   ['q', 'kind', 'status', 'owner', 'open'].some((key) => queryText(route.query[key]) !== ''),
 )
@@ -120,24 +118,6 @@ function queryText(value: unknown) {
 
 function requirementCodes(links: { code: string }[]) {
   return links.map((link) => link.code).join(' ')
-}
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  delete next.page
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(nextOffset: number) {
-  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
 function toggleSort(key: string) {
@@ -383,14 +363,12 @@ async function createDependency() {
         </table>
       </div>
     </AsyncState>
-    <template v-if="pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="list?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+    <ListPager
+      :offset="offset"
+      :total="list?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
   </ListPage>
 
   <Sheet :open="showCreate" :title="t('dependencies.create')" @close="showCreate = false">

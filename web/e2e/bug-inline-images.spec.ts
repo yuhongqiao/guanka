@@ -2,7 +2,54 @@ import { adminEmail, adminPassword } from './env'
 import { expect, test } from './fixtures'
 import { createProject, dialog, login, projectCode, runId } from './support'
 
-test('inline bug screenshots stay with the steps on save, edit, retry and ledger review', async ({
+test('edit a bug with a direct attachment image link and preserve the original URL', async ({
+  page,
+}, info) => {
+  const code = projectCode('b', runId(info.config.metadata) + 'legacy')
+  const path = '/projects/' + code
+  await login(page, adminEmail, adminPassword)
+  await createProject(page, code, '青松书店')
+  const data = { title: '库存显示不全', severity: 2, priority: 1, kind: 'code' }
+  const created = await page.request.post(`/api${path}/bugs`, { data })
+  expect(created.ok(), await created.text()).toBeTruthy()
+  const bug = (await created.json()) as { id: string; code: string; rowVersion: number }
+  const files = `/api${path}/attachments`
+  const upload = await page.request.post(files, {
+    headers: { 'X-Guanka-Upload': '1' },
+    multipart: {
+      objectType: 'bug',
+      objectId: bug.id,
+      file: { name: 'legacy.png', mimeType: 'image/png', buffer: await page.screenshot() },
+    },
+  })
+  expect(upload.ok(), await upload.text()).toBeTruthy()
+  const src = files + '/' + ((await upload.json()) as { id: string }).id
+  const steps = `![legacy.png](${src})`
+  const detail = `${path}/bugs/${bug.code}`
+  const updated = await page.request.patch('/api' + detail, {
+    data: { ...data, steps, rowVersion: bug.rowVersion },
+  })
+  expect(updated.ok(), await updated.text()).toBeTruthy()
+  await page.goto(detail)
+  await expect(page.locator('.bug-steps img')).toHaveAttribute('src', src)
+  await page.getByRole('button', { name: '编辑缺陷', exact: true }).click()
+  const edit = dialog(page, '编辑缺陷')
+  const image = edit.locator('#bug-steps .body-image img')
+  await expect(image).toHaveAttribute('src', src)
+  await expect
+    .poll(() => image.evaluate((el: HTMLImageElement) => el.naturalWidth))
+    .toBeGreaterThan(0)
+  await image.click()
+  await expect(dialog(page, '图片预览')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await edit.getByTestId('bug-title').fill('库存显示不完整')
+  await edit.getByRole('button', { name: '保存', exact: true }).click()
+  await expect(edit).toBeHidden()
+  const saved = await page.request.get('/api' + detail)
+  expect(await saved.json()).toMatchObject({ title: '库存显示不完整', steps })
+})
+
+test('inline bug screenshots survive edits, retries, ledger review, copying and conversion', async ({
   page,
 }, info) => {
   const code = projectCode('b', runId(info.config.metadata) + 'img')
@@ -79,11 +126,17 @@ test('inline bug screenshots stay with the steps on save, edit, retry and ledger
     '实际结果',
     '只有表头',
   ])
-  await expect
-    .poll(() =>
-      photos.evaluateAll((items) => items.every((el) => (el as HTMLImageElement).naturalWidth > 0)),
-    )
-    .toBe(true)
+  const checkImages = async (images: typeof photos) => {
+    await expect(images).toHaveCount(2)
+    await expect
+      .poll(() =>
+        images.evaluateAll(
+          (items) => items.filter((el) => (el as HTMLImageElement).naturalWidth > 0).length,
+        ),
+      )
+      .toBe(2)
+  }
+  await checkImages(photos)
   expect(uploads).toBe(2)
   await page.goto(path)
   const list = page.getByTestId('bug-list')
@@ -93,4 +146,24 @@ test('inline bug screenshots stay with the steps on save, edit, retry and ledger
   await expect(list.locator('.bug-steps img')).toHaveCount(2)
   await expect(list.locator('.bug-steps')).toContainText('查看文件')
   await expect(list).not.toContainText('#img-')
+  const submit = async (name: string) => {
+    const modal = dialog(page, name)
+    await modal.locator('.overlay-foot').getByRole('button', { name, exact: true }).click()
+    await expect(modal).toBeHidden()
+  }
+  await list.getByRole('button', { name: '复制缺陷' }).click()
+  await submit('复制缺陷')
+  await expect(page).toHaveURL(path + '/BUG-2')
+  await expect(list).toBeHidden()
+  await checkImages(photos)
+  await page.getByTestId('detail-body').getByRole('button', { name: '转需求', exact: true }).click()
+  await submit('转需求')
+  await expect(page).toHaveURL('/projects/' + code + '/requirements/REQ-001')
+  await expect(body).toBeHidden()
+  const requirement = page.locator('.md-body')
+  await expect(requirement.getByRole('link', { name: 'BUG-2' })).toHaveAttribute(
+    'href',
+    path + '/BUG-2',
+  )
+  await checkImages(requirement.locator('img'))
 })

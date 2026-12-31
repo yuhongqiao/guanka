@@ -370,16 +370,16 @@ func TestPlanPermissionsAndReadOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	ai := Agent(agent.Agent.ID, admin.UserID, SourceMCP)
-	if _, err := svc.ReachMilestone(ctx, ai, "shop", ms.ID.String(), ReachInput{UseCurrent: true}); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "only a person can mark a milestone reached") {
+	if _, err := svc.ReachMilestone(ctx, ai, "shop", ms.ID.String(), ReachInput{UseCurrent: true}); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "separate agent grant") {
 		t.Fatalf("ai reach %v", err)
 	}
-	if _, err := svc.UnreachMilestone(ctx, ai, "shop", ms.ID.String(), UnreachInput{Reason: "撤销", UseCurrent: true}); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "only a person can undo a reached milestone") {
+	if _, err := svc.UnreachMilestone(ctx, ai, "shop", ms.ID.String(), UnreachInput{Reason: "撤销", UseCurrent: true}); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "separate agent grant") {
 		t.Fatalf("ai unreach %v", err)
 	}
-	if err := svc.DeleteMilestone(ctx, ai, "shop", ms.ID.String()); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "only a person can delete a milestone") {
+	if err := svc.DeleteMilestone(ctx, ai, "shop", ms.ID.String()); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "separate agent grant") {
 		t.Fatalf("ai delete milestone %v", err)
 	}
-	if err := svc.DeletePlanLine(ctx, ai, "shop", line.ID.String()); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "only a person can delete a line") {
+	if err := svc.DeletePlanLine(ctx, ai, "shop", line.ID.String()); !isCode(err, domain.CodeForbidden) || !strings.Contains(err.Error(), "separate agent grant") {
 		t.Fatalf("ai delete line %v", err)
 	}
 	aiPlan, err := svc.GetPlan(ctx, ai, "shop", "v1.0")

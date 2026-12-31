@@ -2,12 +2,13 @@
 import { useQuery } from '@tanstack/vue-query'
 import { computed, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { RouterLink, useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import { invalidateProject } from '@/api/query'
 import ActorName from '@/components/ActorName.vue'
 import CredentialList from '@/components/credentials/CredentialList.vue'
 import AsyncState from '@/components/AsyncState.vue'
+import { useListPaging } from '@/lib/work-list'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
 import SortHeader from '@/components/SortHeader.vue'
@@ -22,17 +23,15 @@ import Sheet from '@/components/ui/sheet.vue'
 import Textarea from '@/components/ui/textarea.vue'
 import { showWhen } from '@/lib/date'
 import { shortCommit } from '@/lib/commit'
-import { activeSort, ariaSort, listOffset, nextSort, pagerState } from '@/lib/list-query'
+import { activeSort, ariaSort, nextSort } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
 import { projectWritable } from '@/lib/phases'
 import { succeeded } from '@/lib/toast'
 import { safeHref } from '@/lib/href'
 
-const pageSize = 20
 const purposes = ['development', 'test', 'acceptance', 'production'] as const
 const results = ['success', 'failed', 'rolled_back'] as const
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project ?? ''))
@@ -72,14 +71,14 @@ const {
       }),
     ),
 })
-const offset = computed(() => listOffset(route.query.offset))
+const { offset, pageSize, setOffset, setQuery } = useListPaging()
 const releaseQuery = computed(() => ({
   environmentId: queryText(route.query.environment) || undefined,
   version: queryText(route.query.version) || undefined,
   search: queryText(route.query.q) || undefined,
   sort: queryText(route.query.sort) || undefined,
   order: queryText(route.query.order) || undefined,
-  limit: String(pageSize),
+  limit: String(pageSize.value),
   offset: String(offset.value),
 }))
 const {
@@ -127,7 +126,6 @@ const releases = computed(() => deployments.value?.items ?? [])
 const releaseFiltered = computed(() =>
   ['q', 'environment', 'version'].some((key) => queryText(route.query[key]) !== ''),
 )
-const releasePager = computed(() => pagerState(offset.value, deployments.value?.total, pageSize))
 const manager = computed(
   () => projectWritable(projectInfo.value?.status) && projectInfo.value?.myRole === 'manager',
 )
@@ -143,24 +141,6 @@ const versionRequirements = computed(() =>
 
 function queryText(value: unknown) {
   return typeof value === 'string' ? value : ''
-}
-
-function setQuery(patch: Record<string, string | undefined>, resetOffset = true) {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(route.query)) {
-    if (typeof value === 'string' && value !== '') next[key] = value
-  }
-  for (const [key, value] of Object.entries(patch)) {
-    if (!value) delete next[key]
-    else next[key] = value
-  }
-  delete next.page
-  if (resetOffset) delete next.offset
-  void router.replace({ query: next })
-}
-
-function setOffset(nextOffset: number) {
-  setQuery({ offset: nextOffset > 0 ? String(nextOffset) : undefined }, false)
 }
 
 function currentSort() {
@@ -464,7 +444,7 @@ async function recordDeployment() {
                 <th class="fit p-2 font-medium">{{ t('environments.actor') }}</th>
                 <th class="fit p-2 font-medium">{{ t('environments.result') }}</th>
                 <th data-primary class="primary p-2 font-medium">
-                  {{ t('environments.requirements') }}
+                  {{ t('environments.releaseItems') }}
                 </th>
               </tr>
             </thead>
@@ -479,7 +459,7 @@ async function recordDeployment() {
                 <td class="fit p-2">{{ row.version || t('states.none') }}</td>
                 <td class="fit p-2">
                   <span class="commit-ref" data-testid="release-commit" :title="row.commit">{{
-                    shortCommit(row.commit)
+                    shortCommit(row.commit) || t('states.none')
                   }}</span>
                 </td>
                 <td class="fit p-2">
@@ -491,7 +471,18 @@ async function recordDeployment() {
                 </td>
                 <td class="fit p-2">{{ named('results', row.result) }}</td>
                 <td class="primary p-2">
-                  <span v-if="row.requirements.length === 0">{{ t('states.none') }}</span>
+                  <div v-if="row.bugs?.length" class="flex flex-wrap gap-x-2">
+                    <RouterLink
+                      v-for="code in row.bugs"
+                      :key="code"
+                      class="text-primary hover:underline"
+                      :to="{ name: 'bug', params: { project, bugId: code } }"
+                      >{{ code }}</RouterLink
+                    >
+                  </div>
+                  <span v-if="row.requirements.length === 0 && !row.bugs?.length">{{
+                    t('states.none')
+                  }}</span>
                   <div v-else class="code-list">
                     <RouterLink
                       v-for="item in row.requirements"
@@ -507,7 +498,6 @@ async function recordDeployment() {
           </table>
         </div>
         <ListPager
-          v-if="releasePager.visible"
           class="mt-3"
           :offset="offset"
           :total="deployments?.total"

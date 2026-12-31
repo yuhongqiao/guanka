@@ -231,20 +231,25 @@ func (s *Service) CancelTask(ctx context.Context, actor Actor, project, ref stri
 		if v := domain.CanCancelTask(domain.TaskStatus(row.Status), m.Role == domain.RoleManager, m.Agent, reason); v != nil {
 			return Task{}, v
 		}
-		updated, err := q.CancelTask(ctx, storedb.CancelTaskParams{ID: row.ID, Version: row.Version, CancelReason: trim(reason)})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return Task{}, ErrConflict
-		}
+		updated, err := s.cancelLoaded(ctx, q, actor, m.Project.ID, row.ID, row.Version, label, trim(reason))
 		if err != nil {
 			return Task{}, err
 		}
-		if err := s.record(ctx, q, actor, ActivityInput{
-			ProjectID: &m.Project.ID, Action: "task.cancelled", ObjectType: "task", ObjectID: &row.ID, Label: label,
-			Detail: map[string]any{"reason": trim(reason)},
-		}); err != nil {
-			return Task{}, err
-		}
 		return taskView(m, updated, label, "", "", ""), nil
+	})
+}
+
+func (s *Service) cancelLoaded(ctx context.Context, q *storedb.Queries, actor Actor, projectID, id uuid.UUID, version int32, label, reason string) (storedb.Task, error) {
+	updated, err := q.CancelTask(ctx, storedb.CancelTaskParams{ID: id, Version: version, CancelReason: reason})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return updated, ErrConflict
+	}
+	if err != nil {
+		return updated, err
+	}
+	return updated, s.record(ctx, q, actor, ActivityInput{
+		ProjectID: &projectID, Action: "task.cancelled", ObjectType: "task", ObjectID: &id, Label: label,
+		Detail: map[string]any{"reason": reason},
 	})
 }
 
@@ -454,7 +459,7 @@ func taskView(m membership, row storedb.Task, ref, req, version, assignee string
 	if work && domain.CanCompleteTask(status, mine, "evidence") == nil {
 		actions = append(actions, "complete")
 	}
-	if domain.CanCancelTask(status, m.Role == domain.RoleManager, m.Agent, "reason") == nil && m.can(domain.ActionSkipOrForce, false) == nil {
+	if m.delegatedClosure(domain.CancelTask, row.Status) || (domain.CanCancelTask(status, m.Role == domain.RoleManager, m.Agent, "reason") == nil && m.can(domain.ActionSkipOrForce, false) == nil) {
 		actions = append(actions, "cancel")
 	}
 	if m.can(domain.ActionPlan, false) == nil && domain.CanAssignTask(status) == nil {

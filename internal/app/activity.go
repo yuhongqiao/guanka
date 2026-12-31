@@ -81,12 +81,13 @@ func actorIDs(actor Actor) (userID, agentID *uuid.UUID, err error) {
 // ActivityNote is the part of an activity detail the web uses to pick a phrase.
 // Empty fields are left out. Count is set only when the row stored one.
 type ActivityNote struct {
-	Count      *int   `json:"count,omitempty"`
-	Conclusion string `json:"conclusion,omitempty"`
-	Comment    string `json:"comment,omitempty"`
-	Status     string `json:"status,omitempty"`
-	Phase      string `json:"phase,omitempty"`
-	Reason     string `json:"reason,omitempty"`
+	FixedVersion string `json:"fixedVersion,omitempty"`
+	Count        *int   `json:"count,omitempty"`
+	Conclusion   string `json:"conclusion,omitempty"`
+	Comment      string `json:"comment,omitempty"`
+	Status       string `json:"status,omitempty"`
+	Phase        string `json:"phase,omitempty"`
+	Reason       string `json:"reason,omitempty"`
 	// OK is set only when a sync failed, so the feed can say so. Success leaves it out.
 	OK *bool `json:"ok,omitempty"`
 }
@@ -127,6 +128,10 @@ func noteFromDetail(detail map[string]any) *ActivityNote {
 	}
 	if text, ok := detailString(detail, "phase"); ok {
 		note.Phase = text
+		set = true
+	}
+	if text, ok := detailString(detail, "fixedVersion"); ok {
+		note.FixedVersion = text
 		set = true
 	}
 	if text, ok := detailString(detail, "reason"); ok {

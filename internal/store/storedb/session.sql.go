@@ -72,7 +72,7 @@ SELECT
     s.expires_at,
     s.last_seen_at,
     u.id AS user_id,
-    u.email,
+    u.email, u.username,
     u.name,
     u.password_hash,
     u.is_admin,
@@ -96,6 +96,7 @@ type GetSessionByTokenRow struct {
 	LastSeenAt         time.Time
 	UserID             uuid.UUID
 	Email              string
+	Username           string
 	Name               string
 	PasswordHash       string
 	IsAdmin            bool
@@ -119,6 +120,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetS
 		&i.LastSeenAt,
 		&i.UserID,
 		&i.Email,
+		&i.Username,
 		&i.Name,
 		&i.PasswordHash,
 		&i.IsAdmin,
@@ -136,7 +138,7 @@ func (q *Queries) GetSessionByToken(ctx context.Context, tokenHash []byte) (GetS
 }
 
 const getUser = `-- name: GetUser :one
-SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at FROM "user" WHERE id = $1
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at, initial_project_id, username FROM "user" WHERE id = $1
 `
 
 func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
@@ -161,6 +163,42 @@ func (q *Queries) GetUser(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.MustChangePassword,
 		&i.EmailNotify,
 		&i.FailedWindowAt,
+		&i.InitialProjectID,
+		&i.Username,
+	)
+	return i, err
+}
+
+const getUserByLogin = `-- name: GetUserByLogin :one
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at, initial_project_id, username FROM "user"
+WHERE (username <> '' AND username = $1::text)
+   OR (email <> '' AND lower(email) = $1::text)
+`
+
+func (q *Queries) GetUserByLogin(ctx context.Context, login string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByLogin, login)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PasswordHash,
+		&i.IsAdmin,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DepartmentID,
+		&i.JobTitle,
+		&i.Phone,
+		&i.GlobalRole,
+		&i.FailedLogins,
+		&i.LockedUntil,
+		&i.LastLoginAt,
+		&i.MustChangePassword,
+		&i.EmailNotify,
+		&i.FailedWindowAt,
+		&i.InitialProjectID,
+		&i.Username,
 	)
 	return i, err
 }
@@ -215,7 +253,7 @@ func (q *Queries) ListUserProjectIDs(ctx context.Context, userID *uuid.UUID) ([]
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at FROM "user" ORDER BY created_at, id LIMIT $1 OFFSET $2
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at, initial_project_id, username FROM "user" ORDER BY created_at, id LIMIT $1 OFFSET $2
 `
 
 type ListUsersParams struct {
@@ -251,6 +289,8 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.MustChangePassword,
 			&i.EmailNotify,
 			&i.FailedWindowAt,
+			&i.InitialProjectID,
+			&i.Username,
 		); err != nil {
 			return nil, err
 		}
@@ -260,6 +300,54 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockUser = `-- name: LockUser :one
+SELECT id, email, name, password_hash, is_admin, status, created_at, updated_at, department_id, job_title, phone, global_role, failed_logins, locked_until, last_login_at, must_change_password, email_notify, failed_window_at, initial_project_id, username FROM "user" WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockUser(ctx context.Context, id uuid.UUID) (User, error) {
+	row := q.db.QueryRow(ctx, lockUser, id)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.Name,
+		&i.PasswordHash,
+		&i.IsAdmin,
+		&i.Status,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DepartmentID,
+		&i.JobTitle,
+		&i.Phone,
+		&i.GlobalRole,
+		&i.FailedLogins,
+		&i.LockedUntil,
+		&i.LastLoginAt,
+		&i.MustChangePassword,
+		&i.EmailNotify,
+		&i.FailedWindowAt,
+		&i.InitialProjectID,
+		&i.Username,
+	)
+	return i, err
+}
+
+const protectedAccount = `-- name: ProtectedAccount :one
+SELECT EXISTS (
+    SELECT 1 FROM phase_approver WHERE user_id = $1
+    UNION ALL SELECT 1 FROM agent WHERE owner_id = $1 AND enabled
+    UNION ALL SELECT 1 FROM project WHERE owner_id = $1
+    UNION ALL SELECT 1 FROM department WHERE leader_id = $1
+) AS protected
+`
+
+func (q *Queries) ProtectedAccount(ctx context.Context, userID uuid.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, protectedAccount, userID)
+	var protected bool
+	err := row.Scan(&protected)
+	return protected, err
 }
 
 const setLastLogin = `-- name: SetLastLogin :exec
@@ -330,7 +418,7 @@ func (q *Queries) SetUserGlobalRole(ctx context.Context, arg SetUserGlobalRolePa
 }
 
 const setUserPassword = `-- name: SetUserPassword :exec
-UPDATE "user" SET password_hash = $2, must_change_password = $3 WHERE id = $1
+UPDATE "user" SET password_hash = $2, must_change_password = $3, initial_project_id = NULL WHERE id = $1
 `
 
 type SetUserPasswordParams struct {

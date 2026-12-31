@@ -94,6 +94,64 @@ async function requestText(call: unknown[]) {
 }
 
 describe('cases page', () => {
+  it('keeps the last result and links the reasons; filters before paging', async () => {
+    let filter = ''
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/cases')) {
+        filter = url.searchParams.get('retest') ?? ''
+        return json({
+          items: [
+            {
+              ...item,
+              latestResult: 'pass',
+              retest: { change: 'REQ-002', regression: ['BUG-3'], waiting: ['BUG-4'] },
+            },
+          ],
+          total: 1,
+        })
+      }
+      return page(url, init, 'data')
+    })
+    const w = await mountApp('/projects/shop/cases?offset=50')
+    await vi.waitFor(() => expect(w.get('[data-testid="case-list"]').text()).toContain('BUG-3'))
+    expect(w.get('[data-testid="case-list"]').text()).toContain('通过')
+    expect(w.get('a[href$="/bugs/BUG-4"]').text()).toContain('待修复')
+    expect(w.get('a[href$="/requirements/REQ-002"]').text()).toContain('变更待重测')
+    await w.get('[data-testid="filter-retest"]').setValue('regression')
+    await vi.waitFor(() => expect(filter).toBe('regression'))
+    w.unmount()
+  })
+  it('filters by module without losing other filters and prefills the matching requirement', async () => {
+    let params = new URLSearchParams()
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/cases')) params = url.searchParams
+      return page(url, init, 'data')
+    })
+    const w = await mountApp('/projects/shop/cases?offset=20&retest=change&priority=2')
+    const moduleButton = () => w.get('[data-testid="case-list"] tbody button')
+    await vi.waitFor(() => expect(moduleButton().text()).toBe('退货'))
+    expect(w.get('[data-testid="filter-requirement"]').text()).toContain('退货 · REQ-001')
+    await moduleButton().trigger('click')
+    await vi.waitFor(() => expect(params.get('requirement')).toBe('REQ-001'))
+    expect(params.get('offset')).toBe('0')
+    expect(params.get('retest')).toBe('change')
+    expect(params.get('priority')).toBe('2')
+    expect(moduleButton().attributes('aria-pressed')).toBe('true')
+    await w
+      .findAll('button')
+      .find((b) => b.text() === '建用例')!
+      .trigger('click')
+    expect(w.get('[data-testid="case-requirement"]').element).toHaveProperty('value', 'REQ-001')
+    await w
+      .findAll('button')
+      .find((b) => b.text() === '取消')!
+      .trigger('click')
+    await moduleButton().trigger('click')
+    await vi.waitFor(() => expect(params.has('requirement')).toBe(false))
+    expect(params.get('retest')).toBe('change')
+    w.unmount()
+  })
+
   it('shows loading, an empty list, and an error', async () => {
     stubFetch((url, init) => page(url, init, 'hang'))
     const loading = await mountApp('/projects/shop/cases')
@@ -125,7 +183,7 @@ describe('cases page', () => {
     await wrapper.get('[data-testid="filter-kind"]').setValue('api')
     await flushPromises()
     const search = wrapper.get('[data-testid="case-search"]')
-    expect(search.attributes('placeholder')).toBe('搜索编号或标题')
+    expect(search.attributes('placeholder')).toBe('搜索编号、标题或功能模块')
     await search.setValue('退货')
     await search.trigger('keydown.enter')
     await flushPromises()

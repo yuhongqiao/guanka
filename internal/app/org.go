@@ -15,6 +15,7 @@ import (
 
 // AccountInput is a person added by an administrator. The initial password must be changed at the next login.
 type AccountInput struct {
+	Username     string
 	Email        string
 	Name         string
 	Password     string
@@ -26,6 +27,7 @@ type AccountInput struct {
 
 // CreateAccount adds a person who must change the initial password.
 func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInput) (User, error) {
+	in.Username = strings.ToLower(trim(in.Username))
 	in.Email = strings.ToLower(trim(in.Email))
 	in.Name = trim(in.Name)
 	in.JobTitle = trim(in.JobTitle)
@@ -34,8 +36,8 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInpu
 	if in.GlobalRole == "" {
 		in.GlobalRole = string(domain.GlobalUser)
 	}
-	if !validEmail(in.Email) {
-		return User{}, invalid("body.email", "enter an email address")
+	if err := validateIdentity(in.Username, in.Email); err != nil {
+		return User{}, err
 	}
 	if in.Name == "" {
 		return User{}, invalid("body.name", "enter a name")
@@ -47,7 +49,7 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInpu
 		return User{}, invalid("body.globalRole", "role must be admin, manager or user")
 	}
 	var created User
-	err := s.tx(ctx, map[string]string{"user_email_key": "body.email"}, func(q *storedb.Queries) error {
+	err := s.tx(ctx, accountKeys, func(q *storedb.Queries) error {
 		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalManageUsers); err != nil {
 			return err
 		}
@@ -64,7 +66,7 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInpu
 			return err
 		}
 		id, err := q.InsertOrgUser(ctx, storedb.InsertOrgUserParams{
-			Email: in.Email, Name: in.Name, PasswordHash: hash,
+			Username: in.Username, Email: in.Email, Name: in.Name, PasswordHash: hash,
 			IsAdmin: in.GlobalRole == string(domain.GlobalAdmin), DepartmentID: in.DepartmentID,
 			JobTitle: in.JobTitle, Phone: in.Phone, GlobalRole: in.GlobalRole, MustChangePassword: true,
 		})
@@ -72,7 +74,7 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInpu
 			return err
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			Action: "user.created", ObjectType: "user", ObjectID: &id, Label: in.Email,
+			Action: "user.created", ObjectType: "user", ObjectID: &id, Label: accountLabel(in.Username, in.Email),
 		}); err != nil {
 			return err
 		}
@@ -88,10 +90,11 @@ func (s *Service) CreateAccount(ctx context.Context, actor Actor, in AccountInpu
 
 // BatchLine is one row of a bulk import.
 type BatchLine struct {
-	Line  int    `json:"line"`
-	Email string `json:"email,omitempty"`
-	OK    bool   `json:"ok"`
-	Code  string `json:"code,omitempty"`
+	Username string `json:"username,omitempty"`
+	Line     int    `json:"line"`
+	Email    string `json:"email,omitempty"`
+	OK       bool   `json:"ok"`
+	Code     string `json:"code,omitempty"`
 }
 
 // BatchCreateUsers adds people from lines of "name,email,department".
@@ -117,12 +120,12 @@ func (s *Service) BatchCreateUsers(ctx context.Context, actor Actor, password, t
 	}
 	out := make([]BatchLine, 0, len(rows))
 	for _, row := range rows {
-		line := BatchLine{Line: row.line, Email: strings.ToLower(trim(row.email))}
-		err := s.tx(ctx, map[string]string{"user_email_key": "body.email"}, func(q *storedb.Queries) error {
+		line := BatchLine{Line: row.line, Username: strings.ToLower(trim(row.username)), Email: strings.ToLower(trim(row.email))}
+		err := s.tx(ctx, accountKeys, func(q *storedb.Queries) error {
 			if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalManageUsers); err != nil {
 				return err
 			}
-			if trim(row.name) == "" || !validEmail(line.Email) {
+			if trim(row.name) == "" || validateIdentity(line.Username, line.Email) != nil {
 				return errBatchBadLine
 			}
 			var departmentID *uuid.UUID
@@ -140,14 +143,14 @@ func (s *Service) BatchCreateUsers(ctx context.Context, actor Actor, password, t
 				departmentID = &found[0].ID
 			}
 			id, err := q.InsertOrgUser(ctx, storedb.InsertOrgUserParams{
-				Email: line.Email, Name: trim(row.name), PasswordHash: hash,
+				Username: line.Username, Email: line.Email, Name: trim(row.name), PasswordHash: hash,
 				GlobalRole: string(domain.GlobalUser), DepartmentID: departmentID, MustChangePassword: true,
 			})
 			if err != nil {
 				return err
 			}
 			return s.record(ctx, q, actor, ActivityInput{
-				Action: "user.created", ObjectType: "user", ObjectID: &id, Label: line.Email,
+				Action: "user.created", ObjectType: "user", ObjectID: &id, Label: accountLabel(line.Username, line.Email),
 			})
 		})
 		if err == nil {
@@ -161,6 +164,7 @@ func (s *Service) BatchCreateUsers(ctx context.Context, actor Actor, password, t
 }
 
 type batchRow struct {
+	username   string
 	line       int
 	name       string
 	email      string
@@ -171,21 +175,27 @@ func parseBatch(text string) ([]batchRow, error) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
 	var rows []batchRow
+	withUsername := false
 	for i, raw := range strings.Split(text, "\n") {
 		raw = strings.TrimSpace(raw)
 		if raw == "" {
 			continue
 		}
-		parts := strings.Split(raw, ",")
+		parts := strings.Split(strings.ReplaceAll(raw, "\t", ","), ",")
 		if len(rows) == 0 && len(parts) >= 1 {
-			head := strings.ToLower(trim(parts[0]))
+			head := strings.ToLower(trim(strings.TrimPrefix(parts[0], "\ufeff")))
 			if head == "姓名" || head == "name" {
+				withUsername = len(parts) > 1 && usernameHeader(parts[1])
 				continue
 			}
 		}
 		row := batchRow{line: i + 1}
 		if len(parts) >= 1 {
 			row.name = parts[0]
+		}
+		if withUsername && len(parts) >= 2 {
+			row.username = parts[1]
+			parts = parts[1:]
 		}
 		if len(parts) >= 2 {
 			row.email = parts[1]
@@ -284,7 +294,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 		}
 		if err := q.UpdateUserProfile(ctx, storedb.UpdateUserProfileParams{
 			ID: row.ID, Name: in.Name, JobTitle: in.JobTitle, Phone: in.Phone,
-			DepartmentID: row.DepartmentID, EmailNotify: in.EmailNotify,
+			DepartmentID: row.DepartmentID, EmailNotify: row.Email != "" && in.EmailNotify,
 		}); err != nil {
 			return err
 		}
@@ -296,7 +306,7 @@ func (s *Service) UpdateProfile(ctx context.Context, actor Actor, in ProfileInpu
 		row.Name = in.Name
 		row.JobTitle = in.JobTitle
 		row.Phone = in.Phone
-		row.EmailNotify = in.EmailNotify
+		row.EmailNotify = row.Email != "" && in.EmailNotify
 		out, err = s.withDepartment(ctx, q, row)
 		return err
 	})
@@ -340,7 +350,7 @@ func (s *Service) ChangePassword(ctx context.Context, actor Actor, oldPassword, 
 			return err
 		}
 		return s.record(ctx, q, actor, ActivityInput{
-			Action: "user.password_changed", ObjectType: "user", ObjectID: &row.ID, Label: row.Email,
+			Action: "user.password_changed", ObjectType: "user", ObjectID: &row.ID, Label: accountLabel(row.Username, row.Email),
 		})
 	})
 }
@@ -358,6 +368,7 @@ type Department struct {
 
 // DepartmentMember is a person shown on the department page.
 type DepartmentMember struct {
+	Username   string    `json:"username,omitempty"`
 	ID         uuid.UUID `json:"id"`
 	Name       string    `json:"name"`
 	Email      string    `json:"email"`
@@ -472,7 +483,7 @@ func (s *Service) ListDepartmentMembers(ctx context.Context, actor Actor, id uui
 		out = make([]DepartmentMember, 0, len(rows))
 		for _, row := range rows {
 			out = append(out, DepartmentMember{
-				ID: row.ID, Name: row.Name, Email: row.Email, JobTitle: row.JobTitle,
+				ID: row.ID, Name: row.Name, Username: row.Username, Email: row.Email, JobTitle: row.JobTitle,
 				GlobalRole: row.GlobalRole, Status: row.Status,
 			})
 		}
@@ -481,15 +492,43 @@ func (s *Service) ListDepartmentMembers(ctx context.Context, actor Actor, id uui
 	return out, err
 }
 
+// Organization grants are issued by administrators, but still tied to a single project token.
+func (s *Service) departmentWrite(ctx context.Context, q *storedb.Queries, actor Actor, project string, deleting bool) (*uuid.UUID, error) {
+	if actor.Kind != KindAgent {
+		_, err := s.requireGlobal(ctx, q, actor, domain.GlobalManageDept)
+		return nil, err
+	}
+	if project == "" {
+		return nil, forbid("a project grant is required")
+	}
+	m, err := s.lockIntake(ctx, q, actor, project)
+	if err != nil {
+		return nil, err
+	}
+	grant := m.AgentGrants.EditDepartments
+	if deleting {
+		grant = m.AgentGrants.DeleteDepartments
+	}
+	if v := domain.AllowDelegation(m.Role, grant); v != nil {
+		return nil, v
+	}
+	return &m.Project.ID, nil
+}
+
 // CreateDepartment adds a department.
 func (s *Service) CreateDepartment(ctx context.Context, actor Actor, in DepartmentInput) (Department, error) {
+	return s.CreateDepartmentInProject(ctx, actor, "", in)
+}
+
+func (s *Service) CreateDepartmentInProject(ctx context.Context, actor Actor, project string, in DepartmentInput) (Department, error) {
 	in.Name = trim(in.Name)
 	if in.Name == "" {
 		return Department{}, invalid("body.name", "enter a name")
 	}
 	var out Department
 	err := s.tx(ctx, departmentConstraints(), func(q *storedb.Queries) error {
-		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalManageDept); err != nil {
+		projectID, err := s.departmentWrite(ctx, q, actor, project, false)
+		if err != nil {
 			return err
 		}
 		if err := s.checkDepartment(ctx, q, uuid.Nil, in); err != nil {
@@ -502,7 +541,7 @@ func (s *Service) CreateDepartment(ctx context.Context, actor Actor, in Departme
 			return err
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			Action: "department.created", ObjectType: "department", ObjectID: &row.ID, Label: row.Name,
+			ProjectID: projectID, Action: "department.created", ObjectType: "department", ObjectID: &row.ID, Label: row.Name,
 		}); err != nil {
 			return err
 		}
@@ -514,21 +553,30 @@ func (s *Service) CreateDepartment(ctx context.Context, actor Actor, in Departme
 
 // UpdateDepartment renames a department or moves it.
 func (s *Service) UpdateDepartment(ctx context.Context, actor Actor, id uuid.UUID, in DepartmentInput) (Department, error) {
+	return s.UpdateDepartmentInProject(ctx, actor, "", id, in)
+}
+
+func (s *Service) UpdateDepartmentInProject(ctx context.Context, actor Actor, project string, id uuid.UUID, in DepartmentInput) (Department, error) {
 	in.Name = trim(in.Name)
 	if in.Name == "" {
 		return Department{}, invalid("body.name", "enter a name")
 	}
 	var out Department
 	err := s.tx(ctx, departmentConstraints(), func(q *storedb.Queries) error {
-		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalManageDept); err != nil {
+		projectID, err := s.departmentWrite(ctx, q, actor, project, false)
+		if err != nil {
 			return err
 		}
-		current, err := q.GetDepartment(ctx, id)
+		current, err := q.LockDepartment(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
+		}
+		if actor.Kind == KindAgent {
+			// Renaming must not clear the leader, position or parent.
+			in.ParentID, in.LeaderID, in.SortOrder = current.ParentID, current.LeaderID, int(current.SortOrder)
 		}
 		if err := s.checkDepartment(ctx, q, id, in); err != nil {
 			return err
@@ -540,7 +588,7 @@ func (s *Service) UpdateDepartment(ctx context.Context, actor Actor, id uuid.UUI
 			return err
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			Action: "department.updated", ObjectType: "department", ObjectID: &id, Label: row.Name,
+			ProjectID: projectID, Action: "department.updated", ObjectType: "department", ObjectID: &id, Label: row.Name,
 			Detail: map[string]any{"before": current.Name, "after": row.Name},
 		}); err != nil {
 			return err
@@ -551,32 +599,36 @@ func (s *Service) UpdateDepartment(ctx context.Context, actor Actor, id uuid.UUI
 	return out, err
 }
 
-// DeleteDepartment removes a department that has no people and no children.
+// DeleteDepartment removes an unreferenced department.
 func (s *Service) DeleteDepartment(ctx context.Context, actor Actor, id uuid.UUID) error {
+	return s.DeleteDepartmentInProject(ctx, actor, "", id, "")
+}
+
+func (s *Service) DeleteDepartmentInProject(ctx context.Context, actor Actor, project string, id uuid.UUID, name string) error {
 	return s.tx(ctx, nil, func(q *storedb.Queries) error {
-		if _, err := s.requireGlobal(ctx, q, actor, domain.GlobalManageDept); err != nil {
+		projectID, err := s.departmentWrite(ctx, q, actor, project, true)
+		if err != nil {
 			return err
 		}
-		row, err := q.GetDepartment(ctx, id)
+		row, err := q.LockDepartment(ctx, id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		users, err := q.CountDepartmentUsers(ctx, &id)
+		if actor.Kind == KindAgent && trim(name) != row.Name {
+			return ErrConflict
+		}
+		refs, err := q.DepartmentReferences(ctx, &id)
 		if err != nil {
 			return err
 		}
-		children, err := q.CountChildDepartments(ctx, &id)
-		if err != nil {
-			return err
-		}
-		if v := domain.CanDeleteDepartment(int(users), int(children)); v != nil {
+		if v := domain.CanDeleteDepartment(refs.HasUsers, refs.HasChildren, refs.HasProjects); v != nil {
 			return v
 		}
 		if err := s.record(ctx, q, actor, ActivityInput{
-			Action: "department.deleted", ObjectType: "department", ObjectID: &id, Label: row.Name,
+			ProjectID: projectID, Action: "department.deleted", ObjectType: "department", ObjectID: &id, Label: row.Name,
 		}); err != nil {
 			return err
 		}

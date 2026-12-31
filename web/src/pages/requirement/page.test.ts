@@ -200,6 +200,7 @@ const member = {
 }
 const openRequirement = {
   ...requirement,
+  currentPhase: 'requirement',
   bodyLocked: false,
   ownerId: '',
   source: '',
@@ -214,7 +215,7 @@ const openRequirement = {
       phase: 'requirement',
       status: 'in_progress',
       rowVersion: 4,
-      allowedActions: ['skip', 'create_task'],
+      allowedActions: ['skip', 'create_task', 'report_blocker'],
       blockerId: '00000000-0000-0000-0000-0000000000b1',
       blockerSummary: '等接口',
     },
@@ -273,6 +274,100 @@ afterEach(() => {
 })
 
 describe('requirement page operations', () => {
+  it('does not rewrite an unchanged prototype, inactive owner or external evidence on a metadata edit', async () => {
+    const confirmedAt = new Date(2026, 11, 24, 0, 15).toISOString()
+    const row = {
+      ...openRequirement,
+      rowVersion: 7,
+      body: '[原型](<https://example.com> "prototype")',
+      ownerId: 'former-member',
+      confirmedAt,
+      businessConfirmedAt: confirmedAt,
+    }
+    const sent: unknown[] = []
+    stubFetch((url, init) => {
+      if (!url.pathname.endsWith('/requirements/REQ-001')) return workPage(url, init)
+      if (init?.method === 'PATCH') sent.push(JSON.parse(posted(init)))
+      return json(row)
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('编辑需求'))
+    await click(page, '编辑需求')
+    await vi.waitFor(() => page.get('#req-due'))
+    expect(page.get('#req-confirmed-at').element).toHaveProperty('value', '2026-12-24')
+    await page.get('#req-due').setValue('2027-01-08')
+    await page.get('#edit-requirement').trigger('submit')
+    await flushPromises()
+    expect(sent).toEqual([{ rowVersion: 7, dueOn: '2027-01-08' }])
+    page.unmount()
+  })
+
+  it('only offers review and blocker actions granted for this stage', async () => {
+    stubFetch((url, init) => {
+      if (url.pathname.endsWith('/requirements/REQ-001'))
+        return json({
+          ...openRequirement,
+          currentPhase: 'requirement',
+          phases: [{ phase: 'requirement', status: 'in_progress', allowedActions: [] }],
+        })
+      if (url.pathname.endsWith('/tasks')) return json({ items: [], total: 0 })
+      return workPage(url, init)
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('编辑需求'))
+    const actions = page.findAll('button').map((button) => button.text())
+    expect(actions).not.toContain('申请验收')
+    expect(actions).not.toContain('阻塞')
+    page.unmount()
+  })
+
+  it('does not highlight the first phase again after all phases have finished', async () => {
+    stubFetch((url) =>
+      url.pathname.endsWith('/requirements/REQ-001')
+        ? json({ ...requirement, currentPhase: '' })
+        : workPage(url),
+    )
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() =>
+      expect(page.get('[data-testid="detail-aside"]').text()).toContain('已完成'),
+    )
+    expect(page.find('.step-on').exists()).toBe(false)
+    page.unmount()
+  })
+
+  it('preserves a conflicting draft, then edits the current version on reopen', async () => {
+    let saved = false
+    stubFetch((url, init) => {
+      if (!url.pathname.endsWith('/requirements/REQ-001')) return workPage(url, init)
+      if (init?.method === 'PATCH') {
+        saved = true
+        return json({ error: { code: 'CONFLICT' } }, 409)
+      }
+      return json({
+        ...openRequirement,
+        name: saved ? '同事的修改' : '原需求',
+        rowVersion: saved ? 2 : 1,
+      })
+    })
+    const page = await mountApp('/projects/shop/requirements/REQ-001')
+    await vi.waitFor(() => expect(page.text()).toContain('编辑需求'))
+    await click(page, '编辑需求')
+    await vi.waitFor(() => page.get('#req-name'))
+    await page.get('#req-name').setValue('我的修改')
+    await page.get('#edit-requirement').trigger('submit')
+    await vi.waitFor(() => expect(page.text()).toContain('保留了你的修改'))
+    expect(page.get('#req-name').element).toHaveProperty('value', '我的修改')
+    expect(page.get('[form="edit-requirement"]').attributes('disabled')).toBeDefined()
+    await page.get('[role="dialog"] .icon-close').trigger('click')
+    await vi.waitFor(() => expect(page.find('#req-name').exists()).toBe(false))
+    await click(page, '编辑需求')
+    await vi.waitFor(() =>
+      expect(page.get('#req-name').element).toHaveProperty('value', '同事的修改'),
+    )
+    expect(page.text()).not.toContain('保留了你的修改')
+    page.unmount()
+  })
+
   it('tells a business user the body is locked and hides the supplement form', async () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
@@ -292,14 +387,15 @@ describe('requirement page operations', () => {
     page.unmount()
   })
 
-  it('shows a dash when the source and confirmation are empty', async () => {
+  it('distinguishes unknown requesters from pending confirmation and hides empty evidence', async () => {
     stubFetch((url) => workPage(url))
     const page = await mountApp('/projects/shop/requirements/REQ-001')
     await vi.waitFor(() => expect(page.get('.md-body').text()).toContain('顾客可以退货'))
-    expect(page.get('[data-testid="req-raised"]').text()).toContain('—')
-    expect(page.get('[data-testid="req-confirmed-by"]').text()).toContain('—')
-    expect(page.get('[data-testid="req-via"]').text()).toContain('—')
-    expect(page.get('[data-testid="req-confirmed-at"]').text()).toContain('—')
+    expect(page.get('[data-testid="req-raised"]').text()).toContain('未记录')
+    expect(page.get('[data-testid="detail-aside"]').text()).toContain('确认需求')
+    expect(page.find('[data-testid="req-confirmed-by"]').exists()).toBe(false)
+    expect(page.find('[data-testid="req-via"]').exists()).toBe(false)
+    expect(page.find('[data-testid="req-confirmed-at"]').exists()).toBe(false)
     expect(page.get('[data-testid="req-registered-at"]').text()).toContain('2026-11-28')
     page.unmount()
   })
@@ -608,7 +704,7 @@ describe('requirement page operations', () => {
     await vi.waitFor(() => expect(page.text()).toContain('影响的主文档'))
     expect(page.text()).toContain('不影响')
     expect(page.text()).toContain('至少选一项；都不影响就勾“不影响”。')
-    expect(page.text()).toContain('放到')
+    expect(page.text()).toContain('版本安排')
     const submit = page.findAll('button').find((item) => item.text() === '登记补充')
     expect(submit?.attributes('disabled')).toBeDefined()
     await page.get('input[name="child-name"]').setValue('退货变更')
@@ -627,17 +723,7 @@ describe('requirement page operations', () => {
     ).toBeDefined()
     const none = page.get('[data-testid="affected-docs"]').findAll('input[type="checkbox"]').at(-1)
     await none?.setValue(true)
-    expect(
-      page
-        .findAll('button')
-        .find((item) => item.text() === '登记变更')
-        ?.attributes('disabled'),
-    ).toBeDefined()
-    const place = form?.querySelectorAll('select')[1]
-    if (place) {
-      place.value = 'pool'
-      place.dispatchEvent(new Event('change'))
-    }
+    expect(page.find('#child-place').exists()).toBe(false)
     await flushPromises()
     expect(
       page
@@ -687,10 +773,11 @@ describe('requirement page operations', () => {
         : workPage(url, init)
     })
     const page = await mountApp('/projects/shop/requirements/REQ-001')
-    await vi.waitFor(() => expect(page.text()).toContain('放到'))
+    await vi.waitFor(() => expect(page.text()).toContain('版本安排'))
     await page.get('input[name="child-name"]').setValue('补充说明')
     const none = page.get('[data-testid="affected-docs"]').findAll('input[type="checkbox"]').at(-1)
     await none?.setValue(true)
+    await page.get('input[name="child-place-schedule"][value="true"]').setValue(true)
     const place = page.get('#child-place')
     await place.setValue('v1.0')
     await flushPromises()

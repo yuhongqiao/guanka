@@ -50,7 +50,7 @@ func (q *Queries) LookupCase(ctx context.Context, arg LookupCaseParams) (string,
 const lookupRequirement = `-- name: LookupRequirement :one
 SELECT code
 FROM requirement
-WHERE project_id = $1 AND upper(code) = upper($2)
+WHERE deleted_at IS NULL AND project_id = $1 AND upper(code) = upper($2)
 `
 
 type LookupRequirementParams struct {

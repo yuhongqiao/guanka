@@ -51,15 +51,17 @@ func (s *Service) CreateVersion(ctx context.Context, actor Actor, project string
 	}
 	var out Version
 	err = s.tx(ctx, map[string]string{"version_code_unique": "body.code"}, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionManage, false); err != nil {
+		if err := m.manageOrDelegated(m.AgentGrants.ManageVersions); err != nil {
 			return err
 		}
-		if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
-			return err
+		if !m.Agent {
+			if _, err := q.LockProject(ctx, m.Project.ID); err != nil {
+				return err
+			}
 		}
 		row, err := q.InsertVersion(ctx, storedb.InsertVersionParams{ProjectID: m.Project.ID, Code: in.Code, Scope: in.Scope})
 		if err != nil {
@@ -120,11 +122,11 @@ func (s *Service) UpdateVersion(ctx context.Context, actor Actor, project, code 
 	}
 	var out Version
 	err = s.tx(ctx, nil, func(q *storedb.Queries) error {
-		m, err := s.enter(ctx, q, actor, project)
+		m, err := s.enterWrite(ctx, q, actor, project)
 		if err != nil {
 			return err
 		}
-		if err := m.can(domain.ActionManage, false); err != nil {
+		if err := m.manageOrDelegated(m.AgentGrants.ManageVersions); err != nil {
 			return err
 		}
 		row, err := q.GetVersionByCode(ctx, storedb.GetVersionByCodeParams{ProjectID: m.Project.ID, Code: code})
@@ -268,6 +270,13 @@ func (s *Service) insertPhasePlans(ctx context.Context, q *storedb.Queries, vers
 }
 
 func (s *Service) applyPlan(ctx context.Context, q *storedb.Queries, actor Actor, projectID uuid.UUID, version storedb.Version, edits []domain.PlanEdit, reason string) (int, error) {
+	changedBy := actor.UserID
+	if actor.Kind == KindAgent {
+		changedBy = actor.OwnerID
+		if reason != "" {
+			reason = "[AI] " + reason
+		}
+	}
 	rows, err := q.ListVersionPhases(ctx, version.ID)
 	if err != nil {
 		return 0, err
@@ -307,7 +316,7 @@ func (s *Service) applyPlan(ctx context.Context, q *storedb.Queries, actor Actor
 		}
 		if _, err := q.InsertPlanChange(ctx, storedb.InsertPlanChangeParams{
 			ProjectID: projectID, VersionID: version.ID, Phase: string(write.Phase),
-			OldPlanned: old, NewPlanned: planned, Reason: reason, ChangedBy: actor.UserID,
+			OldPlanned: old, NewPlanned: planned, Reason: reason, ChangedBy: changedBy,
 		}); err != nil {
 			return 0, err
 		}
@@ -315,7 +324,7 @@ func (s *Service) applyPlan(ctx context.Context, q *storedb.Queries, actor Actor
 		impacts = append(impacts, phaseLabel(write.Phase)+"："+showPlan(write.Old)+" → "+showPlan(write.Planned))
 	}
 	if adjustments > 0 {
-		if _, err := s.insertDecision(ctx, q, actor, projectID, "调整计划："+version.Code, reason, strings.Join(impacts, "；")); err != nil {
+		if _, err := s.insertOwnedDecision(ctx, q, actor, projectID, "调整计划："+version.Code, reason, strings.Join(impacts, "；")); err != nil {
 			return 0, err
 		}
 	}
@@ -463,7 +472,7 @@ func (s *Service) loadVersion(ctx context.Context, q *storedb.Queries, row store
 }
 
 func versionActions(m membership, status string) []string {
-	if m.can(domain.ActionManage, false) != nil {
+	if m.manageOrDelegated(m.AgentGrants.ManageVersions) != nil {
 		return []string{}
 	}
 	actions := []string{"edit"}

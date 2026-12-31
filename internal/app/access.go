@@ -16,23 +16,34 @@ import (
 // A system administrator or a manager who is not a member still enters:
 // Oversight is set, and can allows only what 模块设计 §3 lists.
 type membership struct {
-	Project   storedb.Project
-	Member    storedb.Member
-	Role      domain.Role
-	Agent     bool
-	Global    domain.GlobalRole
-	Oversight bool
+	Project      storedb.Project
+	Member       storedb.Member
+	HumanName    string
+	Role         domain.Role
+	Agent        bool
+	AgentOwnerID *uuid.UUID
+	AgentGrants  domain.MemberGrants
+	Global       domain.GlobalRole
+	Oversight    bool
 }
 
-// managePlan is a management action on the plan: deleting a line, undoing a
-// reached milestone, or deleting a milestone. A system administrator may do it
-// even when they are not a member, the same way as the other manage actions.
-// An agent is refused first, so the message stays "only a person can …".
-func (m membership) managePlan(what string) error {
-	if m.Agent {
-		return &domain.Violation{Code: domain.CodeForbidden, Message: "only a person can " + what}
+// enterWrite serializes delegated actions with changes to the agent's grants.
+func (s *Service) enterWrite(ctx context.Context, q *storedb.Queries, actor Actor, project string) (membership, error) {
+	if actor.Kind == KindAgent {
+		return s.lockIntake(ctx, q, actor, project)
 	}
-	return m.can(domain.ActionManage, false)
+	return s.enter(ctx, q, actor, project)
+}
+
+// A narrow delegation never confers ActionManage or a different project role.
+func (m membership) manageOrDelegated(granted bool) error {
+	if !m.Agent {
+		return m.can(domain.ActionManage, false)
+	}
+	if v := domain.AllowDelegation(m.Role, granted); v != nil {
+		return v
+	}
+	return m.can(domain.ActionWorkTask, false)
 }
 
 func (m membership) can(action domain.Action, approver bool) error {
@@ -94,6 +105,7 @@ func (s *Service) enter(ctx context.Context, q *storedb.Queries, actor Actor, co
 		return membership{}, err
 	}
 	var global domain.GlobalRole
+	var humanName string
 	if actor.Kind == KindHuman {
 		user, err := q.GetUser(ctx, actor.UserID)
 		if err != nil {
@@ -104,16 +116,24 @@ func (s *Service) enter(ctx context.Context, q *storedb.Queries, actor Actor, co
 		}
 		if user.Status == "active" {
 			global = domain.GlobalRole(user.GlobalRole)
+			humanName = user.Name
 		}
 	}
 	var member storedb.Member
+	var grants domain.MemberGrants
+	var agentOwnerID *uuid.UUID
 	switch actor.Kind {
 	case KindHuman:
 		id := actor.UserID
 		member, err = q.GetActiveHumanMember(ctx, storedb.GetActiveHumanMemberParams{ProjectID: project.ID, UserID: &id})
 	case KindAgent:
-		id := actor.AgentID
-		member, err = q.GetActiveAgentMember(ctx, storedb.GetActiveAgentMemberParams{ProjectID: project.ID, AgentID: &id})
+		var row storedb.ListActiveAgentMembersRow
+		row, err = activeAgentMember(ctx, q, project.ID, actor.AgentID)
+		member = row.Member
+		if row.OwnerID == actor.OwnerID {
+			agentOwnerID = &row.OwnerID
+			grants = liveGrants(row)
+		}
 	default:
 		return membership{}, ErrNotFound
 	}
@@ -127,7 +147,46 @@ func (s *Service) enter(ctx context.Context, q *storedb.Queries, actor Actor, co
 		return membership{}, err
 	}
 	return membership{
-		Project: project, Member: member, Role: domain.Role(member.Role),
-		Agent: actor.Kind == KindAgent, Global: global,
+		Project: project, Member: member, HumanName: humanName, Role: domain.Role(member.Role),
+		Agent: actor.Kind == KindAgent, AgentOwnerID: agentOwnerID, Global: global, AgentGrants: grants,
 	}, nil
+}
+
+// Use the same grantor, owner and membership checks for MCP and the settings list.
+func activeAgentMember(ctx context.Context, q *storedb.Queries, projectID, agentID uuid.UUID) (storedb.ListActiveAgentMembersRow, error) {
+	rows, err := q.ListActiveAgentMembers(ctx, storedb.ListActiveAgentMembersParams{ProjectID: projectID, AgentID: &agentID})
+	if err != nil {
+		return storedb.ListActiveAgentMembersRow{}, err
+	}
+	if len(rows) == 0 {
+		return storedb.ListActiveAgentMembersRow{}, pgx.ErrNoRows
+	}
+	return rows[0], nil
+}
+
+func liveGrants(row storedb.ListActiveAgentMembersRow) domain.MemberGrants {
+	return domain.MemberGrants{
+		CreateUsers: row.CreateUsers, AddMembers: row.CanAddMembers,
+		EditRoles: row.CanEditRoles, RemoveMembers: row.CanRemoveMembers,
+		CancelTasks: row.CanCancelTasks, CloseBugs: row.CanCloseBugs, ImportBugs: row.CanImportBugs,
+		EditProject:        row.CanEditProject,
+		ManageVersions:     row.CanManageVersions,
+		ManageSprints:      row.CanManageSprints,
+		EditEnvironments:   row.CanEditEnvironments,
+		AddDecisions:       row.CanAddDecisions,
+		CreateBaselines:    row.CanCreateBaselines,
+		ManageMilestones:   row.CanManageMilestones,
+		WithdrawReviews:    row.CanWithdrawReviews,
+		CloseRequirements:  row.CanCloseRequirements,
+		DeleteRequirements: row.CanDeleteRequirements,
+		DeleteBugs:         row.CanDeleteBugs,
+		DeleteBugModules:   row.CanDeleteBugModules,
+		DeleteAttachments:  row.CanDeleteAttachments,
+		DeletePlanLines:    row.CanDeletePlanLines,
+		DeleteMilestones:   row.CanDeleteMilestones,
+		EditDepartments:    row.CanEditDepartments,
+		DeleteDepartments:  row.CanDeleteDepartments,
+		DisableUsers:       row.CanDisableUsers,
+		EditUsers:          row.CanEditUsers,
+	}
 }

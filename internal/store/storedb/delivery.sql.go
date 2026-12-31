@@ -27,7 +27,7 @@ const countReleasedForVersion = `-- name: CountReleasedForVersion :one
 SELECT count(*)::bigint
 FROM requirement r
 JOIN requirement_phase rp ON rp.requirement_id = r.id AND rp.phase = 'release' AND rp.status = 'passed'
-WHERE r.version_id = $1
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1
 `
 
 func (q *Queries) CountReleasedForVersion(ctx context.Context, versionID *uuid.UUID) (int64, error) {
@@ -38,7 +38,7 @@ func (q *Queries) CountReleasedForVersion(ctx context.Context, versionID *uuid.U
 }
 
 const countRequirementsForVersion = `-- name: CountRequirementsForVersion :one
-SELECT count(*)::bigint FROM requirement WHERE version_id = $1
+SELECT count(*)::bigint FROM requirement WHERE closed_at IS NULL AND deleted_at IS NULL AND version_id = $1
 `
 
 func (q *Queries) CountRequirementsForVersion(ctx context.Context, versionID *uuid.UUID) (int64, error) {
@@ -55,7 +55,7 @@ INSERT INTO plan_change (
 ) VALUES (
     $1, $2, '', $3, $4, $5, $6, 'milestone', $7, $8, $9
 )
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name, archive_change
 `
 
 type InsertMilestonePlanChangeParams struct {
@@ -101,6 +101,7 @@ func (q *Queries) InsertMilestonePlanChange(ctx context.Context, arg InsertMiles
 		&i.MilestoneID,
 		&i.MilestoneCode,
 		&i.MilestoneName,
+		&i.ArchiveChange,
 	)
 	return i, err
 }
@@ -108,7 +109,7 @@ func (q *Queries) InsertMilestonePlanChange(ctx context.Context, arg InsertMiles
 const insertPlanChange = `-- name: InsertPlanChange :one
 INSERT INTO plan_change (project_id, version_id, phase, old_planned, new_planned, reason, changed_by)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name, archive_change
 `
 
 type InsertPlanChangeParams struct {
@@ -150,6 +151,7 @@ func (q *Queries) InsertPlanChange(ctx context.Context, arg InsertPlanChangePara
 		&i.MilestoneID,
 		&i.MilestoneCode,
 		&i.MilestoneName,
+		&i.ArchiveChange,
 	)
 	return i, err
 }
@@ -170,11 +172,11 @@ func (q *Queries) InsertPlanChangeRequirement(ctx context.Context, arg InsertPla
 
 const insertScopePlanChange = `-- name: InsertScopePlanChange :one
 INSERT INTO plan_change (
-    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id, from_kind
+    project_id, version_id, phase, reason, changed_by, kind, scope_action, from_version_id, to_version_id, from_kind, archive_change
 ) VALUES (
-    $1, $2, '', $3, $4, 'scope', $5, $6, $7, $8
+    $1, $2, '', $3, $4, 'scope', $5, $6, $7, $8, $9
 )
-RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name
+RETURNING id, project_id, version_id, phase, old_planned, new_planned, reason, changed_by, created_at, kind, scope_action, from_version_id, to_version_id, from_kind, milestone_id, milestone_code, milestone_name, archive_change
 `
 
 type InsertScopePlanChangeParams struct {
@@ -186,6 +188,7 @@ type InsertScopePlanChangeParams struct {
 	FromVersionID *uuid.UUID
 	ToVersionID   *uuid.UUID
 	FromKind      string
+	ArchiveChange bool
 }
 
 func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlanChangeParams) (PlanChange, error) {
@@ -198,6 +201,7 @@ func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlan
 		arg.FromVersionID,
 		arg.ToVersionID,
 		arg.FromKind,
+		arg.ArchiveChange,
 	)
 	var i PlanChange
 	err := row.Scan(
@@ -218,6 +222,7 @@ func (q *Queries) InsertScopePlanChange(ctx context.Context, arg InsertScopePlan
 		&i.MilestoneID,
 		&i.MilestoneCode,
 		&i.MilestoneName,
+		&i.ArchiveChange,
 	)
 	return i, err
 }
@@ -227,7 +232,7 @@ SELECT r.id AS requirement_id, b.summary, b.waiting_on
 FROM blocker b
 JOIN blocker_requirement br ON br.blocker_id = b.id
 JOIN requirement r ON r.id = br.requirement_id
-WHERE r.version_id = $1 AND b.status = 'open'
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1 AND b.status = 'open'
 ORDER BY r.code, b.started_on, b.id
 `
 
@@ -297,7 +302,7 @@ SELECT DISTINCT d.id, d.name, d.status, d.needed
 FROM dependency d
 JOIN dependency_requirement dr ON dr.dependency_id = d.id
 JOIN requirement r ON r.id = dr.requirement_id
-WHERE r.version_id = $1 AND d.status NOT IN ('done', 'wont')
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1 AND d.status NOT IN ('done', 'wont')
 ORDER BY d.name, d.id
 `
 
@@ -368,7 +373,7 @@ func (q *Queries) ListPlanChangeRequirements(ctx context.Context, ids []uuid.UUI
 
 const listPlanChanges = `-- name: ListPlanChanges :many
 SELECT pc.id, pc.project_id, pc.version_id, pc.phase, pc.old_planned, pc.new_planned, pc.reason,
-    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id, pc.from_kind,
+    pc.changed_by, pc.created_at, pc.kind, pc.scope_action, pc.from_version_id, pc.to_version_id, pc.from_kind, pc.archive_change,
     pc.milestone_id, pc.milestone_code, pc.milestone_name,
     u.name AS changed_by_name,
     coalesce(fv.code, '')::text AS from_version_code,
@@ -401,6 +406,7 @@ type ListPlanChangesRow struct {
 	FromVersionID   *uuid.UUID
 	ToVersionID     *uuid.UUID
 	FromKind        string
+	ArchiveChange   bool
 	MilestoneID     *uuid.UUID
 	MilestoneCode   string
 	MilestoneName   string
@@ -433,6 +439,7 @@ func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams
 			&i.FromVersionID,
 			&i.ToVersionID,
 			&i.FromKind,
+			&i.ArchiveChange,
 			&i.MilestoneID,
 			&i.MilestoneCode,
 			&i.MilestoneName,
@@ -451,7 +458,7 @@ func (q *Queries) ListPlanChanges(ctx context.Context, arg ListPlanChangesParams
 }
 
 const listScopeRemovals = `-- name: ListScopeRemovals :many
-SELECT r.code, r.name, pc.reason, pc.created_at, coalesce(tv.code, '')::text AS to_version
+SELECT r.code, r.name, pc.reason, pc.created_at, pc.archive_change, coalesce(tv.code, '')::text AS to_version
 FROM plan_change pc
 JOIN plan_change_requirement pcr ON pcr.plan_change_id = pc.id
 JOIN requirement r ON r.id = pcr.requirement_id
@@ -461,11 +468,12 @@ ORDER BY pc.created_at, r.number
 `
 
 type ListScopeRemovalsRow struct {
-	Code      string
-	Name      string
-	Reason    string
-	CreatedAt time.Time
-	ToVersion string
+	Code          string
+	Name          string
+	Reason        string
+	CreatedAt     time.Time
+	ArchiveChange bool
+	ToVersion     string
 }
 
 func (q *Queries) ListScopeRemovals(ctx context.Context, versionID uuid.UUID) ([]ListScopeRemovalsRow, error) {
@@ -482,6 +490,7 @@ func (q *Queries) ListScopeRemovals(ctx context.Context, versionID uuid.UUID) ([
 			&i.Name,
 			&i.Reason,
 			&i.CreatedAt,
+			&i.ArchiveChange,
 			&i.ToVersion,
 		); err != nil {
 			return nil, err
@@ -538,7 +547,7 @@ SELECT ri.requirement_id, ri.artifact_links
 FROM review_item ri
 JOIN review rev ON rev.id = ri.review_id
 JOIN requirement r ON r.id = ri.requirement_id
-WHERE r.version_id = $1
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1
 ORDER BY rev.created_at, r.code
 `
 
@@ -572,7 +581,7 @@ SELECT ri.requirement_id, rev.issues, rev.deadline
 FROM review rev
 JOIN review_item ri ON ri.review_id = rev.id
 JOIN requirement r ON r.id = ri.requirement_id
-WHERE r.version_id = $1 AND rev.status = 'conditional'
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1 AND rev.status = 'conditional'
 ORDER BY rev.created_at, r.code
 `
 
@@ -607,7 +616,7 @@ SELECT r.id AS requirement_id, d.name, d.party, d.status, d.needed
 FROM dependency d
 JOIN dependency_requirement dr ON dr.dependency_id = d.id
 JOIN requirement r ON r.id = dr.requirement_id
-WHERE r.version_id = $1
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1
 ORDER BY r.code, d.name, d.id
 `
 
@@ -655,7 +664,7 @@ FROM deployment d
 JOIN environment e ON e.id = d.environment_id AND e.project_id = d.project_id
 JOIN deployment_requirement dr ON dr.deployment_id = d.id
 JOIN requirement r ON r.id = dr.requirement_id
-WHERE r.version_id = $1
+WHERE r.deleted_at IS NULL AND r.closed_at IS NULL AND r.version_id = $1
   AND d.result = 'success'
   AND e.deployed_commit <> ''
   AND d.commit_ref = e.deployed_commit

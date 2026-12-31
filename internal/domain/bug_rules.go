@@ -29,6 +29,17 @@ func CanTrashBug(role Role, agent, reporter bool) *Violation {
 	return CanReportBug(role, agent)
 }
 
+// CanConfirmBug records triage without making it a prerequisite for resolution.
+func CanConfirmBug(role Role, status BugStatus, confirmed bool) *Violation {
+	if role != RoleManager && role != RoleDeveloper {
+		return forbidden("only a developer or manager can confirm a bug")
+	}
+	if status != BugActive || confirmed {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "choose an unconfirmed active bug"}
+	}
+	return nil
+}
+
 // CanEditBug allows changes to the text and links of an active bug.
 func CanEditBug(status BugStatus) *Violation {
 	if status != BugActive {
@@ -44,6 +55,17 @@ func CanAssignBug(status BugStatus, member bool) *Violation {
 	}
 	if !member {
 		return &Violation{Code: CodeForbidden, Message: "assign the bug to an active project member"}
+	}
+	return nil
+}
+
+// CanReleaseBug also allows production releases after QA has closed a fix.
+func CanReleaseBug(role Role, agent bool, status BugStatus, resolution string) *Violation {
+	if v := CanRecordDeployment(role, agent); v != nil {
+		return v
+	}
+	if (status != BugResolved && status != BugClosed) || resolution != "fixed" {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "select only resolved or closed fixes"}
 	}
 	return nil
 }
@@ -79,14 +101,20 @@ func CanResolveBug(role Role, agent bool, status BugStatus, resolution string, n
 	return nil
 }
 
-// CanCloseBug is rule 4. An AI cannot close a bug. A person can when they are a
-// manager, a tester, or the human who reported it.
+func closable(status BugStatus) *Violation {
+	if status != BugResolved {
+		return &Violation{Code: CodeStatusNotAllowed, Message: "only a resolved bug can be closed"}
+	}
+	return nil
+}
+
+// CanCloseBug checks the human path. An AI needs a separate project grant.
 func CanCloseBug(role Role, agent bool, status BugStatus, reporter bool) *Violation {
 	if agent {
 		return &Violation{Code: CodeForbidden, Message: "an AI cannot close a bug"}
 	}
-	if status != BugResolved {
-		return &Violation{Code: CodeStatusNotAllowed, Message: "only a resolved bug can be closed"}
+	if v := closable(status); v != nil {
+		return v
 	}
 	if role == RoleManager || role == RoleTester {
 		return nil

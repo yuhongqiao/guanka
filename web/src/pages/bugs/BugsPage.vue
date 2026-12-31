@@ -1,16 +1,19 @@
 <script setup lang="ts">
-import { ArrowLeft, Download, Images, Plus, Rows3, WrapText } from '@lucide/vue'
+import { ArrowLeft, Download, Images, Plus, Rows3, Settings, WrapText } from '@lucide/vue'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import type { components } from '@/api/schema'
+import BugModuleSettings from './BugModuleSettings.vue'
+import { useBugModules } from './bug-modules'
 import BugLedgerRow from './BugLedgerRow.vue'
 import BugIntake from './BugIntake.vue'
 import RequirementPicker from './RequirementPicker.vue'
 import ListPager from '@/components/ListPager.vue'
 import SearchField from '@/components/SearchField.vue'
+import SortButton from '@/components/SortButton.vue'
 import SortHeader from '@/components/SortHeader.vue'
 import FilterBar from '@/components/templates/FilterBar.vue'
 import ListPage from '@/components/templates/ListPage.vue'
@@ -20,9 +23,9 @@ import AsyncState from '@/components/AsyncState.vue'
 import Button from '@/components/ui/button.vue'
 import Select from '@/components/ui/select.vue'
 import BugAction from './BugAction.vue'
+import BugReleaseDialog from './BugReleaseDialog.vue'
 import { useListAddress, useProjectLists, useQuickEntry, saveCSV } from '@/lib/work-list'
 import { showDateTime } from '@/lib/date'
-import { pagerState } from '@/lib/list-query'
 import { plainError } from '@/lib/errors'
 import { canReportBug, projectWritable } from '@/lib/phases'
 
@@ -57,6 +60,11 @@ const {
   [
     'q',
     'status',
+    'confirmation',
+    'fixedVersion',
+    'release',
+    'releaseEnvironment',
+    'resolver',
     'severity',
     'priority',
     'kind',
@@ -64,12 +72,44 @@ const {
     'reporter',
     'version',
     'requirement',
+    'moduleId',
     'open',
     'hasImage',
   ],
-  'number',
+  'created',
   'desc',
 )
+const createdOrder = computed(() => headerSort('created'))
+function sortCreated() {
+  setQuery({ sort: 'created', order: createdOrder.value === 'descending' ? 'asc' : 'desc' })
+}
+const {
+  data: modules,
+  error: moduleError,
+  refetch: reloadModules,
+} = useBugModules(() => project.value)
+const settings = ref(false)
+const activeModule = computed(() =>
+  modules.value?.items.find((item) => item.id === filters.value.moduleId),
+)
+function chooseModule(id?: string) {
+  setQuery({ moduleId: id || undefined })
+}
+watch(project, () => {
+  action.value = ''
+  settings.value = false
+})
+const { data: environments } = useQuery({
+  queryKey: computed(() => ['projects', project.value, 'environments']),
+  queryFn: ({ signal }) =>
+    call(
+      api.GET('/api/projects/{project}/environments', {
+        params: { path: { project: project.value } },
+        signal,
+      }),
+    ),
+  enabled: computed(() => !trash.value),
+})
 const { projectInfo, people, versions } = useProjectLists(
   project,
   computed(
@@ -77,11 +117,22 @@ const { projectInfo, people, versions } = useProjectLists(
       more.value ||
       showCreate.value ||
       action.value === 'assign' ||
+      !!filters.value.resolver ||
       !!(filters.value.assignee && filters.value.assignee !== 'me'),
   ),
-  computed(() => more.value || showCreate.value),
+  computed(
+    () =>
+      more.value || showCreate.value || action.value === 'resolve' || action.value === 'release',
+  ),
 )
-const extraKeys = ['assignee', 'kind', 'version', 'requirement'] as const
+const extraKeys = [
+  'assignee',
+  'resolver',
+  'kind',
+  'version',
+  'fixedVersion',
+  'requirement',
+] as const
 const extraFilters = computed(() =>
   extraKeys.filter(
     (key) => filters.value[key] && !(key === 'assignee' && filters.value.assignee === 'me'),
@@ -90,7 +141,7 @@ const extraFilters = computed(() =>
 function filterValue(key: (typeof extraKeys)[number]) {
   const value = filters.value[key]
   let label = value
-  if (key === 'assignee')
+  if (key === 'assignee' || key === 'resolver')
     label = people.value.find((member) => (member.agentId || member.userId) === value)?.name
   if (key === 'kind') label = t(`bugs.kindValue.${value}`)
   return label ? `: ${label}` : ''
@@ -140,12 +191,36 @@ const {
     ),
 })
 const rows = computed(() => list.value?.items ?? [])
-watch(list, (page) => {
-  if (page && offset.value && !page.items.length && offset.value >= page.total)
-    setOffset(Math.max(0, Math.ceil(page.total / pageSize) - 1) * pageSize)
-})
 const picked = computed(() => rows.value.filter((b) => selected.value.includes(b.code)))
-const pager = computed(() => pagerState(offset.value, list.value?.total, pageSize))
+const batchActions = computed(() => [
+  { id: 'assign', label: t('bugs.batchAssign') },
+  { id: 'edit', label: t('bugs.batchEdit') },
+  { id: 'resolve', label: t('bugs.batchResolve') },
+  { id: 'release', label: t('bugs.recordRelease') },
+  { id: 'close', label: t('bugs.batchClose') },
+  { id: 'reactivate', label: t('bugs.batchReactivate') },
+])
+const available = computed(() =>
+  batchActions.value.filter((a) => picked.value.every((b) => b.allowedActions.includes(a.id))),
+)
+const selectable = computed(() =>
+  rows.value
+    .filter((b) => batchActions.value.some((a) => b.allowedActions.includes(a.id)))
+    .map((b) => b.code),
+)
+const allChecked = computed(
+  () =>
+    selectable.value.length > 0 && selectable.value.every((code) => selected.value.includes(code)),
+)
+function setStatus(status: string) {
+  const detailed = status === 'pending' || status === 'confirmed'
+  setQuery({
+    status: detailed ? 'active' : status || undefined,
+    confirmation: detailed ? status : undefined,
+    open: undefined,
+  })
+}
+const releaseViews = ['waiting', 'verifiable', 'preproduction']
 const bugViews = computed(() =>
   [
     'all',
@@ -153,6 +228,7 @@ const bugViews = computed(() =>
     'reported',
     'open',
     'verify',
+    ...releaseViews,
     'closed',
     ...(canCreate.value || trash.value ? ['trash'] : []),
   ].map((id) => ({
@@ -162,6 +238,7 @@ const bugViews = computed(() =>
 )
 const viewId = computed(() => {
   if (trash.value) return 'trash'
+  if (releaseViews.includes(filters.value.release ?? '')) return filters.value.release
   const { assignee, reporter, status, open } = filters.value
   if (assignee === 'me') return 'mine'
   if (reporter === 'me') return 'reported'
@@ -178,15 +255,28 @@ function exitTrash() {
     !router.resolve(back).query.trash
   ) {
     router.back()
-  } else void router.replace({ query: {} })
+  } else void router.replace({ query: { size: route.query.size } })
 }
 function shortcut(name: string) {
   if (name === 'trash') {
-    if (!trash.value) void router.push({ query: { trash: '1', sort: 'updated', order: 'desc' } })
+    if (!trash.value)
+      void router.push({
+        query: { size: route.query.size, trash: '1', sort: 'updated', order: 'desc' },
+      })
     return
   }
   if (name === 'all') {
-    if (trash.value) void router.replace({ query: {} })
+    if (trash.value) void router.replace({ query: { size: route.query.size } })
+    else if (filters.value.moduleId)
+      setQuery({
+        assignee: undefined,
+        release: undefined,
+        releaseEnvironment: undefined,
+        reporter: undefined,
+        open: undefined,
+        status: undefined,
+        confirmation: undefined,
+      })
     else clearFilters()
     return
   }
@@ -194,8 +284,11 @@ function shortcut(name: string) {
     trash: undefined,
     ...(trash.value ? { sort: undefined, order: undefined } : {}),
     assignee: name === 'mine' ? 'me' : undefined,
+    release: releaseViews.includes(name) ? name : undefined,
+    releaseEnvironment: name === 'preproduction' ? undefined : filters.value.releaseEnvironment,
     reporter: name === 'reported' ? 'me' : undefined,
     open: name === 'open' ? '1' : undefined,
+    confirmation: undefined,
     status: name === 'verify' ? 'resolved' : name === 'closed' ? 'closed' : undefined,
   })
 }
@@ -234,6 +327,14 @@ async function download() {
       >
     </template>
     <template v-else #actions>
+      <Button v-if="moduleError" variant="ghost" @click="reloadModules()">{{
+        t('bugs.retryModules')
+      }}</Button>
+      <Button v-if="modules?.canManage" variant="ghost" @click="settings = true">
+        <span class="flex items-center gap-2"
+          ><Settings :size="16" />{{ t('bugs.moduleSettings') }}</span
+        >
+      </Button>
       <Button variant="ghost" :aria-pressed="fullText" @click="fullText = !fullText">
         <span class="flex items-center gap-2"
           ><Rows3 v-if="fullText" :size="16" /><WrapText v-else :size="16" />{{
@@ -261,15 +362,84 @@ async function download() {
           @search="setQuery({ q: $event || undefined })"
         />
         <Select
-          :model-value="filters.status"
+          v-if="!trash && (modules?.items.length || filters.moduleId)"
+          :model-value="filters.moduleId"
+          :aria-label="t('bugs.module')"
+          :title="activeModule?.name"
+          class="module-filter truncate"
+          :class="{ 'module-selected': filters.moduleId }"
+          @update:model-value="chooseModule"
+        >
+          <option value="">{{ t('bugs.allModules') }}</option>
+          <option
+            v-if="filters.moduleId && filters.moduleId !== 'none' && !activeModule"
+            :value="filters.moduleId"
+            disabled
+          >
+            {{
+              modules
+                ? t('bugs.moduleMissing')
+                : moduleError
+                  ? t('bugs.module')
+                  : t('states.loading')
+            }}
+          </option>
+          <option v-for="item in modules?.items" :key="item.id" :value="item.id">
+            {{ item.name }}
+          </option>
+          <option value="none">{{ t('bugs.unclassified') }}</option>
+        </Select>
+        <Select
+          :model-value="filters.confirmation || filters.status"
           data-testid="filter-status"
           :aria-label="t('bugs.status')"
-          @update:model-value="setQuery({ status: $event || undefined, open: undefined })"
+          @update:model-value="setStatus"
         >
           <option value="">{{ t('bugs.allStatus') }}</option>
           <option value="active">{{ t('bugs.statusValue.active') }}</option>
+          <option v-if="!trash" value="pending">{{ t('bugs.pending') }}</option>
+          <option v-if="!trash" value="confirmed">{{ t('bugs.confirmed') }}</option>
           <option value="resolved">{{ t('bugs.statusValue.resolved') }}</option>
           <option value="closed">{{ t('bugs.statusValue.closed') }}</option>
+        </Select>
+        <Select
+          v-if="!trash"
+          :model-value="filters.release"
+          :aria-label="t('bugs.release')"
+          data-testid="release-filter"
+          @update:model-value="
+            setQuery({
+              release: $event || undefined,
+              releaseEnvironment: $event === 'unnecessary' ? undefined : filters.releaseEnvironment,
+            })
+          "
+        >
+          <option value="">{{ t('bugs.allReleases') }}</option>
+          <option
+            v-for="state in ['published', 'unpublished', 'unnecessary', ...releaseViews]"
+            :key="state"
+            :value="state"
+          >
+            {{ t(`bugs.${state}`) }}
+          </option>
+        </Select>
+        <Select
+          v-if="!trash"
+          :model-value="filters.releaseEnvironment"
+          :aria-label="t('bugs.environmentFilter')"
+          data-testid="release-env-filter"
+          class="max-w-44"
+          @update:model-value="
+            setQuery({
+              releaseEnvironment: $event || undefined,
+              release: filters.release === 'unnecessary' ? undefined : filters.release,
+            })
+          "
+        >
+          <option value="">{{ t('bugs.allEnvironments') }}</option>
+          <option v-for="env in environments?.items" :key="env.id" :value="env.id">
+            {{ env.name }}
+          </option>
         </Select>
         <Select
           :model-value="filters.severity"
@@ -303,6 +473,20 @@ async function download() {
           <Images :size="15" aria-hidden="true" />{{ t('bugs.hasImage') }}
         </button>
         <template #more>
+          <Select
+            :model-value="filters.resolver"
+            :aria-label="t('bugs.resolver')"
+            @update:model-value="setQuery({ resolver: $event || undefined })"
+          >
+            <option value="">{{ t('bugs.allResolvers') }}</option>
+            <option
+              v-for="member in people"
+              :key="member.id"
+              :value="member.agentId || member.userId"
+            >
+              {{ member.name }}
+            </option>
+          </Select>
           <Select
             :model-value="filters.assignee"
             :aria-label="t('bugs.assignee')"
@@ -343,6 +527,16 @@ async function download() {
               {{ item.code }}
             </option>
           </Select>
+          <Select
+            :model-value="filters.fixedVersion"
+            :aria-label="t('bugs.fixedVersion')"
+            @update:model-value="setQuery({ fixedVersion: $event || undefined })"
+          >
+            <option value="">{{ t('bugs.allFixes') }}</option>
+            <option v-for="item in versions?.items ?? []" :key="item.id" :value="item.code">
+              {{ item.code }}
+            </option>
+          </Select>
           <RequirementPicker
             id="filter-requirement"
             :project="project"
@@ -367,146 +561,179 @@ async function download() {
     <template v-if="canCreate && picked.length" #batch>
       <span class="text-sm">{{ t('bugs.selected', { count: picked.length }) }}</span>
       <Button
-        v-if="picked.every((b) => b.allowedActions.includes('assign'))"
+        v-for="option in available"
+        :key="option.id"
         variant="ghost"
-        @click="start('assign')"
-        >{{ t('bugs.batchAssign') }}</Button
+        @click="start(option.id)"
+        >{{ option.label }}</Button
       >
-      <Button
-        v-if="picked.every((b) => b.allowedActions.includes('resolve'))"
-        variant="ghost"
-        @click="start('resolve')"
-        >{{ t('bugs.batchResolve') }}</Button
-      >
+      <span v-if="!available.length" class="text-sm text-muted">{{ t('bugs.mixed') }}</span>
+      <Button variant="ghost" @click="selected = []">{{ t('bugs.clearSelection') }}</Button>
     </template>
     <p v-if="trash && projectInfo?.myRole !== 'manager'" class="text-sm text-muted">
       {{ t('bugs.trashOwn') }}
     </p>
     <Alert v-if="error && !showCreate">{{ plainError(t, error) }}</Alert>
-    <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
-      <EmptyState v-if="rows.length === 0">
-        <p>
-          {{
-            filtered
-              ? t('bugs.noMatch')
-              : trash
-                ? t('bugs.trashEmpty')
-                : canCreate
-                  ? t('bugs.empty')
-                  : t('bugs.emptyQuiet')
-          }}
-        </p>
-        <Button v-if="canCreate && !filtered && !trash" @click="showCreate = true">{{
-          t('bugs.create')
-        }}</Button>
-      </EmptyState>
-      <div
-        v-else-if="trash"
-        class="overflow-x-auto rounded-lg border bg-white"
-        data-testid="bug-trash"
-      >
-        <table class="list-table w-full text-sm">
-          <thead>
-            <tr class="border-b text-left">
-              <th class="fit p-2">{{ t('bugs.code') }}</th>
-              <th class="primary p-2">{{ t('bugs.name') }}</th>
-              <th class="fit p-2">{{ t('bugs.status') }}</th>
-              <th class="fit p-2">{{ t('bugs.reporter') }}</th>
-              <SortHeader
-                class="fit"
-                :order="headerSort('updated')"
-                @sort="toggleSort('updated')"
-                >{{ t('bugs.deletedAt') }}</SortHeader
-              >
-              <th class="fit p-2">{{ t('bugs.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in rows" :key="item.id" class="border-b">
-              <td class="fit p-2 text-muted">{{ item.code }}</td>
-              <td class="primary p-2">
-                <span class="cell-clip" :title="item.title">{{ item.title }}</span>
-              </td>
-              <td class="fit p-2">{{ t(`bugs.statusValue.${item.status}`) }}</td>
-              <td class="fit p-2">{{ item.reporterName }}</td>
-              <td class="fit p-2 text-muted">{{ showDateTime(item.updatedAt) }}</td>
-              <td class="fit p-2">
-                <button
-                  v-if="item.allowedActions.includes('restore')"
-                  type="button"
-                  class="text-primary hover:underline"
-                  @click="start('restore', item)"
+    <div class="bug-ledger min-w-0">
+      <AsyncState :pending="isPending" :error="loadError" @retry="refetch()">
+        <EmptyState v-if="rows.length === 0">
+          <p>
+            {{
+              filtered
+                ? t('bugs.noMatch')
+                : trash
+                  ? t('bugs.trashEmpty')
+                  : canCreate
+                    ? t('bugs.empty')
+                    : t('bugs.emptyQuiet')
+            }}
+          </p>
+          <Button v-if="canCreate && !filtered && !trash" @click="showCreate = true">{{
+            t('bugs.create')
+          }}</Button>
+        </EmptyState>
+        <div
+          v-else-if="trash"
+          class="overflow-x-auto rounded-lg border bg-white"
+          data-testid="bug-trash"
+        >
+          <table class="list-table w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="fit p-2">{{ t('bugs.code') }}</th>
+                <th class="primary p-2">{{ t('bugs.name') }}</th>
+                <th class="fit p-2">{{ t('bugs.status') }}</th>
+                <th class="fit p-2">{{ t('bugs.reporter') }}</th>
+                <SortHeader
+                  class="fit"
+                  :order="headerSort('updated')"
+                  @sort="toggleSort('updated')"
+                  >{{ t('bugs.deletedAt') }}</SortHeader
                 >
-                  {{ t('bug.restore') }}
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <div v-else class="overflow-x-auto rounded-lg border bg-white" data-testid="bug-list">
-        <table class="list-table bug-table w-full text-sm">
-          <thead>
-            <tr class="border-b text-left">
-              <th class="fit p-2"></th>
-              <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
-                {{ t('bugs.code') }}
-              </SortHeader>
-              <th data-primary class="primary p-2">{{ t('bugs.description') }}</th>
-              <SortHeader
-                class="fit"
-                :order="headerSort('severity')"
-                @sort="toggleSort('severity')"
-              >
-                {{ t('bugs.severity') }}
-              </SortHeader>
-              <SortHeader
-                class="fit"
-                :order="headerSort('priority')"
-                @sort="toggleSort('priority')"
-              >
-                {{ t('bugs.priority') }}
-              </SortHeader>
-              <th class="fit p-2">{{ t('bugs.status') }}</th>
-              <th class="fit p-2">{{ t('bugs.owner') }}</th>
-              <th class="fit">{{ t('bugs.schedule') }}</th>
-              <SortHeader
-                class="fit"
-                :order="headerSort('updated')"
-                @sort="toggleSort('updated')"
-                >{{ t('bugs.updated') }}</SortHeader
-              >
-              <th class="fit">{{ t('bugs.notes') }}</th>
-              <th v-if="canCreate" class="fit">{{ t('bugs.actions') }}</th>
-            </tr>
-          </thead>
-          <tbody>
-            <BugLedgerRow
-              v-for="item in rows"
-              :key="item.id"
-              v-model:selected="selected"
-              v-model:draft="drafts[item.id]"
-              :project="project"
-              :item="item"
-              :fresh="item.id === createdId"
-              :writable="canCreate"
-              :full-text="fullText"
-              @action="start($event, item)"
-            />
-          </tbody>
-        </table>
-      </div>
-    </AsyncState>
-    <template v-if="pager.visible" #pager>
-      <ListPager
-        :offset="offset"
-        :total="list?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </template>
+                <th class="fit p-2">{{ t('bugs.actions') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in rows" :key="item.id" class="border-b">
+                <td class="fit p-2 text-muted">{{ item.code }}</td>
+                <td class="primary p-2">
+                  <span class="cell-clip" :title="item.title">{{ item.title }}</span>
+                </td>
+                <td class="fit p-2">{{ t(`bugs.statusValue.${item.status}`) }}</td>
+                <td class="fit p-2">{{ item.reporterName }}</td>
+                <td class="fit p-2 text-muted">{{ showDateTime(item.updatedAt) }}</td>
+                <td class="fit p-2">
+                  <button
+                    v-if="item.allowedActions.includes('restore')"
+                    type="button"
+                    class="text-primary hover:underline"
+                    @click="start('restore', item)"
+                  >
+                    {{ t('bug.restore') }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div v-else class="overflow-x-auto rounded-lg border bg-white" data-testid="bug-list">
+          <table class="list-table bug-table w-full text-sm">
+            <thead>
+              <tr class="border-b text-left">
+                <th class="fit p-2">
+                  <input
+                    v-if="canCreate && selectable.length"
+                    type="checkbox"
+                    :aria-label="t('bugs.selectPage')"
+                    :checked="allChecked"
+                    :indeterminate="picked.length > 0 && !allChecked"
+                    @change="selected = allChecked ? [] : [...selectable]"
+                  />
+                </th>
+                <SortHeader class="fit" :order="headerSort('number')" @sort="toggleSort('number')">
+                  {{ t('bugs.code') }}
+                </SortHeader>
+                <th data-primary class="primary p-2">{{ t('bugs.description') }}</th>
+                <th class="fit min-w-12 text-center">{{ t('bugs.images') }}</th>
+                <SortHeader
+                  class="fit"
+                  :order="headerSort('severity')"
+                  @sort="toggleSort('severity')"
+                >
+                  {{ t('bugs.severity') }}
+                </SortHeader>
+                <SortHeader
+                  class="fit"
+                  :order="headerSort('priority')"
+                  @sort="toggleSort('priority')"
+                >
+                  {{ t('bugs.priority') }}
+                </SortHeader>
+                <SortHeader class="fit" :order="headerSort('status')" @sort="toggleSort('status')">
+                  {{ t('bugs.status') }}
+                </SortHeader>
+                <th class="fit">{{ t('bugs.release') }}</th>
+                <th class="fit" :aria-sort="createdOrder">
+                  <div class="person-date">
+                    <span>{{ t('bugs.creator') }}</span>
+                    <SortButton :order="createdOrder" @sort="sortCreated">
+                      {{ t('bugs.createdDate') }}
+                    </SortButton>
+                  </div>
+                </th>
+                <th class="fit">
+                  <div class="person-date">
+                    <span>{{ t('bugs.owner') }}</span>
+                    <span>{{ t('bugs.schedule') }}</span>
+                  </div>
+                </th>
+                <SortHeader
+                  class="fit"
+                  :order="headerSort('updated')"
+                  @sort="toggleSort('updated')"
+                  >{{ t('bugs.updated') }}</SortHeader
+                >
+                <th class="fit">{{ t('bugs.notes') }}</th>
+                <th v-if="canCreate" class="fit">{{ t('bugs.actions') }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              <BugLedgerRow
+                v-for="item in rows"
+                :key="item.id"
+                v-model:selected="selected"
+                v-model:draft="drafts[item.id]"
+                :project="project"
+                :item="item"
+                :fresh="item.id === createdId"
+                :writable="canCreate"
+                :selectable="selectable.includes(item.code)"
+                :full-text="fullText"
+                :release-environment="filters.releaseEnvironment"
+                @module="chooseModule(filters.moduleId === $event ? undefined : $event)"
+                @action="start($event, item)"
+              />
+            </tbody>
+          </table>
+        </div>
+      </AsyncState>
+    </div>
+    <ListPager
+      :offset="offset"
+      :total="list?.total"
+      :page-size="pageSize"
+      @update:offset="setOffset"
+    />
   </ListPage>
 
+  <BugModuleSettings
+    v-if="settings && modules?.canManage"
+    :key="project"
+    :project="project"
+    :items="modules.items"
+    @close="settings = false"
+    @removed="filters.moduleId === $event && chooseModule()"
+  />
   <BugIntake
     v-if="canCreate"
     :key="project"
@@ -514,16 +741,29 @@ async function download() {
     :project="project"
     :people="people"
     :versions="versions?.items ?? []"
+    :initial-module="!modules && filters.moduleId !== 'none' ? filters.moduleId : activeModule?.id"
     :initial-version="filters.version"
     :initial-requirement="filters.requirement"
     @created="createdId = $event"
   />
 
+  <BugReleaseDialog
+    v-if="action === 'release' || action === 'history'"
+    :project="project"
+    :items="single ? [single] : picked"
+    :history="action === 'history'"
+    :environment="filters.releaseEnvironment"
+    :versions="versions?.items"
+    @close="action = ''"
+    @saved="selected = []"
+  />
   <BugAction
-    v-if="action"
+    v-else-if="action"
     v-model="action"
     :project="project"
     :items="single ? [single] : picked"
+    :versions="versions?.items"
+    :modules="modules?.items"
     :batch="!single"
     :people="people"
     @saved="selected = []"
@@ -533,9 +773,59 @@ async function download() {
 .filter-bar input[type='search'] {
   width: clamp(16rem, 25vw, 24rem);
 }
+.filter-bar .module-filter {
+  max-width: 10rem;
+}
+.bug-ledger {
+  container: ledger / inline-size;
+}
+.bug-ledger :deep(table.list-table.bug-table :is(th, td)) {
+  padding-inline: 7px;
+}
+.bug-ledger :deep(.person-date) {
+  display: grid;
+  grid-template-columns: 4.75rem 5.75rem;
+  align-items: center;
+  gap: 2px 0.75rem;
+}
+@container ledger (max-width: 1320px) {
+  .bug-ledger :deep(.person-date) {
+    grid-template-columns: auto;
+  }
+}
+@container ledger (max-width: 1190px) {
+  .bug-ledger :deep(table.list-table.bug-table :is(th, td)) {
+    padding-inline: 4px;
+  }
+  .bug-ledger :deep(.note) {
+    width: 5.5rem;
+  }
+  .bug-ledger :deep(th[aria-sort='none'] .sort-mark) {
+    display: none;
+  }
+}
+@container ledger (max-width: 1100px) {
+  .bug-ledger :deep(.bug-actions) {
+    display: grid;
+    grid-template-columns: repeat(2, auto);
+    justify-items: center;
+    gap: 4px 8px;
+  }
+  .bug-ledger :deep(.reactivate) {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+  .bug-ledger :deep(.bug-thumbnails) {
+    max-width: 5.25rem;
+  }
+  .bug-ledger :deep(.ledger-date) {
+    font-size: 12px;
+  }
+}
+.module-selected,
 .image-filter[aria-pressed='true'] {
   border-color: var(--color-primary);
   color: var(--color-primary);
-  background: var(--color-primary-soft);
+  background-color: var(--color-primary-soft);
 }
 </style>

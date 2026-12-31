@@ -41,7 +41,7 @@ func TestNextStepNamesTheCause(t *testing.T) {
 		t.Fatal(named)
 	}
 	severe := nextStep(domain.CodeOpenSevereBugs)
-	if !strings.Contains(severe, "person") || !strings.Contains(severe, "request_review") {
+	if !strings.Contains(severe, "close_bug") || !strings.Contains(severe, "request_review") {
 		t.Fatal(severe)
 	}
 	if !strings.Contains(nextStep(domain.CodeResultsIncomplete), "record a result") {

@@ -102,9 +102,14 @@ func TestMCPRejectsADisabledOwnerMembership(t *testing.T) {
 // The placeholder is replaced with the created user id.
 func mcpShop(t *testing.T, owner *uuid.UUID) (*app.Service, app.Actor, app.CreatedAgent, *httptest.Server) {
 	t.Helper()
-	pool := storetest.Pool(t)
-	svc := app.New(pool)
-	ctx := context.Background()
+	svc := app.New(storetest.Pool(t))
+	who, agent, server := setupMCPShop(t, svc, owner)
+	return svc, who, agent, server
+}
+
+func setupMCPShop(t *testing.T, svc *app.Service, owner *uuid.UUID) (app.Actor, app.CreatedAgent, *httptest.Server) {
+	t.Helper()
+	ctx := t.Context()
 	if _, err := svc.BootstrapAdmin(ctx, "ada@example.com", "correct-horse-1"); err != nil {
 		t.Fatal(err)
 	}
@@ -134,7 +139,7 @@ func mcpShop(t *testing.T, owner *uuid.UUID) (*app.Service, app.Actor, app.Creat
 	}
 	server := httptest.NewServer(mcp.NewHandler(func() *app.Service { return svc }))
 	t.Cleanup(server.Close)
-	return svc, who, created, server
+	return who, created, server
 }
 
 type mcpResponse struct {

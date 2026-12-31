@@ -2,9 +2,10 @@ import type { LocaleMessages } from '@/i18n'
 
 const messages: LocaleMessages = {
   'zh-CN': {
-    title: '需求池',
-    empty: '需求池是空的，新想法先登记到这里',
-    emptyQuiet: '需求池是空的。',
+    title: '待排期',
+    hint: '这里列出尚未安排版本的需求。',
+    empty: '暂无待排期需求，可以先登记新想法',
+    emptyQuiet: '暂无待排期需求。',
     plan: '排进版本',
     pickVersion: '请选择版本',
     planned: '已排进版本',
@@ -15,9 +16,10 @@ const messages: LocaleMessages = {
     registered: '登记时间',
   },
   en: {
-    title: 'Backlog',
-    empty: 'The backlog is empty. Register a new idea here first.',
-    emptyQuiet: 'The backlog is empty.',
+    title: 'Unscheduled',
+    hint: 'Requirements without a version appear here.',
+    empty: 'No unscheduled requirements. Register a new idea here.',
+    emptyQuiet: 'No unscheduled requirements.',
     plan: 'Plan into a version',
     pickVersion: 'Choose a version',
     planned: 'Planned into the version',

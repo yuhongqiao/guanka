@@ -133,6 +133,7 @@ LEFT JOIN "user" u ON u.id = a.actor_user_id
 LEFT JOIN agent ag ON ag.id = a.actor_agent_id
 LEFT JOIN "user" owner ON owner.id = ag.owner_id
 WHERE a.project_id = sqlc.arg('project_id')
+  AND (NOT sqlc.arg('hide_credentials')::boolean OR a.object_type <> 'credential')
   AND (
     sqlc.narg('actor_user_id')::uuid IS NULL
     OR a.actor_user_id = sqlc.narg('actor_user_id')
@@ -150,6 +151,7 @@ LIMIT sqlc.arg('row_limit') OFFSET sqlc.arg('row_offset');
 SELECT count(*)::bigint
 FROM activity a
 WHERE a.project_id = sqlc.arg('project_id')
+  AND (NOT sqlc.arg('hide_credentials')::boolean OR a.object_type <> 'credential')
   AND (
     sqlc.narg('actor_user_id')::uuid IS NULL
     OR a.actor_user_id = sqlc.narg('actor_user_id')
@@ -167,11 +169,13 @@ VALUES ($1, $2, $3, $4, $5, true)
 RETURNING *;
 
 -- name: GetAgentByToken :one
-SELECT a.id, a.project_id, a.name, a.kind, a.owner_id, a.enabled, a.last_used_at,
-       p.code AS project_code
+SELECT a.id, a.owner_id, p.code AS project_code
 FROM agent a
 JOIN project p ON p.id = a.project_id
-WHERE a.token_hash = $1;
+JOIN member m ON m.project_id = a.project_id AND m.agent_id = a.id AND m.kind = 'agent' AND m.status = 'active'
+JOIN "user" u ON u.id = a.owner_id AND u.status = 'active'
+JOIN member pm ON pm.project_id = a.project_id AND pm.user_id = a.owner_id AND pm.kind = 'human' AND pm.status = 'active'
+WHERE a.token_hash = $1 AND a.enabled;
 
 -- name: TouchAgentUsed :exec
 UPDATE agent SET last_used_at = $2
@@ -186,7 +190,31 @@ WHERE project_id = $1 AND agent_id = $2 AND kind = 'agent';
 
 -- name: ListAgents :many
 SELECT a.id, a.name, a.kind, a.owner_id, a.enabled, a.last_used_at, a.created_at,
-       u.name AS owner_name, m.role, m.id AS member_id, m.status AS member_status
+       u.name AS owner_name, m.role, m.id AS member_id, m.status AS member_status,
+       (a.account_grantor_id IS NOT NULL)::boolean AS create_users, (a.add_grantor_id IS NOT NULL)::boolean AS can_add_members,
+       (a.role_grantor_id IS NOT NULL)::boolean AS can_edit_roles, (a.remove_grantor_id IS NOT NULL)::boolean AS can_remove_members,
+       (a.cancel_grantor_id IS NOT NULL)::boolean AS can_cancel_tasks,
+       (a.close_grantor_id IS NOT NULL)::boolean AS can_close_bugs,
+       (a.import_bug_grantor_id IS NOT NULL)::boolean AS can_import_bugs,
+       (a.edit_project_grantor_id IS NOT NULL)::boolean AS can_edit_project,
+       (a.manage_versions_grantor_id IS NOT NULL)::boolean AS can_manage_versions,
+       (a.manage_sprints_grantor_id IS NOT NULL)::boolean AS can_manage_sprints,
+       (a.edit_environments_grantor_id IS NOT NULL)::boolean AS can_edit_environments,
+       (a.add_decisions_grantor_id IS NOT NULL)::boolean AS can_add_decisions,
+       (a.create_baselines_grantor_id IS NOT NULL)::boolean AS can_create_baselines,
+       (a.manage_milestones_grantor_id IS NOT NULL)::boolean AS can_manage_milestones,
+       (a.withdraw_reviews_grantor_id IS NOT NULL)::boolean AS can_withdraw_reviews,
+       (a.delete_bugs_grantor_id IS NOT NULL)::boolean AS can_delete_bugs,
+       (a.close_requirements_grantor_id IS NOT NULL)::boolean AS can_close_requirements,
+       (a.delete_requirements_grantor_id IS NOT NULL)::boolean AS can_delete_requirements,
+       (a.delete_bug_modules_grantor_id IS NOT NULL)::boolean AS can_delete_bug_modules,
+       (a.delete_attachments_grantor_id IS NOT NULL)::boolean AS can_delete_attachments,
+       (a.delete_plan_lines_grantor_id IS NOT NULL)::boolean AS can_delete_plan_lines,
+       (a.delete_milestones_grantor_id IS NOT NULL)::boolean AS can_delete_milestones,
+       (a.edit_departments_grantor_id IS NOT NULL)::boolean AS can_edit_departments,
+       (a.delete_departments_grantor_id IS NOT NULL)::boolean AS can_delete_departments,
+       (a.disable_users_grantor_id IS NOT NULL)::boolean AS can_disable_users,
+       (a.edit_users_grantor_id IS NOT NULL)::boolean AS can_edit_users
 FROM agent a
 JOIN "user" u ON u.id = a.owner_id
 LEFT JOIN member m ON m.agent_id = a.id AND m.project_id = a.project_id

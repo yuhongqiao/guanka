@@ -17,7 +17,16 @@ import { showDate, showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
-const kinds = ['tasks', 'bugs', 'reviews', 'cases', 'blockers', 'agentTasks', 'claimable'] as const
+const kinds = [
+  'tasks',
+  'handoffs',
+  'bugs',
+  'reviews',
+  'cases',
+  'blockers',
+  'agentTasks',
+  'claimable',
+] as const
 type Kind = (typeof kinds)[number]
 type WorkRow = {
   kind: string
@@ -84,6 +93,7 @@ watch(
 
 const zeros = {
   tasks: 0,
+  handoffs: 0,
   bugs: 0,
   reviews: 0,
   cases: 0,
@@ -147,6 +157,7 @@ function toggleSprint() {
 
 function href(item: WorkRow) {
   const base = `/projects/${item.project}`
+  if (item.kind === 'handoff') return `${base}/requirements/${item.code}`
   if (item.kind === 'bug') return `${base}/bugs/${item.code}`
   if (item.kind === 'review') return `${base}/reviews/${item.id}`
   if (item.kind === 'case') {
@@ -159,6 +170,7 @@ function href(item: WorkRow) {
 }
 
 function statusText(item: WorkRow) {
+  if (item.kind === 'handoff') return t(`requirements.handoffStatus.${item.status}`)
   if (item.kind === 'claimable' && item.blocked) return t('my.blocked')
   if (item.kind === 'task' || item.kind === 'agentTask' || item.kind === 'claimable') {
     const key = `taskStatus.${item.status}`

@@ -6,6 +6,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import { useListReturn } from '@/lib/work-list'
 import { api, call } from '@/api/client'
 import BugAction from '@/pages/bugs/BugAction.vue'
+import BugReleaseDialog from '@/pages/bugs/BugReleaseDialog.vue'
+import BugReleaseStatus from '@/pages/bugs/BugReleaseStatus.vue'
 import RequirementPicker from '@/pages/bugs/RequirementPicker.vue'
 import { useProjectLists } from '@/lib/work-list'
 import ActorName from '@/components/ActorName.vue'
@@ -21,8 +23,9 @@ import Button from '@/components/ui/button.vue'
 import Sheet from '@/components/ui/sheet.vue'
 import Input from '@/components/ui/input.vue'
 import Label from '@/components/ui/label.vue'
+import BugModuleSelect from '@/pages/bugs/BugModuleSelect.vue'
 import Select from '@/components/ui/select.vue'
-import { showWhen } from '@/lib/date'
+import { showDateTime, showWhen } from '@/lib/date'
 import { projectWritable } from '@/lib/phases'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
@@ -44,9 +47,10 @@ const showEdit = ref(false)
 const { projectInfo, people, versions } = useProjectLists(
   project,
   computed(() => showEdit.value || action.value === 'assign'),
-  showEdit,
+  computed(() => showEdit.value || action.value === 'resolve' || action.value === 'release'),
 )
 watch([project, code], () => {
+  action.value = ''
   showEdit.value = false
   images.clear()
 })
@@ -57,6 +61,7 @@ const edit = reactive({
   severity: '3',
   priority: '3',
   kind: 'code',
+  moduleId: '',
   version: '',
   requirement: '',
   task: '',
@@ -105,7 +110,10 @@ function actionText(action: string) {
 
 async function refresh() {
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bug', code.value] })
-  await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'bugs'] })
+  await queryClient.invalidateQueries({
+    queryKey: ['projects', project.value],
+    predicate: (q) => ['bugs', 'cases', 'test-runs'].includes(String(q.queryKey[2])),
+  })
   await queryClient.invalidateQueries({ queryKey: ['projects', project.value, 'activity'] })
   await queryClient.invalidateQueries({
     queryKey: ['projects', project.value, 'requirements', 'list'],
@@ -121,6 +129,7 @@ function startEdit() {
   edit.severity = String(bug.value.severity)
   edit.priority = String(bug.value.priority)
   edit.kind = bug.value.kind
+  edit.moduleId = bug.value.moduleId ?? ''
   edit.version = bug.value.version ?? ''
   edit.requirement = bug.value.requirement ?? ''
   edit.task = bug.value.task ?? ''
@@ -154,6 +163,7 @@ async function saveEdit() {
           severity: Number(edit.severity),
           priority: Number(edit.priority),
           kind: edit.kind,
+          moduleId: edit.moduleId,
           version: edit.version,
           requirement: edit.requirement,
           task: edit.task,
@@ -190,6 +200,9 @@ async function saveEdit() {
         <Button v-if="allows('edit')" variant="ghost" @click="startEdit">{{
           t('bug.edit')
         }}</Button>
+        <Button v-if="allows('confirm')" variant="ghost" @click="action = 'confirm'">{{
+          t('bugs.confirm')
+        }}</Button>
         <Button v-if="allows('assign')" variant="ghost" @click="action = 'assign'">{{
           t('bug.assign')
         }}</Button>
@@ -209,7 +222,29 @@ async function saveEdit() {
       </template>
       <Alert v-if="error">{{ plainError(translate, error) }}</Alert>
       <div class="space-y-4">
-        <h2 class="text-base font-semibold">{{ t('bug.steps') }}</h2>
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <h2 class="mr-auto text-base font-semibold">{{ t('bug.steps') }}</h2>
+          <button
+            v-if="allows('copy')"
+            class="text-primary hover:underline"
+            @click="action = 'copy'"
+          >
+            {{ t('bugs.copy') }}
+          </button>
+          <button
+            v-if="allows('convert')"
+            class="text-primary hover:underline"
+            @click="action = 'convert'"
+          >
+            {{ t('bugs.convert') }}
+          </button>
+          <RouterLink
+            v-if="bug.convertedRequirement"
+            class="text-primary hover:underline"
+            :to="'/projects/' + project + '/requirements/' + bug.convertedRequirement"
+            >{{ t('bugs.converted') }} · {{ bug.convertedRequirement }}</RouterLink
+          >
+        </div>
         <RequirementBody
           v-if="bug.stepsHtml"
           class="bug-steps"
@@ -226,8 +261,15 @@ async function saveEdit() {
           object-type="bug"
           :object-id="bug.id"
         />
+        <p v-if="bug.confirmedAt" class="text-sm text-muted">
+          {{ t('bugs.confirmed') }} · {{ bug.confirmerName }} ·
+          {{ showWhen(bug.confirmedAt, new Date(), t('time.yesterday')) }}
+        </p>
         <p v-if="bug.resolution" class="text-sm">
           {{ t('bug.resolution') }}：{{ t(`bug.resolutionValue.${bug.resolution}`) }}
+          <span v-if="bug.fixedVersion">
+            · {{ t('bugs.fixedVersion') }}：{{ bug.fixedVersion }}</span
+          >
           <span v-if="bug.duplicateOf">{{ bug.duplicateOf }}</span>
         </p>
         <BugComments
@@ -244,6 +286,10 @@ async function saveEdit() {
             {{ showWhen(item.createdAt, new Date(), t('time.yesterday')) }}
             <ActorName :name="item.actorName" :kind="item.actorKind" :owner="item.ownerName" />
             {{ actionText(item.action) }}
+            <span v-if="item.note?.fixedVersion" class="break-words">
+              · {{ t('bugs.fixedVersion') }} {{ item.note.fixedVersion }}</span
+            >
+            <span v-if="item.note?.reason" class="break-words"> · {{ item.note.reason }}</span>
           </li>
         </ul>
       </div>
@@ -257,6 +303,10 @@ async function saveEdit() {
                 {{ t(`bug.statusValue.${bug.status}`) }}
               </span>
             </dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bugs.release') }}</dt>
+            <dd><BugReleaseStatus :item="bug" @action="action = $event" /></dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.severity') }}</dt>
@@ -296,6 +346,19 @@ async function saveEdit() {
               />
               <span v-else>—</span>
             </dd>
+          </div>
+          <div v-if="bug.importSource">
+            <dt class="text-muted">{{ t('bug.importSource') }}</dt>
+            <dd class="[overflow-wrap:anywhere]">
+              {{ bug.importSource }} #{{ bug.externalId }}
+              <time class="block text-xs text-muted" :datetime="bug.createdAt">
+                {{ t('bug.created') }} {{ showDateTime(bug.createdAt) }}
+              </time>
+            </dd>
+          </div>
+          <div>
+            <dt class="text-muted">{{ t('bugs.module') }}</dt>
+            <dd class="[overflow-wrap:anywhere]">{{ bug.moduleName || t('bugs.unclassified') }}</dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.version') }}</dt>
@@ -355,15 +418,28 @@ async function saveEdit() {
                 :owner="bug.resolverOwner"
               />
               <span v-else>—</span>
-              {{ showWhen(bug.resolvedAt, new Date(), t('time.yesterday')) }}
+              {{
+                bug.importSource
+                  ? showDateTime(bug.resolvedAt)
+                  : showWhen(bug.resolvedAt, new Date(), t('time.yesterday'))
+              }}
             </dd>
           </div>
           <div>
             <dt class="text-muted">{{ t('bug.closer') }}</dt>
             <dd>
-              <ActorName v-if="bug.closerName" :name="bug.closerName" />
+              <ActorName
+                v-if="bug.closerName"
+                :name="bug.closerName"
+                :kind="bug.closerKind"
+                :owner="bug.closerOwner"
+              />
               <span v-else>—</span>
-              {{ showWhen(bug.closedAt, new Date(), t('time.yesterday')) }}
+              {{
+                bug.importSource
+                  ? showDateTime(bug.closedAt)
+                  : showWhen(bug.closedAt, new Date(), t('time.yesterday'))
+              }}
             </dd>
           </div>
         </dl>
@@ -414,6 +490,7 @@ async function saveEdit() {
             </option>
           </Select>
         </div>
+        <BugModuleSelect v-model="edit.moduleId" :project="project" />
         <div class="space-y-1">
           <Label for="bug-kind">{{ t('bug.kind') }}</Label>
           <Select id="bug-kind" v-model="edit.kind" :aria-label="t('bug.kind')">
@@ -460,11 +537,20 @@ async function saveEdit() {
     </template>
   </Sheet>
 
+  <BugReleaseDialog
+    v-if="bug && (action === 'release' || action === 'history')"
+    :project="project"
+    :items="[bug]"
+    :history="action === 'history'"
+    :versions="versions?.items"
+    @close="action = ''"
+  />
   <BugAction
-    v-if="action && bug"
+    v-else-if="action && bug"
     v-model="action"
     :project="project"
     :items="[bug]"
+    :versions="versions?.items"
     :people="people"
     @saved="$event === 'delete' && $router.replace(listReturn)"
   />

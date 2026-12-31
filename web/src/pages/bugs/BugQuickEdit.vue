@@ -7,6 +7,7 @@ import type { components } from '@/api/schema'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
 import Input from '@/components/ui/input.vue'
+import BugModuleSelect from '@/pages/bugs/BugModuleSelect.vue'
 import Select from '@/components/ui/select.vue'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
@@ -18,6 +19,7 @@ const client = useQueryClient()
 // Freeze the whole revision: PATCH replaces fields that are not being edited, too.
 const { project, item } = props
 const { code, rowVersion, title, kind, steps, version, requirement, task } = item
+const moduleId = ref(item.moduleId ?? '')
 const severity = ref(String(item.severity))
 const priority = ref(String(item.priority))
 const dueOn = ref(item.dueOn ?? '')
@@ -35,6 +37,7 @@ async function save() {
           rowVersion,
           title,
           kind,
+          moduleId: moduleId.value,
           steps,
           version,
           requirement,
@@ -70,6 +73,11 @@ async function save() {
     <Alert v-if="item.rowVersion !== props.item.rowVersion">{{ t('errors.CONFLICT') }}</Alert>
     <Alert v-else-if="error">{{ plainError(t, error) }}</Alert>
     <fieldset :disabled="busy" class="flex flex-wrap items-center justify-end gap-4">
+      <BugModuleSelect
+        v-model="moduleId"
+        :project="project"
+        class="flex max-w-64 items-center gap-2"
+      />
       <label class="flex items-center gap-2"
         >{{ t('bugs.severity') }}
         <Select v-model="severity" data-testid="edit-severity"

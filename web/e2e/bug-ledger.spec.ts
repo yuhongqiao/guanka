@@ -5,7 +5,7 @@ import { createProject, dialog, login, projectCode, runId, side } from './suppor
 test('reviews bugs and updates them without leaving the filtered PC ledger', async ({
   page,
 }, info) => {
-  const code = projectCode('l', runId(info.config.metadata))
+  const code = projectCode('l', runId(info.config.metadata) + 'ledger')
   await page.setViewportSize({ width: 1440, height: 900 })
   await login(page, adminEmail, adminPassword)
   await createProject(page, code, '北岸书店')
@@ -16,7 +16,7 @@ test('reviews bugs and updates them without leaving the filtered PC ledger', asy
     ['店员修改数量后库存未同步', '保存后返回列表仍显示旧数值，刷新后恢复正常。'],
     ['订单导出缺少门店名称', '导出所选时间段的订单，在表格中只看到门店编号，无法区分同名分店。'],
     [
-      '切换门店后购物车金额未更新',
+      '切换门店后购物车金额未更新，进入结算页再返回购物车仍显示上一个门店的优惠金额',
       '**复现环境**\n\n测试门店\n\n**重现步骤**\n\n加入购物车后切换到新店。\n\n**预期结果**\n\n显示新店价格。\n\n**实际结果**\n\n购物车仍然显示上一家门店的折扣金额，点击结算后实付金额发生变化。',
     ],
   ]
@@ -36,7 +36,20 @@ test('reviews bugs and updates them without leaving the filtered PC ledger', asy
   await side(page).getByRole('link', { name: '缺陷', exact: true }).click()
   const list = page.getByTestId('bug-list')
   const row = list.locator('.ledger-row').first()
+  const title = row.locator('.primary a')
+  const titleWraps = () =>
+    title.evaluate((link) => {
+      const range = document.createRange()
+      range.selectNodeContents(link)
+      const cell = link.closest('td')!.getBoundingClientRect()
+      const lines = Array.from(range.getClientRects())
+      return (
+        lines.length > 1 &&
+        lines.every((line) => line.right <= cell.right && line.bottom <= cell.bottom)
+      )
+    })
   await expect(row).toContainText('折扣金额')
+  expect(await titleWraps()).toBe(true)
   await expect(row).not.toContainText('新店价格')
   await page.getByRole('button', { name: '展开全部描述' }).click()
   await expect(row).toContainText('新店价格')
@@ -89,6 +102,8 @@ test('reviews bugs and updates them without leaving the filtered PC ledger', asy
   await expect(row).toContainText(adminName)
   await page.setViewportSize({ width: 1280, height: 820 })
   await fits()
+  expect(await titleWraps()).toBe(true)
+  await expect(row.locator('.primary + td').getByTestId('bug-thumbnail')).toHaveCount(1)
   await expect(page.locator('.toast')).toHaveCount(0)
   await page.screenshot({ path: info.outputPath('ledger.png'), animations: 'disabled' })
   await page.getByTestId('bug-search').fill('折扣金额')

@@ -37,6 +37,7 @@ type CaseExecution struct {
 
 // TestCase is one case. Executions and Bugs are filled on the detail.
 type TestCase struct {
+	Retest         *Retest         `json:"retest,omitempty"`
 	ID             uuid.UUID       `json:"id"`
 	Code           string          `json:"code"`
 	Title          string          `json:"title"`
@@ -78,6 +79,7 @@ type CaseFilter struct {
 	Sort        string
 	Order       string
 	Run         string
+	Retest      string
 	Pending     bool
 	Limit       int
 	Offset      int
@@ -115,12 +117,14 @@ type caseQuery struct {
 	order       string
 	run         string
 	priority    int
+	retest      string
 	pending     bool
 	limit       int
 	offset      int
 }
 
 type testGraph struct {
+	retests      map[uuid.UUID]*Retest
 	cases        []storedb.TestCase
 	runs         []storedb.TestRun
 	links        []storedb.TestRunCase
@@ -279,7 +283,7 @@ func (s *Service) ListCases(ctx context.Context, actor Actor, project string, fi
 			}
 			runID = &run.ID
 		}
-		g, err := s.loadTestGraph(ctx, q, m.Project.ID)
+		g, err := s.loadRetestGraph(ctx, q, m.Project.ID)
 		if err != nil {
 			return err
 		}
@@ -345,6 +349,9 @@ func (s *Service) CaseCoverage(ctx context.Context, actor Actor, project, versio
 		})
 		rows := make([]CoverageRow, 0)
 		for _, req := range reqs {
+			if req.DeletedAt != nil || req.ClosedAt != nil {
+				continue
+			}
 			if versionID != nil && (req.VersionID == nil || *req.VersionID != *versionID) {
 				continue
 			}
@@ -380,7 +387,7 @@ func (s *Service) CaseCoverage(ctx context.Context, actor Actor, project, versio
 }
 
 func (s *Service) presentCase(ctx context.Context, q *storedb.Queries, m membership, row storedb.TestCase, full bool, runID *uuid.UUID) (TestCase, error) {
-	g, err := s.loadTestGraph(ctx, q, m.Project.ID)
+	g, err := s.loadRetestGraph(ctx, q, m.Project.ID)
 	if err != nil {
 		return TestCase{}, err
 	}
@@ -395,7 +402,7 @@ func presentCaseView(m membership, row storedb.TestCase, g testGraph, full bool,
 	view := TestCase{
 		ID: row.ID, Code: row.Code, Title: row.Title, Requirement: g.requirementCode(row.RequirementID),
 		Kind: row.Kind, Priority: int(row.Priority), Precondition: row.Precondition, Steps: steps,
-		Status: row.Status, LatestResult: latestResult(g, row.ID), RowVersion: int(row.Version),
+		Retest: g.caseRetest(row, runID), Status: row.Status, LatestResult: latestResult(g, row.ID), RowVersion: int(row.Version),
 		AllowedActions: caseActions(m), UpdatedAt: row.UpdatedAt.UTC().Format("2006-01-02T15:04:05Z"),
 		Executions: []CaseExecution{}, Bugs: []string{},
 	}
@@ -584,6 +591,9 @@ func caseActions(m membership) []string {
 }
 
 func caseVisible(row storedb.TestCase, g testGraph, query caseQuery, runID *uuid.UUID) bool {
+	if !g.caseRetest(row, runID).matches(query.retest) {
+		return false
+	}
 	result := latestResult(g, row.ID)
 	if runID != nil {
 		found := false
@@ -613,7 +623,11 @@ func caseVisible(row storedb.TestCase, g testGraph, query caseQuery, runID *uuid
 		return false
 	}
 	if query.search != "" && !strings.Contains(strings.ToLower(row.Code+" "+row.Title), query.search) {
-		return false
+		if row.RequirementID == nil {
+			return false
+		}
+		req := g.reqByID[*row.RequirementID]
+		return strings.Contains(strings.ToLower(req.Code+" "+req.Name), query.search)
 	}
 	return true
 }
@@ -755,7 +769,12 @@ func cleanCaseQuery(filter CaseFilter) (caseQuery, error) {
 	query := caseQuery{
 		search: strings.ToLower(trim(filter.Search)), requirement: trim(filter.Requirement),
 		kind: trim(filter.Kind), status: trim(filter.Status), sort: trim(filter.Sort), order: trim(filter.Order),
-		run: trim(filter.Run), pending: filter.Pending, limit: int(limit), offset: int(offset),
+		retest: trim(filter.Retest), run: trim(filter.Run), pending: filter.Pending, limit: int(limit), offset: int(offset),
+	}
+	switch query.retest {
+	case "", "all", "change", "regression", "waiting":
+	default:
+		return caseQuery{}, invalid("query.retest", "choose all, change, regression or waiting")
 	}
 	if query.sort == "" {
 		query.sort = "number"
