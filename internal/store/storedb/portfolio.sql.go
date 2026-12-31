@@ -167,6 +167,7 @@ SELECT
     p.code AS project_code
 FROM activity a
 JOIN project p ON p.id = a.project_id
+JOIN member m ON m.project_id = p.id AND m.user_id = $1 AND m.status = 'active'
 LEFT JOIN "user" u ON u.id = a.actor_user_id
 LEFT JOIN agent ag ON ag.id = a.actor_agent_id
 LEFT JOIN "user" owner ON owner.id = ag.owner_id
@@ -229,6 +230,9 @@ func (q *Queries) ListMyActivity(ctx context.Context, arg ListMyActivityParams) 
 const myAgentTasks = `-- name: MyAgentTasks :many
 SELECT
     t.id,
+    t.updated_at,
+    t.version AS row_version,
+    (coalesce(req.code, v.code) || '/' || t.code)::text AS task_ref,
     t.code,
     t.name,
     t.status,
@@ -240,15 +244,29 @@ FROM task t
 JOIN version v ON v.id = t.version_id
 JOIN project p ON p.id = v.project_id
 JOIN agent ag ON ag.id = t.assignee_agent_id
+LEFT JOIN requirement req ON req.id = t.requirement_id
+JOIN member am ON am.project_id = p.id AND am.agent_id = ag.id AND am.status = 'active'
 JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
 WHERE t.assignee_kind = 'agent'
+  AND p.status = 'active' AND v.status <> 'closed' AND ag.enabled
+  AND ($2::uuid IS NULL OR p.id = $2)
+  AND ($3::uuid IS NULL OR ag.id = $3)
   AND ag.owner_id = $1
   AND t.status = 'in_progress'
 ORDER BY t.due_on NULLS LAST, t.created_at, t.id
 `
 
+type MyAgentTasksParams struct {
+	UserID       *uuid.UUID
+	ProjectScope *uuid.UUID
+	AgentScope   *uuid.UUID
+}
+
 type MyAgentTasksRow struct {
 	ID          uuid.UUID
+	UpdatedAt   time.Time
+	RowVersion  int32
+	TaskRef     string
 	Code        string
 	Name        string
 	Status      string
@@ -258,8 +276,8 @@ type MyAgentTasksRow struct {
 	AgentName   string
 }
 
-func (q *Queries) MyAgentTasks(ctx context.Context, userID *uuid.UUID) ([]MyAgentTasksRow, error) {
-	rows, err := q.db.Query(ctx, myAgentTasks, userID)
+func (q *Queries) MyAgentTasks(ctx context.Context, arg MyAgentTasksParams) ([]MyAgentTasksRow, error) {
+	rows, err := q.db.Query(ctx, myAgentTasks, arg.UserID, arg.ProjectScope, arg.AgentScope)
 	if err != nil {
 		return nil, err
 	}
@@ -269,6 +287,9 @@ func (q *Queries) MyAgentTasks(ctx context.Context, userID *uuid.UUID) ([]MyAgen
 		var i MyAgentTasksRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.UpdatedAt,
+			&i.RowVersion,
+			&i.TaskRef,
 			&i.Code,
 			&i.Name,
 			&i.Status,
@@ -288,35 +309,63 @@ func (q *Queries) MyAgentTasks(ctx context.Context, userID *uuid.UUID) ([]MyAgen
 }
 
 const myBugs = `-- name: MyBugs :many
-SELECT
-    b.id,
-    b.code,
-    b.title,
-    b.status,
-    b.due_on,
-    p.code AS project_code,
-    p.name AS project_name
-FROM bug b
-JOIN project p ON p.id = b.project_id
-JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
-WHERE b.deleted_at IS NULL AND b.assignee_kind = 'human'
-  AND b.assignee_user_id = $1
-  AND b.status = 'active'
-ORDER BY b.due_on NULLS LAST, b.created_at, b.id
+WITH work AS (
+    SELECT b.id, b.code, b.project_id, b.title, b.status, b.due_on, b.updated_at, b.version,
+        b.assignee_user_id, b.assignee_agent_id, b.resolved_by, b.resolver_agent_id, b.resolution,
+        p.code AS project_code, p.name AS project_name, live.environments,
+        (b.status = 'resolved' AND b.resolution = 'fixed' AND live.environments IS NULL) AS waiting
+    FROM bug b
+    JOIN project p ON p.id = b.project_id AND p.status = 'active'
+    JOIN member m ON m.project_id = p.id AND m.user_id = $2::uuid AND m.status = 'active'
+    LEFT JOIN LATERAL (
+        SELECT string_agg(e.name, '、' ORDER BY e.name) AS environments
+        FROM live_bug_release l JOIN environment e ON e.id = l.environment_id
+        WHERE l.bug_id = b.id AND e.purpose <> 'development' AND b.resolution = 'fixed'
+    ) live ON true
+    WHERE b.deleted_at IS NULL AND b.status IN ('active', 'resolved')
+      AND ($3::uuid IS NULL OR p.id = $3)
+      AND (b.assignee_user_id = $2 OR b.resolved_by = $2
+           OR b.assignee_agent_id IS NOT NULL OR b.resolver_agent_id IS NOT NULL)
+)
+SELECT w.id, w.code, w.title, w.due_on, w.updated_at, w.version AS row_version,
+    w.project_code, w.project_name, coalesce(ag.name,'')::text AS agent_name,
+    coalesce(w.environments,'')::text AS environments,
+    CASE WHEN w.status = 'active' THEN 'active' WHEN w.waiting THEN 'release'
+         WHEN w.resolution = 'fixed' THEN 'verify' ELSE 'confirm' END::text AS status
+FROM work w
+LEFT JOIN agent ag ON ag.id = CASE WHEN w.waiting THEN w.resolver_agent_id ELSE w.assignee_agent_id END
+    AND ag.project_id = w.project_id AND ag.enabled
+WHERE ($1::uuid IS NULL AND
+       CASE WHEN w.waiting THEN w.resolved_by ELSE w.assignee_user_id END = $2::uuid)
+   OR (ag.owner_id = $2::uuid
+       AND ($1 IS NULL OR ag.id = $1)
+       AND EXISTS (SELECT 1 FROM member am WHERE am.project_id = w.project_id AND am.agent_id = ag.id AND am.status = 'active'))
+ORDER BY w.due_on NULLS LAST, w.updated_at DESC, w.id
 `
 
-type MyBugsRow struct {
-	ID          uuid.UUID
-	Code        string
-	Title       string
-	Status      string
-	DueOn       *time.Time
-	ProjectCode string
-	ProjectName string
+type MyBugsParams struct {
+	AgentScope   *uuid.UUID
+	OwnerID      uuid.UUID
+	ProjectScope *uuid.UUID
 }
 
-func (q *Queries) MyBugs(ctx context.Context, userID *uuid.UUID) ([]MyBugsRow, error) {
-	rows, err := q.db.Query(ctx, myBugs, userID)
+type MyBugsRow struct {
+	ID           uuid.UUID
+	Code         string
+	Title        string
+	DueOn        *time.Time
+	UpdatedAt    time.Time
+	RowVersion   int32
+	ProjectCode  string
+	ProjectName  string
+	AgentName    string
+	Environments string
+	Status       string
+}
+
+// Only the current repair cycle can move a fix from the resolver to the verifier.
+func (q *Queries) MyBugs(ctx context.Context, arg MyBugsParams) ([]MyBugsRow, error) {
+	rows, err := q.db.Query(ctx, myBugs, arg.AgentScope, arg.OwnerID, arg.ProjectScope)
 	if err != nil {
 		return nil, err
 	}
@@ -328,10 +377,14 @@ func (q *Queries) MyBugs(ctx context.Context, userID *uuid.UUID) ([]MyBugsRow, e
 			&i.ID,
 			&i.Code,
 			&i.Title,
-			&i.Status,
 			&i.DueOn,
+			&i.UpdatedAt,
+			&i.RowVersion,
 			&i.ProjectCode,
 			&i.ProjectName,
+			&i.AgentName,
+			&i.Environments,
+			&i.Status,
 		); err != nil {
 			return nil, err
 		}
@@ -348,7 +401,7 @@ SELECT b.id, b.summary, b.started_on, p.code AS project_code, p.name AS project_
 FROM blocker b
 JOIN project p ON p.id = b.project_id
 JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
-WHERE b.status = 'open'
+WHERE b.status = 'open' AND p.status = 'active'
   AND EXISTS (
     SELECT 1 FROM activity a
     WHERE a.object_type = 'blocker' AND a.object_id = b.id
@@ -406,7 +459,7 @@ JOIN test_run tr ON tr.id = rc.run_id
 JOIN test_case c ON c.id = rc.case_id
 JOIN project p ON p.id = tr.project_id
 JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
-WHERE rc.result = 'pending'
+WHERE rc.result = 'pending' AND p.status = 'active'
   AND (tr.owner_id = $1 OR rc.executor_user_id = $1)
 ORDER BY tr.ends_on NULLS LAST, c.code
 `
@@ -486,7 +539,7 @@ JOIN "user" u ON u.id = $1 AND u.status = 'active'
 LEFT JOIN review_vote vote ON vote.review_id = r.id AND vote.user_id = $1
 LEFT JOIN "user" applicant ON applicant.id = r.applicant_user_id
 LEFT JOIN agent applicant_agent ON applicant_agent.id = r.applicant_agent_id
-WHERE r.status = 'pending' AND vote.id IS NULL
+WHERE r.status = 'pending' AND vote.id IS NULL AND p.status = 'active'
 ORDER BY r.created_at, r.id
 `
 
@@ -537,6 +590,8 @@ func (q *Queries) MyReviews(ctx context.Context, userID uuid.UUID) ([]MyReviewsR
 const myTasks = `-- name: MyTasks :many
 SELECT
     t.id,
+    t.updated_at,
+    t.version AS row_version,
     t.code,
     t.name,
     t.status,
@@ -548,6 +603,7 @@ JOIN version v ON v.id = t.version_id
 JOIN project p ON p.id = v.project_id
 JOIN member m ON m.project_id = p.id AND m.kind = 'human' AND m.user_id = $1 AND m.status = 'active'
 WHERE t.assignee_kind = 'human'
+  AND p.status = 'active' AND v.status <> 'closed'
   AND t.assignee_user_id = $1
   AND t.status IN ('not_started', 'in_progress')
   AND (
@@ -564,6 +620,8 @@ type MyTasksParams struct {
 
 type MyTasksRow struct {
 	ID          uuid.UUID
+	UpdatedAt   time.Time
+	RowVersion  int32
 	Code        string
 	Name        string
 	Status      string
@@ -583,6 +641,8 @@ func (q *Queries) MyTasks(ctx context.Context, arg MyTasksParams) ([]MyTasksRow,
 		var i MyTasksRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.UpdatedAt,
+			&i.RowVersion,
 			&i.Code,
 			&i.Name,
 			&i.Status,

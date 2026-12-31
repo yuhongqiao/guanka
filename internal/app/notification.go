@@ -116,6 +116,15 @@ func (s *Service) refreshTarget(ctx context.Context, q *storedb.Queries, project
 	return err
 }
 
+// Handlers need to refresh their queues without receiving another message.
+func (s *Service) refreshDesk(q *storedb.Queries, handlers ...*uuid.UUID) {
+	for _, id := range handlers {
+		if id != nil {
+			s.queueInbox(q, []uuid.UUID{*id}, false)
+		}
+	}
+}
+
 func (s *Service) queueInbox(q *storedb.Queries, ids []uuid.UUID, arrived bool) {
 	if len(ids) == 0 {
 		return

@@ -116,6 +116,10 @@ type WorkItem struct {
 	Count       int    `json:"count,omitempty"`
 	Applicant   string `json:"applicant,omitempty"`
 	At          string `json:"at,omitempty"`
+	RowVersion  int    `json:"rowVersion,omitempty"`
+	Environment string `json:"environment,omitempty"`
+	Outcome     string `json:"outcome,omitempty"`
+	TaskRef     string `json:"taskRef,omitempty"`
 	Blocked     bool   `json:"blocked,omitempty"`
 	BlockReason string `json:"blockReason,omitempty"`
 }
@@ -129,8 +133,9 @@ type WorkGroup struct {
 
 // DeskCounts is the workbench cards. Tasks follow the sprint filter.
 // Claimable is always the active sprint and is not part of a project's to-do total.
-// The other counts stay complete.
+// Project and search apply before the counts, category and pagination after.
 type DeskCounts struct {
+	Todos      int `json:"todos"`
 	Handoffs   int `json:"handoffs"`
 	Tasks      int `json:"tasks"`
 	Bugs       int `json:"bugs"`
@@ -143,6 +148,7 @@ type DeskCounts struct {
 
 // Desk is the workbench: counts, the selected list grouped by project, my projects, and recent activity.
 type Desk struct {
+	Total    int         `json:"total"`
 	Counts   DeskCounts  `json:"counts"`
 	Groups   []WorkGroup `json:"groups"`
 	Projects []Project   `json:"projects"`

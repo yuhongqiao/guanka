@@ -139,6 +139,7 @@ func (s *Service) ChangeRequirementLifecycle(ctx context.Context, actor Actor, p
 		if err := q.SetRequirementLifecycle(ctx, next); err != nil {
 			return err
 		}
+		s.refreshDesk(q, row.DeveloperID, row.TesterID, row.ProductID)
 		if (next.DeletedAt == nil) != (row.DeletedAt == nil) {
 			if err := s.refreshTarget(ctx, q, m.Project.ID, "requirements/"+row.Code); err != nil {
 				return err

@@ -422,6 +422,7 @@ func (s *Service) SetBugDeleted(ctx context.Context, actor Actor, project, code 
 		if err := s.refreshTarget(ctx, q, m.Project.ID, "bugs/"+row.Code); err != nil {
 			return err
 		}
+		s.refreshDesk(q, row.AssigneeUserID, row.ResolvedBy)
 		return s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: action, ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, row.Title),
 		})
@@ -474,6 +475,7 @@ func (s *Service) closeLoaded(ctx context.Context, q *storedb.Queries, actor Act
 	if reason != "" {
 		activity.Detail = map[string]any{"reason": reason}
 	}
+	s.refreshDesk(q, updated.AssigneeUserID, updated.ResolvedBy)
 	return updated, s.record(ctx, q, actor, activity)
 }
 
@@ -529,6 +531,7 @@ func (s *Service) reactivateLoaded(ctx context.Context, q *storedb.Queries, acto
 	if err != nil {
 		return updated, err
 	}
+	s.refreshDesk(q, row.AssigneeUserID, row.ResolvedBy)
 	if err := s.notifyBug(ctx, q, actor, updated, "bug.reactivated"); err != nil {
 		return updated, err
 	}
@@ -673,6 +676,7 @@ func (s *Service) assignLoaded(ctx context.Context, q *storedb.Queries, actor Ac
 	}); err != nil {
 		return storedb.Bug{}, err
 	}
+	s.refreshDesk(q, row.AssigneeUserID)
 	return updated, s.notifyBug(ctx, q, actor, updated, "bug.assigned")
 }
 
@@ -750,6 +754,7 @@ func (s *Service) resolveLoaded(ctx context.Context, q *storedb.Queries, actor A
 	}); err != nil {
 		return storedb.Bug{}, err
 	}
+	s.refreshDesk(q, row.AssigneeUserID, updated.ResolvedBy, m.AgentOwnerID)
 	return updated, s.notifyBug(ctx, q, actor, updated, "bug.resolved")
 }
 

@@ -3655,6 +3655,8 @@ export interface components {
             counts: components["schemas"]["DeskCounts"];
             groups: components["schemas"]["WorkGroup"][];
             projects: components["schemas"]["Project"][];
+            /** Format: int64 */
+            total: number;
         };
         DeskCounts: {
             /** Format: int64 */
@@ -3673,6 +3675,8 @@ export interface components {
             reviews: number;
             /** Format: int64 */
             tasks: number;
+            /** Format: int64 */
+            todos: number;
         };
         Doc: {
             body: string;
@@ -5504,14 +5508,19 @@ export interface components {
             /** Format: int64 */
             count?: number;
             dueOn?: string;
+            environment?: string;
             id: string;
             kind: string;
+            outcome?: string;
             overdue: boolean;
             phase?: string;
             project: string;
             projectName: string;
             ref?: string;
+            /** Format: int64 */
+            rowVersion?: number;
             status: string;
+            taskRef?: string;
             title: string;
             version?: string;
         };
@@ -6524,8 +6533,14 @@ export interface operations {
     "my-desk": {
         parameters: {
             query?: {
-                /** @description handoffs, tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks. */
+                /** @description todos, done, created, handoffs, tasks, bugs, reviews, cases, blockers, agentTasks or claimable. Defaults to tasks for legacy callers. */
                 kind?: string;
+                /** @description Filter by work item kind. */
+                category?: string;
+                q?: string;
+                project?: string;
+                limit?: number;
+                offset?: number;
                 /** @description current limits tasks to the active sprint. Claimable tasks are always the active sprint. */
                 sprint?: string;
             };

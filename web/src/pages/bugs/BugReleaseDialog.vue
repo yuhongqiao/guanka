@@ -109,6 +109,7 @@ async function submit() {
     succeeded(t('bugs.releaseSaved', { count: items.length }))
     emit('saved')
     emit('close')
+    void client.invalidateQueries({ queryKey: ['my'] })
     await client.invalidateQueries({ queryKey: ['projects', project] })
   } catch (err) {
     error.value = err

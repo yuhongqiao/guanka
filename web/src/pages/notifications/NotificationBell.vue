@@ -61,6 +61,7 @@ watch(data, (value) => {
 async function refresh() {
   const show = arrived
   arrived = false
+  void client.invalidateQueries({ queryKey: ['my'] })
   await client.invalidateQueries({ queryKey: ['notifications'] })
   const item = data.value?.items?.[0]
   if (

@@ -49,6 +49,10 @@ func TestMCPBacklogToSprint(t *testing.T) {
 	task := toolValue[app.Task](t, ctx, c, "create_task", args{"requirement": "REQ-001", "phase": "requirement", "name": "复核", "estimateHours": 2, "priority": 2, "line": "验算", "dueOn": "2026-12-24"})
 	toolValue[app.Task](t, ctx, c, "update_task", args{"task": task.Ref, "estimateHours": 3, "priority": 1})
 	assigned := toolValue[app.Task](t, ctx, c, "assign_task", args{"task": task.Ref, "agentId": agent.Agent.ID})
+	todos := toolValue[app.Page[app.WorkItem]](t, ctx, c, "list_my_todos", args{})
+	if todos.Total != 1 || todos.Items[0].TaskRef != task.Ref {
+		t.Fatalf("agent task %+v", todos)
+	}
 	mine := toolValue[app.Page[app.Task]](t, ctx, c, "list_tasks", args{"assignee": "me", "search": "复核", "priority": "1"})
 	if mine.Total != 1 || mine.Items[0].ID != assigned.ID {
 		t.Fatalf("assignment %+v", mine)
@@ -113,6 +117,10 @@ func TestMCPBugBatchAndRetest(t *testing.T) {
 	}
 	second := toolValue[app.Bug](t, ctx, c, "report_bug", args{"title": "金额小数位", "userId": human.UserID, "dueOn": "2026-12-30"})
 	second = toolValue[app.Bug](t, ctx, c, "assign_bug", args{"bug": second.Code, "rowVersion": second.RowVersion, "agentId": agent.Agent.ID})
+	todos := toolValue[app.Page[app.WorkItem]](t, ctx, c, "list_my_todos", args{})
+	if todos.Total != 1 || todos.Items[0].Code != second.Code || todos.Items[0].RowVersion != second.RowVersion {
+		t.Fatalf("agent bug %+v", todos)
+	}
 	if second.AssigneeID != agent.Agent.ID.String() {
 		t.Fatalf("wrong assignment %+v", second)
 	}
@@ -185,11 +193,34 @@ func TestMCPProjectBoundary(t *testing.T) {
 		t.Fatal(err)
 	}
 	visitor := mcpSession(t, ctx, svc, guest.Token)
+	owner := human.UserID.String()
+	for _, project := range []string{"shop", "another"} {
+		if project == "another" {
+			if _, err := svc.CreateVersion(ctx, human, project, app.VersionInput{Code: "v1.0"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := svc.RegisterRequirement(ctx, human, project, app.RequirementInput{
+			Name: "对账", Version: "v1.0", Team: app.TeamInput{DeveloperID: &owner},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := toolValue[app.Page[app.WorkItem]](t, ctx, c, "list_my_todos", args{}); got.Total != 0 {
+		t.Fatalf("opt-in required: %+v", got)
+	}
+	include := args{"includeOwnerHandoffs": true}
+	if got := toolValue[app.Page[app.WorkItem]](t, ctx, c, "list_my_todos", include); got.Total != 1 || got.Items[0].Project != "shop" || got.Items[0].Kind != "handoff" {
+		t.Fatalf("project handoffs: %+v", got)
+	}
+	if !strings.Contains(toolErr(t, ctx, visitor, "list_my_todos", include), "FORBIDDEN") {
+		t.Fatal("guest got owner handoffs")
+	}
 	bug := toolValue[app.Bug](t, ctx, c, "report_bug", args{"title": "不能提交"})
 	if !strings.Contains(toolErr(t, ctx, visitor, "update_bug", args{"bug": bug.Code, "rowVersion": bug.RowVersion, "title": "越权修改"}), "FORBIDDEN") {
 		t.Fatal("guest updated bug")
 	}
-	for _, name := range []string{"list_bugs", "list_requirements", "list_test_cases", "list_test_runs", "list_tasks"} {
+	for _, name := range []string{"list_bugs", "list_requirements", "list_test_cases", "list_test_runs", "list_tasks", "list_my_todos"} {
 		if !strings.Contains(toolErr(t, ctx, c, name, args{"limit": 201}), "VALIDATION_FAILED") {
 			t.Fatalf("%s: limit not enforced", name)
 		}

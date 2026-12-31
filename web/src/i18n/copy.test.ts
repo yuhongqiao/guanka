@@ -35,6 +35,8 @@ const rules: Record<string, Rule> = {
     values: [
       'bug.assigned',
       'bug.resolved',
+      'bug.verifiable',
+      'bug.unpublished',
       'bug.reactivated',
       'requirement.assigned',
       'requirement.submit',
@@ -118,8 +120,29 @@ const rules: Record<string, Rule> = {
   'org-users.{}': { values: ['admin', 'manager', 'user', 'active', 'disabled', 'locked'] },
   'projects.status_{}': { values: ['active', 'paused', 'closed'] },
   'admin-settings.{}': { values: ['general', 'access', 'gates', 'mail', 'oidc', 'signup'] },
+  'my.type.{}': { values: ['handoff', 'task', 'bug', 'review', 'case', 'blocker'] },
+  'my.step.{}': {
+    values: ['active', 'release', 'verify', 'confirm', 'resolved', 'closed', 'open', 'backlog'],
+  },
+  'my.outcome.{}': {
+    values: [
+      'bug_resolved',
+      'bug_reactivated',
+      'bug_closed',
+      'task_completed',
+      'task_cancelled',
+      'requirement_closed',
+      'submit',
+      'return',
+      'pass',
+      'accept',
+    ],
+  },
   'my.{}': {
     values: [
+      'todos',
+      'done',
+      'created',
       'tasks',
       'handoffs',
       'bugs',

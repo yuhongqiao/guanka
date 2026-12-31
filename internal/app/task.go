@@ -213,6 +213,7 @@ func (s *Service) CompleteTask(ctx context.Context, actor Actor, project, ref, e
 		if err != nil {
 			return Task{}, err
 		}
+		s.refreshDesk(q, row.AssigneeUserID, m.AgentOwnerID)
 		if err := s.record(ctx, q, actor, ActivityInput{
 			ProjectID: &m.Project.ID, Action: "task.completed", ObjectType: "task", ObjectID: &row.ID, Label: label,
 		}); err != nil {
@@ -247,6 +248,7 @@ func (s *Service) cancelLoaded(ctx context.Context, q *storedb.Queries, actor Ac
 	if err != nil {
 		return updated, err
 	}
+	s.refreshDesk(q, updated.AssigneeUserID)
 	return updated, s.record(ctx, q, actor, ActivityInput{
 		ProjectID: &projectID, Action: "task.cancelled", ObjectType: "task", ObjectID: &id, Label: label,
 		Detail: map[string]any{"reason": reason},

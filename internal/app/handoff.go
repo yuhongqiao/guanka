@@ -226,11 +226,16 @@ func (s *Service) notifyHandoff(ctx context.Context, q *storedb.Queries, actor A
 	var next *uuid.UUID
 	switch action {
 	case "submit":
+		s.refreshDesk(q, before.DeveloperID)
 		next = row.TesterID
 	case "return":
+		s.refreshDesk(q, before.TesterID)
 		next = row.DeveloperID
 	case "pass":
+		s.refreshDesk(q, before.TesterID)
 		next = row.ProductID
+	case "accept":
+		s.refreshDesk(q, before.ProductID)
 	}
 	title, link := row.Code+" "+row.Name, "requirements/"+row.Code
 	if next != nil {
@@ -240,6 +245,9 @@ func (s *Service) notifyHandoff(ctx context.Context, q *storedb.Queries, actor A
 	}
 	var to audience
 	for _, pair := range [][2]*uuid.UUID{{before.ProductID, row.ProductID}, {before.DeveloperID, row.DeveloperID}, {before.TesterID, row.TesterID}} {
+		if !sameID(pair[0], pair[1]) {
+			s.refreshDesk(q, pair[0])
+		}
 		if id := pair[1]; id != nil && !sameID(id, pair[0]) && !sameID(id, next) {
 			to.users = append(to.users, *id)
 		}

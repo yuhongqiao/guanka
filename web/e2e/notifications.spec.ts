@@ -11,6 +11,7 @@ test('personal bell pushes only new items and synchronizes read receipts', async
   const username = 'yan.' + id
   await login(page, adminEmail, adminPassword)
   await createProject(page, code, '青禾商城')
+  const { unread } = await (await page.request.get('/api/notifications')).json()
   const signup = (allowSignup: boolean) =>
     page.request.put('/api/admin/settings/signup', { data: { allowSignup, emailDomains: [] } })
   const client = await browser.newContext({
@@ -57,6 +58,7 @@ test('personal bell pushes only new items and synchronizes read receipts', async
     await expect(dev.getByRole('status').filter({ hasText: '缺陷已指派给你' })).toBeVisible()
     for (const tab of tabs) {
       await expect(tab.getByRole('button', { name: /^通知/ })).toHaveText('1')
+      await expect(tab.locator('[data-work-code="BUG-1"]')).toHaveCount(1)
       await tab.close()
     }
     await expect(bell).toHaveText('1')
@@ -98,7 +100,20 @@ test('personal bell pushes only new items and synchronizes read receipts', async
     await expect(dev).toHaveURL(/\/notifications$/)
     await expect(panel.getByText('缺陷已指派给你')).toHaveCount(3)
     await expect(panel.getByRole('button', { name: '全部已读' })).toBeDisabled()
-    await expect(page.getByRole('button', { name: '通知', exact: true })).toHaveText('')
+    await expect(page.getByRole('button', { name: /^通知/ })).toHaveText(
+      unread ? String(unread) : '',
+    )
+    await other.goto('/my')
+    const queue = other.locator('[data-work-code]')
+    await expect(queue).toHaveCount(3)
+    const admin = await (await page.request.get('/api/auth/me')).json()
+    const moved = await page.request.post(base + '/bugs/BUG-1/assign', {
+      data: { userId: admin.id, rowVersion: 1 },
+    })
+    expect(moved.ok(), await moved.text()).toBeTruthy()
+    await expect(queue).toHaveCount(2)
+    await expect(other.locator('[data-work-code="BUG-1"]')).toHaveCount(0)
+    await expect(other.getByRole('button', { name: /^通知/ })).toHaveText('')
   } finally {
     await client.close()
     await signup(false)

@@ -59,7 +59,7 @@ func TestToolNames(t *testing.T) {
 		"close_requirement", "reopen_requirement", "delete_requirement", "restore_requirement",
 		"handoff_requirements", "list_requirements", "export_requirements", "create_requirement", "update_requirement",
 		"batch_move_requirements", "rank_requirement", "start_next_phases", "list_tasks",
-		"export_tasks", "get_task", "update_task", "assign_task",
+		"export_tasks", "get_task", "update_task", "assign_task", "list_my_todos",
 		"list_efforts", "preview_task_import", "commit_task_import",
 		"lookup_users", "list_departments", "preview_member_import", "batch_create_users",
 		"batch_add_members", "onboard_members", "update_member_role", "remove_member",

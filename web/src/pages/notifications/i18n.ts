@@ -19,7 +19,9 @@ export default {
     offline: '实时提醒已断开',
     bug: {
       assigned: '缺陷已指派给你',
-      resolved: '缺陷已解决，待复测',
+      resolved: '缺陷已有解决结论',
+      verifiable: '修复已发布，待验证',
+      unpublished: '修复已回滚，待重新发布',
       reactivated: '缺陷已重新激活',
     },
     requirement: {
@@ -51,7 +53,9 @@ export default {
     offline: 'Live alerts disconnected',
     bug: {
       assigned: 'Bug assigned to you',
-      resolved: 'Bug resolved, ready to retest',
+      resolved: 'Bug resolution recorded',
+      verifiable: 'Fix deployed, ready to verify',
+      unpublished: 'Fix rolled back, awaiting deployment',
       reactivated: 'Bug reopened',
     },
     requirement: {

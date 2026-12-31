@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
-import CountText from '@/components/CountText.vue'
+import { RefreshCw, ChevronDown } from '@lucide/vue'
+import type { components } from '@/api/schema'
+import SearchField from '@/components/SearchField.vue'
+import ListPager from '@/components/ListPager.vue'
+import Select from '@/components/ui/select.vue'
+import { useListAddress } from '@/lib/work-list'
 import EmptyState from '@/components/EmptyState.vue'
-import StatusIcon from '@/components/StatusIcon.vue'
 import WorkbenchPage from '@/components/templates/WorkbenchPage.vue'
 import Alert from '@/components/ui/alert.vue'
 import Button from '@/components/ui/button.vue'
@@ -17,102 +21,125 @@ import { showDate, showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
 import { succeeded } from '@/lib/toast'
 
-const kinds = [
-  'tasks',
-  'handoffs',
-  'bugs',
-  'reviews',
-  'cases',
-  'blockers',
-  'agentTasks',
-  'claimable',
-] as const
-type Kind = (typeof kinds)[number]
-type WorkRow = {
-  kind: string
-  id: string
-  code: string
-  title: string
-  project: string
-  projectName: string
-  status: string
-  dueOn?: string
-  overdue: boolean
-  ref?: string
-  phase?: string
-  version?: string
-  count?: number
-  applicant?: string
-  at?: string
-  blocked?: boolean
-  blockReason?: string
-}
+const WorkPanel = defineAsyncComponent(() => import('./WorkPanel.vue'))
+type WorkRow = components['schemas']['WorkItem']
+const tabs = ['todos', 'done', 'created', 'agentTasks', 'claimable'] as const
+const buckets = {
+  handoffs: 'handoff',
+  bugs: 'bug',
+  tasks: 'task',
+  reviews: 'review',
+  cases: 'case',
+  blockers: 'blocker',
+} as const
+type Bucket = keyof typeof buckets
+const categories = Object.keys(buckets) as Bucket[]
 
 const { t, te, locale } = useI18n()
 const route = useRoute()
-const router = useRouter()
 const queryClient = useQueryClient()
 const claimError = ref<unknown>(null)
-const claimed = ref<string[]>([])
-const picked = ref<Kind | ''>('')
+const busy = ref('')
+const expanded = ref('')
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
-
-const kind = computed<Kind>(() => {
-  const queryKind = typeof route.query.kind === 'string' ? route.query.kind : picked.value
-  const value = queryKind || 'tasks'
-  return (kinds as readonly string[]).includes(value) ? (value as Kind) : 'tasks'
-})
-const sprint = computed(() =>
-  kind.value === 'tasks' && route.query.sprint === 'current' ? 'current' : '',
+const { filters, offset, pageSize, setQuery, setOffset } = useListAddress([
+  'project',
+  'category',
+  'q',
+  'sprint',
+  'kind',
+])
+const tab = computed(() => tabs.find((k) => k === filters.value.kind) ?? 'todos')
+const history = computed(() => tab.value === 'done' || tab.value === 'created')
+const types = computed(() =>
+  categories.filter((c) => {
+    if (tab.value === 'claimable') return false
+    if (tab.value === 'agentTasks') return c === 'tasks' || c === 'bugs'
+    return !history.value || ['tasks', 'bugs', 'handoffs'].includes(c)
+  }),
 )
-
-const desk = useQuery({
-  queryKey: computed(() => ['my', kind.value, sprint.value]),
-  queryFn: () =>
-    call(
-      api.GET('/api/my', {
-        params: {
-          query: {
-            kind: kind.value,
-            ...(sprint.value ? { sprint: sprint.value } : {}),
-          },
-        },
-      }),
-    ),
+// Keep links to the previous individual queues working.
+const category = computed(() => {
+  const k = types.value.find(
+    (c) => filters.value.kind === c || filters.value.category === buckets[c],
+  )
+  return k ? buckets[k] : ''
 })
-
+const taskOnly = computed(() => tab.value === 'todos' && category.value === 'task')
+const sprint = computed(() => taskOnly.value && filters.value.sprint === 'current')
+const filtered = computed(
+  () => !!(filters.value.q || filters.value.project || category.value || sprint.value),
+)
+const params = computed(() => ({
+  kind: tab.value,
+  project: filters.value.project,
+  category: category.value || undefined,
+  q: filters.value.q,
+  sprint: sprint.value ? 'current' : undefined,
+  limit: pageSize.value,
+  offset: offset.value,
+}))
+const desk = useQuery({
+  queryKey: computed(() => ['my', params.value]),
+  queryFn: ({ signal }) => call(api.GET('/api/my', { params: { query: params.value }, signal })),
+  refetchOnWindowFocus: 'always',
+})
+const counts = computed(() => desk.data.value?.counts)
+const groups = computed(() => desk.data.value?.groups ?? [])
+const empty = computed(() => {
+  if (filtered.value) return 'my.noResult'
+  return {
+    todos: 'my.empty',
+    done: 'my.emptyDone',
+    created: 'my.emptyCreated',
+    agentTasks: 'my.emptyAI',
+    claimable: 'my.emptyClaim',
+  }[tab.value]
+})
+function selectTab(next: (typeof tabs)[number]) {
+  setQuery({ kind: next === 'todos' ? undefined : next, category: undefined, sprint: undefined })
+}
+function selectType(next?: Bucket) {
+  setQuery({
+    kind: tab.value === 'todos' ? undefined : tab.value,
+    category: next ? buckets[next] : undefined,
+    sprint: undefined,
+  })
+}
+function clear() {
+  setQuery({
+    kind: tab.value === 'todos' ? undefined : tab.value,
+    q: undefined,
+    project: undefined,
+    category: undefined,
+    sprint: undefined,
+  })
+}
+function keyOf(item: WorkRow) {
+  return [item.project, item.kind, item.id, item.ref].join(':')
+}
 watch(
-  () => desk.data.value?.counts,
-  (totals) => {
-    if (route.query.kind || picked.value || !totals) return
-    const first = kinds.find((item) => (totals[item] ?? 0) > 0)
-    if (!first || first === 'tasks') return
-    picked.value = first
+  () => route.fullPath,
+  () => {
+    expanded.value = ''
+    claimError.value = null
   },
 )
-
-const zeros = {
-  tasks: 0,
-  handoffs: 0,
-  bugs: 0,
-  reviews: 0,
-  cases: 0,
-  blockers: 0,
-  agentTasks: 0,
-  claimable: 0,
+watch(groups, (list) => {
+  if (!list.some((g) => g.items.some((item) => keyOf(item) === expanded.value))) expanded.value = ''
+})
+function typeOf(item: WorkRow) {
+  if (item.kind === 'agentTask' || item.kind === 'claimable') return 'task'
+  return item.kind
 }
-const counts = computed(() => desk.data.value?.counts ?? zeros)
-const groups = computed(() =>
-  (desk.data.value?.groups ?? [])
-    .map((group) => ({
-      ...group,
-      items: group.items.filter((item) => !claimed.value.includes(item.id)),
-    }))
-    .filter((group) => group.items.length > 0),
-)
+function inline(item: WorkRow) {
+  return tab.value === 'todos' && ['handoff', 'bug', 'task'].includes(item.kind)
+}
+
 const projects = computed(() => desk.data.value?.projects ?? [])
 const projectList = useQuery({
   queryKey: ['projects', ''],
+  enabled: computed(() => desk.isSuccess.value && !projects.value.length),
   queryFn: () => call(api.GET('/api/projects', { params: { query: {} } })),
 })
 const canCreate = computed(() => (projectList.data.value?.allowedActions ?? []).includes('create'))
@@ -120,7 +147,8 @@ const activity = computed(() => desk.data.value?.activity ?? [])
 
 async function claim(item: WorkRow) {
   claimError.value = null
-  claimed.value = [...claimed.value, item.id]
+  if (busy.value) return
+  busy.value = item.id
   try {
     await call(
       api.POST('/api/projects/{project}/tasks/{taskId}/claim', {
@@ -130,29 +158,10 @@ async function claim(item: WorkRow) {
     succeeded(translate('done.claimed'))
     await queryClient.invalidateQueries({ queryKey: ['my'] })
   } catch (err) {
-    claimed.value = claimed.value.filter((id) => id !== item.id)
     claimError.value = err
+  } finally {
+    busy.value = ''
   }
-}
-
-function showsIcon(kind: string) {
-  return kind === 'task' || kind === 'bug' || kind === 'agentTask' || kind === 'claimable'
-}
-
-function selectKind(next: Kind) {
-  picked.value = next
-  const query = { ...route.query }
-  if (next === 'tasks') delete query.kind
-  else query.kind = next
-  if (next !== 'tasks') delete query.sprint
-  void router.replace({ query })
-}
-
-function toggleSprint() {
-  const query = { ...route.query }
-  if (query.sprint === 'current') delete query.sprint
-  else query.sprint = 'current'
-  void router.replace({ query })
 }
 
 function href(item: WorkRow) {
@@ -170,7 +179,9 @@ function href(item: WorkRow) {
 }
 
 function statusText(item: WorkRow) {
-  if (item.kind === 'handoff') return t(`requirements.handoffStatus.${item.status}`)
+  if (item.kind === 'handoff' && te(`requirements.handoffStatus.${item.status}`))
+    return t(`requirements.handoffStatus.${item.status}`)
+  if (item.kind === 'handoff' || item.kind === 'bug') return t(`my.step.${item.status}`)
   if (item.kind === 'claimable' && item.blocked) return t('my.blocked')
   if (item.kind === 'task' || item.kind === 'agentTask' || item.kind === 'claimable') {
     const key = `taskStatus.${item.status}`
@@ -229,28 +240,94 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
 
 <template>
   <WorkbenchPage :title="t('my.title')">
-    <template #metrics>
-      <button
-        v-for="item in kinds"
-        :key="item"
-        type="button"
-        class="metric"
-        :class="kind === item ? 'ring-2 ring-primary' : ''"
-        :aria-pressed="kind === item"
-        @click="selectKind(item)"
-      >
-        <span class="metric-label">{{ t(`my.${item}`) }}</span>
-        <span class="metric-value"><CountText :value="counts[item]" /></span>
-      </button>
+    <template #actions>
+      <Button variant="ghost" :disabled="desk.isFetching.value" @click="desk.refetch()">
+        <span class="flex items-center gap-1.5"
+          ><RefreshCw class="size-3.5" />{{ t('my.reload') }}</span
+        >
+      </Button>
     </template>
-    <label v-if="kind === 'tasks'" class="mb-3 flex items-center gap-2 text-sm">
-      <input type="checkbox" :checked="sprint === 'current'" @change="toggleSprint" />
-      {{ t('my.sprintOnly') }}
-    </label>
+    <template #tabs>
+      <div class="flex flex-wrap gap-x-6 border-b border-line">
+        <button
+          v-for="name in tabs"
+          :key="name"
+          type="button"
+          :aria-pressed="tab === name"
+          class="flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold hover:text-primary"
+          :class="tab === name ? 'border-primary text-primary' : 'border-transparent text-muted'"
+          @click="selectTab(name)"
+        >
+          {{ t(`my.${name}`) }}
+          <span
+            v-if="name !== 'created' && name !== 'done' && counts"
+            class="min-w-5 rounded-md px-1.5 py-0.5 text-xs tabular-nums"
+            :class="tab === name ? 'bg-primary-soft' : 'bg-white'"
+            >{{ counts[name] ?? 0 }}</span
+          >
+        </button>
+      </div>
+    </template>
+    <div class="mb-4 space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="min-w-48 flex-1">
+          <SearchField
+            :model-value="filters.q"
+            maxlength="200"
+            :label="t('my.search')"
+            @search="setQuery({ q: $event || undefined })"
+          />
+        </div>
+        <div v-if="projects.length > 1 || filters.project" class="w-44">
+          <Select
+            :model-value="filters.project"
+            :aria-label="t('my.allProjects')"
+            @update:model-value="setQuery({ project: $event || undefined })"
+          >
+            <option value="">{{ t('my.allProjects') }}</option>
+            <option v-for="p in projects" :key="p.id" :value="p.code">{{ p.name }}</option>
+          </Select>
+        </div>
+        <label v-if="taskOnly" class="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            :checked="sprint"
+            @change="setQuery({ sprint: sprint ? undefined : 'current' })"
+          />
+          {{ t('my.sprintOnly') }}
+        </label>
+        <button
+          v-if="filtered"
+          type="button"
+          class="px-1 text-sm text-primary hover:underline"
+          @click="clear"
+        >
+          {{ t('my.clear') }}
+        </button>
+      </div>
+      <div v-if="types.length" class="flex flex-wrap gap-1.5 text-xs">
+        <button type="button" class="filter-chip" :aria-pressed="!category" @click="selectType()">
+          {{ t('my.all') }}
+        </button>
+        <button
+          v-for="name in types"
+          :key="name"
+          type="button"
+          class="filter-chip"
+          :aria-pressed="category === buckets[name]"
+          @click="selectType(name)"
+        >
+          {{ tab === 'todos' ? t(`my.${name}`) : t(`my.type.${buckets[name]}`) }}
+          <span v-if="tab === 'todos' && counts" class="ml-1 tabular-nums">{{
+            counts[name] ?? 0
+          }}</span>
+        </button>
+      </div>
+    </div>
     <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
       <Alert v-if="claimError" class="mb-3">{{ plainError(translate, claimError) }}</Alert>
       <EmptyState v-if="groups.length === 0">
-        <p>{{ t('my.empty') }}</p>
+        <p>{{ t(empty) }}</p>
         <RouterLink
           v-if="projects.length === 0 && canCreate"
           class="go-person"
@@ -258,53 +335,122 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
           >{{ t('projects.create') }}</RouterLink
         >
       </EmptyState>
-      <template v-else>
-        <section v-for="group in groups" :key="group.project" class="mb-6">
-          <h2 class="mb-2 text-base font-semibold text-ink">{{ group.projectName }}</h2>
-          <ul class="divide-y divide-line rounded-lg border border-line bg-white">
-            <li v-for="item in group.items" :key="`${item.kind}-${item.id}`" class="p-3 text-sm">
-              <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <section v-for="group in groups" :key="group.project" class="mb-5">
+        <h2 class="mb-2 text-base font-semibold text-ink">{{ group.projectName }}</h2>
+        <ul class="divide-y divide-line rounded-lg border border-line bg-white">
+          <li
+            v-for="item in group.items"
+            :key="keyOf(item)"
+            class="text-sm"
+            :data-work-code="item.code"
+          >
+            <div
+              class="flex items-center gap-3 rounded-lg p-3 hover:bg-canvas"
+              :class="expanded === keyOf(item) ? 'bg-primary-soft' : ''"
+            >
+              <div class="min-w-0 flex-1">
+                <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <span
+                    class="font-medium"
+                    :class="
+                      item.kind === 'bug'
+                        ? 'text-danger'
+                        : item.kind === 'handoff'
+                          ? 'text-primary'
+                          : ''
+                    "
+                    >{{ t(`my.type.${typeOf(item)}`) }}</span
+                  >
+                  <RouterLink
+                    v-if="item.code && item.kind !== 'review'"
+                    class="hover:underline"
+                    :to="href(item)"
+                    >{{ item.taskRef || item.code }}</RouterLink
+                  >
+                  <span v-if="tab === 'agentTasks'">{{ item.ref }}</span>
+                  <span v-if="item.environment" class="[overflow-wrap:anywhere]">{{
+                    item.environment
+                  }}</span>
+                  <span v-if="tab === 'done' && item.outcome" class="text-success">{{
+                    t(`my.outcome.${item.outcome.replace('.', '_')}`)
+                  }}</span>
+                  <span v-if="tab === 'done' && (item.count ?? 0) > 1">{{
+                    t('my.times', { count: item.count })
+                  }}</span>
+                  <span v-if="item.at && item.kind !== 'review'" :title="item.at">
+                    {{
+                      t(
+                        tab === 'done'
+                          ? 'my.handled'
+                          : tab === 'created'
+                            ? 'my.started'
+                            : 'my.updated',
+                      )
+                    }}
+                    {{ showWhen(item.at, new Date(), t('time.yesterday')) }}
+                  </span>
+                  <span v-if="item.dueOn" :class="item.overdue ? 'font-medium text-danger' : ''">
+                    {{
+                      item.kind === 'blocker' ? '' : t(item.overdue ? 'my.overdue' : 'my.deadline')
+                    }}
+                    {{ showDate(item.dueOn) }}
+                  </span>
+                </div>
                 <RouterLink
-                  v-if="item.kind === 'review'"
-                  class="font-medium text-ink"
+                  class="work-title font-medium [overflow-wrap:anywhere] hover:underline"
                   :to="href(item)"
-                  >{{ reviewLine(item) }}</RouterLink
-                >
-                <template v-else>
-                  <RouterLink class="whitespace-nowrap text-primary" :to="href(item)">{{
-                    item.code
-                  }}</RouterLink>
-                  <RouterLink class="font-medium text-ink" :to="href(item)">{{
-                    item.title
-                  }}</RouterLink>
-                </template>
-                <span class="text-muted">{{ item.projectName }}</span>
-                <span
-                  class="status status-compact"
-                  :data-status="item.kind === 'claimable' && item.blocked ? 'blocked' : item.status"
-                  :title="item.kind === 'claimable' && item.blocked ? item.blockReason : undefined"
-                >
-                  <StatusIcon
-                    v-if="showsIcon(item.kind) && !(item.kind === 'claimable' && item.blocked)"
-                    :status="item.status"
-                  />
-                  {{ statusText(item) }}
-                </span>
-                <span :class="item.overdue ? 'text-danger' : 'text-muted'">{{
-                  showDate(item.dueOn) || t('states.none')
-                }}</span>
-                <Button
-                  v-if="item.kind === 'claimable'"
-                  type="button"
-                  data-testid="claim-task"
-                  @click="claim(item)"
-                  >{{ t('my.claim') }}</Button
+                  >{{ item.kind === 'review' ? reviewLine(item) : item.title }}</RouterLink
                 >
               </div>
-            </li>
-          </ul>
-        </section>
-      </template>
+              <span
+                class="work-status shrink-0 rounded-md px-2 py-1 text-xs font-medium"
+                :data-status="item.blocked ? 'blocked' : item.status"
+                :title="item.blocked ? item.blockReason : undefined"
+                >{{ statusText(item) }}</span
+              >
+              <Button
+                v-if="item.kind === 'claimable'"
+                data-testid="claim-task"
+                :pending="busy === item.id"
+                :disabled="!!busy || item.blocked"
+                @click="claim(item)"
+                >{{ t('my.claim') }}</Button
+              >
+              <button
+                v-else-if="inline(item)"
+                type="button"
+                :aria-expanded="expanded === keyOf(item)"
+                class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary-soft px-2.5 py-1.5 text-sm font-medium text-primary hover:underline"
+                @click="expanded = expanded === keyOf(item) ? '' : keyOf(item)"
+              >
+                {{ t(expanded === keyOf(item) ? 'my.collapse' : 'my.process')
+                }}<ChevronDown
+                  class="size-3.5"
+                  :class="expanded === keyOf(item) ? 'rotate-180' : ''"
+                />
+              </button>
+              <RouterLink
+                v-else
+                :to="href(item)"
+                class="shrink-0 px-2 text-sm font-medium text-primary hover:underline"
+                >{{ t('my.view') }}</RouterLink
+              >
+            </div>
+            <WorkPanel
+              v-if="inline(item) && expanded === keyOf(item)"
+              :item="item"
+              @saved="expanded = ''"
+              @refresh="desk.refetch()"
+            />
+          </li>
+        </ul>
+      </section>
+      <ListPager
+        :offset="offset"
+        :total="desk.data.value?.total"
+        :page-size="pageSize"
+        @update:offset="setOffset"
+      />
     </AsyncState>
     <template #aside>
       <section>
@@ -355,3 +501,48 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
     </template>
   </WorkbenchPage>
 </template>
+
+<style scoped>
+.workbench a.work-title {
+  color: var(--color-ink);
+}
+.workbench a.work-title:hover {
+  color: var(--color-primary);
+}
+.work-status {
+  background: var(--color-canvas);
+  color: var(--color-muted);
+}
+.work-status:is(
+  [data-status='verify'],
+  [data-status='pending'],
+  [data-status='retest'],
+  [data-status='testing'],
+  [data-status='verified'],
+  [data-status='in_progress']
+) {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+.work-status:is([data-status='active'], [data-status='returned'], [data-status='blocked']) {
+  color: var(--color-danger);
+  background: color-mix(in srgb, var(--color-danger) 7%, white);
+}
+.work-status:is([data-status='release'], [data-status='ready'], [data-status='confirm']) {
+  color: var(--color-warning);
+  background: color-mix(in srgb, var(--color-warning) 8%, white);
+}
+.filter-chip {
+  border: 1px solid var(--color-line);
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: white;
+  color: var(--color-muted);
+}
+.filter-chip:hover,
+.filter-chip[aria-pressed='true'] {
+  color: var(--color-primary);
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+</style>

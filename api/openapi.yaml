@@ -2264,7 +2264,11 @@ components:
           items:
             $ref: "#/components/schemas/Project"
           type: array
+        total:
+          format: int64
+          type: integer
       required:
+        - total
         - counts
         - groups
         - projects
@@ -2297,7 +2301,11 @@ components:
         tasks:
           format: int64
           type: integer
+        todos:
+          format: int64
+          type: integer
       required:
+        - todos
         - handoffs
         - tasks
         - bugs
@@ -6988,9 +6996,13 @@ components:
           type: integer
         dueOn:
           type: string
+        environment:
+          type: string
         id:
           type: string
         kind:
+          type: string
+        outcome:
           type: string
         overdue:
           type: boolean
@@ -7002,7 +7014,12 @@ components:
           type: string
         ref:
           type: string
+        rowVersion:
+          format: int64
+          type: integer
         status:
+          type: string
+        taskRef:
           type: string
         title:
           type: string
@@ -7751,13 +7768,47 @@ paths:
     get:
       operationId: my-desk
       parameters:
-        - description: handoffs, tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks.
+        - description: todos, done, created, handoffs, tasks, bugs, reviews, cases, blockers, agentTasks or claimable. Defaults to tasks for legacy callers.
           explode: false
           in: query
           name: kind
           schema:
-            description: handoffs, tasks, bugs, reviews, cases, blockers, agentTasks, or claimable. Defaults to tasks.
+            description: todos, done, created, handoffs, tasks, bugs, reviews, cases, blockers, agentTasks or claimable. Defaults to tasks for legacy callers.
             type: string
+        - description: Filter by work item kind.
+          explode: false
+          in: query
+          name: category
+          schema:
+            description: Filter by work item kind.
+            type: string
+        - explode: false
+          in: query
+          name: q
+          schema:
+            maxLength: 200
+            type: string
+        - explode: false
+          in: query
+          name: project
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: limit
+          schema:
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: offset
+          schema:
+            format: int64
+            maximum: 2147483647
+            minimum: 0
+            type: integer
         - description: current limits tasks to the active sprint. Claimable tasks are always the active sprint.
           explode: false
           in: query

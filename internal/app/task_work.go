@@ -674,6 +674,7 @@ func (s *Service) assignRow(ctx context.Context, q *storedb.Queries, actor Actor
 	if sameID(row.AssigneeUserID, user) && sameID(row.AssigneeAgentID, agent) {
 		return updated, nil
 	}
+	s.refreshDesk(q, row.AssigneeUserID)
 	return updated, s.deliver(ctx, q, actor, m.Project.ID, "task.assigned", label+" "+row.Name, "tasks/"+row.ID.String(), assigned(user, agent))
 }
 

@@ -300,13 +300,14 @@ func listActions(role domain.GlobalRole, everyone bool) []string {
 
 // Claimable tasks are not personal assignments and never count towards project totals.
 type workLists struct {
-	tasks    []storedb.MyTasksRow
-	bugs     []storedb.MyBugsRow
-	reviews  []storedb.MyReviewsRow
-	cases    []storedb.MyPendingCasesRow
-	blockers []storedb.MyOpenBlockersRow
-	agents   []storedb.MyAgentTasksRow
-	handoffs []storedb.MyHandoffsRow
+	tasks     []storedb.MyTasksRow
+	bugs      []storedb.MyBugsRow
+	reviews   []storedb.MyReviewsRow
+	cases     []storedb.MyPendingCasesRow
+	blockers  []storedb.MyOpenBlockersRow
+	agents    []storedb.MyAgentTasksRow
+	agentBugs []storedb.MyBugsRow
+	handoffs  []storedb.MyHandoffsRow
 }
 
 func loadWorkLists(ctx context.Context, q *storedb.Queries, userID uuid.UUID, sprintOnly bool) (*workLists, error) {
@@ -314,9 +315,17 @@ func loadWorkLists(ctx context.Context, q *storedb.Queries, userID uuid.UUID, sp
 	if err != nil {
 		return nil, err
 	}
-	bugs, err := q.MyBugs(ctx, &userID)
+	rows, err := q.MyBugs(ctx, storedb.MyBugsParams{OwnerID: userID})
 	if err != nil {
 		return nil, err
+	}
+	var bugs, agentBugs []storedb.MyBugsRow
+	for _, row := range rows {
+		if row.AgentName == "" {
+			bugs = append(bugs, row)
+		} else {
+			agentBugs = append(agentBugs, row)
+		}
 	}
 	reviews, err := q.MyReviews(ctx, userID)
 	if err != nil {
@@ -330,15 +339,15 @@ func loadWorkLists(ctx context.Context, q *storedb.Queries, userID uuid.UUID, sp
 	if err != nil {
 		return nil, err
 	}
-	agents, err := q.MyAgentTasks(ctx, &userID)
+	agents, err := q.MyAgentTasks(ctx, storedb.MyAgentTasksParams{UserID: &userID})
 	if err != nil {
 		return nil, err
 	}
-	handoffs, err := q.MyHandoffs(ctx, &userID)
+	handoffs, err := q.MyHandoffs(ctx, storedb.MyHandoffsParams{UserID: &userID})
 	if err != nil {
 		return nil, err
 	}
-	return &workLists{tasks: tasks, bugs: bugs, reviews: reviews, cases: cases, blockers: blockers, agents: agents, handoffs: handoffs}, nil
+	return &workLists{tasks: tasks, bugs: bugs, reviews: reviews, cases: cases, blockers: blockers, agents: agents, agentBugs: agentBugs, handoffs: handoffs}, nil
 }
 
 func (w *workLists) byProject() map[string]int {
@@ -356,9 +365,6 @@ func (w *workLists) byProject() map[string]int {
 		counts[row.ProjectCode]++
 	}
 	for _, row := range w.blockers {
-		counts[row.ProjectCode]++
-	}
-	for _, row := range w.agents {
 		counts[row.ProjectCode]++
 	}
 	for _, row := range w.handoffs {

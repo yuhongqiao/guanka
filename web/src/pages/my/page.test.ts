@@ -140,6 +140,12 @@ describe('workbench', () => {
     expect(link.classes()).not.toContain('text-danger')
     expect(wrapper.html()).toContain('text-danger')
 
+    expect(seen[0]).toContain('kind=todos')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('我的任务'))!
+      .trigger('click')
+    await vi.waitFor(() => expect(wrapper.find('input[type="checkbox"]').exists()).toBe(true))
     await wrapper.get('input[type="checkbox"]').setValue(true)
     await flushPromises()
     await vi.waitFor(() => expect(seen.some((item) => item.includes('sprint=current'))).toBe(true))
@@ -254,7 +260,7 @@ describe('workbench', () => {
     wrapper.unmount()
   })
 
-  it('opens the first card that has work and writes the review in one line', async () => {
+  it('renders reviews from the combined queue in one line', async () => {
     const review = {
       kind: 'review',
       id: '00000000-0000-0000-0000-000000000301',
@@ -283,7 +289,7 @@ describe('workbench', () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (url.pathname === '/api/my') {
-        if (url.searchParams.get('kind') === 'reviews') {
+        if (url.searchParams.get('kind') === 'todos') {
           return json({
             counts,
             groups: [{ project: 'shop', projectName: '门店', items: [review] }],
@@ -306,7 +312,7 @@ describe('workbench', () => {
     stubFetch((url) => {
       if (url.pathname === '/api/auth/me') return json(me)
       if (url.pathname === '/api/my') {
-        if (url.searchParams.get('kind') === 'reviews') {
+        if (url.searchParams.get('kind') === 'todos') {
           return json({
             counts,
             groups: [{ project: 'shop', projectName: '门店', items: [review] }],
@@ -330,6 +336,55 @@ describe('workbench', () => {
       localStorage.clear()
       i18n.global.locale.value = 'zh-CN'
     }
+  })
+
+  it('loads a single ticket on demand, keeps a stale action out of the queue and groups past rounds', async () => {
+    const issue = {
+      ...later,
+      kind: 'bug',
+      status: 'verify',
+      code: 'BUG-7',
+      title: '复核抹零',
+      environment: 'QA',
+      rowVersion: 3,
+    }
+    let fetches = 0
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') {
+        const past = url.searchParams.get('kind') === 'done'
+        const items = past
+          ? [{ ...issue, status: 'closed', outcome: 'bug.reactivated', count: 2 }]
+          : [issue, task]
+        return json({
+          ...desk([]),
+          total: items.length,
+          groups: [{ project: 'shop', projectName: '门店', items }],
+        })
+      }
+      if (url.pathname.endsWith('/bugs/BUG-7')) {
+        fetches++
+        return json({ ...issue, rowVersion: 4, allowedActions: ['close'] })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('待验证'))
+    expect(wrapper.text()).toContain('接好收银台')
+    expect(fetches).toBe(0)
+    await wrapper.get('[data-work-code="BUG-7"] button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('原单已更新'))
+    expect(fetches).toBe(1)
+    expect(wrapper.find('[data-testid="work-panel"]').text()).not.toContain('关闭')
+    await wrapper
+      .findAll('button')
+      .find((b) => b.text().includes('我的已办'))!
+      .trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('处理 2 次'))
+    expect(wrapper.text()).toContain('已重新激活')
+    expect(wrapper.findAll('[data-work-code="BUG-7"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="work-panel"]').exists()).toBe(false)
+    wrapper.unmount()
   })
 
   it('opens a pending case on that case', async () => {

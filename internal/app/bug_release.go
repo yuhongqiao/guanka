@@ -68,11 +68,11 @@ func (s *Service) linkDeploymentBugs(ctx context.Context, q *storedb.Queries, ac
 		}
 		ids[i] = row.ID
 	}
+	live, err := q.BugReleaseEnvironments(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
 	if release.Result == string(domain.ResultRolledBack) {
-		live, err := q.BugReleaseEnvironments(ctx, ids)
-		if err != nil {
-			return nil, err
-		}
 		eligible := 0
 		for _, r := range live {
 			if r.ID == release.EnvironmentID && !r.DeployedAt.After(release.DeployedAt) {
@@ -86,10 +86,38 @@ func (s *Service) linkDeploymentBugs(ctx context.Context, q *storedb.Queries, ac
 	if err := q.LinkDeploymentBugs(ctx, storedb.LinkDeploymentBugsParams{ProjectID: m.Project.ID, DeploymentID: release.ID, Ids: ids}); err != nil {
 		return nil, err
 	}
+	// Compare effective releases, not the submitted result. A second environment,
+	// backdated record or partial rollback must not create another handoff.
+	after, err := q.BugReleaseEnvironments(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	beforeReady, nowReady := verifiableFixes(live), verifiableFixes(after)
 	for _, row := range rows {
+		if row.Status == "resolved" && beforeReady[row.ID] != nowReady[row.ID] {
+			s.refreshDesk(q, row.AssigneeUserID, row.ResolvedBy)
+			event := "bug.verifiable"
+			if !nowReady[row.ID] {
+				event = "bug.unpublished"
+				row.AssigneeUserID, row.AssigneeAgentID = row.ResolvedBy, row.ResolverAgentID
+			}
+			if err := s.notifyBug(ctx, q, actor, row, event); err != nil {
+				return nil, err
+			}
+		}
 		if err := s.record(ctx, q, actor, ActivityInput{ProjectID: &m.Project.ID, Action: "bug.deployment", ObjectType: "bug", ObjectID: &row.ID, Label: bugLabel(row.Code, row.Title), Detail: map[string]any{"deploymentId": release.ID, "environmentId": release.EnvironmentID, "result": release.Result}}); err != nil {
 			return nil, err
 		}
 	}
 	return codes, nil
+}
+
+func verifiableFixes(rows []storedb.BugReleaseEnvironmentsRow) map[uuid.UUID]bool {
+	ready := make(map[uuid.UUID]bool)
+	for _, r := range rows {
+		if r.Purpose != string(domain.PurposeDevelopment) {
+			ready[r.BugID] = true
+		}
+	}
+	return ready
 }

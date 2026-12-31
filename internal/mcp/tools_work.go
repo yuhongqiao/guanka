@@ -139,6 +139,12 @@ type requirementActionIn struct {
 }
 
 func registerWorkTools(s *sdkmcp.Server) {
+	projectTool(s, "list_my_todos", "This agent's current tasks and bugs in this project. Use taskRef for get_task or code for get_bug/get_requirement. Bug status release means record a real deployment first, verify means review a deployed fix. Use existing tools and permissions; this does not claim or complete work.", func(ctx context.Context, w caller, in struct {
+		paging
+		Handoffs bool `json:"includeOwnerHandoffs,omitempty" jsonschema:"Include the owner's development and testing handoffs in this project; never product acceptance."`
+	}) (any, error) {
+		return w.svc.AgentTodos(ctx, w.actor, w.project, in.Handoffs, in.Limit, int(in.Offset))
+	})
 	projectTool(s, "handoff_requirements", "Use handoffActions on each requirement. Assign active human productId, developerId and testerId in team, or submit work already in testing (up to 50 items with code and rowVersion). Omit environment to keep it. The assigned tester can start, return with a note, or pass one test. Only if missing, supply team.developerId on return or team.productId on pass. Product acceptance and skipping gates are human only.", func(ctx context.Context, w caller, in app.HandoffInput) (any, error) {
 		err := w.svc.ChangeHandoffs(ctx, w.actor, w.project, in)
 		return map[string]bool{"changed": err == nil}, err
