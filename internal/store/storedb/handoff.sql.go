@@ -14,6 +14,7 @@ import (
 
 const myHandoffs = `-- name: MyHandoffs :many
 SELECT r.id, r.code, r.name, p.code AS project_code, p.name AS project_name, r.due_on, r.updated_at, r.row_version,
+    r.test_environment, r.handoff_note,
     CASE WHEN r.handoff <> '' THEN r.handoff
          WHEN qa.status = 'in_progress' THEN 'ready'
          ELSE 'development' END::text AS status
@@ -40,15 +41,17 @@ type MyHandoffsParams struct {
 }
 
 type MyHandoffsRow struct {
-	ID          uuid.UUID
-	Code        string
-	Name        string
-	ProjectCode string
-	ProjectName string
-	DueOn       *time.Time
-	UpdatedAt   time.Time
-	RowVersion  int32
-	Status      string
+	ID              uuid.UUID
+	Code            string
+	Name            string
+	ProjectCode     string
+	ProjectName     string
+	DueOn           *time.Time
+	UpdatedAt       time.Time
+	RowVersion      int32
+	TestEnvironment string
+	HandoffNote     string
+	Status          string
 }
 
 func (q *Queries) MyHandoffs(ctx context.Context, arg MyHandoffsParams) ([]MyHandoffsRow, error) {
@@ -69,6 +72,8 @@ func (q *Queries) MyHandoffs(ctx context.Context, arg MyHandoffsParams) ([]MyHan
 			&i.DueOn,
 			&i.UpdatedAt,
 			&i.RowVersion,
+			&i.TestEnvironment,
+			&i.HandoffNote,
 			&i.Status,
 		); err != nil {
 			return nil, err

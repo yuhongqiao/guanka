@@ -5509,6 +5509,9 @@ export interface components {
             count?: number;
             dueOn?: string;
             environment?: string;
+            handler?: string;
+            handlerAgent?: boolean;
+            handoffNote?: string;
             id: string;
             kind: string;
             outcome?: string;

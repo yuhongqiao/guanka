@@ -101,27 +101,30 @@ type ProjectPatch struct {
 // WorkItem is one row on the workbench. DueOn is the due date, the run's end,
 // or the day a blocker started. Ref is a test-run code or an agent name.
 type WorkItem struct {
-	Kind        string `json:"kind"`
-	ID          string `json:"id"`
-	Code        string `json:"code"`
-	Title       string `json:"title"`
-	Project     string `json:"project"`
-	ProjectName string `json:"projectName"`
-	Status      string `json:"status"`
-	DueOn       string `json:"dueOn,omitempty"`
-	Overdue     bool   `json:"overdue"`
-	Ref         string `json:"ref,omitempty"`
-	Phase       string `json:"phase,omitempty"`
-	Version     string `json:"version,omitempty"`
-	Count       int    `json:"count,omitempty"`
-	Applicant   string `json:"applicant,omitempty"`
-	At          string `json:"at,omitempty"`
-	RowVersion  int    `json:"rowVersion,omitempty"`
-	Environment string `json:"environment,omitempty"`
-	Outcome     string `json:"outcome,omitempty"`
-	TaskRef     string `json:"taskRef,omitempty"`
-	Blocked     bool   `json:"blocked,omitempty"`
-	BlockReason string `json:"blockReason,omitempty"`
+	Kind         string `json:"kind"`
+	ID           string `json:"id"`
+	Code         string `json:"code"`
+	Title        string `json:"title"`
+	Project      string `json:"project"`
+	ProjectName  string `json:"projectName"`
+	Status       string `json:"status"`
+	DueOn        string `json:"dueOn,omitempty"`
+	Overdue      bool   `json:"overdue"`
+	Ref          string `json:"ref,omitempty"`
+	Phase        string `json:"phase,omitempty"`
+	Version      string `json:"version,omitempty"`
+	Count        int    `json:"count,omitempty"`
+	Applicant    string `json:"applicant,omitempty"`
+	At           string `json:"at,omitempty"`
+	RowVersion   int    `json:"rowVersion,omitempty"`
+	Environment  string `json:"environment,omitempty"`
+	Handler      string `json:"handler,omitempty"`
+	HandlerAgent bool   `json:"handlerAgent,omitempty"`
+	HandoffNote  string `json:"handoffNote,omitempty"`
+	Outcome      string `json:"outcome,omitempty"`
+	TaskRef      string `json:"taskRef,omitempty"`
+	Blocked      bool   `json:"blocked,omitempty"`
+	BlockReason  string `json:"blockReason,omitempty"`
 }
 
 // WorkGroup is one project's rows inside the selected workbench list.

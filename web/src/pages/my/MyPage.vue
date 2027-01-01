@@ -367,12 +367,13 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
                     :to="href(item)"
                     >{{ item.taskRef || item.code }}</RouterLink
                   >
-                  <span v-if="tab === 'agentTasks'">{{ item.ref }}</span>
-                  <span v-if="item.environment" class="[overflow-wrap:anywhere]">{{
-                    item.environment
+                  <span v-if="tab === 'agentTasks'" class="[overflow-wrap:anywhere]">{{
+                    item.ref
                   }}</span>
                   <span v-if="tab === 'done' && item.outcome" class="text-success">{{
-                    t(`my.outcome.${item.outcome.replace('.', '_')}`)
+                    t('my.lastAction', {
+                      result: t(`my.outcome.${item.outcome.replace('.', '_')}`),
+                    })
                   }}</span>
                   <span v-if="tab === 'done' && (item.count ?? 0) > 1">{{
                     t('my.times', { count: item.count })
@@ -395,12 +396,31 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
                     }}
                     {{ showDate(item.dueOn) }}
                   </span>
+                  <span
+                    v-if="history && item.handler"
+                    class="font-medium text-ink [overflow-wrap:anywhere]"
+                  >
+                    {{ t('my.handler') }}
+                    <ActorName :name="item.handler" :kind="item.handlerAgent ? 'agent' : 'human'" />
+                  </span>
+                  <span v-if="item.environment" class="[overflow-wrap:anywhere]">{{
+                    t('my.environment', { name: item.environment })
+                  }}</span>
                 </div>
                 <RouterLink
-                  class="work-title font-medium [overflow-wrap:anywhere] hover:underline"
+                  class="quiet-link font-medium text-ink [overflow-wrap:anywhere] hover:text-primary hover:underline"
                   :to="href(item)"
                   >{{ item.kind === 'review' ? reviewLine(item) : item.title }}</RouterLink
                 >
+                <p
+                  v-if="item.handoffNote && expanded !== keyOf(item)"
+                  class="mt-1 line-clamp-2 text-xs leading-5 [overflow-wrap:anywhere]"
+                  :class="item.status === 'returned' ? 'text-danger' : 'text-muted'"
+                  :title="item.handoffNote"
+                >
+                  {{ item.status === 'returned' ? t('my.returnReason') : t('my.handoffNote')
+                  }}{{ item.handoffNote }}
+                </p>
               </div>
               <span
                 class="work-status shrink-0 rounded-md px-2 py-1 text-xs font-medium"
@@ -503,12 +523,6 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
 </template>
 
 <style scoped>
-.workbench a.work-title {
-  color: var(--color-ink);
-}
-.workbench a.work-title:hover {
-  color: var(--color-primary);
-}
 .work-status {
   background: var(--color-canvas);
   color: var(--color-muted);

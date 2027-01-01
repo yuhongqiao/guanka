@@ -94,8 +94,11 @@ func (s *Service) linkDeploymentBugs(ctx context.Context, q *storedb.Queries, ac
 	}
 	beforeReady, nowReady := verifiableFixes(live), verifiableFixes(after)
 	for _, row := range rows {
-		if row.Status == "resolved" && beforeReady[row.ID] != nowReady[row.ID] {
+		// Every linked deployment changes the row version, even when QA keeps the fix.
+		if row.Status == "resolved" {
 			s.refreshDesk(q, row.AssigneeUserID, row.ResolvedBy)
+		}
+		if row.Status == "resolved" && beforeReady[row.ID] != nowReady[row.ID] {
 			event := "bug.verifiable"
 			if !nowReady[row.ID] {
 				event = "bug.unpublished"

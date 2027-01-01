@@ -6998,6 +6998,12 @@ components:
           type: string
         environment:
           type: string
+        handler:
+          type: string
+        handlerAgent:
+          type: boolean
+        handoffNote:
+          type: string
         id:
           type: string
         kind:

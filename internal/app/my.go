@@ -121,6 +121,7 @@ func (s *Service) MyDesk(ctx context.Context, actor Actor, input DeskQuery) (Des
 				out.Total = int(r.Total)
 				items = append(items, WorkItem{Kind: r.Kind, ID: r.ItemID.String(), Code: r.Code, Title: r.Title,
 					Project: r.ProjectCode, ProjectName: r.ProjectName, Status: r.Status, At: stamp(&r.ActedAt),
+					Handler: r.Handler, HandlerAgent: r.HandlerAgent, Environment: r.Environment,
 					Count: int(r.Times), Outcome: r.Outcome})
 			}
 		} else {
@@ -196,6 +197,7 @@ func handoffItems(rows []storedb.MyHandoffsRow, today time.Time) []WorkItem {
 	items := make([]WorkItem, 0, len(rows))
 	for _, row := range rows {
 		items = append(items, WorkItem{Kind: "handoff", ID: row.ID.String(), Code: row.Code, Title: row.Name,
+			Environment: row.TestEnvironment, HandoffNote: row.HandoffNote,
 			Project: row.ProjectCode, ProjectName: row.ProjectName, Status: row.Status, DueOn: formatDate(row.DueOn),
 			Overdue: beforeDay(row.DueOn, today), At: stamp(&row.UpdatedAt), RowVersion: int(row.RowVersion)})
 	}

@@ -229,8 +229,14 @@ func (s *Service) notifyHandoff(ctx context.Context, q *storedb.Queries, actor A
 		s.refreshDesk(q, before.DeveloperID)
 		next = row.TesterID
 	case "return":
-		s.refreshDesk(q, before.TesterID)
+		if before.Handoff == "verified" {
+			s.refreshDesk(q, before.ProductID)
+		} else {
+			s.refreshDesk(q, before.TesterID)
+		}
 		next = row.DeveloperID
+	case "start":
+		s.refreshDesk(q, row.TesterID)
 	case "pass":
 		s.refreshDesk(q, before.TesterID)
 		next = row.ProductID
@@ -239,6 +245,7 @@ func (s *Service) notifyHandoff(ctx context.Context, q *storedb.Queries, actor A
 	}
 	title, link := row.Code+" "+row.Name, "requirements/"+row.Code
 	if next != nil {
+		s.refreshDesk(q, next)
 		if err := s.deliver(ctx, q, actor, row.ProjectID, "requirement."+action, title, link, assigned(next, nil)); err != nil {
 			return err
 		}

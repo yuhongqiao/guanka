@@ -59,6 +59,9 @@ func TestWorkbenchFixCycles(t *testing.T) {
 	post(qa, bug+"/assign", fmt.Sprintf(`{"userId":%q,"rowVersion":1}`, worker))
 	check(dev, "active")
 	post(dev, bug+"/resolve", `{"resolution":"fixed","rowVersion":1}`)
+	if rows := list(qa, "created"); len(rows) != 1 || rows[0].Handler != "工匠" || rows[0].Status != "release" || rows[0].Environment != "" {
+		t.Fatalf("unpublished fix: %+v", rows)
+	}
 	check(dev, "release")
 	check(qa, "")
 	release(testEnv, "failed", 2)
@@ -80,6 +83,9 @@ func TestWorkbenchFixCycles(t *testing.T) {
 	if rows := list(qa, "todos"); len(rows) != 1 || rows[0].Environment != "UAT" {
 		t.Fatalf("partial rollback: %+v", rows)
 	}
+	if rows := list(dev, "done"); len(rows) != 1 || rows[0].Handler != "ada" || rows[0].Status != "verify" || rows[0].Environment != "UAT" || rows[0].Outcome != "bug.resolved" {
+		t.Fatalf("current handler vs my last action: %+v", rows)
+	}
 	mustJSON(t, callOK(t, h, qa, "GET", "/api/notifications", ""), &inbox)
 	if inbox.Unread != 0 {
 		t.Fatalf("still verifiable, duplicate notice: %+v", inbox)
@@ -98,7 +104,7 @@ func TestWorkbenchFixCycles(t *testing.T) {
 	post(qa, bug+"/close", `{"rowVersion":12}`)
 	check(qa, "")
 	check(dev, "")
-	if rows := list(dev, "done"); len(rows) != 1 || rows[0].Count != 2 || rows[0].Status != "closed" {
+	if rows := list(dev, "done"); len(rows) != 1 || rows[0].Count != 2 || rows[0].Status != "closed" || rows[0].Handler != "" {
 		t.Fatalf("one history row per original: %+v", rows)
 	}
 	if len(list(qa, "created")) != 1 || len(list(dev, "created")) != 0 || len(list(dev, "done&q=absent")) != 0 {

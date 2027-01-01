@@ -93,6 +93,80 @@ func TestInboxDelivery(t *testing.T) {
 	}
 }
 
+func TestDeskRefreshOnProductReturn(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	manager := bootAdmin(t, svc)
+	project, err := svc.CreateProject(ctx, manager, "shop", "门店")
+	if err != nil {
+		t.Fatal(err)
+	}
+	qa := Human(mustUser(t, svc, manager, "qa@example.com", "测试", "tester").ID, SourceWeb)
+	dev := Human(mustUser(t, svc, manager, "dev@example.com", "开发", "developer").ID, SourceWeb)
+	updates, stop, err := svc.WatchInbox(manager)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	before := storedb.Requirement{Code: "REQ-001", Name: "对账", ProjectID: project.ID, Handoff: "verified",
+		DeveloperID: &dev.UserID, TesterID: &qa.UserID, ProductID: &manager.UserID}
+	after := before
+	after.Handoff = "returned"
+	if err := svc.tx(ctx, nil, func(q *storedb.Queries) error {
+		return svc.notifyHandoff(ctx, q, manager, before, after, "return")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(updates) != 1 || <-updates {
+		t.Fatal("product owner's other tabs should refresh without a notification")
+	}
+}
+
+func TestDeskRefreshOnPartialRollback(t *testing.T) {
+	svc := newTestService(t)
+	ctx := t.Context()
+	manager := bootAdmin(t, svc)
+	if _, err := svc.CreateProject(ctx, manager, "shop", "门店"); err != nil {
+		t.Fatal(err)
+	}
+	qa := Human(mustUser(t, svc, manager, "qa@example.com", "测试", "tester").ID, SourceWeb)
+	bug, err := svc.ReportBug(ctx, qa, "shop", BugInput{Title: "打不开", Severity: 2, Priority: 1, Kind: "code"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fix, err := svc.ResolveBug(ctx, manager, "shop", bug.Code, BugResolution{Resolution: "fixed"}, bug.RowVersion)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var first uuid.UUID
+	updates, stop, err := svc.WatchInbox(qa)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stop()
+	for i, name := range []string{"QA", "UAT", ""} {
+		result, id := "rolled_back", first
+		if name != "" {
+			env, err := svc.CreateEnvironment(ctx, manager, "shop", EnvironmentInput{Name: name, Purpose: "test"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			id, result = env.ID, "success"
+			if i == 0 {
+				first = id
+			}
+		}
+		if _, err := svc.RecordDeployment(ctx, manager, "shop", DeploymentInput{
+			EnvironmentID: id, Result: result, Bugs: []BugChange{{Code: bug.Code, RowVersion: fix.RowVersion + i}},
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if len(updates) != 1 || <-updates != (i == 0) {
+			t.Errorf("step %d: expected one refresh and an alert only on the first release", i)
+		}
+	}
+}
+
 func TestInboxSignalKeepsArrivals(t *testing.T) {
 	svc := &Service{}
 	user := Human(uuid.New(), SourceWeb)

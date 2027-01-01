@@ -6,6 +6,7 @@ RETURNING *;
 
 -- name: MyHandoffs :many
 SELECT r.id, r.code, r.name, p.code AS project_code, p.name AS project_name, r.due_on, r.updated_at, r.row_version,
+    r.test_environment, r.handoff_note,
     CASE WHEN r.handoff <> '' THEN r.handoff
          WHEN qa.status = 'in_progress' THEN 'ready'
          ELSE 'development' END::text AS status
