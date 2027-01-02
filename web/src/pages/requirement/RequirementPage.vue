@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTabRail } from '@/lib/motion'
 import RequirementSchedule from '@/components/RequirementSchedule.vue'
 import RequirementHandoff from '@/pages/requirements/RequirementHandoff.vue'
 import QuickPhase from '@/pages/requirements/QuickPhase.vue'
@@ -885,12 +886,13 @@ async function addComment() {
         :items="[detail]"
         :people="humans"
       />
-      <div class="mb-3 flex gap-4 border-b border-line" role="tablist">
+      <div v-tab-rail="tab" class="tab-strip mb-3 flex gap-4 border-b border-line" role="tablist">
         <button
           v-for="item in tabs"
           :key="item.id"
           type="button"
           role="tab"
+          :aria-selected="tab === item.id"
           class="border-b-2 px-1 pb-2 text-sm"
           :class="
             tab === item.id

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTabRail } from '@/lib/motion'
 import {
   Bell,
   Bug,
@@ -102,7 +103,7 @@ function go(next: number, onlyUnread = unread.value, replace = false) {
         <CheckCheck :size="15" />{{ t('notifications.readAll') }}
       </button>
     </div>
-    <div class="flex gap-6 border-b border-line px-4">
+    <div v-tab-rail="unread" class="tab-strip flex gap-6 border-b border-line px-4">
       <button
         v-for="value in [false, true]"
         :key="String(value)"

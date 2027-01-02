@@ -14,10 +14,10 @@ watch(
       shown.value = next
       return
     }
-    const from = prev
+    const from = shown.value
     const start = performance.now()
     const tick = (now: number) => {
-      const ratio = Math.min(1, (now - start) / 300)
+      const ratio = Math.max(0, Math.min(1, (now - start) / 300))
       shown.value = Math.round(from + (next - from) * ratio)
       if (ratio < 1) frame = requestAnimationFrame(tick)
     }

@@ -36,6 +36,7 @@ const queue = useAttachmentQueue()
 
 const { data: projectInfo } = useQuery({
   queryKey: computed(() => ['projects', props.project]),
+  enabled: computed(() => !props.readOnly),
   queryFn: () =>
     call(api.GET('/api/projects/{project}', { params: { path: { project: props.project } } })),
 })
@@ -54,9 +55,10 @@ const {
 } = useQuery({
   queryKey: computed(() => ['attachments', props.project, props.objectType, props.objectId]),
   enabled: computed(() => props.objectId !== ''),
-  queryFn: () =>
+  queryFn: ({ signal }) =>
     call(
       api.GET('/api/projects/{project}/attachments', {
+        signal,
         params: {
           path: { project: props.project },
           query: { objectType: props.objectType, objectId: props.objectId },

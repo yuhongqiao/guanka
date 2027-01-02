@@ -1,12 +1,28 @@
 <script setup lang="ts">
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
-import { computed, defineAsyncComponent, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
-import { RefreshCw, ChevronDown } from '@lucide/vue'
+import {
+  Activity,
+  ArrowUpRight,
+  Bug,
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  ClipboardCheck,
+  FileText,
+  FolderKanban,
+  ListChecks,
+  OctagonAlert,
+  RefreshCw,
+  TestTube2,
+} from '@lucide/vue'
+import CountText from '@/components/CountText.vue'
+import { vTabRail } from '@/lib/motion'
 import type { components } from '@/api/schema'
 import SearchField from '@/components/SearchField.vue'
 import ListPager from '@/components/ListPager.vue'
@@ -40,7 +56,19 @@ const route = useRoute()
 const queryClient = useQueryClient()
 const claimError = ref<unknown>(null)
 const busy = ref('')
-const expanded = ref('')
+const selected = ref('')
+const overview = ref(false)
+const drafts = ref<Record<string, string>>({})
+const result = ref('')
+const list = ref<HTMLElement>()
+const symbols: Record<string, typeof Bug> = {
+  bug: Bug,
+  handoff: FileText,
+  task: ListChecks,
+  review: ClipboardCheck,
+  case: TestTube2,
+  blocker: OctagonAlert,
+}
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const { filters, offset, pageSize, setQuery, setOffset } = useListAddress([
   'project',
@@ -118,22 +146,53 @@ function clear() {
 function keyOf(item: WorkRow) {
   return [item.project, item.kind, item.id, item.ref].join(':')
 }
+function previewable(item: WorkRow) {
+  return (tab.value === 'todos' || history.value) && ['handoff', 'bug', 'task'].includes(item.kind)
+}
+const queue = computed(() => groups.value.flatMap((g) => g.items.filter(previewable)))
+const position = computed(() => queue.value.findIndex((row) => keyOf(row) === selected.value))
+const current = computed(() => queue.value[position.value])
+function choose(row: WorkRow | undefined) {
+  if (!row) return
+  overview.value = false
+  result.value = ''
+  selected.value = keyOf(row)
+}
+function reveal() {
+  list.value
+    ?.querySelector('.chosen:not(.queue-leave-active)')
+    ?.scrollIntoView?.({ block: 'nearest' })
+}
 watch(
-  () => route.fullPath,
-  () => {
-    expanded.value = ''
-    claimError.value = null
+  [queue, () => route.fullPath],
+  ([rows, path], [before, oldPath]) => {
+    if (!before || path !== oldPath) {
+      overview.value = false
+      result.value = ''
+      claimError.value = null
+      selected.value = rows[0] ? keyOf(rows[0]) : ''
+      if (list.value) list.value.scrollTop = 0
+      return
+    }
+    // Keep the original ticket if the next step is still mine. New assignments
+    // may have moved the next ticket, so prefer its key over the old position.
+    const remaining = new Set(rows.map(keyOf))
+    if (remaining.has(selected.value)) return
+    const index = before.findIndex((row) => keyOf(row) === selected.value)
+    const next =
+      before.slice(index + 1).find((row) => remaining.has(keyOf(row))) ??
+      rows[Math.max(0, index)] ??
+      rows.at(-1)
+    selected.value = next ? keyOf(next) : ''
   },
+  { immediate: true },
 )
-watch(groups, (list) => {
-  if (!list.some((g) => g.items.some((item) => keyOf(item) === expanded.value))) expanded.value = ''
+watch(selected, () => {
+  if (!overview.value) void nextTick(reveal)
 })
 function typeOf(item: WorkRow) {
   if (item.kind === 'agentTask' || item.kind === 'claimable') return 'task'
   return item.kind
-}
-function inline(item: WorkRow) {
-  return tab.value === 'todos' && ['handoff', 'bug', 'task'].includes(item.kind)
 }
 
 const projects = computed(() => desk.data.value?.projects ?? [])
@@ -239,8 +298,23 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
 </script>
 
 <template>
-  <WorkbenchPage :title="t('my.title')">
+  <WorkbenchPage class="personal-desk" split :title="t('my.title')">
     <template #actions>
+      <span
+        v-if="result"
+        role="status"
+        class="inline-flex items-center gap-1.5 text-sm text-success"
+        ><CheckCircle2 :size="16" />{{ result }}</span
+      >
+      <Button
+        v-if="current && desk.isSuccess.value"
+        variant="ghost"
+        data-testid="work-overview"
+        :aria-pressed="overview"
+        @click="overview = !overview"
+      >
+        <span class="flex items-center gap-2"><Activity :size="16" />{{ t('my.overview') }}</span>
+      </Button>
       <Button variant="ghost" :disabled="desk.isFetching.value" @click="desk.refetch()">
         <span class="flex items-center gap-1.5"
           ><RefreshCw class="size-3.5" />{{ t('my.reload') }}</span
@@ -248,64 +322,58 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
       </Button>
     </template>
     <template #tabs>
-      <div class="flex flex-wrap gap-x-6 border-b border-line">
-        <button
-          v-for="name in tabs"
-          :key="name"
-          type="button"
-          :aria-pressed="tab === name"
-          class="flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold hover:text-primary"
-          :class="tab === name ? 'border-primary text-primary' : 'border-transparent text-muted'"
-          @click="selectTab(name)"
-        >
-          {{ t(`my.${name}`) }}
-          <span
-            v-if="name !== 'created' && name !== 'done' && counts"
-            class="min-w-5 rounded-md px-1.5 py-0.5 text-xs tabular-nums"
-            :class="tab === name ? 'bg-primary-soft' : 'bg-white'"
-            >{{ counts[name] ?? 0 }}</span
+      <div class="flex flex-wrap items-center justify-between gap-x-3 border-b border-line">
+        <div v-tab-rail="tab" class="tab-strip flex flex-wrap gap-x-6">
+          <button
+            v-for="name in tabs"
+            :key="name"
+            type="button"
+            :aria-pressed="tab === name"
+            class="flex items-center gap-2 border-b-2 px-1 py-2.5 text-sm font-semibold hover:text-primary"
+            :class="tab === name ? 'border-primary text-primary' : 'border-transparent text-muted'"
+            @click="selectTab(name)"
           >
-        </button>
-      </div>
-    </template>
-    <div class="mb-4 space-y-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <div class="min-w-48 flex-1">
-          <SearchField
-            :model-value="filters.q"
-            maxlength="200"
-            :label="t('my.search')"
-            @search="setQuery({ q: $event || undefined })"
-          />
+            {{ t(`my.${name}`) }}
+            <span
+              v-if="name !== 'created' && name !== 'done' && counts"
+              class="min-w-5 rounded-md px-1.5 py-0.5 text-xs tabular-nums"
+              :class="tab === name ? 'bg-primary-soft' : 'bg-white'"
+              ><CountText :value="counts[name] ?? 0"
+            /></span>
+          </button>
         </div>
-        <div v-if="projects.length > 1 || filters.project" class="w-44">
-          <Select
-            :model-value="filters.project"
-            :aria-label="t('my.allProjects')"
-            @update:model-value="setQuery({ project: $event || undefined })"
-          >
-            <option value="">{{ t('my.allProjects') }}</option>
-            <option v-for="p in projects" :key="p.id" :value="p.code">{{ p.name }}</option>
-          </Select>
-        </div>
-        <label v-if="taskOnly" class="flex items-center gap-1.5 text-sm">
-          <input
-            type="checkbox"
-            :checked="sprint"
-            @change="setQuery({ sprint: sprint ? undefined : 'current' })"
-          />
-          {{ t('my.sprintOnly') }}
-        </label>
-        <button
-          v-if="filtered"
-          type="button"
-          class="px-1 text-sm text-primary hover:underline"
-          @click="clear"
+        <div
+          class="flex min-w-[min(100%,25rem)] flex-1 flex-wrap items-center justify-end gap-2 py-1.5"
         >
-          {{ t('my.clear') }}
-        </button>
+          <div class="min-w-40 max-w-64 flex-1">
+            <SearchField
+              :model-value="filters.q"
+              maxlength="200"
+              :label="t('my.search')"
+              @search="setQuery({ q: $event || undefined })"
+            />
+          </div>
+          <div v-if="projects.length > 1 || filters.project" class="w-44">
+            <Select
+              :model-value="filters.project"
+              :aria-label="t('my.allProjects')"
+              @update:model-value="setQuery({ project: $event || undefined })"
+            >
+              <option value="">{{ t('my.allProjects') }}</option>
+              <option v-for="p in projects" :key="p.id" :value="p.code">{{ p.name }}</option>
+            </Select>
+          </div>
+          <button
+            v-if="filtered"
+            type="button"
+            class="px-1 text-sm text-primary hover:underline"
+            @click="clear"
+          >
+            {{ t('my.clear') }}
+          </button>
+        </div>
       </div>
-      <div v-if="types.length" class="flex flex-wrap gap-1.5 text-xs">
+      <div v-if="types.length" class="mt-3 flex flex-wrap items-center gap-1 text-sm">
         <button type="button" class="filter-chip" :aria-pressed="!category" @click="selectType()">
           {{ t('my.all') }}
         </button>
@@ -318,52 +386,89 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
           @click="selectType(name)"
         >
           {{ tab === 'todos' ? t(`my.${name}`) : t(`my.type.${buckets[name]}`) }}
-          <span v-if="tab === 'todos' && counts" class="ml-1 tabular-nums">{{
-            counts[name] ?? 0
-          }}</span>
+          <CountText
+            v-if="tab === 'todos' && counts"
+            class="ml-1 text-xs"
+            :value="counts[name] ?? 0"
+          />
         </button>
+        <label v-if="taskOnly" class="ml-auto flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            :checked="sprint"
+            @change="setQuery({ sprint: sprint ? undefined : 'current' })"
+          />
+          {{ t('my.sprintOnly') }}
+        </label>
       </div>
-    </div>
-    <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
-      <Alert v-if="claimError" class="mb-3">{{ plainError(translate, claimError) }}</Alert>
-      <EmptyState v-if="groups.length === 0">
-        <p>{{ t(empty) }}</p>
-        <RouterLink
-          v-if="projects.length === 0 && canCreate"
-          class="go-person"
-          to="/projects?create=1"
-          >{{ t('projects.create') }}</RouterLink
-        >
-      </EmptyState>
-      <section v-for="group in groups" :key="group.project" class="mb-5">
-        <h2 class="mb-2 text-base font-semibold text-ink">{{ group.projectName }}</h2>
-        <ul class="divide-y divide-line rounded-lg border border-line bg-white">
-          <li
-            v-for="item in group.items"
-            :key="keyOf(item)"
-            class="text-sm"
-            :data-work-code="item.code"
+    </template>
+    <div ref="list" class="desk-list">
+      <AsyncState :pending="desk.isPending.value" :error="desk.error.value" @retry="desk.refetch()">
+        <Alert v-if="claimError" class="mb-3">{{ plainError(translate, claimError) }}</Alert>
+        <EmptyState v-if="groups.length === 0">
+          <p>{{ t(empty) }}</p>
+          <RouterLink
+            v-if="projects.length === 0 && canCreate"
+            class="go-person"
+            to="/projects?create=1"
+            >{{ t('projects.create') }}</RouterLink
           >
-            <div
-              class="flex items-center gap-3 rounded-lg p-3 hover:bg-canvas"
-              :class="expanded === keyOf(item) ? 'bg-primary-soft' : ''"
+        </EmptyState>
+        <section v-for="group in groups" :key="group.project" class="desk-group">
+          <h2
+            class="flex min-h-[46px] items-center gap-2 border-b border-line px-4 py-2 text-base font-semibold text-ink"
+          >
+            <FolderKanban :size="17" class="shrink-0 text-muted" />
+            <RouterLink
+              class="quiet-link wrap-anywhere hover:text-primary"
+              :to="'/projects/' + group.project"
+              >{{ group.projectName }}</RouterLink
             >
+          </h2>
+          <TransitionGroup tag="ul" name="queue" class="relative">
+            <li
+              v-for="item in group.items"
+              :key="keyOf(item)"
+              class="desk-row text-sm"
+              :class="{ chosen: !overview && selected === keyOf(item) }"
+              :data-work-code="item.code"
+            >
+              <component
+                :is="symbols[typeOf(item)]"
+                :size="16"
+                :stroke-width="1.5"
+                class="mt-0.5 shrink-0 self-start"
+                :class="
+                  item.kind === 'bug'
+                    ? 'text-danger'
+                    : item.kind === 'handoff'
+                      ? 'text-primary'
+                      : 'text-muted'
+                "
+                aria-hidden="true"
+              />
               <div class="min-w-0 flex-1">
-                <div class="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-                  <span
-                    class="font-medium"
-                    :class="
-                      item.kind === 'bug'
-                        ? 'text-danger'
-                        : item.kind === 'handoff'
-                          ? 'text-primary'
-                          : ''
-                    "
-                    >{{ t(`my.type.${typeOf(item)}`) }}</span
-                  >
+                <button
+                  v-if="previewable(item)"
+                  type="button"
+                  class="desk-title text-left font-medium"
+                  :aria-pressed="!overview && selected === keyOf(item)"
+                  :aria-controls="overview ? undefined : 'work-detail'"
+                  @click="choose(item)"
+                >
+                  {{ item.title }}
+                </button>
+                <RouterLink
+                  v-else
+                  class="quiet-link font-medium hover:text-primary hover:underline"
+                  :to="href(item)"
+                  >{{ item.kind === 'review' ? reviewLine(item) : item.title }}</RouterLink
+                >
+                <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+                  <span>{{ t(`my.type.${typeOf(item)}`) }}</span>
                   <RouterLink
                     v-if="item.code && item.kind !== 'review'"
-                    class="hover:underline"
+                    class="quiet-link relative tabular-nums hover:text-primary hover:underline"
                     :to="href(item)"
                     >{{ item.taskRef || item.code }}</RouterLink
                   >
@@ -407,13 +512,8 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
                     t('my.environment', { name: item.environment })
                   }}</span>
                 </div>
-                <RouterLink
-                  class="quiet-link font-medium text-ink [overflow-wrap:anywhere] hover:text-primary hover:underline"
-                  :to="href(item)"
-                  >{{ item.kind === 'review' ? reviewLine(item) : item.title }}</RouterLink
-                >
                 <p
-                  v-if="item.handoffNote && expanded !== keyOf(item)"
+                  v-if="item.handoffNote"
                   class="mt-1 line-clamp-2 text-xs leading-5 [overflow-wrap:anywhere]"
                   :class="item.status === 'returned' ? 'text-danger' : 'text-muted'"
                   :title="item.handoffNote"
@@ -436,96 +536,305 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
                 @click="claim(item)"
                 >{{ t('my.claim') }}</Button
               >
-              <button
-                v-else-if="inline(item)"
-                type="button"
-                :aria-expanded="expanded === keyOf(item)"
-                class="inline-flex shrink-0 items-center gap-1 rounded-md bg-primary-soft px-2.5 py-1.5 text-sm font-medium text-primary hover:underline"
-                @click="expanded = expanded === keyOf(item) ? '' : keyOf(item)"
-              >
-                {{ t(expanded === keyOf(item) ? 'my.collapse' : 'my.process')
-                }}<ChevronDown
-                  class="size-3.5"
-                  :class="expanded === keyOf(item) ? 'rotate-180' : ''"
-                />
-              </button>
+              <ChevronRight
+                v-else-if="previewable(item)"
+                :size="16"
+                class="row-arrow shrink-0"
+                aria-hidden="true"
+              />
               <RouterLink
                 v-else
                 :to="href(item)"
                 class="shrink-0 px-2 text-sm font-medium text-primary hover:underline"
                 >{{ t('my.view') }}</RouterLink
               >
-            </div>
-            <WorkPanel
-              v-if="inline(item) && expanded === keyOf(item)"
-              :item="item"
-              @saved="expanded = ''"
-              @refresh="desk.refetch()"
-            />
-          </li>
-        </ul>
-      </section>
-      <ListPager
-        :offset="offset"
-        :total="desk.data.value?.total"
-        :page-size="pageSize"
-        @update:offset="setOffset"
-      />
-    </AsyncState>
+            </li>
+          </TransitionGroup>
+        </section>
+        <ListPager
+          :offset="offset"
+          :total="desk.data.value?.total"
+          :page-size="pageSize"
+          @update:offset="setOffset"
+        />
+      </AsyncState>
+    </div>
     <template #aside>
-      <section>
-        <h2 class="mb-2 text-base font-semibold text-ink">{{ t('my.myProjects') }}</h2>
-        <p v-if="projects.length === 0" class="text-sm text-muted">{{ t('my.noProjects') }}</p>
-        <ul v-else class="space-y-2">
-          <li v-for="item in projects" :key="item.id">
-            <RouterLink
-              class="block rounded-lg border border-line bg-white p-3 text-sm"
-              :to="`/projects/${item.code}`"
+      <div
+        v-if="current && !overview && desk.isSuccess.value"
+        id="work-detail"
+        class="desk-inspector"
+      >
+        <div
+          class="flex min-h-[46px] items-center gap-2 border-b border-line px-4 py-2 text-sm text-muted"
+        >
+          <span class="min-w-0 truncate"
+            >{{ current.projectName }} · {{ current.taskRef || current.code }}</span
+          >
+          <span class="ml-auto shrink-0 text-xs tabular-nums"
+            >{{ position + 1 }} / {{ queue.length }}</span
+          >
+          <button
+            type="button"
+            class="icon-button"
+            :disabled="position === 0"
+            :aria-label="t('my.previous')"
+            :title="t('my.previous')"
+            @click="choose(queue[position - 1])"
+          >
+            <ChevronLeft />
+          </button>
+          <button
+            type="button"
+            class="icon-button"
+            :disabled="position === queue.length - 1"
+            :aria-label="t('my.next')"
+            :title="t('my.next')"
+            @click="choose(queue[position + 1])"
+          >
+            <ChevronRight />
+          </button>
+        </div>
+        <section :key="tab + keyOf(current)" class="desk-content">
+          <div class="mb-3 flex items-center gap-3 text-xs">
+            <span
+              class="work-status rounded-md px-2 py-1 font-medium"
+              :data-status="current.status"
+              >{{ statusText(current) }}</span
             >
-              <span
-                class="block font-medium text-ink lg:line-clamp-2 lg:wrap-anywhere"
-                :title="item.name"
-                >{{ item.name }}</span
-              >
-              <span class="mt-1 flex items-center gap-2 text-muted">
-                <span
-                  v-if="healthDot(item.health)"
-                  class="inline-block h-2.5 w-2.5 rounded-full"
-                  :class="healthDot(item.health)"
-                  :title="reasonText(item.healthReasons)"
-                />
-                {{ healthText(item.health) }}
-                ·
-                {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
-                · {{ t('my.todos') }} {{ item.myTodoCount ?? 0 }}
-              </span>
-            </RouterLink>
-          </li>
-        </ul>
-      </section>
-      <section>
-        <h2 class="mb-2 text-base font-semibold text-ink">{{ t('my.activity') }}</h2>
-        <p v-if="activity.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
-        <ul v-else class="space-y-2 text-sm">
-          <li v-for="row in activity" :key="row.id">
-            <span>
-              <ActorName :name="row.actorName" :kind="row.actorKind" :owner="row.ownerName" />
-              {{ phrase(row.action, row.label, row.note) }}
-            </span>
-            <span class="ml-2 text-muted">{{
-              showWhen(row.createdAt, new Date(), t('time.yesterday'))
+            <span v-if="current.environment" class="text-muted">{{
+              t('my.environment', { name: current.environment })
             }}</span>
-          </li>
-        </ul>
-      </section>
+            <RouterLink
+              class="ml-auto inline-flex shrink-0 items-center gap-1 hover:underline"
+              :to="href(current)"
+              >{{ t('my.original') }}<ArrowUpRight :size="14"
+            /></RouterLink>
+          </div>
+          <h2 class="mb-4 text-base font-semibold text-ink" aria-live="polite">
+            <RouterLink class="quiet-link hover:text-primary" :to="href(current)">{{
+              current.title
+            }}</RouterLink>
+          </h2>
+          <WorkPanel
+            v-model:evidence="drafts[current.id]"
+            :item="current"
+            :read-only="history"
+            @completed="delete drafts[$event]"
+            @returned="result = $event"
+            @refresh="desk.refetch()"
+          />
+        </section>
+      </div>
+      <div v-else-if="desk.isSuccess.value" class="space-y-5 p-5 [overflow-wrap:anywhere]">
+        <section>
+          <h2 class="mb-2 text-base font-semibold text-ink">{{ t('my.myProjects') }}</h2>
+          <p v-if="projects.length === 0" class="text-sm text-muted">{{ t('my.noProjects') }}</p>
+          <ul v-else class="space-y-2">
+            <li v-for="item in projects" :key="item.id">
+              <RouterLink
+                class="block rounded-lg border border-line bg-white p-3 text-sm hover:border-primary"
+                :to="`/projects/${item.code}`"
+              >
+                <span
+                  class="block font-medium text-ink lg:line-clamp-2 lg:wrap-anywhere"
+                  :title="item.name"
+                  >{{ item.name }}</span
+                >
+                <span class="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
+                  <span
+                    v-if="healthDot(item.health)"
+                    class="inline-block h-2.5 w-2.5 rounded-full"
+                    :class="healthDot(item.health)"
+                    :title="reasonText(item.healthReasons)"
+                  />
+                  {{ healthText(item.health) }}
+                  <span v-if="item.currentVersion">· {{ item.currentVersion }}</span>
+                  ·
+                  {{ item.currentPhase ? t(`phase.${item.currentPhase}`) : t('states.none') }}
+                  <span class="ml-auto whitespace-nowrap tabular-nums"
+                    >{{ t('my.todos') }} {{ item.myTodoCount ?? 0 }}</span
+                  >
+                </span>
+              </RouterLink>
+            </li>
+          </ul>
+        </section>
+        <section>
+          <h2 class="mb-2 text-base font-semibold text-ink">{{ t('my.activity') }}</h2>
+          <p v-if="activity.length === 0" class="text-sm text-muted">{{ t('states.none') }}</p>
+          <ul v-else class="divide-y divide-line text-sm">
+            <li
+              v-for="row in activity"
+              :key="row.id"
+              class="flex items-baseline justify-between gap-3 py-2"
+            >
+              <span>
+                <ActorName :name="row.actorName" :kind="row.actorKind" :owner="row.ownerName" />
+                {{ phrase(row.action, row.label, row.note) }}
+              </span>
+              <time class="shrink-0 text-xs tabular-nums text-muted" :datetime="row.createdAt">{{
+                showWhen(row.createdAt, new Date(), t('time.yesterday'))
+              }}</time>
+            </li>
+          </ul>
+        </section>
+      </div>
     </template>
   </WorkbenchPage>
 </template>
 
 <style scoped>
+.personal-desk :deep(.desk-grid) {
+  min-height: 0;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: white;
+  overflow: clip;
+}
+@media (min-width: 1024px) {
+  .personal-desk {
+    display: flex;
+    flex-direction: column;
+    height: max(560px, calc(100dvh - 104px));
+  }
+  .personal-desk :deep(.desk-grid) {
+    flex: 1;
+    grid-template-columns: minmax(0, 1.3fr) minmax(24rem, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .personal-desk :deep(.desk-grid > aside) {
+    overflow: auto;
+    border-left: 1px solid var(--color-line);
+    background: #fbfcfe;
+  }
+  .desk-list,
+  .desk-inspector {
+    height: 100%;
+  }
+  .desk-list,
+  .desk-content {
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+  .desk-list {
+    scroll-padding-bottom: 64px;
+  }
+}
+.desk-inspector {
+  display: flex;
+  flex-direction: column;
+}
+.desk-list :deep(.empty-next) {
+  min-height: 80%;
+  place-content: center;
+  justify-items: center;
+  border: 0;
+}
+.desk-list :deep(.empty-copy) {
+  justify-items: center;
+}
+.desk-inspector .icon-button {
+  width: 28px;
+  height: 28px;
+  justify-content: center;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+.desk-inspector .icon-button:disabled {
+  color: var(--color-faint);
+  background: none;
+}
+.desk-content {
+  padding: 18px 20px;
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .desk-content {
+    animation: show-ticket var(--duration-pop) var(--ease-enter);
+  }
+}
+@keyframes show-ticket {
+  from {
+    opacity: 0.4;
+    transform: translateX(-8px);
+  }
+}
+.desk-group + .desk-group {
+  border-top: 1px solid var(--color-line);
+}
+.desk-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--color-line);
+  overflow-wrap: anywhere;
+  transition: background-color var(--duration-micro) var(--ease-enter);
+}
+.desk-row:has(.desk-title) {
+  cursor: pointer;
+}
+.desk-row:has(.desk-title:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.desk-row:hover {
+  background: var(--color-canvas);
+}
+.desk-row.chosen {
+  background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 var(--color-primary);
+}
+.desk-title {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.desk-title::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.row-arrow {
+  color: var(--color-faint);
+  transition: color var(--duration-micro) var(--ease-enter);
+}
+.chosen .row-arrow,
+.desk-title:hover {
+  color: var(--color-primary);
+}
+.queue-move {
+  transition: transform var(--duration-row) var(--ease-enter);
+}
+.queue-leave-active {
+  position: absolute;
+  width: 100%;
+  pointer-events: none;
+  transition: opacity var(--duration-page) var(--ease-leave);
+}
+.queue-leave-to {
+  opacity: 0;
+}
 .work-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
   background: var(--color-canvas);
   color: var(--color-muted);
+}
+.work-status::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.work-status:is([data-status='passed'], [data-status='closed'], [data-status='accepted']) {
+  color: #08795d;
+  background: #e8f7f1;
 }
 .work-status:is(
   [data-status='verify'],
@@ -543,20 +852,22 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
   background: color-mix(in srgb, var(--color-danger) 7%, white);
 }
 .work-status:is([data-status='release'], [data-status='ready'], [data-status='confirm']) {
-  color: var(--color-warning);
+  color: #975508;
   background: color-mix(in srgb, var(--color-warning) 8%, white);
 }
 .filter-chip {
-  border: 1px solid var(--color-line);
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: white;
+  border: 1px solid transparent;
+  padding: 4px 8px;
+  border-radius: var(--radius-control);
   color: var(--color-muted);
 }
-.filter-chip:hover,
+.filter-chip:hover {
+  background: white;
+}
 .filter-chip[aria-pressed='true'] {
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--color-primary-hover);
+  font-weight: 500;
+  border-color: color-mix(in srgb, var(--color-primary) 25%, white);
   background: var(--color-primary-soft);
 }
 </style>

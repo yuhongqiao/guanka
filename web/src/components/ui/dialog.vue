@@ -7,7 +7,7 @@ import { focusOpenOverlay, useOverlayFocus, useReducedMotion } from '@/lib/motio
 import { onOverlayMaskPointerDown, useOverlayLayer } from '@/lib/overlay-stack'
 
 const props = defineProps<{ open: boolean; title: string }>()
-const emit = defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: []; closed: [] }>()
 const reduced = useReducedMotion()
 const { t } = useI18n()
 const open = toRef(props, 'open')
@@ -37,7 +37,7 @@ function onOpenAutoFocus(event: Event) {
 
 <template>
   <DialogRoot :open="open" @update:open="onOpen">
-    <Transition :name="reduced ? 'fade' : 'mask'">
+    <Transition appear :name="reduced ? 'fade' : 'mask'">
       <DialogOverlay
         v-if="open"
         class="overlay-mask"
@@ -46,7 +46,7 @@ function onOpenAutoFocus(event: Event) {
         @pointerdown="onMask"
       />
     </Transition>
-    <Transition :name="reduced ? 'fade' : 'dialog'">
+    <Transition appear :name="reduced ? 'fade' : 'dialog'" @after-leave="emit('closed')">
       <DialogContent
         v-if="open"
         class="dialog-panel"

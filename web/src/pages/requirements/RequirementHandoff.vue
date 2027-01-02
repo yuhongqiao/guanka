@@ -23,7 +23,7 @@ const props = defineProps<{
   detail?: boolean
   expanded?: boolean
 }>()
-const emit = defineEmits<{ saved: [] }>()
+const emit = defineEmits<{ saved: []; returned: [name: string] }>()
 const { t } = useI18n()
 const client = useQueryClient()
 const current = computed(() => (props.batch ? undefined : props.items[0]))
@@ -133,6 +133,11 @@ async function save() {
         },
       }),
     )
+    if (action.value === 'return') {
+      const id = destination.value ? team.value.developerId : snapshot.value[0]?.developerId
+      const member = props.people.find((m) => id && m.userId === id)
+      if (member) emit('returned', member.name)
+    }
     action.value = undefined
     succeeded(t('requirements.handoffDone', { count: items.length }))
     emit('saved')

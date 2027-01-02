@@ -1,6 +1,49 @@
-import { nextTick, onMounted, onUnmounted, ref, watch, type WatchSource } from 'vue'
+import {
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+  type ObjectDirective,
+  type WatchSource,
+} from 'vue'
 
 export const SKELETON_DELAY = 300
+
+// The rail follows the real tab, including translated labels and changing counts.
+const rails = new WeakMap<HTMLElement, ResizeObserver>()
+function positionRail(bar: HTMLElement) {
+  const tab = bar.querySelector<HTMLElement>(
+    ':scope > button:is([aria-pressed="true"], [aria-selected="true"], [data-state="active"])',
+  )
+  if (!tab || !tab.offsetWidth) {
+    bar.removeAttribute('data-rail')
+    return
+  }
+  const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = tab
+  bar.style.setProperty('--tab-x', offsetLeft + 'px')
+  bar.style.setProperty('--tab-y', offsetTop + 'px')
+  bar.style.setProperty('--tab-width', offsetWidth + 'px')
+  bar.style.setProperty('--tab-height', offsetHeight + 'px')
+  bar.setAttribute('data-rail', '')
+}
+
+export const vTabRail: ObjectDirective<HTMLElement, string | boolean> = {
+  mounted(bar) {
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(() => positionRail(bar))
+    rails.set(bar, observer)
+    observer.observe(bar)
+    for (const child of bar.children) observer.observe(child)
+  },
+  updated(bar, { value, oldValue }) {
+    if (value !== oldValue && rails.has(bar)) positionRail(bar)
+  },
+  unmounted(bar) {
+    rails.get(bar)?.disconnect()
+    rails.delete(bar)
+  },
+}
 
 export function prefersReducedMotion() {
   return (

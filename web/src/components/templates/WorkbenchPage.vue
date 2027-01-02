@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ title: string }>()
+defineProps<{ title: string; split?: boolean }>()
 </script>
 
 <template>
@@ -22,7 +22,14 @@ defineProps<{ title: string }>()
     <div v-if="$slots.metrics" class="work-metrics mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
       <slot name="metrics" />
     </div>
-    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(18rem,28%,24rem)]">
+    <div
+      class="grid"
+      :class="
+        split
+          ? 'desk-grid'
+          : 'items-start gap-6 lg:grid-cols-[minmax(0,1fr)_clamp(18rem,28%,24rem)]'
+      "
+    >
       <div class="min-w-0">
         <slot />
       </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTabRail } from '@/lib/motion'
 defineProps<{
   title: string
   total?: number
@@ -19,7 +20,12 @@ defineEmits<{ 'update:view': [string] }>()
         <slot name="actions" />
       </div>
     </header>
-    <div v-if="views?.length" class="list-tabs flex overflow-x-auto" role="tablist">
+    <div
+      v-if="views?.length"
+      v-tab-rail="view ?? ''"
+      class="list-tabs tab-strip flex overflow-x-auto"
+      role="tablist"
+    >
       <button
         v-for="item in views"
         :key="item.id"

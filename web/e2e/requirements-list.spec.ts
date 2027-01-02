@@ -430,6 +430,8 @@ test('fast iteration schedules a backlog row, enters development and hands off t
   await expect(row).toContainText('已退回开发')
   await page.goto('/my?kind=handoffs')
   await page.getByRole('link', { name: '退款优化', exact: true }).click()
+  // Both the workbench inspector and the full record have handoff controls.
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('退款优化')
   await expect(page.getByText('部分退款金额有误')).toBeVisible()
   await page.getByTestId('handoff-submit').click()
   const again = dialog(page, '重新提测')

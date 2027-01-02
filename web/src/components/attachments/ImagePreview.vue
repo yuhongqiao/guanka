@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Button from '@/components/ui/button.vue'
 import Dialog from '@/components/ui/dialog.vue'
+import { prefersReducedMotion } from '@/lib/motion'
 
 const props = defineProps<{
   preview: string
@@ -11,8 +12,27 @@ const props = defineProps<{
   href?: string
   gallery?: { src: string; name: string }[]
 }>()
-defineEmits<{ close: [] }>()
+const emit = defineEmits<{ close: [] }>()
 const { t } = useI18n()
+const open = ref(true)
+// Capture the opener before the dialog receives focus. Never zoom to an unrelated image.
+const thumb = document.activeElement?.matches('button, a')
+  ? document.activeElement.querySelector('img')
+  : null
+const rect = thumb?.getBoundingClientRect()
+const origin =
+  rect?.width && rect.height
+    ? {
+        '--preview-x': rect.x + rect.width / 2 - window.innerWidth / 2 + 'px',
+        '--preview-y': rect.y + rect.height / 2 - window.innerHeight / 2 + 'px',
+        '--preview-scale': Math.min(0.8, rect.width / Math.min(1080, window.innerWidth)),
+      }
+    : undefined
+function close() {
+  if (!open.value) return
+  if (prefersReducedMotion() || !origin || !thumb?.isConnected) emit('close')
+  else open.value = false
+}
 const original = ref(false)
 const selected = ref('')
 const images = computed(() => props.gallery ?? [])
@@ -34,10 +54,12 @@ function step(direction: number) {
   <Teleport to="body">
     <div
       class="image-preview"
+      :class="{ 'from-thumb': origin }"
+      :style="origin"
       @keydown.left.exact.prevent="step(-1)"
       @keydown.right.exact.prevent="step(1)"
     >
-      <Dialog open :title="t('attachments.preview')" @close="$emit('close')">
+      <Dialog :open="open" :title="t('attachments.preview')" @close="close" @closed="emit('close')">
         <div
           :key="current?.src ?? preview"
           class="max-h-[68dvh] overflow-auto rounded-md bg-canvas"
@@ -103,5 +125,25 @@ function step(direction: number) {
 <style scoped>
 .image-preview :deep(.dialog-panel) {
   width: 1080px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .from-thumb :deep(.dialog-enter-active) {
+    animation: preview-zoom var(--duration-drawer) var(--ease-enter);
+  }
+  .from-thumb :deep(.dialog-leave-active) {
+    animation: preview-zoom var(--duration-pop) var(--ease-leave) reverse;
+    transition: none;
+    pointer-events: none;
+  }
+  @keyframes preview-zoom {
+    from {
+      opacity: 0;
+      transform: translate(var(--preview-x), var(--preview-y)) scale(var(--preview-scale));
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
 }
 </style>

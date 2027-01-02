@@ -56,6 +56,7 @@ onBeforeUnmount(clearTimer)
 
 <template>
   <Input
+    class="search-field"
     :model-value="draft"
     type="search"
     :name="name"

@@ -124,6 +124,7 @@ describe('workbench', () => {
     expect(wrapper.text()).toContain('待我验收')
     expect(wrapper.text()).toContain('对账')
     expect(wrapper.text()).toContain('门店')
+    await wrapper.get('[data-testid="work-overview"]').trigger('click')
     const headings = wrapper.findAll('h2')
     expect(headings.map((heading) => heading.text())).toEqual(
       expect.arrayContaining(['门店', '我的项目', '我的最近动态']),
@@ -133,6 +134,7 @@ describe('workbench', () => {
       expect(heading.classes()).toContain('font-semibold')
     }
     expect(wrapper.text()).toContain('进行中')
+    expect(wrapper.text()).toContain('v1.0')
     expect(wrapper.text()).toContain('把项目改成 已暂停')
     expect(wrapper.html()).toContain('在等外部依赖（未逾期）')
     const link = wrapper.find('a[href="/projects/shop/tasks/00000000-0000-0000-0000-000000000101"]')
@@ -164,6 +166,7 @@ describe('workbench', () => {
     const wrapper = await mountApp('/my')
     try {
       await vi.waitFor(() => expect(wrapper.text()).toContain('接好收银台'))
+      await wrapper.get('[data-testid="work-overview"]').trigger('click')
       expect(wrapper.html()).toContain('Waiting on an external dependency (not overdue)')
     } finally {
       wrapper.unmount()
@@ -338,7 +341,7 @@ describe('workbench', () => {
     }
   })
 
-  it('loads a single ticket on demand, keeps a stale action out of the queue and groups past rounds', async () => {
+  it('loads only the current ticket, guards stale actions and keeps past rounds read-only', async () => {
     const issue = {
       ...later,
       kind: 'bug',
@@ -371,10 +374,15 @@ describe('workbench', () => {
     const wrapper = await mountApp('/my')
     await vi.waitFor(() => expect(wrapper.text()).toContain('待验证'))
     expect(wrapper.text()).toContain('接好收银台')
-    expect(fetches).toBe(0)
-    await wrapper.get('[data-work-code="BUG-7"] button').trigger('click')
     await vi.waitFor(() => expect(wrapper.text()).toContain('原单已更新'))
     expect(fetches).toBe(1)
+    expect(
+      vi
+        .mocked(fetch)
+        .mock.calls.some(([input]) =>
+          String(input instanceof Request ? input.url : input).includes('/tasks/'),
+        ),
+    ).toBe(false)
     expect(wrapper.find('[data-testid="work-panel"]').text()).not.toContain('关闭')
     await wrapper
       .findAll('button')
@@ -383,7 +391,79 @@ describe('workbench', () => {
     await vi.waitFor(() => expect(wrapper.text()).toContain('处理 2 次'))
     expect(wrapper.text()).toContain('已重新激活')
     expect(wrapper.findAll('[data-work-code="BUG-7"]')).toHaveLength(1)
-    expect(wrapper.find('[data-testid="work-panel"]').exists()).toBe(false)
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="work-panel"]').text()).toContain('重现步骤'),
+    )
+    expect(wrapper.get('[data-testid="work-panel"]').find('button').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  it('keeps the active ticket on refresh, isolates drafts and selects the next remaining ticket only after success', async () => {
+    const last = { ...task, id: 'last', code: 'T3', title: '退款' }
+    let items = [task, later, last]
+    let fail = true
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') return json(desk(items))
+      if (url.pathname.endsWith('/complete')) {
+        if (fail) return json({ error: { code: 'CONFLICT' } }, 409)
+        // Another assignment arrived before the active row while we were saving.
+        items = [{ ...task, id: 'new', code: 'T4' }, task, last]
+        return new Response(null, { status: 204 })
+      }
+      const row = items.find((i) => url.pathname.endsWith('/tasks/' + i.id))
+      if (row) return json({ ...row, allowedActions: ['complete'], doneWhen: '核对' + row.code })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    const panel = () => wrapper.get('[data-testid="work-panel"]')
+    const choose = (code: string) =>
+      wrapper.get('[data-work-code="' + code + '"] button').trigger('click')
+    await vi.waitFor(() => expect(panel().text()).toContain('核对T1'))
+    await choose('T2')
+    await vi.waitFor(() => expect(panel().text()).toContain('核对T2'))
+    await panel().get('textarea').setValue('第二笔已核对')
+    await choose('T1')
+    await vi.waitFor(() => expect(panel().text()).toContain('核对T1'))
+    expect(panel().get('textarea').element.value).toBe('')
+    await wrapper.get('[aria-label="下一条"]').trigger('click')
+    await vi.waitFor(() => expect(panel().get('textarea').element.value).toBe('第二笔已核对'))
+    await panel().get('form').trigger('submit')
+    await vi.waitFor(() => expect(panel().find('[role="alert"]').exists()).toBe(true))
+    expect(panel().text()).toContain('核对T2')
+    fail = false
+    await panel().get('form').trigger('submit')
+    await vi.waitFor(() => expect(panel().text()).toContain('核对T3'))
+    expect(panel().get('textarea').element.value).toBe('')
+    expect(wrapper.findAll('[data-work-code]')).toHaveLength(3)
+    expect(wrapper.get('[aria-label="下一条"]').attributes('disabled')).toBeDefined()
+    wrapper.unmount()
+  })
+
+  it('hides cached actions on a failed queue refresh and restores the draft on retry', async () => {
+    let offline = false
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/my') return offline ? json({}, 503) : json(desk([task]))
+      if (url.pathname.endsWith('/tasks/' + task.id))
+        return json({ ...task, allowedActions: ['complete'] })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() => expect(wrapper.find('#work-detail textarea').exists()).toBe(true))
+    await wrapper.get('textarea').setValue('核对中')
+    offline = true
+    const refresh = () =>
+      wrapper
+        .findAll('button')
+        .find((b) => b.text() === '刷新')!
+        .trigger('click')
+    await refresh()
+    await vi.waitFor(() => expect(wrapper.find('[role="alert"]').exists()).toBe(true))
+    expect(wrapper.find('#work-detail').exists()).toBe(false)
+    offline = false
+    await refresh()
+    await vi.waitFor(() => expect(wrapper.get('textarea').element.value).toBe('核对中'))
     wrapper.unmount()
   })
 

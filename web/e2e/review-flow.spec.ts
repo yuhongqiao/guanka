@@ -77,6 +77,7 @@ test('reports and reviews screenshots from the filtered PC requirements list', a
   await thumbs.nth(1).click()
   const viewer = page.locator('.image-preview')
   await expect(viewer).toContainText('2 / 4')
+  await expect(viewer).toHaveClass(/from-thumb/)
   await viewer.getByRole('button', { name: '原始尺寸' }).click()
   await page.keyboard.press('ArrowRight')
   await expect(viewer).toContainText('3 / 4')

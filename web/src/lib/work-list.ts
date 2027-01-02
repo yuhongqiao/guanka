@@ -102,10 +102,12 @@ export function useProjectLists(
   project: Ref<string>,
   membersEnabled: Ref<boolean> = ref(true),
   versionsEnabled = membersEnabled,
+  projectEnabled = true,
 ) {
   const path = computed(() => ({ project: project.value }))
   const { data: projectInfo } = useQuery({
     queryKey: computed(() => ['projects', project.value, 'project']),
+    enabled: projectEnabled,
     queryFn: () => call(api.GET('/api/projects/{project}', { params: { path: path.value } })),
   })
   const { data: versions, isPending: versionsPending } = useQuery({

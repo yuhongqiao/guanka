@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { vTabRail } from '@/lib/motion'
 import { useQuery } from '@tanstack/vue-query'
 import { computed, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -335,7 +336,11 @@ function compareQuery(item: Doc) {
         </Button>
       </template>
       <template #tabs>
-        <div class="flex flex-wrap gap-4 border-b border-line" role="tablist">
+        <div
+          v-tab-rail="tab"
+          class="tab-strip flex flex-wrap gap-4 border-b border-line"
+          role="tablist"
+        >
           <button
             v-for="item in tabs"
             :key="item"

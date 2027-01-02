@@ -39,9 +39,9 @@ async function fit(page: Page, path: string, locale: 'en' | 'zh-CN') {
   await page.goto(path)
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', locale)
-  // The kind filter's options are in the page text before the rows arrive.
-  // Wait out the request, then the real loading label (it ends with an ellipsis).
-  await page.waitForLoadState('networkidle')
+  // The inbox keeps a connection open. AsyncState is busy even before its skeleton appears.
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0)
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0)
   await expect(page.getByText('加载中…', { exact: true })).toHaveCount(0)
   await expect(page.getByText('Loading…', { exact: true })).toHaveCount(0)
   const report = await page.evaluate((currentPath: string) => {

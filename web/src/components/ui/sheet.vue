@@ -38,7 +38,7 @@ function onOpenAutoFocus(event: Event) {
 
 <template>
   <DialogRoot :open="open" @update:open="onOpen">
-    <Transition :name="reduced ? 'fade' : 'mask'">
+    <Transition appear :name="reduced ? 'fade' : 'mask'">
       <DialogOverlay
         v-if="open"
         class="overlay-mask"
@@ -48,7 +48,7 @@ function onOpenAutoFocus(event: Event) {
         @pointerdown="onMask"
       />
     </Transition>
-    <Transition :name="reduced ? 'fade' : editor ? 'dialog' : 'sheet'">
+    <Transition appear :name="reduced ? 'fade' : editor ? 'dialog' : 'sheet'">
       <DialogContent
         v-if="open"
         class="sheet-panel"
