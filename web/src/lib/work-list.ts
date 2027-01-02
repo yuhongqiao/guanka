@@ -5,6 +5,23 @@ import { api, call } from '@/api/client'
 import { activeSort, ariaSort, listOffset, listPageSize, nextSort } from '@/lib/list-query'
 import { canWork, projectWritable } from '@/lib/phases'
 
+// Keep the original queue and page when opening a ticket from the workbench.
+export function useWorkbenchReturn() {
+  const route = useRoute()
+  const router = useRouter()
+  return computed(() => {
+    const project = route.params.project
+    const back = router.options.history.state.back
+    if (typeof project !== 'string' || typeof back !== 'string') return
+    if (back !== '/my' && !back.startsWith('/my?')) return
+    const { query } = router.resolve(back)
+    if (query.project === project) return back
+    if (query.project && query.scope !== 'all') return
+    const scope = back === '/my' ? undefined : 'all'
+    return router.resolve({ name: 'my', query: { ...query, project, scope } }).fullPath
+  })
+}
+
 // Keep the detail URL shareable; only restore this project's own list.
 export function useListReturn(list: 'requirements' | 'bugs') {
   const route = useRoute()

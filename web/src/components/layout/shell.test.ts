@@ -11,6 +11,55 @@ afterEach(() => {
 })
 
 describe('shell', () => {
+  it('keeps the project tools when opening the workbench instead of a separate tasks menu', async () => {
+    const items = [project, { ...project, id: '2', code: 'cafe', name: '咖啡店' }]
+    const requests: (string | null)[] = []
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items })
+      if (url.pathname === '/api/projects/shop') return json({ ...project, status: 'active' })
+      if (url.pathname === '/api/my') {
+        requests.push(url.searchParams.get('project'))
+        return json({ projects: items, groups: [], activity: [] })
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/projects/shop/bugs?priority=3')
+    const home = () => wrapper.get('.side-nav a[aria-label="工作台"]')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="project-switch"]').text()).toBe(project.name),
+    )
+    expect(wrapper.find('.side-nav a[href="/projects/shop/tasks"]').exists()).toBe(false)
+    expect(home().attributes('href')).toBe('/my?project=shop')
+    expect(wrapper.get('a.brand').attributes('href')).toBe('/my?project=shop')
+    await home().trigger('click')
+    await vi.waitFor(() => expect(requests).toEqual(['shop']))
+    expect(home().classes()).toContain('side-link-on')
+    expect(wrapper.get('[data-testid="project-switch"]').text()).toBe(project.name)
+    expect(wrapper.find('.side-nav a[href="/projects/shop/requirements"]').exists()).toBe(true)
+    await wrapper.get('[data-testid="new-item"]').trigger('click')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-kind="bug"]').attributes('href')).toBe(
+        '/projects/shop/bugs?create=bug',
+      ),
+    )
+    wrapper.unmount()
+  })
+
+  it('opens the only available project menu on the personal landing page', async () => {
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: [project] })
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my')
+    await vi.waitFor(() =>
+      expect(wrapper.get('[data-testid="project-switch"]').text()).toBe(project.name),
+    )
+    expect(wrapper.find('.side-nav a[href="/projects/shop/bugs"]').exists()).toBe(true)
+    wrapper.unmount()
+  })
+
   it.each([
     ['manager', 'active', 5],
     ['business', 'active', 1],

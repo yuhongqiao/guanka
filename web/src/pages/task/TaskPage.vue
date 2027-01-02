@@ -21,6 +21,7 @@ import { activityPhrase, type ActivityNote } from '@/lib/activity'
 import { showWhen } from '@/lib/date'
 import { plainError } from '@/lib/errors'
 import { projectWritable } from '@/lib/phases'
+import { useWorkbenchReturn } from '@/lib/work-list'
 import { defer, succeeded } from '@/lib/toast'
 
 const route = useRoute()
@@ -28,6 +29,8 @@ const queryClient = useQueryClient()
 const { t, te } = useI18n()
 const translate = (key: string, values?: Record<string, unknown>) => String(t(key, values ?? {}))
 const project = computed(() => String(route.params.project))
+const previousQueue = useWorkbenchReturn()
+const backTo = computed(() => previousQueue.value ?? `/projects/${project.value}/tasks`)
 const taskId = computed(() => String(route.params.taskId))
 const error = ref<unknown>(null)
 const evidence = ref('')
@@ -311,11 +314,14 @@ async function cancel() {
   <AsyncState
     :pending="isPending"
     :error="loadError"
-    :missing-to="`/projects/${project}/tasks`"
-    :missing-label="t('task.missingBack')"
+    :missing-to="backTo"
+    :missing-label="previousQueue ? t('my.backToDesk') : t('task.missingBack')"
     @retry="refetch()"
   >
-    <DetailPage v-if="task" :crumbs="[{ label: t('task.back'), to: `/projects/${project}/tasks` }]">
+    <DetailPage
+      v-if="task"
+      :crumbs="[{ label: previousQueue ? t('my.backToDesk') : t('task.back'), to: backTo }]"
+    >
       <template #title>
         <h1 class="text-xl font-semibold text-ink">{{ task.code }} {{ task.name }}</h1>
       </template>

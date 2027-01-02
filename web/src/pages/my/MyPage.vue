@@ -2,12 +2,13 @@
 import { useQuery, useQueryClient } from '@tanstack/vue-query'
 import { computed, defineAsyncComponent, nextTick, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { api, call } from '@/api/client'
 import ActorName from '@/components/ActorName.vue'
 import AsyncState from '@/components/AsyncState.vue'
 import {
   Activity,
+  ArrowLeft,
   ArrowUpRight,
   Bug,
   CheckCircle2,
@@ -53,6 +54,7 @@ const categories = Object.keys(buckets) as Bucket[]
 
 const { t, te, locale } = useI18n()
 const route = useRoute()
+const router = useRouter()
 const queryClient = useQueryClient()
 const claimError = ref<unknown>(null)
 const busy = ref('')
@@ -95,12 +97,23 @@ const category = computed(() => {
 })
 const taskOnly = computed(() => tab.value === 'todos' && category.value === 'task')
 const sprint = computed(() => taskOnly.value && filters.value.sprint === 'current')
-const filtered = computed(
-  () => !!(filters.value.q || filters.value.project || category.value || sprint.value),
+const filtered = computed(() => !!(filters.value.q || category.value || sprint.value))
+// Viewing all queues does not change the project used by navigation and quick entry.
+const queueProject = computed(() =>
+  route.query.scope === 'all' ? undefined : filters.value.project,
 )
+const canReturn = computed(() => {
+  const back = router.options.history.state.back
+  return (
+    !!filters.value.project &&
+    typeof back === 'string' &&
+    back.startsWith('/projects/') &&
+    router.resolve(back).params.project === filters.value.project
+  )
+})
 const params = computed(() => ({
   kind: tab.value,
-  project: filters.value.project,
+  project: queueProject.value,
   category: category.value || undefined,
   q: filters.value.q,
   sprint: sprint.value ? 'current' : undefined,
@@ -138,7 +151,6 @@ function clear() {
   setQuery({
     kind: tab.value === 'todos' ? undefined : tab.value,
     q: undefined,
-    project: undefined,
     category: undefined,
     sprint: undefined,
   })
@@ -306,6 +318,9 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
         class="inline-flex items-center gap-1.5 text-sm text-success"
         ><CheckCircle2 :size="16" />{{ result }}</span
       >
+      <Button v-if="canReturn" variant="ghost" @click="router.back()">
+        <span class="flex items-center gap-1.5"><ArrowLeft :size="16" />{{ t('my.back') }}</span>
+      </Button>
       <Button
         v-if="current && desk.isSuccess.value"
         variant="ghost"
@@ -355,9 +370,11 @@ function phrase(action: string, label: string, note?: ActivityNote | null) {
           </div>
           <div v-if="projects.length > 1 || filters.project" class="w-44">
             <Select
-              :model-value="filters.project"
+              :model-value="queueProject"
               :aria-label="t('my.allProjects')"
-              @update:model-value="setQuery({ project: $event || undefined })"
+              @update:model-value="
+                setQuery({ project: $event || filters.project, scope: $event ? undefined : 'all' })
+              "
             >
               <option value="">{{ t('my.allProjects') }}</option>
               <option v-for="p in projects" :key="p.id" :value="p.code">{{ p.name }}</option>

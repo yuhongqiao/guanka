@@ -18,6 +18,7 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import { ApiError, api, call } from '@/api/client'
 import { productName } from '@/lib/brand'
+import { useWorkbenchReturn } from '@/lib/work-list'
 import BrandMark from '@/components/BrandMark.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LineIcon from '@/components/LineIcon.vue'
@@ -54,15 +55,20 @@ const collapsed = ref(localStorage.getItem('guanka.nav') === 'icons')
 const navOpen = ref(false)
 const closedGroups = ref<string[]>(readGroups())
 
-const project = computed(() => {
-  const value = route.params.project
-  return typeof value === 'string' ? value : ''
-})
-
 const { data: projects } = useQuery({
   queryKey: ['projects'],
   queryFn: () => call(api.GET('/api/projects')),
   enabled: computed(() => route.meta.public !== true),
+})
+const project = computed(() => {
+  if (route.name === 'my') {
+    const items = projects.value?.items ?? []
+    const code = route.query.project
+    if (!code && items.length === 1) return items[0]!.code
+    return items.find((item) => item.code === code)?.code ?? ''
+  }
+  const value = route.params.project
+  return typeof value === 'string' ? value : ''
 })
 const projectRecord = useQuery({
   queryKey: computed(() => ['projects', project.value, 'project']),
@@ -73,6 +79,13 @@ const projectRecord = useQuery({
 const projectMissing = computed(() => {
   const err = projectRecord.error.value
   return err instanceof ApiError && err.status === 404
+})
+const previousQueue = useWorkbenchReturn()
+const workbenchLink = computed(() => {
+  if (projectMissing.value) return '/my'
+  if (route.name === 'my') return route.fullPath
+  if (!project.value) return '/my'
+  return previousQueue.value ?? { name: 'my', query: { project: project.value } }
 })
 const readonlyText = computed(() => {
   if (projectMissing.value) return ''
@@ -177,7 +190,6 @@ const projectGroups = computed<Group[]>(() => {
       id: 'build',
       label: t('nav.groupBuild'),
       items: [
-        link('tasks', `/projects/${code}/tasks`, 'tasks'),
         link('bugs', `/projects/${code}/bugs`, 'bugs', false, 'bugs'),
         link('cases', `/projects/${code}/cases`, 'cases'),
         link('runs', `/projects/${code}/test-runs`, 'runs'),
@@ -433,7 +445,7 @@ async function jump() {
       >
         <component :is="collapsed ? PanelLeftOpen : PanelLeftClose" :size="18" aria-hidden="true" />
       </button>
-      <RouterLink class="brand" to="/my">
+      <RouterLink class="brand" :to="workbenchLink">
         <BrandMark />
         <span class="hidden sm:inline">{{ brandName }}</span>
       </RouterLink>
@@ -553,8 +565,11 @@ async function jump() {
         <div class="side-row">
           <RouterLink
             class="side-link"
-            :class="{ 'side-link-on': isOn('/my', true) }"
-            to="/my"
+            :class="{
+              'side-link-on':
+                route.name === 'my' || route.name === 'task' || route.name === 'tasks',
+            }"
+            :to="workbenchLink"
             :title="t('nav.my')"
             :aria-label="t('nav.my')"
           >
@@ -717,7 +732,7 @@ async function jump() {
     </aside>
     <main class="app-main">
       <p class="sr-only" data-testid="shell-path" aria-hidden="true">{{ route.fullPath }}</p>
-      <EmptyState v-if="projectMissing" data-testid="project-missing">
+      <EmptyState v-if="projectMissing && route.name !== 'my'" data-testid="project-missing">
         <p class="text-base font-medium">{{ t('nav.projectMissing') }}</p>
         <RouterLink class="go-person" to="/projects">{{ t('nav.backToProjects') }}</RouterLink>
       </EmptyState>

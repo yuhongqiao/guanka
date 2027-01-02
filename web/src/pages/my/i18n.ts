@@ -3,6 +3,8 @@ import type { LocaleMessages } from '@/i18n'
 const messages: LocaleMessages = {
   'zh-CN': {
     title: '工作台',
+    back: '返回上一页',
+    backToDesk: '返回工作台',
     done: '我的已办',
     created: '我发起的',
     all: '全部',
@@ -104,6 +106,8 @@ const messages: LocaleMessages = {
   },
   en: {
     title: 'Workbench',
+    back: 'Back to previous page',
+    backToDesk: 'Back to workbench',
     done: 'Handled',
     created: 'Created by me',
     all: 'All',

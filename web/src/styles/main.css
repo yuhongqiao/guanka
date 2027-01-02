@@ -2041,6 +2041,10 @@ input[type='radio'] {
   min-width: 0;
 }
 
+.app-main > .page-frame.page-leave-active {
+  display: none;
+}
+
 .page-frame.page-enter-active:has([data-overlay]) {
   opacity: 1;
   transition: none;

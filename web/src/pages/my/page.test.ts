@@ -65,6 +65,44 @@ afterEach(() => {
 })
 
 describe('workbench', () => {
+  it('clears filters, shows all work and changes projects without losing navigation', async () => {
+    const data = desk([])
+    data.projects.push({ ...data.projects[0]!, id: '2', code: 'cafe', name: '咖啡店' })
+    const seen: URLSearchParams[] = []
+    stubFetch((url) => {
+      if (url.pathname === '/api/auth/me') return json(me)
+      if (url.pathname === '/api/projects') return json({ items: data.projects })
+      if (url.pathname === '/api/my') {
+        seen.push(url.searchParams)
+        return json(data)
+      }
+      return json({ items: [], total: 0 })
+    })
+    const wrapper = await mountApp('/my?project=shop&category=task&q=T1&offset=20')
+    const clear = () => wrapper.findAll('button').find((button) => button.text() === '清除筛选')
+    const scope = () => wrapper.get('select[aria-label="全部项目"]')
+    const current = () => wrapper.get('[data-testid="project-switch"]').text()
+    await vi.waitFor(() => expect(clear()).toBeDefined())
+    await clear()!.trigger('click')
+    await vi.waitFor(() => expect(seen).toHaveLength(2))
+    expect(seen.at(-1)?.get('project')).toBe('shop')
+    expect(seen.at(-1)?.get('offset')).toBe('0')
+    expect(seen.at(-1)?.has('q')).toBe(false)
+    expect(seen.at(-1)?.has('category')).toBe(false)
+    expect(clear()).toBeUndefined()
+    expect(wrapper.text()).toContain('手上没有待办')
+    await scope().setValue('')
+    await vi.waitFor(() => expect(seen.at(-1)?.has('project')).toBe(false))
+    expect(current()).toBe('门店')
+    expect(wrapper.find('.side-nav a[href="/projects/shop/bugs"]').exists()).toBe(true)
+    await scope().setValue('cafe')
+    await vi.waitFor(() => expect(seen.at(-1)?.get('project')).toBe('cafe'))
+    expect(current()).toBe('咖啡店')
+    expect(wrapper.find('.side-nav a[href="/projects/cafe/bugs"]').exists()).toBe(true)
+    expect(wrapper.find('.side-nav a[href="/projects/shop/bugs"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('uses the workbench frame and keeps the empty state', async () => {
     const emptyDesk = {
       ...desk([]),
